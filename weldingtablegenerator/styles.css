@@ -2855,6 +2855,12 @@ body:not(.admin-unlocked) .admin-only-flex {
   justify-content: center;
   min-height: 66px;
 }
+.turnstile-wrap-admin {
+  margin-top: 4px;
+  min-height: 66px;
+  overflow: hidden;
+  border-radius: 8px;
+}
 .pin-input-wrap {
   position: relative;
   flex: 1;

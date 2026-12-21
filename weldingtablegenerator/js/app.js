@@ -18,6 +18,9 @@
   let quoteTurnstileWidgetId = null;
   let quoteTurnstileToken = '';
   let turnstileRetryTimer = null;
+  let adminTurnstileWidgetId = null;
+  let adminTurnstileToken = '';
+  let adminTurnstileRetryTimer = null;
   let view2d = null;
   let viewTubes = null;
   let view3d = null;
@@ -812,6 +815,7 @@
         quoteTurnstileWidgetId = window.turnstile.render('#quoteTurnstileWidget', {
           sitekey: TURNSTILE_SITEKEY,
           action: 'quote_submit',
+          appearance: 'always',
           theme: state.theme === 'light' ? 'light' : 'dark',
           language: state.lang === 'en' ? 'en' : 'hr',
           callback: (tok) => {
@@ -824,6 +828,34 @@
       }
     } else if ($('quoteModal') && $('quoteModal').style.display !== 'none') {
       turnstileRetryTimer = setTimeout(ensureQuoteTurnstileRendered, 250);
+    }
+  }
+
+  function ensureAdminTurnstileRendered() {
+    clearTimeout(adminTurnstileRetryTimer);
+    adminTurnstileToken = '';
+    const hostEl = $('adminTurnstileWidget');
+    if (!hostEl || !adminUnlocked) return;
+    if (window.turnstile && typeof window.turnstile.render === 'function') {
+      if (adminTurnstileWidgetId !== null) {
+        try { window.turnstile.reset(adminTurnstileWidgetId); } catch (e) {}
+      } else {
+        adminTurnstileWidgetId = window.turnstile.render('#adminTurnstileWidget', {
+          sitekey: TURNSTILE_SITEKEY,
+          action: 'quote_submit',
+          appearance: 'always',
+          size: 'flexible',
+          theme: state.theme === 'light' ? 'light' : 'dark',
+          language: state.lang === 'en' ? 'en' : 'hr',
+          callback: (tok) => {
+            adminTurnstileToken = tok || '';
+          },
+          'expired-callback': () => { adminTurnstileToken = ''; },
+          'error-callback': () => { adminTurnstileToken = ''; },
+        });
+      }
+    } else if (adminUnlocked) {
+      adminTurnstileRetryTimer = setTimeout(ensureAdminTurnstileRendered, 250);
     }
   }
 
@@ -1822,6 +1854,7 @@
           $('adminModal').style.display = 'none';
           syncAdminInputsFromCfg();
           updateAdminKpis();
+          ensureAdminTurnstileRendered();
           scrollToAdminSection();
           showToast('Admin način otključan — nesting, stijenka/radijus i profit sada su u izborniku!');
         } else if (res.status === 429 || (data && data.locked)) {
@@ -1902,22 +1935,44 @@
       Pricing.savePricing(pricingCfg);
     });
 
-    // Admin Test Mail button (verifies web hosting PHP / SMTP delivery)
+    // Admin Test Mail button (protected by dedicated Admin Turnstile widget!)
     $('btnAdminTestMail').addEventListener('click', async () => {
       if (!currentModel || !currentQuote) return;
       const btn = $('btnAdminTestMail');
       const msgEl = $('adminTestMailMsg');
+      const freshAdminToken =
+        adminTurnstileToken ||
+        (window.turnstile && adminTurnstileWidgetId !== null && typeof window.turnstile.getResponse === 'function'
+          ? (window.turnstile.getResponse(adminTurnstileWidgetId) || '')
+          : '');
+
+      const isProdDomain = /(^|\.)dalmafence\.com$/i.test(window.location.hostname || '');
+      if (isProdDomain && !freshAdminToken) {
+        msgEl.style.display = 'block';
+        msgEl.style.color = '#f87171';
+        msgEl.textContent = 'Molimo prvo potvrdite kvačicu ispod (da niste robot) pa kliknite Testni mail.';
+        ensureAdminTurnstileRendered();
+        return;
+      }
+
       btn.disabled = true;
       msgEl.style.display = 'block';
       msgEl.style.color = 'var(--text-muted)';
-      msgEl.textContent = 'Šaljem testni mail (1 ZIP arhiva: CypCut DXF nestovi + IGES nestovi + Excel)...';
+      msgEl.textContent = 'Šaljem testni mail (1 ZIP arhiva: CypCut DXF nestovi + IGES nestovi + Excel + upute + 3D projekt)...';
       try {
         const qid = 'TEST-' + Pricing.generateQuoteId();
         const res = await Mailer.sendQuoteByEmail(
           currentModel,
           currentQuote,
           pricingCfg,
-          { name: 'Admin Test', email: pricingCfg.recipientEmail, phone: '-', notes: 'Test slanja (samo nestovi u 1 ZIP arhivi)' },
+          {
+            name: 'Admin Test',
+            email: pricingCfg.recipientEmail,
+            phone: '-',
+            notes: 'Test slanja (samo nestovi u 1 ZIP arhivi)',
+            turnstileToken: freshAdminToken,
+            honeypot: '',
+          },
           qid
         );
         msgEl.style.color = '#4ade80';
@@ -1927,6 +1982,10 @@
         msgEl.textContent = `✗ Greška: ${err.message || err}`;
       } finally {
         btn.disabled = false;
+        adminTurnstileToken = '';
+        if (window.turnstile && adminTurnstileWidgetId !== null) {
+          try { window.turnstile.reset(adminTurnstileWidgetId); } catch (e) {}
+        }
       }
     });
 
