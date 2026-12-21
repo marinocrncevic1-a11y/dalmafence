@@ -44,15 +44,15 @@
       <line x1="115" y1="98" x2="255" y2="84" stroke="#475569" stroke-width="1.4" stroke-dasharray="10 8"/>
       <line x1="138" y1="114" x2="278" y2="100" stroke="#475569" stroke-width="1.4" stroke-dasharray="10 8"/>
       <!-- Flip arrow & Spirit level icon -->
-      <path d="M180 24 C150 24, 145 50, 165 62" fill="none" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG1)"/>
-      <rect x="198" y="28" width="76" height="18" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.4"/>
-      <circle cx="236" cy="37" r="4" fill="#16a34a"/>
-      <text x="236" y="60" font-size="10" font-weight="700" text-anchor="middle" fill="#0f172a">LIBELA ≤ 0.5 mm</text>
+      <path d="M214 38 C196 38, 190 54, 200 66" fill="none" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG1)"/>
+      <rect x="242" y="16" width="84" height="18" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.4"/>
+      <circle cx="284" cy="25" r="4" fill="#16a34a"/>
+      <text x="284" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f172a">LIBELA ≤ 0.5 mm</text>
       <!-- Labels -->
-      <circle cx="72" cy="54" r="12" fill="#042826"/>
-      <text x="72" y="58" font-size="11" font-weight="800" text-anchor="middle" fill="#f3d98b">1</text>
-      <text x="90" y="57" font-size="10.5" font-weight="700" fill="#0f172a">TOP PLATE (${L}×${W}×${t})</text>
-      <text x="180" y="174" font-size="10" font-weight="700" text-anchor="middle" fill="#475569">GORNJA PLOČA OKRENUTA NAOPAKO (LICEM PREMA DOLJE)</text>
+      <circle cx="26" cy="26" r="11" fill="#042826"/>
+      <text x="26" y="30" font-size="10.5" font-weight="800" text-anchor="middle" fill="#f3d98b">1</text>
+      <text x="42" y="30" font-size="9.5" font-weight="700" fill="#0f172a">TOP PLATE (${L}×${W}×${t})</text>
+      <text x="180" y="174" font-size="9.2" font-weight="700" text-anchor="middle" fill="#475569">GORNJA PLOČA OKRENUTA NAOPAKO (LICEM PREMA DOLJE)</text>
     </svg>`;
   }
 
@@ -157,8 +157,8 @@
       <line x1="82" y1="44" x2="278" y2="146" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.65"/>
       <line x1="278" y1="44" x2="82" y2="146" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.65"/>
       ${badges}
-      <text x="180" y="20" font-size="10.5" font-weight="800" text-anchor="middle" fill="#991b1b">DIJAGONALNI RASPORED VARENJA (1 → 2 → 3 → 4 → 5 → 6 → 7 → 8)</text>
-      <text x="180" y="177" font-size="10" font-weight="700" text-anchor="middle" fill="#0f172a">VAR 25–35 mm • PRESKOK 120 mm • NAIZMJENIČNO SUPROTNE STRANE (T &lt; 80°C)</text>
+      <text x="180" y="20" font-size="9.5" font-weight="800" text-anchor="middle" fill="#991b1b">DIJAGONALNI RASPORED VARENJA (1 → 2 → 3 → 4 → 5 → 6 → 7 → 8)</text>
+      <text x="180" y="177" font-size="8.8" font-weight="700" text-anchor="middle" fill="#0f172a">VAR 25–35 mm • PRESKOK 120 mm • SUPROTNE STRANE (T &lt; 80°C)</text>
     </svg>`;
   }
 
@@ -469,12 +469,13 @@
         legParts.push(`4× 10 CASTOR BRACKET (s zupcem za cijev)`);
         legParts.push(`8× 11 CASTOR GUSSET (s 2 zupca: cijev + nosač)`);
       }
+      const nogeWordHr = (totalLegs % 10 >= 2 && totalLegs % 10 <= 4 && (totalLegs % 100 < 10 || totalLegs % 100 >= 20)) ? 'noge' : 'nogu';
       steps.push({
         num: stepNum++,
         badge: isEn ? 'LEGS & CASTOR JOINTS' : 'NOGE OD CIJEVI I NOSAČI',
         title: isEn
           ? `Insert ${totalLegs} leg tubes, square at 90°, weld end-caps${isCombo ? ' & interlock castor brackets' : ''}`
-          : `Ugradite ${totalLegs} nogu od cijevi (90°), čepove${isCombo ? ' i bočne nosače kotača na zupce' : ''}`,
+          : `Ugradite ${totalLegs} ${nogeWordHr} od cijevi (90°), čepove${isCombo ? ' i bočne nosače kotača na zupce' : ''}`,
         parts: legParts,
         svg: svgStep6LegsAndCastorSlots(tubeProf, isCombo),
         instructions: isEn ? [
@@ -561,10 +562,12 @@
     const d = model.dims;
     const steps = buildAssemblySteps(model, lang);
 
+    const patMapHr = { square: 'Kvadratna', diagonal: 'Dijagonalna', staggered: 'Pomaknuta' };
+    const patLabel = isEn ? model.cfg.holePattern : (patMapHr[model.cfg.holePattern] || model.cfg.holePattern);
     const summaryBar = `
       <div class="ikea-meta-strip">
         <div class="ikea-meta-item"><span>${isEn ? 'Table Size' : 'Dimenzije stola'}</span><strong>${d.L} × ${d.W} × ${d.H} mm (t=${d.t} mm)</strong></div>
-        <div class="ikea-meta-item"><span>${isEn ? 'Hole System' : 'Sustav rupa'}</span><strong>Ø${model.cfg.holeDiameter} / ${model.cfg.pitch} mm (${model.cfg.holePattern})</strong></div>
+        <div class="ikea-meta-item"><span>${isEn ? 'Hole System' : 'Sustav rupa'}</span><strong>Ø${model.cfg.holeDiameter} / ${model.cfg.pitch} mm (${patLabel})</strong></div>
         <div class="ikea-meta-item"><span>${isEn ? 'Estimated Mass' : 'Okvirna masa'}</span><strong>${model.metrics.totalWeightKg.toFixed(1)} kg</strong></div>
         <div class="ikea-meta-item"><span>${isEn ? 'Total Steps' : 'Ukupno koraka'}</span><strong>${steps.length} ${isEn ? 'steps' : 'koraka'}</strong></div>
       </div>
