@@ -273,6 +273,7 @@
       });
       this.edgeMat = new THREE.LineBasicMaterial({ color: 0x041d1b, transparent: true, opacity: 0.48 });
       this.edgeHighlightMat = new THREE.LineBasicMaterial({ color: 0xf5dc86, transparent: true, opacity: 0.95 });
+      this.engraveMat = new THREE.LineBasicMaterial({ color: 0xf5d77a, transparent: true, opacity: 0.92 });
 
       this.setTheme(true);
     }
@@ -377,7 +378,7 @@
       const sharedMats = [
         this.matSteelTop, this.matSteelSkirt, this.matSteelRib, this.matTube,
         this.matDarkMetal, this.matChrome, this.matRubber, this.matWheel,
-        this.matBrake, this.matAccessory, this.matHighlight, this.edgeMat, this.edgeHighlightMat,
+        this.matBrake, this.matAccessory, this.matHighlight, this.edgeMat, this.edgeHighlightMat, this.engraveMat,
       ];
       while (group.children.length > 0) {
         const obj = group.children[0];
@@ -661,7 +662,7 @@
         geoCache[part.id] = buildPartGeometry(part, t, this.renderHoles);
       }
 
-      const addInstance = (part, baseMat, rotX, rotY, basePos, explodeVec) => {
+      const addInstance = (part, baseMat, rotX, rotY, basePos, explodeVec, engraveSide) => {
         const geo = geoCache[part.id];
         if (!geo) return;
         const mesh = new THREE.Mesh(geo, baseMat);
@@ -675,6 +676,26 @@
         const edges = new THREE.LineSegments(edgeGeo, this.edgeMat);
         mesh.add(edges);
 
+        // Render laser-engraved grid lines directly on the outward 3D steel surface!
+        if (part.engrave && part.engrave.length > 0 && engraveSide !== 0) {
+          const zOff = (engraveSide === -1 ? -1 : 1) * (t / 2 + 0.35);
+          const posArr = new Float32Array(part.engrave.length * 6);
+          for (let i = 0; i < part.engrave.length; i++) {
+            const seg = part.engrave[i];
+            const k = i * 6;
+            posArr[k]     = seg.x1;
+            posArr[k + 1] = seg.y1;
+            posArr[k + 2] = zOff;
+            posArr[k + 3] = seg.x2;
+            posArr[k + 4] = seg.y2;
+            posArr[k + 5] = zOff;
+          }
+          const engGeo = new THREE.BufferGeometry();
+          engGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+          const engLines = new THREE.LineSegments(engGeo, this.engraveMat);
+          mesh.add(engLines);
+        }
+
         const item = { mesh, edges, part, baseMat, basePos: basePos.clone(), explodeVec: explodeVec.clone() };
         mesh.userData.item = item;
         this.meshItems.push(item);
@@ -683,7 +704,7 @@
 
       const expScale = Math.max(260, Math.min(600, H * 1.9));
 
-      // 1. Top Plate (world Y centered at baseY + H - t/2)
+      // 1. Top Plate (world Y centered at baseY + H - t/2; local +Z faces UP)
       const topPart = model.parts.find(p => p.id === 'top');
       if (topPart) {
         addInstance(
@@ -692,7 +713,8 @@
           -Math.PI / 2,
           0,
           new THREE.Vector3(0, baseY + H - t / 2, 0),
-          new THREE.Vector3(0, expScale * 0.95, 0)
+          new THREE.Vector3(0, expScale * 0.95, 0),
+          1
         );
       }
 
@@ -704,14 +726,16 @@
           this.matSteelSkirt,
           0, 0,
           new THREE.Vector3(0, baseY + H / 2, W / 2 - t / 2),
-          new THREE.Vector3(0, 0, expScale * 0.85)
+          new THREE.Vector3(0, 0, expScale * 0.85),
+          1
         );
         addInstance(
           longPart,
           this.matSteelSkirt,
           0, 0,
           new THREE.Vector3(0, baseY + H / 2, -(W / 2 - t / 2)),
-          new THREE.Vector3(0, 0, -expScale * 0.85)
+          new THREE.Vector3(0, 0, -expScale * 0.85),
+          -1
         );
       }
 
@@ -723,14 +747,16 @@
           this.matSteelSkirt,
           0, Math.PI / 2,
           new THREE.Vector3(L / 2 - t / 2, baseY + H / 2, 0),
-          new THREE.Vector3(expScale * 0.85, 0, 0)
+          new THREE.Vector3(expScale * 0.85, 0, 0),
+          1
         );
         addInstance(
           shortPart,
           this.matSteelSkirt,
           0, Math.PI / 2,
           new THREE.Vector3(-(L / 2 - t / 2), baseY + H / 2, 0),
-          new THREE.Vector3(-expScale * 0.85, 0, 0)
+          new THREE.Vector3(-expScale * 0.85, 0, 0),
+          -1
         );
       }
 
