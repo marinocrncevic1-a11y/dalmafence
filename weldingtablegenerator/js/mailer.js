@@ -72,7 +72,7 @@
     fd.append('Masa_Celika_Neto_Bruto', `${quote.netWeightKg.toFixed(1)} kg neto / ${quote.grossWeightKg.toFixed(1)} kg bruto`);
     fd.append('Rezanje_Rupe_Graviranje', `${quote.cutLengthM.toFixed(1)} m rezanja | ${quote.holesCount} rupa | ${quote.engraveLengthM.toFixed(1)} m gravure`);
     fd.append('Nesting_Limovi_CypCut', sheetNestSummary);
-    fd.append('CypCut_Layeri', 'CUT = ZELENA (ACI 3) rezanje | ENGRAVE = ROZA (ACI 6) graviranje');
+    fd.append('CypCut_Layeri', 'CUT = ZELENA (ACI 3 / Layer 1) rezanje | ENGRAVE = ROZA (ACI 211 / Layer 2) graviranje');
     fd.append('Nesting_Cijevi_IGES', tubeNestSummary);
     fd.append('Alati_Pribor', accSummary);
     fd.append('NAS_TROSAK_EUR', `${quote.totalCost.toFixed(2)} €`);

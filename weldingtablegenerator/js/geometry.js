@@ -829,9 +829,10 @@
       legPlateSize = bestSize;
     }
 
+    const hasAnyLegs = !!(cfg.enableLegPlates || cfg.enableLegs);
     const maxLegPairs = Math.max(2, Math.min(6, Math.floor((L - 2 * t) / (legPlateSize + 60))));
     const recommendedLegPairs = recommendLegPairs(L, t, H, legPlateSize);
-    const activeLegPairs = cfg.enableLegPlates
+    const activeLegPairs = hasAnyLegs
       ? Math.max(2, Math.min(maxLegPairs, cfg.legAutoMode ? recommendedLegPairs : (parseInt(cfg.legPairs, 10) || 2)))
       : 0;
 
@@ -851,7 +852,7 @@
     const legBoxBridgeY = Math.max(0, W / 2 - t - legPlateSize - t / 2);
     const cornerSideWallX = Math.max(0, L / 2 - t - legPlateSize - t / 2);
     const midLegXs = [];
-    if (cfg.enableLegPlates && activeLegPairs > 2) {
+    if (hasAnyLegs && activeLegPairs > 2) {
       const nMid = activeLegPairs - 2;
       const halfWallOff = legPlateSize / 2 + t / 2;
       for (let k = 1; k <= nMid; k++) {
@@ -1821,10 +1822,13 @@
         holes: [],
         engrave: [],
       });
+    }
 
-      // 9 LEG END CAP: Universal flush tube end-cap (exact tube size legTubeW × legTubeD)
-      //   with 1 central Ø21 mm hole for an M20 weld-in nut (works for leveling feet, stem castors & 2-in-1!)
-      if (cfg.enableLegs) {
+    // 9 LEG END CAP, 10 CASTOR BRACKET & 11 CASTOR GUSSET: generated whenever Tube Legs are enabled
+    // (independent of Bottom Leg Plates so tube legs & IGES export ALWAYS work!)
+    if (cfg.enableLegs && activeLegPairs > 0) {
+      const totalLegs = activeLegPairs * 2;
+      {
         const fpW = legTubeW;
         const fpD = legTubeD;
         const hfw = fpW / 2;
@@ -2069,7 +2073,7 @@
     // ========================================================================
     // Leg Tubes Engineering & Weight Calculation (SHS / RHS hollow profile)
     // ========================================================================
-    const enableLegs = !!(cfg.enableLegPlates && cfg.enableLegs);
+    const enableLegs = !!cfg.enableLegs;
     const legFootType = cfg.legFootType || 'combo'; // 'leveling' | 'castor' | 'combo'
     const comboLiftMode = cfg.comboLiftMode === 'wheels' ? 'wheels' : 'feet';
     const levelingFootHeight = Math.max(20, Math.min(200, Number(cfg.levelingFootHeight) || 65));
@@ -2081,7 +2085,7 @@
     const legTubeWall = Math.max(2, Math.min(10, Number(cfg.legTubeWall) || 4));
     // Tube runs from top of bottom foot plate (y = footHardwareH + t) up through leg plate to underside of Top Plate (y = tableWorkHeight - t)
     const legTubeCutLength = enableLegs ? Math.max(100, Math.round(tableWorkHeight - t - (footHardwareH + t))) : 0;
-    const totalLegsCount = cfg.enableLegPlates ? activeLegPairs * 2 : 0;
+    const totalLegsCount = hasAnyLegs ? activeLegPairs * 2 : 0;
     const innerW = Math.max(0, legTubeW - 2 * legTubeWall);
     const innerD = Math.max(0, legTubeD - 2 * legTubeWall);
     const tubeSectionAreaMm2 = Math.max(10, legTubeW * legTubeD - innerW * innerD);

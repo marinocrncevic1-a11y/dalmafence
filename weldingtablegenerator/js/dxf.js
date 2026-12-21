@@ -10,11 +10,12 @@
 
   const RAD2DEG = 180 / Math.PI;
 
-  // CypCut / AutoCAD Color Index (ACI) mapping:
-  // 3 = Green (#00FF00) for Cutting, 6 = Magenta/Pink (#FF00FF) for Engraving
+  // CypCut 6.4 / AutoCAD Color Index (ACI) mapping:
+  //   3   = Green (#00FF00)     -> CypCut Layer 1 (Cutting contours, slots & holes)
+  //   211 = Soft Pink (#FF7FBF) -> CypCut Layer 2 (#FF80C0, Marking / Engraving grid & labels)
   const LAYER_COLOR = {
     CUT: '3',
-    ENGRAVE: '6',
+    ENGRAVE: '211',
   };
 
   function f(num) {
@@ -117,7 +118,12 @@
       '0', 'ENDTAB',
       '0', 'TABLE',
       '2', 'LAYER',
-      '70', '2',
+      '70', '3',
+      '0', 'LAYER',
+      '2', '0',
+      '70', '0',
+      '62', '7',
+      '6', 'CONTINUOUS',
       '0', 'LAYER',
       '2', 'CUT',
       '70', '0',
@@ -126,7 +132,7 @@
       '0', 'LAYER',
       '2', 'ENGRAVE',
       '70', '0',
-      '62', '6',
+      '62', '211',
       '6', 'CONTINUOUS',
       '0', 'ENDTAB',
       '0', 'ENDSEC',
@@ -634,8 +640,8 @@
       ` - Duljina rezanja: ${quote.cutLengthM.toFixed(2)} m | Broj rupa: ${quote.holesCount} | Graviranje: ${quote.engraveLengthM.toFixed(2)} m`,
       '',
       'OPTIMALNI NESTING LIMOVA (USPRAVNO POZICIONIRANO — CYPCUT 2 LAYERA):',
-      ' - Layer CUT     (ZELENA, ACI 3): rezanje kontura, rupa i utora',
-      ' - Layer ENGRAVE (ROZA,   ACI 6): graviranje mreže i oznaka',
+      ' - Layer CUT     (ZELENA, ACI 3   / CypCut Layer 1): rezanje kontura, rupa i utora',
+      ' - Layer ENGRAVE (ROZA,   ACI 211 / CypCut Layer 2): graviranje mreže i oznaka',
       nst && nst.totalSheets > 0
         ? ` - Ukupno limova: ${nst.totalSheets} kom (${nst.formatSummary}) | Površina limova: ${nst.totalSheetAreaM2.toFixed(2)} m² | Iskorištenost: ${nst.utilizationPct.toFixed(1)}% (otpad ${nst.scrapPct.toFixed(1)}%)`
         : ' - Nema nesting podataka',

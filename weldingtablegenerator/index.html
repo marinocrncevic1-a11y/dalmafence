@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D CAD &amp; Laser DXF Konfigurator Stola za Zavarivanje</title>
-  <link rel="stylesheet" href="styles.css?v=20261221d" />
+  <link rel="stylesheet" href="styles.css?v=20261221e" />
 </head>
 <body>
   <div class="app-shell">
@@ -376,9 +376,11 @@
             </div>
 
             <div class="hint-text" id="legCutoutSummaryText" style="margin-top:8px;color:var(--accent);"></div>
+          </div>
 
-            <!-- Square Tube Legs + Feet / Castors / 2-in-1 Leveling Castor -->
-            <div class="leg-tubes-divider">
+          <!-- Square Tube Legs + Feet / Castors / 2-in-1 Leveling Castor (always accessible for IGES tube export!) -->
+          <div class="sub-box" style="margin-top:8px;">
+            <div class="leg-tubes-divider" style="margin-top:0;padding-top:0;border-top:none;">
               <label class="check-row" style="margin-top:0;">
                 <input type="checkbox" id="chkEnableLegs" checked />
                 <span data-i18n="enableLegsLabel">Uključi noge od cijevi + oslonac</span>
@@ -1016,20 +1018,20 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261221d"></script>
-  <script src="js/strokeFont.js?v=20261221d"></script>
-  <script src="js/nesting.js?v=20261221d"></script>
-  <script src="js/tubeNesting.js?v=20261221d"></script>
-  <script src="js/iges.js?v=20261221d"></script>
-  <script src="js/accessories.js?v=20261221d"></script>
-  <script src="js/geometry.js?v=20261221d"></script>
-  <script src="js/dxf.js?v=20261221d"></script>
-  <script src="js/pricing.js?v=20261221d"></script>
-  <script src="js/excel.js?v=20261221d"></script>
-  <script src="js/mailer.js?v=20261221d"></script>
-  <script src="js/view2d.js?v=20261221d"></script>
-  <script src="js/viewTubes.js?v=20261221d"></script>
-  <script src="js/view3d.js?v=20261221d"></script>
-  <script src="js/app.js?v=20261221d"></script>
+  <script src="js/i18n.js?v=20261221e"></script>
+  <script src="js/strokeFont.js?v=20261221e"></script>
+  <script src="js/nesting.js?v=20261221e"></script>
+  <script src="js/tubeNesting.js?v=20261221e"></script>
+  <script src="js/iges.js?v=20261221e"></script>
+  <script src="js/accessories.js?v=20261221e"></script>
+  <script src="js/geometry.js?v=20261221e"></script>
+  <script src="js/dxf.js?v=20261221e"></script>
+  <script src="js/pricing.js?v=20261221e"></script>
+  <script src="js/excel.js?v=20261221e"></script>
+  <script src="js/mailer.js?v=20261221e"></script>
+  <script src="js/view2d.js?v=20261221e"></script>
+  <script src="js/viewTubes.js?v=20261221e"></script>
+  <script src="js/view3d.js?v=20261221e"></script>
+  <script src="js/app.js?v=20261221e"></script>
 </body>
 </html>
