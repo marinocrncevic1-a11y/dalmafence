@@ -25,6 +25,7 @@
       margin: 25,       // pitch / 2 -> seamless 50 mm grid when joining two tables
       skirtHeight: 200,
       metalThickness: 8,
+      holePattern: 'square',
       skirtPattern: 'square',
       skirtPitchX: 50,
       skirtPitchY: 50,
@@ -36,7 +37,8 @@
       margin: 50,       // pitch / 2 -> seamless 100 mm grid when joining two tables
       skirtHeight: 200,
       metalThickness: 10,
-      skirtPattern: 'diagonal50', // 100 mm per row staggered by 50 mm -> 50 mm effective side spacing
+      holePattern: 'diagonal', // Default diagonal 50 mm grid for Sys 22
+      skirtPattern: 'diagonal50',
       skirtPitchX: 100,
       skirtPitchY: 50,
     },
@@ -45,9 +47,10 @@
       holeDiameter: 28,
       pitch: 100,
       margin: 50,       // pitch / 2 -> seamless 100 mm grid when joining two tables
-      skirtHeight: 200, // Siegmund System 28 standard skirt height
+      skirtHeight: 200,
       metalThickness: 12,
-      skirtPattern: 'diagonal50', // Iconic Siegmund S28 50 mm diagonal side panel pattern
+      holePattern: 'diagonal', // Default diagonal 50 mm grid for Sys 28
+      skirtPattern: 'diagonal50',
       skirtPitchX: 100,
       skirtPitchY: 50,
     },
@@ -65,7 +68,7 @@
     holePattern: 'square', // 'square' | 'diagonal' | 'staggered'
     enableSkirtHoles: true,
     enableEngraving: true,
-    engravingLayout: 'through', // 'through' | 'between'
+    engravingLayout: 'between', // Always between cells (između ćelija)
     enableNameEngraving: false,
     length: 2000,
     width: 1000,
@@ -1208,7 +1211,7 @@
       topHoles.push({ x: h.x, y: h.y, d: holeDia, kind: 'fixture', key });
     }
 
-    // Grid engraving lines on Top Plate
+    // Grid engraving lines on Top Plate — ALWAYS between cells (između ćelija)
     const topEngrave = [];
     if (cfg.enableEngraving && colXs.length > 0 && rowYs.length > 0) {
       const xMin = -L / 2 + t + 4;
@@ -1216,26 +1219,14 @@
       const yMin = -W / 2 + t + 4;
       const yMax = W / 2 - t - 4;
 
-      if (cfg.engravingLayout === 'through') {
-        for (const y of rowYs) {
-          topEngrave.push({ x1: xMin, y1: y, x2: xMax, y2: y });
-        }
-        if (cfg.holePattern !== 'staggered') {
-          for (const x of colXs) {
-            topEngrave.push({ x1: x, y1: yMin, x2: x, y2: yMax });
-          }
-        }
-      } else {
-        // Between (cells)
-        for (let j = 0; j < rowYs.length - 1; j++) {
-          const ym = (rowYs[j] + rowYs[j + 1]) / 2;
-          topEngrave.push({ x1: xMin, y1: ym, x2: xMax, y2: ym });
-        }
-        if (cfg.holePattern !== 'staggered') {
-          for (let i = 0; i < colXs.length - 1; i++) {
-            const xm = (colXs[i] + colXs[i + 1]) / 2;
-            topEngrave.push({ x1: xm, y1: yMin, x2: xm, y2: yMax });
-          }
+      for (let j = 0; j < rowYs.length - 1; j++) {
+        const ym = (rowYs[j] + rowYs[j + 1]) / 2;
+        topEngrave.push({ x1: xMin, y1: ym, x2: xMax, y2: ym });
+      }
+      if (cfg.holePattern !== 'staggered') {
+        for (let i = 0; i < colXs.length - 1; i++) {
+          const xm = (colXs[i] + colXs[i + 1]) / 2;
+          topEngrave.push({ x1: xm, y1: yMin, x2: xm, y2: yMax });
         }
       }
     }

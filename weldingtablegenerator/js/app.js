@@ -132,10 +132,8 @@
 
     $('chkSkirtHoles').checked = !!state.enableSkirtHoles;
     $('chkEngraving').checked = !!state.enableEngraving;
-    $('engravingBox').style.display = state.enableEngraving ? 'block' : 'none';
-    document.querySelectorAll('#engravingLayoutSwitcher .seg-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.layout === state.engravingLayout);
-    });
+    // Engraving is always between cells (između ćelija)
+    state.engravingLayout = 'between';
     $('chkNameEngraving').checked = !!state.enableNameEngraving;
 
     // Sliders + direct editable millimeter inputs (internal values in mm, synced both ways!)
@@ -902,6 +900,7 @@
           state.pitch = spec.pitch;
           state.margin = spec.margin;
           state.metalThickness = spec.metalThickness;
+          state.holePattern = spec.holePattern || 'square';
         }
         syncControlsFromState();
         scheduleRebuild(true);
@@ -1209,9 +1208,7 @@
       });
     };
     bindCheck('chkSkirtHoles', 'enableSkirtHoles');
-    bindCheck('chkEngraving', 'enableEngraving', (on) => {
-      $('engravingBox').style.display = on ? 'block' : 'none';
-    });
+    bindCheck('chkEngraving', 'enableEngraving');
     bindCheck('chkNameEngraving', 'enableNameEngraving');
     bindCheck('chkEnableRibs', 'enableRibs', (on) => {
       $('ribsOptionsBox').style.display = on ? 'block' : 'none';
@@ -1244,15 +1241,6 @@
     document.querySelectorAll('#comboLiftSwitcher .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         state.comboLiftMode = btn.dataset.lift;
-        syncControlsFromState();
-        scheduleRebuild(true);
-      });
-    });
-
-    // Engraving layout
-    document.querySelectorAll('#engravingLayoutSwitcher .seg-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.engravingLayout = btn.dataset.layout;
         syncControlsFromState();
         scheduleRebuild(true);
       });
