@@ -1,0 +1,280 @@
+/* ============================================================================
+ * pricing.js — Cost, Margin, Profit & Client Quote Calculation Engine
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const STORAGE_KEY = 'wtg_dalmafence_pricing_v2';
+
+  const DEFAULT_PRICING = {
+    recipientEmail: 'dalmafence@gmail.com',
+    mailMode: 'php', // 'php' (web hosting api/send-quote.php) | 'formsubmit'
+    customEndpoint: 'api/send-quote.php',
+    adminPin: '1234',
+    currency: '€',
+    steelPricePerKg: 1.55,       // €/kg raw S235/S355 sheet steel
+    legTubePricePerKg: 1.85,     // €/kg structural SHS/RHS steel tube
+    footLevelingPrice: 14,       // €/pc heavy M20 leveling foot
+    footCastorPrice: 32,         // €/pc Ø100 industrial swivel castor with brake
+    footComboPrice: 48,          // €/pc Footmaster 2-in-1 wheel + leveling foot
+    wastePercent: 18,            // % nesting/kerf scrap factor
+    laserCutPerMeter8mm: 1.85,   // €/m baseline for 8mm steel (scales with thickness)
+    piercePerHole: 0.06,         // €/hole laser piercing cost
+    engravePerMeter: 0.45,       // €/m laser marking
+    setupAndPackFee: 35,         // € CAD prep, nesting & packaging
+    weldingBaseFee: 220,         // € base labor if "Gotov zavareni stol"
+    weldingPerKg: 0.45,          // €/kg handling/welding/grinding labor
+    marginPercent: 45,           // % markup on production cost
+    vatPercent: 25,              // % PDV (Croatia)
+    deliveryDaysKit: '5–7 radnih dana',
+    deliveryDaysWelded: '10–14 radnih dana',
+  };
+
+  function loadPricing() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return Object.assign({}, DEFAULT_PRICING);
+      return Object.assign({}, DEFAULT_PRICING, JSON.parse(raw));
+    } catch (e) {
+      return Object.assign({}, DEFAULT_PRICING);
+    }
+  }
+
+  function savePricing(pricing) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pricing));
+    } catch (e) {
+      // Ignore storage quota errors
+    }
+  }
+
+  function round2(n) {
+    return Math.round((Number(n) || 0) * 100) / 100;
+  }
+
+  /**
+   * Calculate full cost breakdown, profit margin, and client offer price
+   * buildOption: 'kit' (DIY rezani dijelovi) | 'welded' (Gotov zavareni stol)
+   */
+  function calculateQuote(model, pricingCfg, buildOption) {
+    const p = Object.assign({}, DEFAULT_PRICING, pricingCfg || {});
+    const m = model.metrics;
+    const t = model.dims.t;
+    const option = buildOption === 'welded' ? 'welded' : 'kit';
+
+    const tableSheetWeightKg = m.tableSheetWeightKg != null ? m.tableSheetWeightKg : (m.sheetWeightKg != null ? m.sheetWeightKg : m.totalWeightKg);
+    const sheetWeightKg = m.sheetWeightKg != null ? m.sheetWeightKg : m.totalWeightKg;
+    const legTubesWeightKg = m.legTubesTotalWeightKg || 0;
+    const netWeightKg = m.totalWeightKg;
+    const wasteFactor = 1 + (Number(p.wastePercent) || 0) / 100;
+    const tableGrossWeightKg = tableSheetWeightKg * wasteFactor;
+    const grossWeightKg = sheetWeightKg * wasteFactor;
+    const tableCutLengthM = (m.tableCutLengthMm != null ? m.tableCutLengthMm : m.totalCutLengthMm) / 1000;
+    const tableEngraveLengthM = (m.tableEngraveMm != null ? m.tableEngraveMm : m.totalEngraveMm) / 1000;
+    const tableHolesCount = m.tableHolesCount != null ? m.tableHolesCount : m.totalHolesCount;
+    const cutLengthM = m.totalCutLengthMm / 1000;
+    const engraveLengthM = m.totalEngraveMm / 1000;
+    const holesCount = m.totalHolesCount;
+
+    // Thickness multiplier for laser cutting speed (8mm = 1.0x)
+    const thicknessFactor = Math.max(0.55, Math.pow(t / 8, 0.85));
+    const effectiveCutRate = round2((Number(p.laserCutPerMeter8mm) || 0) * thicknessFactor);
+
+    // Leg tubes (included in steel price); castors & leveling feet are NOT included in price (visual idea only!)
+    const enableLegs = !!model.dims.enableLegs;
+    const legsCount = enableLegs ? (model.dims.totalLegsCount || 0) : 0;
+    const legFootType = model.dims.legFootType || 'combo';
+    const footUnitCost = 0; // Wheels & leveling feet excluded from price (idea/visualization only)
+    const legTubeRate = Number(p.legTubePricePerKg) || 1.85;
+
+    const steelRate = Number(p.steelPricePerKg) || 0;
+    const pierceRate = Number(p.piercePerHole) || 0;
+    const engraveRate = Number(p.engravePerMeter) || 0;
+    const marginPct = Math.max(0, Number(p.marginPercent) || 0);
+    const vatPct = Math.max(0, Number(p.vatPercent) || 0);
+
+    // Per-tool & total Accessories (Alati za pričvršćivanje) cost & client price breakdown
+    const accData = model.accessories || { catalogDetails: [], totalToolCount: 0, totalLaserParts: 0 };
+    const accessoriesBreakdown = [];
+    let accessoriesCost = 0;
+    const accUnitPriceNetMap = {};
+    const accUnitPriceGrossMap = {};
+
+    for (const item of (accData.catalogDetails || [])) {
+      const uMatCost = item.unitWeightKg * wasteFactor * steelRate;
+      const uCutCost = (item.unitCutLengthMm / 1000) * effectiveCutRate;
+      const uPierceCost = item.unitHolesCount * pierceRate;
+      const uCost = round2(uMatCost + uCutCost + uPierceCost);
+      const uPriceNet = round2(uCost * (1 + marginPct / 100));
+      const uPriceGross = round2(uPriceNet * (1 + vatPct / 100));
+      const lineCost = round2(uCost * item.qty);
+      const linePriceNet = round2(uPriceNet * item.qty);
+      const linePriceGross = round2(uPriceGross * item.qty);
+
+      accUnitPriceNetMap[item.id] = uPriceNet;
+      accUnitPriceGrossMap[item.id] = uPriceGross;
+      accessoriesCost = round2(accessoriesCost + lineCost);
+
+      accessoriesBreakdown.push({
+        id: item.id,
+        code: item.code,
+        kind: item.kind,
+        nameHr: item.nameHr,
+        nameEn: item.nameEn,
+        funcHr: item.funcHr,
+        funcEn: item.funcEn,
+        dimsText: item.dimsText,
+        subPartsPerTool: item.subPartsPerTool,
+        qty: item.qty,
+        unitWeightKg: round2(item.unitWeightKg),
+        totalWeightKg: round2(item.totalWeightKg),
+        unitCost: uCost,
+        unitPriceNet: uPriceNet,
+        unitPriceGross: uPriceGross,
+        lineCost,
+        linePriceNet,
+        linePriceGross,
+      });
+    }
+
+    // Compute live package totals (gross EUR) for Start / Pro / Master buttons
+    const packagePricesGross = {};
+    if (global.WTG && global.WTG.Accessories && global.WTG.Accessories.PACKAGES) {
+      const pkgs = global.WTG.Accessories.PACKAGES;
+      for (const pk of Object.keys(pkgs)) {
+        let sumG = 0;
+        const itemsMap = pkgs[pk].items || {};
+        for (const tid of Object.keys(itemsMap)) {
+          sumG += (accUnitPriceGrossMap[tid] || 0) * (itemsMap[tid] || 0);
+        }
+        packagePricesGross[pk] = round2(sumG);
+      }
+    }
+
+    // Individual production cost lines (Table lines separated cleanly from Accessories line!)
+    const materialCost = round2(tableGrossWeightKg * steelRate);
+    const legTubesCost = enableLegs ? round2(legTubesWeightKg * 1.08 * legTubeRate) : 0; // +8% saw-cut waste
+    const legHardwareCost = 0; // Excluded from price by Dalmafence policy (idea only)
+    const laserCutCost = round2(tableCutLengthM * effectiveCutRate);
+    const pierceCost = round2(tableHolesCount * pierceRate);
+    const engraveCost = round2(tableEngraveLengthM * engraveRate);
+    const setupCost = round2(Number(p.setupAndPackFee) || 0);
+    const weldingCost = option === 'welded'
+      ? round2((Number(p.weldingBaseFee) || 0) + (tableSheetWeightKg + legTubesWeightKg) * (Number(p.weldingPerKg) || 0))
+      : 0;
+
+    const totalCost = round2(materialCost + legTubesCost + legHardwareCost + laserCutCost + pierceCost + engraveCost + accessoriesCost + setupCost + weldingCost);
+    const profit = round2(totalCost * (marginPct / 100));
+    const priceNet = round2(totalCost + profit);
+    const vatAmount = round2(priceNet * (vatPct / 100));
+    const priceGross = round2(priceNet + vatAmount);
+    const profitMarginOnRevenuePct = priceNet > 0 ? round2((profit / priceNet) * 100) : 0;
+
+    const accessoriesPriceNet = round2(accessoriesCost * (1 + marginPct / 100));
+    const accessoriesPriceGross = round2(accessoriesPriceNet * (1 + vatPct / 100));
+
+    const nst = model.nesting || null;
+    const nestedSheetsCount = nst ? (nst.totalSheets || 0) : 0;
+    const nestedSheetAreaM2 = nst ? round2(nst.totalSheetAreaM2 || 0) : 0;
+    const nestedUtilPct = nst ? round2(nst.utilizationPct || 0) : 0;
+    const nestedScrapPct = nst ? round2(nst.scrapPct || 0) : 0;
+    const nestedSheetsSummary = nst && nst.totalSheets > 0
+      ? `${nst.totalSheets} kom: ${nst.formatSummary} (iskor. ${nst.utilizationPct.toFixed(1)}%)`
+      : '—';
+
+    const tn = model.tubeNesting || null;
+    const tubeBarsCount = tn ? (tn.totalBars || 0) : 0;
+    const tubeTotalStockM = tn ? round2(tn.totalStockM || 0) : 0;
+    const tubeUtilPct = tn ? round2(tn.utilizationPct || 0) : 0;
+    const tubeDeadZoneMm = tn ? (tn.deadZoneMm || 300) : 300;
+    const tubeNestingSummary = tn && tn.totalBars > 0
+      ? `${tn.formatSummary} (iskor. ${tn.utilizationPct.toFixed(1)}%, mrtva zona ${Math.round(tn.deadZoneMm / 10)} cm)`
+      : '—';
+
+    return {
+      buildOption: option,
+      currency: p.currency || '€',
+      nestedSheetsCount,
+      nestedSheetAreaM2,
+      nestedUtilPct,
+      nestedScrapPct,
+      nestedSheetsSummary,
+      tubeBarsCount,
+      tubeTotalStockM,
+      tubeUtilPct,
+      tubeDeadZoneMm,
+      tubeNestingSummary,
+      netWeightKg: round2(netWeightKg),
+      sheetWeightKg: round2(sheetWeightKg),
+      tableSheetWeightKg: round2(tableSheetWeightKg),
+      tableGrossWeightKg: round2(tableGrossWeightKg),
+      tableCutLengthM: round2(tableCutLengthM),
+      tableHolesCount,
+      tableEngraveLengthM: round2(tableEngraveLengthM),
+      legTubesWeightKg: round2(legTubesWeightKg),
+      grossWeightKg: round2(grossWeightKg),
+      accessoriesCount: accData.totalToolCount || 0,
+      accessoriesLaserParts: accData.totalLaserParts || 0,
+      accessoriesWeightKg: round2(m.accessoriesWeightKg || 0),
+      accessoriesCost,
+      accessoriesPriceNet,
+      accessoriesPriceGross,
+      accessoriesBreakdown,
+      packagePricesGross,
+      wastePercent: Number(p.wastePercent) || 0,
+      steelPricePerKg: Number(p.steelPricePerKg) || 0,
+      legTubePricePerKg: legTubeRate,
+      enableLegs,
+      legsCount,
+      legFootType,
+      footUnitCost,
+      cutLengthM: round2(cutLengthM),
+      effectiveCutRate,
+      holesCount,
+      piercePerHole: Number(p.piercePerHole) || 0,
+      engraveLengthM: round2(engraveLengthM),
+      engravePerMeter: Number(p.engravePerMeter) || 0,
+      materialCost,
+      legTubesCost,
+      legHardwareCost,
+      laserCutCost,
+      pierceCost,
+      engraveCost,
+      setupCost,
+      weldingCost,
+      totalCost,
+      marginPct,
+      profit,
+      profitMarginOnRevenuePct,
+      priceNet,
+      vatPct,
+      vatAmount,
+      priceGross,
+      deliveryEstimate: option === 'welded' ? p.deliveryDaysWelded : p.deliveryDaysKit,
+    };
+  }
+
+  function generateQuoteId() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const rnd = String(Math.floor(1000 + Math.random() * 9000));
+    return `DF-${y}${m}${day}-${rnd}`;
+  }
+
+  function fmtEur(val, currency) {
+    const c = currency || '€';
+    return `${Number(val || 0).toLocaleString('hr-HR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${c}`;
+  }
+
+  global.WTG = global.WTG || {};
+  global.WTG.Pricing = {
+    DEFAULT_PRICING,
+    loadPricing,
+    savePricing,
+    calculateQuote,
+    generateQuoteId,
+    fmtEur,
+  };
+})(window);

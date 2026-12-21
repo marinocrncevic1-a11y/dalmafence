@@ -1,0 +1,1759 @@
+/* ============================================================================
+ * app.js — Application State, UI Bindings, i18n, Share/Save/Load, Exports
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const { I18N, Geometry, DXF, Pricing, Excel, Mailer, View2D, ViewTubes, View3D } = global.WTG;
+
+  let state = JSON.parse(JSON.stringify(Geometry.DEFAULT_STATE));
+  state.buildOption = 'kit'; // 'kit' | 'welded'
+  let pricingCfg = Pricing.loadPricing();
+  let currentModel = null;
+  let currentQuote = null;
+  let activeQuoteId = Pricing.generateQuoteId();
+  let adminUnlocked = false;
+  let view2d = null;
+  let viewTubes = null;
+  let view3d = null;
+  let rebuildTimer = null;
+  let toastTimer = null;
+  let hasInitial3D = false;
+
+  const $ = (id) => document.getElementById(id);
+
+  function t(key, ...args) {
+    const dict = I18N.DICT[state.lang] || I18N.DICT.hr;
+    const val = dict[key];
+    return typeof val === 'function' ? val(...args) : (val || key);
+  }
+
+  function partFriendlyName(partId) {
+    if (partId === 'top') return t('partTop');
+    if (partId === 'long') return t('partLong');
+    if (partId === 'short') return t('partShort');
+    if (partId === 'long_rib') return t('partLongRib');
+    if (partId === 'short_rib') return t('partShortRib');
+    if (partId === 'leg_plate') return t('partLegPlate');
+    if (partId === 'leg_box_side') return t('partLegBoxSide');
+    if (partId === 'leg_box_bridge') return t('partLegBoxBridge');
+    if (partId === 'leg_foot_plate') return t('partLegFootPlate');
+    if (partId === 'castor_bracket') return t('partCastorBracket');
+    if (partId === 'castor_gusset') return t('partCastorGusset');
+    if (partId === 'leg_tube') return t('partLegTube');
+    return partId;
+  }
+
+  function showToast(msg) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  // ==========================================================================
+  // Apply translations to static DOM elements
+  // ==========================================================================
+  function applyI18n() {
+    document.documentElement.lang = state.lang;
+    $('btnLang').textContent = state.lang.toUpperCase();
+
+    document.querySelectorAll('[data-i18n]').forEach((node) => {
+      const key = node.getAttribute('data-i18n');
+      const val = t(key);
+      if (typeof val === 'string') node.textContent = val;
+    });
+
+    $('btnToolRuler').title = t('toolRulerTitle');
+    $('btnResetZoom2D').title = t('resetZoomTitle');
+    updateDynamicReadouts();
+  }
+
+  // ==========================================================================
+  // Sync controls from canonical `state` (converting mm -> active unit)
+  // ==========================================================================
+  function syncControlsFromState() {
+    const u = state.unit;
+    const uLbl = I18N.unitLabel(u);
+    const isIn = u === 'inch';
+    const d1 = isIn ? 3 : 1;
+    const d0 = isIn ? 2 : 0;
+
+    // Unit tags
+    $('dimUnitTag').textContent = `(${uLbl})`;
+    $('ribUnitTag').textContent = `(${uLbl})`;
+    $('sheetUnitTag').textContent = `(${uLbl})`;
+    $('tUnitTag').textContent = `(${uLbl})`;
+    $('twUnitTag').textContent = `(${uLbl})`;
+    $('cUnitTag').textContent = `(${uLbl})`;
+    $('relUnitTag').textContent = `(${uLbl})`;
+    $('ltwUnitTag').textContent = `(${uLbl})`;
+    $('ltdUnitTag').textContent = `(${uLbl})`;
+    $('lttUnitTag').textContent = `(${uLbl})`;
+    $('lpsUnitTag').textContent = `(${uLbl})`;
+    $('whUnitTag').textContent = `(${uLbl})`;
+    if ($('lfhUnitTag')) $('lfhUnitTag').textContent = `(${uLbl})`;
+    if ($('chUnitTag')) $('chUnitTag').textContent = `(${uLbl})`;
+    document.querySelectorAll('[data-unit-lbl]').forEach(el => { el.textContent = uLbl; });
+
+    // Unit switcher buttons
+    document.querySelectorAll('#unitSwitcher .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.unit === u);
+    });
+
+    // Presets
+    document.querySelectorAll('#fixturePresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.preset === state.fixturePreset);
+    });
+
+    // Fixture numeric inputs
+    const setNum = (id, mmVal, dec, stepMm, stepIn) => {
+      const inp = $(id);
+      if (!inp) return;
+      inp.step = isIn ? stepIn : stepMm;
+      inp.value = I18N.fmtNum(mmVal, u, dec);
+    };
+
+    setNum('inpHoleDia', state.holeDiameter, isIn ? 3 : 1, 1, 0.05);
+    setNum('inpPitch', state.pitch, isIn ? 3 : 1, 5, 0.25);
+    setNum('inpMargin', state.margin, isIn ? 3 : 1, 5, 0.25);
+
+    // Hole pattern
+    document.querySelectorAll('#holePatternSwitcher .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.pattern === state.holePattern);
+    });
+
+    // Standard Siegmund Table Size pills
+    document.querySelectorAll('#tableSizePresets .size-pill').forEach(b => {
+      const match = Number(b.dataset.l) === Number(state.length) && Number(b.dataset.w) === Number(state.width);
+      b.classList.toggle('active', match);
+    });
+
+    $('chkSkirtHoles').checked = !!state.enableSkirtHoles;
+    $('chkEngraving').checked = !!state.enableEngraving;
+    $('engravingBox').style.display = state.enableEngraving ? 'block' : 'none';
+    document.querySelectorAll('#engravingLayoutSwitcher .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.layout === state.engravingLayout);
+    });
+    $('chkNameEngraving').checked = !!state.enableNameEngraving;
+
+    // Sliders + direct editable millimeter inputs (internal values in mm, synced both ways!)
+    $('rngLength').value = state.length;
+    setNum('inpLength', state.length, d0, 100, 1);
+    $('rngWidth').value = state.width;
+    setNum('inpWidth', state.width, d0, 100, 1);
+    $('rngHeight').value = state.skirtHeight;
+    setNum('inpHeight', state.skirtHeight, d0, 50, 1);
+
+    // Ribs
+    $('chkEnableRibs').checked = !!state.enableRibs;
+    $('ribsOptionsBox').style.display = state.enableRibs ? 'block' : 'none';
+    if ($('chkRibTruss')) $('chkRibTruss').checked = state.enableRibTruss !== false;
+    $('rngRibSpacing').value = state.ribSpacing;
+    setNum('inpRibSpacing', state.ribSpacing, d0, 50, 1);
+
+    // Tabs & Slots
+    setNum('inpThickness', state.metalThickness, isIn ? 3 : 1, 1, 0.01);
+    setNum('inpTabWidth', state.tabWidth, isIn ? 2 : 0, 5, 0.25);
+    setNum('inpClearance', state.jointClearance, isIn ? 3 : 2, 0.05, 0.002);
+    $('maxClearanceHint').textContent = t('maxClearance', I18N.fmtNum(2.5, u, isIn ? 3 : 1), uLbl);
+
+    $('chkRelief').checked = !!state.enableRelief;
+    $('reliefBox').style.display = state.enableRelief ? 'block' : 'none';
+    $('rngReliefDia').value = state.reliefDiameter;
+    setNum('inpReliefDia', state.reliefDiameter, d1, 0.5, 0.02);
+
+    // Ergonomics
+    $('chkLegMounts').checked = !!state.enableLegMounts;
+    $('legMountsBox').style.display = state.enableLegMounts ? 'block' : 'none';
+    setNum('inpBoltSize', state.boltSize, isIn ? 3 : 0, 1, 0.0625);
+    setNum('inpLegPatX', state.legPatternX, isIn ? 3 : 0, 5, 0.25);
+    setNum('inpLegPatY', state.legPatternY, isIn ? 3 : 0, 5, 0.25);
+    $('selLegCols').value = String(state.legHolesPerRow);
+    $('selLegRows').value = String(state.legRows);
+    setNum('inpLegFromEdge', state.legFromEdge, isIn ? 3 : 0, 5, 0.25);
+    setNum('inpLegFromBottom', state.legFromBottom, isIn ? 3 : 0, 5, 0.25);
+    $('chkLiftingHoles').checked = !!state.enableLiftingHoles;
+
+    // Bottom Leg Plates (with tube cutout + tolerance)
+    $('chkLegPlates').checked = state.enableLegPlates !== false;
+    $('legPlatesBox').style.display = state.enableLegPlates !== false ? 'block' : 'none';
+    document.querySelectorAll('#legTubePresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.tube === (state.legTubePreset || '80x80'));
+    });
+    setNum('inpLegTubeW', state.legTubeW || 80, isIn ? 3 : 0, 5, 0.25);
+    setNum('inpLegTubeD', state.legTubeD || 80, isIn ? 3 : 0, 5, 0.25);
+    setNum('inpLegTubeTol', state.legTubeTolerance != null ? state.legTubeTolerance : 1.0, isIn ? 3 : 1, 0.1, 0.005);
+    setNum('inpLegPlateSize', state.legPlateSize || 160, isIn ? 2 : 0, 10, 0.5);
+
+    // Square Leg Tubes + Feet / Castors / 2-in-1 Combo
+    $('chkEnableLegs').checked = state.enableLegs !== false;
+    $('legTubesBox').style.display = state.enableLegs !== false ? 'block' : 'none';
+    $('rngWorkHeight').value = state.tableWorkHeight || 850;
+    setNum('inpWorkHeight', state.tableWorkHeight || 850, d0, 50, 1);
+    $('selTubeWall').value = String(state.legTubeWall || 4);
+    const footMode = state.legFootType || 'combo';
+    document.querySelectorAll('#legFootTypeSwitcher .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.foot === footMode);
+    });
+    setNum('inpLevelingFootH', state.levelingFootHeight != null ? state.levelingFootHeight : 65, isIn ? 2 : 0, 5, 0.25);
+    setNum('inpCastorH', state.castorHeight != null ? state.castorHeight : 135, isIn ? 2 : 0, 5, 0.25);
+    if ($('fieldLevelingH')) $('fieldLevelingH').style.opacity = footMode === 'castor' ? '0.45' : '1';
+    if ($('fieldCastorH')) $('fieldCastorH').style.opacity = footMode === 'leveling' ? '0.45' : '1';
+    const isCombo = footMode === 'combo';
+    $('comboLiftBox').style.display = isCombo ? 'block' : 'none';
+    document.querySelectorAll('#comboLiftSwitcher .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.lift === (state.comboLiftMode || 'feet'));
+    });
+
+    // 3D Viz
+    $('rngExploded').value = state.exploded;
+    $('valExploded').textContent = `${state.exploded}%`;
+    $('chkShowDims').checked = !!state.showDimensions;
+    $('chkRenderHoles3D').checked = !!state.renderHoles3D;
+    $('chkHighlight3D').checked = !!state.highlightParts3D;
+
+    // Portrait Sheet Nesting Format, Custom Stock Inventory & Cutting Gap
+    const activeFmt = state.sheetFormat || 'auto';
+    document.querySelectorAll('#sheetFormatPresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.sheet === activeFmt);
+    });
+    if ($('btnSheetCustomStock')) {
+      $('btnSheetCustomStock').classList.toggle('active', activeFmt === 'custom');
+    }
+    if ($('customSheetsBox')) {
+      $('customSheetsBox').style.display = activeFmt === 'custom' ? 'block' : 'none';
+    }
+    renderCustomSheetsList();
+    const gapEl = $('inpNestGap');
+    if (gapEl) gapEl.value = String(state.nestGap != null ? state.nestGap : 8);
+
+    // Tube Laser Nesting controls (3 m / 6 m + 30 cm chuck dead zone)
+    const activeBar = state.tubeBarFormat || 'auto';
+    document.querySelectorAll('#tubeBarPresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.bar === activeBar);
+    });
+    if ($('inpTubeDeadZone')) $('inpTubeDeadZone').value = String(state.tubeDeadZone != null ? state.tubeDeadZone : 300);
+    if ($('inpTubeKerf')) $('inpTubeKerf').value = String(state.tubeKerf != null ? state.tubeKerf : 5);
+
+    updateDynamicReadouts();
+  }
+
+  function updateDynamicReadouts() {
+    const u = state.unit;
+    const uLbl = I18N.unitLabel(u);
+    const dec = u === 'inch' ? 3 : 0;
+
+    $('maxClearanceHint').textContent = t('maxClearance', I18N.fmtNum(2.5, u, u === 'inch' ? 3 : 1), uLbl);
+
+    $('gridSummaryText').textContent = t(
+      'gridSummary',
+      I18N.fmtNum(state.holeDiameter, u, u === 'inch' ? 3 : 1),
+      I18N.fmtNum(state.pitch, u, dec),
+      I18N.fmtNum(state.margin, u, dec),
+      uLbl
+    );
+
+    // Pattern contextual note (Siegmund Diagonal / Staggered)
+    const patNote = $('patternNote');
+    if (state.holePattern === 'diagonal') {
+      const diagPitch = (Number(state.pitch) || 50) * Math.SQRT1_2;
+      patNote.textContent = t(
+        'diagonalNote',
+        I18N.fmtNum(state.pitch, u, dec),
+        I18N.fmtNum(diagPitch, u, u === 'inch' ? 2 : 1),
+        uLbl
+      );
+      patNote.style.display = 'block';
+    } else if (state.holePattern === 'staggered') {
+      patNote.textContent = t('staggeredNote');
+      patNote.style.display = 'block';
+    } else {
+      patNote.style.display = 'none';
+    }
+
+    const autoBolt = Geometry.calcBoltClearanceHole(state.boltSize);
+    $('valAutoBoltHole').textContent = `${I18N.fmtNum(autoBolt, u, u === 'inch' ? 3 : 1)} ${uLbl}`;
+
+    const perCorner = (parseInt(state.legHolesPerRow, 10) || 2) * (parseInt(state.legRows, 10) || 2);
+    const minSp = Math.round(state.boltSize * 1.5);
+    $('legMountHint').textContent = t(
+      'legMountHint',
+      perCorner,
+      Math.round(state.boltSize),
+      I18N.fmtNum(minSp, u, u === 'inch' ? 2 : 0),
+      uLbl
+    );
+
+    // Leg plate tube cutout live summary + optimal leg span readout
+    const tw = Number(state.legTubeW) || 80;
+    const td = Number(state.legTubeD) || 80;
+    const tol = Number(state.legTubeTolerance) || 0;
+    const dTol = u === 'inch' ? 3 : 1;
+    const effPl = currentModel && currentModel.dims ? currentModel.dims.legPlateSize : (Number(state.legPlateSize) || 160);
+    $('legCutoutSummaryText').textContent = t(
+      'legCutoutSummary',
+      I18N.fmtNum(tw + tol, u, dTol),
+      I18N.fmtNum(td + tol, u, dTol),
+      I18N.fmtNum(tw, u, dec),
+      I18N.fmtNum(td, u, dec),
+      I18N.fmtNum(tol, u, dTol),
+      I18N.fmtDim(effPl, u),
+      uLbl
+    );
+
+    const lpSize = Math.max(Math.max(tw + tol, td + tol) + 30, Number(state.legPlateSize) || 160);
+    const tMm = Number(state.metalThickness) || 8;
+    const recPairs = Geometry.recommendLegPairs(state.length, tMm, state.skirtHeight, lpSize);
+    const maxPairs = Math.max(2, Math.min(6, Math.floor((state.length - 2 * tMm) / (lpSize + 60))));
+    const actPairs = Math.max(2, Math.min(maxPairs, state.legAutoMode ? recPairs : (parseInt(state.legPairs, 10) || 2)));
+    const totalLegs = actPairs * 2;
+    const recLegs = recPairs * 2;
+    const cornerX = Math.max(0, state.length / 2 - tMm - lpSize / 2);
+    const maxSpanMm = Math.round((2 * cornerX) / Math.max(1, actPairs - 1));
+
+    $('valLegCount').textContent = `${totalLegs} ${t('pcs')} (${actPairs}×2)`;
+    $('btnLegMinus').disabled = actPairs <= 2;
+    $('btnLegPlus').disabled = actPairs >= maxPairs;
+    $('btnLegAuto').classList.toggle('active-auto', !!state.legAutoMode);
+
+    // Per-axis Long & Short Rib counts readout & stepper bounds
+    if (currentModel && currentModel.ribPositions && $('valLongRibCount')) {
+      const rp = currentModel.ribPositions;
+      const nL = rp.longRibYs ? rp.longRibYs.length : 0;
+      const nS = rp.shortRibXs ? rp.shortRibXs.length : 0;
+      const maxL = rp.maxLongRibs != null ? rp.maxLongRibs : 12;
+      const maxS = rp.maxShortRibs != null ? rp.maxShortRibs : 18;
+      const bothAuto = state.longRibAuto !== false && state.shortRibAuto !== false;
+
+      $('valLongRibCount').textContent = `${nL} ${t('pcs')}${state.longRibAuto === false ? '' : ' (auto)'}`;
+      $('valShortRibCount').textContent = `${nS} ${t('pcs')}${state.shortRibAuto === false ? '' : ' (auto)'}`;
+      $('btnLongRibMinus').disabled = nL <= 0;
+      $('btnLongRibPlus').disabled = nL >= maxL;
+      $('btnShortRibMinus').disabled = nS <= 0;
+      $('btnShortRibPlus').disabled = nS >= maxS;
+      $('btnRibsAuto').classList.toggle('active-auto', bothAuto);
+      if ($('ribCountHint')) {
+        $('ribCountHint').textContent = bothAuto
+          ? t('ribCountHintAuto', nL, nS)
+          : t('ribCountHintManual', nL, nS);
+      }
+    }
+
+    const spanEl = $('legSpanHint');
+    spanEl.className = totalLegs < recLegs ? 'leg-span-hint warn' : 'leg-span-hint ok';
+    spanEl.textContent = t('legSpanHint', totalLegs, recLegs, I18N.fmtDim(maxSpanMm, u), uLbl);
+
+    // Leg Tube Cut-List summary
+    const footType = state.legFootType || 'combo';
+    const footLbl = footType === 'castor'
+      ? t('footCastor')
+      : (footType === 'combo' ? t('footCombo') : t('footLeveling'));
+    const cutLen = currentModel && currentModel.dims ? currentModel.dims.legTubeCutLength : 715;
+    $('legCutListText').textContent = t(
+      'legCutListSummary',
+      totalLegs,
+      Math.round(tw),
+      Math.round(td),
+      state.legTubeWall || 4,
+      I18N.fmtDim(cutLen, u),
+      footLbl,
+      uLbl
+    );
+  }
+
+  // ==========================================================================
+  // Rebuild Model & Update 2D, 3D, Production Stats
+  // ==========================================================================
+  function scheduleRebuild(immediate) {
+    clearTimeout(rebuildTimer);
+    if (immediate) {
+      rebuildAll();
+    } else {
+      rebuildTimer = setTimeout(rebuildAll, 45);
+    }
+  }
+
+  function rebuildAll(forceFit2D) {
+    currentModel = Geometry.generateModel(state);
+
+    // Update 2D Viewport & Tube Laser Nesting Viewport
+    view2d.render(currentModel, !!forceFit2D);
+    if (viewTubes) viewTubes.render(currentModel);
+
+    // Update 2D Bounding Box button
+    const u = state.unit;
+    const uLbl = I18N.unitLabel(u);
+    const nst = currentModel.nesting;
+    const bw = I18N.fmtDim(currentModel.layoutBounds.width, u);
+    const bh = I18N.fmtDim(currentModel.layoutBounds.height, u);
+    $('layoutBoundsText').textContent = nst && nst.totalSheets > 0
+      ? `${nst.totalSheets}× lim • ${nst.utilizationPct.toFixed(1)}%`
+      : `${bw} × ${bh} ${uLbl}`;
+
+    // Update Production Estimate Card
+    const m = currentModel.metrics;
+    $('statWeight').textContent = I18N.fmtWeight(m.totalWeightKg, u);
+    $('statCutLen').textContent = I18N.fmtLengthLong(m.totalCutLengthMm, u);
+    $('statHoles').textContent = String(m.totalHolesCount);
+    $('statEngrave').textContent = I18N.fmtLengthLong(m.totalEngraveMm, u);
+
+    // Portrait Nesting Summary & Fit Status
+    const nestBox = $('sheetNestSummary');
+    if (nestBox && nst) {
+      if (nst.totalSheets > 0) {
+        nestBox.textContent = t(
+          'nestSummaryLine',
+          nst.totalSheets,
+          nst.formatSummary,
+          nst.totalSheetAreaM2.toFixed(2),
+          nst.utilizationPct.toFixed(1),
+          nst.scrapPct.toFixed(1)
+        );
+      } else {
+        nestBox.textContent = '—';
+      }
+    }
+
+    const stEl = $('sheetStatus');
+    if (m.nonFittingParts.length === 0) {
+      stEl.className = 'sheet-status ok';
+      stEl.textContent = `✓ ${t('allPartsFit')}`;
+    } else if (nst && nst.isCustomStock) {
+      stEl.className = 'sheet-status warn';
+      stEl.textContent = `⚠ ${t('notEnoughStock', nst.unplacedCount || m.nonFittingParts.length)}`;
+    } else {
+      stEl.className = 'sheet-status warn';
+      const names = m.nonFittingParts
+        .map(p => `${p.codeName} (${I18N.fmtDim(p.width, u)}×${I18N.fmtDim(p.height, u)})`)
+        .join(', ');
+      stEl.textContent = `⚠ ${t('doesNotFit')} ${names}`;
+    }
+
+    // Tube Laser Nesting sidebar summary
+    const tnBox = $('tubeNestCardBox');
+    const tnSum = $('tubeNestSummary');
+    const tn = currentModel.tubeNesting;
+    if (tnBox && tnSum) {
+      tnBox.style.display = currentModel.dims.enableLegs ? 'block' : 'none';
+      if (tn && tn.totalBars > 0) {
+        tnSum.textContent = t(
+          'tubeSummaryLine',
+          tn.formatSummary,
+          tn.totalStockM.toFixed(1),
+          tn.utilizationPct.toFixed(1),
+          (tn.deadZoneMm / 10).toFixed(0),
+          Math.round(tn.totalRemnantMm)
+        );
+      } else {
+        tnSum.textContent = '—';
+      }
+    }
+
+    // BOM Table (Table sheet parts + square leg tubes; Accessories shown in their own dedicated table!)
+    const tbody = $('bomTableBody');
+    tbody.innerHTML = '';
+    const tblParts = currentModel.tableParts || currentModel.parts.filter(p => !p.isAccessory);
+    for (const p of tblParts) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${p.codeName}</td>
+        <td>×${p.qty}</td>
+        <td>${I18N.fmtDim(p.width, u)}×${I18N.fmtDim(p.height, u)}</td>
+        <td>${I18N.fmtWeight(p.totalWeightKg, u)}</td>
+      `;
+      tbody.appendChild(tr);
+    }
+    if (currentModel.dims.enableLegs) {
+      const d = currentModel.dims;
+      const trTube = document.createElement('tr');
+      trTube.innerHTML = `
+        <td>CIJEV ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall}</td>
+        <td>×${d.totalLegsCount}</td>
+        <td>L=${I18N.fmtDim(d.legTubeCutLength, u)}</td>
+        <td>${I18N.fmtWeight(currentModel.metrics.legTubesTotalWeightKg, u)}</td>
+      `;
+      tbody.appendChild(trTube);
+    }
+
+    // Dedicated Accessories BOM Table inside Production Estimate
+    const accDet = $('accBomDetails');
+    const accTbody = $('accBomTableBody');
+    const accInfo = currentModel.accessories;
+    if (accDet && accTbody && accInfo) {
+      const selAcc = (accInfo.catalogDetails || []).filter(a => a.qty > 0);
+      if (selAcc.length > 0) {
+        accDet.style.display = 'block';
+        $('accBomSummary').textContent = `${t('accBomToggle')} (${accInfo.totalToolCount} ${t('pcs')}, ${accInfo.totalLaserParts} laser dij.)`;
+        accTbody.innerHTML = '';
+        for (const a of selAcc) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>[${a.code}] ${state.lang === 'en' ? a.nameEn : a.nameHr}</td>
+            <td>×${a.qty}</td>
+            <td>${a.dimsText}</td>
+            <td>${I18N.fmtWeight(a.totalWeightKg, u)}</td>
+          `;
+          accTbody.appendChild(tr);
+        }
+      } else {
+        accDet.style.display = 'none';
+      }
+    }
+
+    // Recalculate Live Client Quote, Leg Alignment Readout & Admin Profit KPIs
+    updateDynamicReadouts();
+    updateQuoteDisplay();
+
+    // Update 3D Assembly (rebuild immediately if in 3D mode, or mark dirty)
+    if (state.viewMode === '3d') {
+      view3d.buildAssembly(currentModel, !hasInitial3D);
+      hasInitial3D = true;
+    } else {
+      view3d._dirty = true;
+    }
+  }
+
+  // ==========================================================================
+  // Live Quote & Admin Cost/Profit Update
+  // ==========================================================================
+  function updateQuoteDisplay() {
+    if (!currentModel) return;
+    currentQuote = Pricing.calculateQuote(currentModel, pricingCfg, state.buildOption || 'kit');
+    const q = currentQuote;
+
+    document.querySelectorAll('#buildOptionSwitcher .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.build === q.buildOption);
+    });
+
+    $('qPriceNet').textContent = Pricing.fmtEur(q.priceNet, q.currency);
+    $('qVatLabel').textContent = state.lang === 'en' ? `VAT (${q.vatPct}%)` : `PDV (${q.vatPct}%)`;
+    $('qVatAmount').textContent = Pricing.fmtEur(q.vatAmount, q.currency);
+    $('qPriceGross').textContent = Pricing.fmtEur(q.priceGross, q.currency);
+    $('qDelivery').textContent = q.deliveryEstimate;
+    $('footerPriceGross').textContent = Pricing.fmtEur(q.priceGross, q.currency);
+
+    // Accessories row in sidebar quote card
+    const qAccRow = $('qAccRow');
+    if (qAccRow) {
+      if (q.accessoriesCount > 0) {
+        qAccRow.style.display = 'flex';
+        $('qAccLabel').textContent = state.lang === 'en'
+          ? `Clamping tools (${q.accessoriesCount} pcs, incl. VAT)`
+          : `Alati za pričvršćivanje (${q.accessoriesCount} kom, s PDV)`;
+        $('qAccAmount').textContent = Pricing.fmtEur(q.accessoriesPriceGross, q.currency);
+      } else {
+        qAccRow.style.display = 'none';
+      }
+    }
+
+    renderAccessoriesUI();
+
+    if (adminUnlocked) {
+      updateAdminKpis();
+    }
+  }
+
+  function setAccessoryQty(toolId, deltaOrExact, isExact) {
+    if (!state.accessories || typeof state.accessories !== 'object') {
+      state.accessories = {};
+    }
+    const cur = Math.max(0, parseInt(state.accessories[toolId], 10) || 0);
+    const next = isExact ? Math.max(0, Math.min(50, parseInt(deltaOrExact, 10) || 0)) : Math.max(0, Math.min(50, cur + deltaOrExact));
+    state.accessories[toolId] = next;
+    scheduleRebuild(true);
+  }
+
+  function renderCustomSheetsList() {
+    const listEl = $('customSheetsList');
+    if (!listEl) return;
+    if (!Array.isArray(state.customSheets) || state.customSheets.length === 0) {
+      state.customSheets = [
+        { w: 1000, h: 2000, qty: 2 },
+        { w: 1250, h: 2500, qty: 2 },
+        { w: 1500, h: 3000, qty: 1 },
+      ];
+    }
+    listEl.innerHTML = '';
+    state.customSheets.forEach((row, idx) => {
+      const div = document.createElement('div');
+      div.className = 'cs-row';
+      div.innerHTML = `
+        <input type="number" class="cs-dim-inp" data-cs-w="${idx}" value="${Math.round(row.w)}" min="200" max="6000" step="50" title="Širina (mm)" />
+        <span class="cs-x">×</span>
+        <input type="number" class="cs-dim-inp" data-cs-h="${idx}" value="${Math.round(row.h)}" min="200" max="6000" step="50" title="Visina (mm)" />
+        <input type="number" class="cs-qty-inp" data-cs-q="${idx}" value="${row.qty}" min="0" max="30" step="1" title="Broj komada na zalihi" />
+        <button type="button" class="cs-del-btn" data-cs-del="${idx}" title="Ukloni">×</button>
+      `;
+      listEl.appendChild(div);
+    });
+  }
+
+  function applyAccessoryPackage(pkgId) {
+    const Acc = global.WTG && global.WTG.Accessories;
+    if (!Acc || !Acc.PACKAGES[pkgId]) return;
+    const next = Acc.getDefaultQuantities();
+    const items = Acc.PACKAGES[pkgId].items || {};
+    for (const k of Object.keys(items)) {
+      next[k] = items[k];
+    }
+    state.accessories = next;
+    rebuildAll(true);
+  }
+
+  function renderAccessoriesUI() {
+    if (!currentModel || !currentQuote) return;
+    const q = currentQuote;
+    const acc = currentModel.accessories || { activePackage: 'none', totalToolCount: 0, totalLaserParts: 0 };
+    const isEn = state.lang === 'en';
+    const d = currentModel.dims;
+
+    // Active package pills (sidebar + modal)
+    document.querySelectorAll('#accPackagePresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.pkg === acc.activePackage);
+    });
+    document.querySelectorAll('#modalAccPkgGrid .acc-pkg-card').forEach(b => {
+      b.classList.toggle('active', b.dataset.pkg === acc.activePackage);
+    });
+
+    // Update live package EUR prices in modal
+    const pkgPrices = q.packagePricesGross || {};
+    for (const pk of ['none', 'starter', 'pro', 'master']) {
+      const el = $(`pkgPrice_${pk}`);
+      if (el) el.textContent = Pricing.fmtEur(pkgPrices[pk] || 0, q.currency);
+    }
+
+    // Badge & summary strip in sidebar
+    const badge = $('accCountBadge');
+    if (badge) badge.textContent = `${q.accessoriesCount} ${t('pcs')}`;
+    const infoEl = $('accSummaryInfo');
+    const priceEl = $('accSummaryPrice');
+    if (infoEl && priceEl) {
+      if (q.accessoriesCount > 0) {
+        infoEl.textContent = isEn
+          ? `${q.accessoriesCount} tools (${q.accessoriesLaserParts} laser parts) • ${q.accessoriesWeightKg.toFixed(1)} kg`
+          : `${q.accessoriesCount} alata (${q.accessoriesLaserParts} laser dij.) • ${q.accessoriesWeightKg.toFixed(1)} kg`;
+        priceEl.textContent = `+${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)}`;
+      } else {
+        infoEl.textContent = isEn
+          ? 'Pick a package or add individual tools'
+          : 'Odaberite paket ili dodajte pojedinačne alate';
+        priceEl.textContent = Pricing.fmtEur(0, q.currency);
+      }
+    }
+
+    // Sidebar inline mini-table
+    const miniTbody = $('sidebarAccTableBody');
+    if (miniTbody) {
+      miniTbody.innerHTML = '';
+      for (const item of (q.accessoriesBreakdown || [])) {
+        const tr = document.createElement('tr');
+        if (item.qty > 0) tr.className = 'has-qty';
+        const tag = item.kind === '3d'
+          ? '<span class="acc-tag acc-tag-3d">3D spoj</span>'
+          : '<span class="acc-tag acc-tag-flat">Ravni</span>';
+        tr.innerHTML = `
+          <td>
+            <div class="acc-mini-name">${isEn ? item.nameEn : item.nameHr}${tag}</div>
+            <div class="acc-mini-sub">${item.dimsText} • ${Pricing.fmtEur(item.unitPriceGross, q.currency)}</div>
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <div class="acc-qty-ctrl">
+              <button type="button" class="acc-qty-btn" data-acc-dec="${item.id}" title="-1">−</button>
+              <span class="acc-qty-val">${item.qty}</span>
+              <button type="button" class="acc-qty-btn" data-acc-inc="${item.id}" title="+1">+</button>
+            </div>
+          </td>
+        `;
+        miniTbody.appendChild(tr);
+      }
+    }
+
+    // Modal full detailed table
+    const modalSub = $('accModalSub');
+    if (modalSub) {
+      modalSub.textContent = isEn
+        ? `All tools use exact table thickness t=${d.t} mm, clearance ${d.c} mm & ${currentModel.cfg.fixturePreset} (Ø${currentModel.cfg.holeDiameter}) holes — auto-nested onto sheets.`
+        : `Svi alati koriste točnu debljinu lima stola t=${d.t} mm, zazor ${d.c} mm i ${currentModel.cfg.fixturePreset} (Ø${currentModel.cfg.holeDiameter}) rupe — automatski se slažu na limove.`;
+    }
+    const fullTbody = $('modalAccTableBody');
+    if (fullTbody) {
+      fullTbody.innerHTML = '';
+      for (const item of (q.accessoriesBreakdown || [])) {
+        const tr = document.createElement('tr');
+        if (item.qty > 0) tr.className = 'has-qty';
+        const tag = item.kind === '3d'
+          ? `<span class="acc-tag acc-tag-3d">3D zupci (${item.subPartsPerTool} dij.)</span>`
+          : '<span class="acc-tag acc-tag-flat">Ravni (1 dio)</span>';
+        tr.innerHTML = `
+          <td><strong>${item.code}</strong></td>
+          <td>
+            <div><strong>${isEn ? item.nameEn : item.nameHr}</strong> ${tag}</div>
+            <div class="acc-full-func">${isEn ? item.funcEn : item.funcHr}</div>
+          </td>
+          <td style="font-family:var(--font-mono);font-size:11.5px;white-space:nowrap;">${item.dimsText}</td>
+          <td class="num">${item.unitWeightKg.toFixed(2)} kg</td>
+          <td class="num">${Pricing.fmtEur(item.unitPriceGross, q.currency)}</td>
+          <td class="ctr">
+            <div class="acc-qty-ctrl">
+              <button type="button" class="acc-qty-btn" data-acc-dec="${item.id}">−</button>
+              <span class="acc-qty-val">${item.qty}</span>
+              <button type="button" class="acc-qty-btn" data-acc-inc="${item.id}">+</button>
+            </div>
+          </td>
+          <td class="num"><strong>${Pricing.fmtEur(item.linePriceGross, q.currency)}</strong></td>
+        `;
+        fullTbody.appendChild(tr);
+      }
+    }
+    const modalTotals = $('modalAccTotals');
+    if (modalTotals) {
+      modalTotals.textContent = isEn
+        ? `Total: ${q.accessoriesCount} tools (${q.accessoriesLaserParts} laser parts) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (incl. VAT)`
+        : `Ukupno: ${q.accessoriesCount} alata (${q.accessoriesLaserParts} laser dijelova) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (s PDV-om)`;
+    }
+  }
+
+  function updateAdminKpis() {
+    if (!currentQuote) return;
+    const q = currentQuote;
+    $('admTotalCost').textContent = Pricing.fmtEur(q.totalCost, q.currency);
+    $('admCostDetail').textContent = `Lim ${q.materialCost.toFixed(0)}€ + Cijevi ${q.legTubesCost.toFixed(0)}€ + Laser ${(q.laserCutCost + q.pierceCost + q.engraveCost).toFixed(0)}€ + Pribor ${(q.accessoriesCost || 0).toFixed(0)}€`;
+    $('admProfit').textContent = Pricing.fmtEur(q.profit, q.currency);
+    $('admMarginInfo').textContent = `Marža ${q.marginPct}% na trošak (${q.profitMarginOnRevenuePct}% udio)`;
+    $('admOfferNet').textContent = Pricing.fmtEur(q.priceNet, q.currency);
+    $('admOfferGross').textContent = `S PDV-om (${q.vatPct}%): ${Pricing.fmtEur(q.priceGross, q.currency)}`;
+  }
+
+  function openQuoteModal(triggerPrint) {
+    if (!currentModel || !currentQuote) return;
+    activeQuoteId = Pricing.generateQuoteId();
+    const q = currentQuote;
+    const d = currentModel.dims;
+    const buildLabel = q.buildOption === 'welded'
+      ? (state.lang === 'en' ? 'Fully Welded Table' : 'Gotov zavareni stol')
+      : (state.lang === 'en' ? 'DIY Kit (cut parts)' : 'DIY Kit (rezani dijelovi)');
+
+    $('mQuoteId').textContent = activeQuoteId;
+    $('mQuoteDate').textContent = new Date().toLocaleDateString('hr-HR');
+    const footLabel = d.enableLegs
+      ? `${d.totalLegsCount}× cijev ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm (priprema za ${d.legFootType === 'castor' ? t('footCastor') : (d.legFootType === 'combo' ? t('footCombo') : t('footLeveling'))})`
+      : 'Bez nogu';
+    const accRowHtml = q.accessoriesCount > 0
+      ? `<div><span>Alati za pričvršćivanje:</span><strong>${q.accessoriesCount} kom (${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)})</strong></div>`
+      : '';
+    $('mQuoteSpecs').innerHTML = `
+      <div><span>Dimenzije:</span><strong>${d.L} × ${d.W} × ${d.H} mm</strong></div>
+      <div><span>Radna visina / lim:</span><strong>${d.enableLegs ? d.tableWorkHeight + ' mm' : d.H + ' mm'} / ${d.t} mm</strong></div>
+      <div><span>Sustav rupa:</span><strong>${currentModel.cfg.fixturePreset} (Ø${currentModel.cfg.holeDiameter}/${currentModel.cfg.pitch}mm)</strong></div>
+      <div><span>Izvedba:</span><strong>${buildLabel}</strong></div>
+      <div><span>Noge i oslonac:</span><strong>${footLabel}</strong></div>
+      ${accRowHtml}
+      <div><span>Ukupna masa:</span><strong>${q.netWeightKg.toFixed(1)} kg</strong></div>
+    `;
+    $('mNetPrice').textContent = Pricing.fmtEur(q.priceNet, q.currency);
+    $('mVatLbl').textContent = state.lang === 'en' ? `VAT (${q.vatPct}%)` : `PDV (${q.vatPct}%)`;
+    $('mVatPrice').textContent = Pricing.fmtEur(q.vatAmount, q.currency);
+    $('mGrossPrice').textContent = Pricing.fmtEur(q.priceGross, q.currency);
+
+    $('mailErrorBox').style.display = 'none';
+    $('mailSuccessBox').style.display = 'none';
+    $('quoteForm').style.display = 'block';
+    $('quoteModal').style.display = 'flex';
+
+    if (triggerPrint) {
+      setTimeout(() => window.print(), 120);
+    }
+  }
+
+  function syncAdminInputsFromCfg() {
+    $('admSteelKg').value = pricingCfg.steelPricePerKg;
+    $('admWastePct').value = pricingCfg.wastePercent;
+    $('admLaserM').value = pricingCfg.laserCutPerMeter8mm;
+    $('admPierce').value = pricingCfg.piercePerHole;
+    $('admEngraveM').value = pricingCfg.engravePerMeter;
+    $('admSetupFee').value = pricingCfg.setupAndPackFee;
+    $('admWeldBase').value = pricingCfg.weldingBaseFee;
+    $('admWeldKg').value = pricingCfg.weldingPerKg;
+    $('admMarginPct').value = pricingCfg.marginPercent;
+    $('admVatPct').value = pricingCfg.vatPercent;
+    $('admRecipient').value = pricingCfg.recipientEmail;
+    $('admMailMode').value = pricingCfg.mailMode || 'php';
+  }
+
+  function openAdminModal() {
+    $('adminPinError').style.display = 'none';
+    $('inpAdminPinCheck').value = '';
+    if (adminUnlocked) {
+      $('adminPinGate').style.display = 'none';
+      $('adminBody').style.display = 'block';
+      syncAdminInputsFromCfg();
+      updateAdminKpis();
+    } else {
+      $('adminPinGate').style.display = 'flex';
+      $('adminBody').style.display = 'none';
+    }
+    $('adminModal').style.display = 'flex';
+  }
+
+  // ==========================================================================
+  // Floating Part Tooltip Handler (shared by 2D and 3D)
+  // ==========================================================================
+  function handleHoverPart(part, clientPos) {
+    const tip = $('partTooltip');
+    if (!part || !clientPos) {
+      tip.style.display = 'none';
+      return;
+    }
+    const u = state.unit;
+    const uLbl = I18N.unitLabel(u);
+    $('ttName').textContent = part.isAccessory
+      ? `${part.codeName} (${state.lang === 'en' ? part.accessoryNameEn : part.accessoryNameHr})`
+      : partFriendlyName(part.id);
+    $('ttDims').textContent = `${I18N.fmtDim(part.width, u)} × ${I18N.fmtDim(part.height, u)} ${uLbl}`;
+    $('ttWeight').textContent = I18N.fmtWeight(part.unitWeightKg, u);
+    $('ttHoles').textContent = `${part.holes.length} ${t('pcs')}`;
+    $('ttQty').textContent = `${part.qty} ${t('pcs')}`;
+
+    tip.style.display = 'block';
+    const pad = 16;
+    const rect = tip.getBoundingClientRect();
+    let left = clientPos.x + pad;
+    let top = clientPos.y + pad;
+    if (left + rect.width > window.innerWidth - 10) left = clientPos.x - rect.width - pad;
+    if (top + rect.height > window.innerHeight - 10) top = clientPos.y - rect.height - pad;
+    tip.style.left = `${Math.max(8, left)}px`;
+    tip.style.top = `${Math.max(8, top)}px`;
+  }
+
+  // ==========================================================================
+  // Theme, Mode & URL Share Helpers
+  // ==========================================================================
+  function applyTheme(theme) {
+    state.theme = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    const isDark = state.theme === 'dark';
+    $('iconSun').style.display = isDark ? 'block' : 'none';
+    $('iconMoon').style.display = isDark ? 'none' : 'block';
+    if (view3d) view3d.setTheme(isDark);
+  }
+
+  function setViewMode(mode) {
+    state.viewMode = (mode === '3d' || mode === 'tubes') ? mode : '2d';
+    document.querySelectorAll('#modeSwitcher .mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === state.viewMode);
+    });
+    $('pane2D').classList.toggle('active', state.viewMode === '2d');
+    if ($('paneTubes')) $('paneTubes').classList.toggle('active', state.viewMode === 'tubes');
+    $('pane3D').classList.toggle('active', state.viewMode === '3d');
+    handleHoverPart(null, null);
+
+    if (state.viewMode === 'tubes' && viewTubes && currentModel) {
+      viewTubes.render(currentModel);
+    }
+
+    if (state.viewMode === '3d') {
+      view3d.setVisible(true);
+      if (!hasInitial3D || view3d._dirty) {
+        view3d.buildAssembly(currentModel, !hasInitial3D);
+        view3d._dirty = false;
+        hasInitial3D = true;
+      }
+    } else {
+      view3d.setVisible(false);
+    }
+  }
+
+  function loadFromUrlHash() {
+    const hash = window.location.hash || '';
+    const match = hash.match(/cfg=([^&]+)/);
+    if (!match) return;
+    try {
+      const jsonStr = decodeURIComponent(atob(match[1]));
+      const parsed = JSON.parse(jsonStr);
+      state = Object.assign({}, Geometry.DEFAULT_STATE, parsed);
+    } catch (e) {
+      // Ignore malformed hash
+    }
+  }
+
+  // ==========================================================================
+  // Wire All UI Event Listeners
+  // ==========================================================================
+  function bindUI() {
+    // Theme toggle
+    $('btnTheme').addEventListener('click', () => {
+      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    });
+
+    // Language toggle
+    $('btnLang').addEventListener('click', () => {
+      state.lang = state.lang === 'hr' ? 'en' : 'hr';
+      applyI18n();
+      rebuildAll(false);
+    });
+
+    // Unit switcher
+    document.querySelectorAll('#unitSwitcher .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (state.unit === btn.dataset.unit) return;
+        state.unit = btn.dataset.unit;
+        syncControlsFromState();
+        rebuildAll(false);
+      });
+    });
+
+    // Mode switcher (2D / 3D)
+    document.querySelectorAll('#modeSwitcher .mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
+    });
+
+    // Siegmund System Presets (S16, S22, S28, Custom)
+    document.querySelectorAll('#fixturePresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.preset;
+        state.fixturePreset = p;
+        const spec = Geometry.SIEGMUND_PRESETS[p];
+        if (spec) {
+          state.holeDiameter = spec.holeDiameter;
+          state.pitch = spec.pitch;
+          state.margin = spec.margin;
+          state.metalThickness = spec.metalThickness;
+        }
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+
+    // Standard Siegmund Table Size Quick-Presets
+    document.querySelectorAll('#tableSizePresets .size-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.length = parseInt(btn.dataset.l, 10);
+        state.width = parseInt(btn.dataset.w, 10);
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+
+    const bindUnitNumber = (id, key, minMm, maxMm, markCustom) => {
+      $(id).addEventListener('input', (e) => {
+        const raw = parseFloat(e.target.value);
+        if (isNaN(raw)) return;
+        let mm = I18N.unitToMm(raw, state.unit);
+        mm = Math.max(minMm, Math.min(maxMm, mm));
+        state[key] = mm;
+        if (markCustom) {
+          state.fixturePreset = 'Custom';
+          document.querySelectorAll('#fixturePresets .preset-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.preset === 'Custom');
+          });
+        }
+        updateDynamicReadouts();
+        scheduleRebuild();
+      });
+    };
+
+    bindUnitNumber('inpHoleDia', 'holeDiameter', 2, 80, true);
+    bindUnitNumber('inpPitch', 'pitch', 10, 400, true);
+    bindUnitNumber('inpMargin', 'margin', 10, 400, true);
+    bindUnitNumber('inpThickness', 'metalThickness', 2, 30, false);
+    bindUnitNumber('inpTabWidth', 'tabWidth', 15, 150, false);
+    bindUnitNumber('inpClearance', 'jointClearance', 0, 2.5, false);
+    bindUnitNumber('inpBoltSize', 'boltSize', 6, 36, false);
+    bindUnitNumber('inpLegPatX', 'legPatternX', 15, 300, false);
+    bindUnitNumber('inpLegPatY', 'legPatternY', 15, 300, false);
+    bindUnitNumber('inpLegFromEdge', 'legFromEdge', 15, 400, false);
+    bindUnitNumber('inpLegFromBottom', 'legFromBottom', 10, 300, false);
+
+    // Portrait Sheet Nesting Format Switcher, Custom Stock Inventory & Cutting Gap
+    document.querySelectorAll('#sheetFormatPresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.sheetFormat = btn.dataset.sheet;
+        syncControlsFromState();
+        rebuildAll(true);
+      });
+    });
+    if ($('btnSheetCustomStock')) {
+      $('btnSheetCustomStock').addEventListener('click', () => {
+        state.sheetFormat = 'custom';
+        syncControlsFromState();
+        rebuildAll(true);
+      });
+    }
+    if ($('btnAddCustomSheet')) {
+      $('btnAddCustomSheet').addEventListener('click', () => {
+        if (!Array.isArray(state.customSheets)) state.customSheets = [];
+        state.customSheets.push({ w: 1000, h: 1500, qty: 1 });
+        renderCustomSheetsList();
+        rebuildAll(true);
+      });
+    }
+    if ($('customSheetsList')) {
+      $('customSheetsList').addEventListener('input', (e) => {
+        const el = e.target;
+        if (el.dataset.csW !== undefined) {
+          const i = parseInt(el.dataset.csW, 10);
+          const v = parseFloat(el.value);
+          if (!isNaN(v) && state.customSheets[i]) {
+            state.customSheets[i].w = Math.max(200, Math.min(6000, v));
+            scheduleRebuild();
+          }
+        } else if (el.dataset.csH !== undefined) {
+          const i = parseInt(el.dataset.csH, 10);
+          const v = parseFloat(el.value);
+          if (!isNaN(v) && state.customSheets[i]) {
+            state.customSheets[i].h = Math.max(200, Math.min(6000, v));
+            scheduleRebuild();
+          }
+        } else if (el.dataset.csQ !== undefined) {
+          const i = parseInt(el.dataset.csQ, 10);
+          const v = parseInt(el.value, 10);
+          if (!isNaN(v) && state.customSheets[i]) {
+            state.customSheets[i].qty = Math.max(0, Math.min(30, v));
+            scheduleRebuild(true);
+          }
+        }
+      });
+      $('customSheetsList').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-cs-del]');
+        if (del) {
+          const i = parseInt(del.dataset.csDel, 10);
+          if (state.customSheets.length > 1) {
+            state.customSheets.splice(i, 1);
+            renderCustomSheetsList();
+            rebuildAll(true);
+          }
+        }
+      });
+    }
+    const nestGapEl = $('inpNestGap');
+    if (nestGapEl) {
+      nestGapEl.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val)) return;
+        state.nestGap = Math.max(0, Math.min(30, val));
+        scheduleRebuild();
+      });
+    }
+
+    // Tube Laser Nesting Controls (3m / 6m + 30cm dead zone + kerf)
+    document.querySelectorAll('#tubeBarPresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.tubeBarFormat = btn.dataset.bar;
+        syncControlsFromState();
+        rebuildAll(false);
+      });
+    });
+    if ($('inpTubeDeadZone')) {
+      $('inpTubeDeadZone').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val)) return;
+        state.tubeDeadZone = Math.max(0, Math.min(800, val));
+        scheduleRebuild();
+      });
+    }
+    if ($('inpTubeKerf')) {
+      $('inpTubeKerf').addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val)) return;
+        state.tubeKerf = Math.max(0, Math.min(20, val));
+        scheduleRebuild();
+      });
+    }
+    if ($('btnOpenTubeView')) {
+      $('btnOpenTubeView').addEventListener('click', () => setViewMode('tubes'));
+    }
+
+    // Clamping Accessories Packages, Inline Table Steppers & Full Table Modal
+    document.querySelectorAll('#accPackagePresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyAccessoryPackage(btn.dataset.pkg));
+    });
+    document.querySelectorAll('#modalAccPkgGrid .acc-pkg-card').forEach(btn => {
+      btn.addEventListener('click', () => applyAccessoryPackage(btn.dataset.pkg));
+    });
+    const bindAccTableClicks = (tbodyId) => {
+      const tb = $(tbodyId);
+      if (!tb) return;
+      tb.addEventListener('click', (e) => {
+        const inc = e.target.closest('[data-acc-inc]');
+        if (inc) {
+          setAccessoryQty(inc.dataset.accInc, +1, false);
+          return;
+        }
+        const dec = e.target.closest('[data-acc-dec]');
+        if (dec) {
+          setAccessoryQty(dec.dataset.accDec, -1, false);
+        }
+      });
+    };
+    bindAccTableClicks('sidebarAccTableBody');
+    bindAccTableClicks('modalAccTableBody');
+
+    const closeAccModal = () => { $('accessoriesModal').style.display = 'none'; };
+    $('btnOpenAccModal').addEventListener('click', () => {
+      renderAccessoriesUI();
+      $('accessoriesModal').style.display = 'flex';
+    });
+    $('btnCloseAccModal').addEventListener('click', closeAccModal);
+    $('btnDoneAccModal').addEventListener('click', closeAccModal);
+    $('accessoriesModal').addEventListener('click', (e) => {
+      if (e.target === $('accessoriesModal')) closeAccModal();
+    });
+
+    // Per-axis Manual Rib Count Steppers (Long Ribs & Short Ribs independently + Auto reset)
+    if ($('btnLongRibMinus')) {
+      $('btnLongRibMinus').addEventListener('click', () => {
+        if (!currentModel || !currentModel.ribPositions) return;
+        const cur = currentModel.ribPositions.longRibYs.length;
+        state.longRibAuto = false;
+        state.longRibCount = Math.max(0, cur - 1);
+        rebuildAll(true);
+      });
+      $('btnLongRibPlus').addEventListener('click', () => {
+        if (!currentModel || !currentModel.ribPositions) return;
+        const cur = currentModel.ribPositions.longRibYs.length;
+        const maxL = currentModel.ribPositions.maxLongRibs != null ? currentModel.ribPositions.maxLongRibs : 12;
+        state.longRibAuto = false;
+        state.longRibCount = Math.min(maxL, cur + 1);
+        rebuildAll(true);
+      });
+      $('btnShortRibMinus').addEventListener('click', () => {
+        if (!currentModel || !currentModel.ribPositions) return;
+        const cur = currentModel.ribPositions.shortRibXs.length;
+        state.shortRibAuto = false;
+        state.shortRibCount = Math.max(0, cur - 1);
+        rebuildAll(true);
+      });
+      $('btnShortRibPlus').addEventListener('click', () => {
+        if (!currentModel || !currentModel.ribPositions) return;
+        const cur = currentModel.ribPositions.shortRibXs.length;
+        const maxS = currentModel.ribPositions.maxShortRibs != null ? currentModel.ribPositions.maxShortRibs : 18;
+        state.shortRibAuto = false;
+        state.shortRibCount = Math.min(maxS, cur + 1);
+        rebuildAll(true);
+      });
+      $('btnRibsAuto').addEventListener('click', () => {
+        state.longRibAuto = true;
+        state.shortRibAuto = true;
+        rebuildAll(true);
+      });
+    }
+
+    // Bottom Leg Plates Controls (Auto Optimal & Manual +/- Stepper)
+    $('btnLegMinus').addEventListener('click', () => {
+      if (!currentModel) return;
+      const cur = currentModel.dims.activeLegPairs || 2;
+      state.legAutoMode = false;
+      state.legPairs = Math.max(2, cur - 1);
+      updateDynamicReadouts();
+      scheduleRebuild(true);
+    });
+    $('btnLegPlus').addEventListener('click', () => {
+      if (!currentModel) return;
+      const cur = currentModel.dims.activeLegPairs || 2;
+      const maxP = currentModel.dims.maxLegPairs || 6;
+      state.legAutoMode = false;
+      state.legPairs = Math.min(maxP, cur + 1);
+      updateDynamicReadouts();
+      scheduleRebuild(true);
+    });
+    $('btnLegAuto').addEventListener('click', () => {
+      state.legAutoMode = true;
+      updateDynamicReadouts();
+      scheduleRebuild(true);
+    });
+
+    document.querySelectorAll('#legTubePresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pr = btn.dataset.tube;
+        state.legTubePreset = pr;
+        if (pr === '60x60') {
+          state.legTubeW = 60;
+          state.legTubeD = 60;
+          state.legPlateSize = 140;
+        } else if (pr === '80x80') {
+          state.legTubeW = 80;
+          state.legTubeD = 80;
+          state.legPlateSize = 160;
+        } else if (pr === '100x100') {
+          state.legTubeW = 100;
+          state.legTubeD = 100;
+          state.legPlateSize = 180;
+        }
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+    const bindLegTubeDim = (id, key) => {
+      $(id).addEventListener('input', (e) => {
+        const raw = parseFloat(e.target.value);
+        if (isNaN(raw)) return;
+        state[key] = Math.max(20, Math.min(250, I18N.unitToMm(raw, state.unit)));
+        state.legTubePreset = 'custom';
+        document.querySelectorAll('#legTubePresets .preset-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.tube === 'custom');
+        });
+        updateDynamicReadouts();
+        scheduleRebuild();
+      });
+    };
+    bindLegTubeDim('inpLegTubeW', 'legTubeW');
+    bindLegTubeDim('inpLegTubeD', 'legTubeD');
+    bindUnitNumber('inpLegTubeTol', 'legTubeTolerance', 0, 10, false);
+    bindUnitNumber('inpLegPlateSize', 'legPlateSize', 60, 400, false);
+    bindUnitNumber('inpLevelingFootH', 'levelingFootHeight', 20, 200, false);
+    bindUnitNumber('inpCastorH', 'castorHeight', 50, 260, false);
+
+    // Hole Pattern
+    document.querySelectorAll('#holePatternSwitcher .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.holePattern = btn.dataset.pattern;
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+
+    // Checkboxes
+    const bindCheck = (id, key, onToggle) => {
+      $(id).addEventListener('change', (e) => {
+        state[key] = e.target.checked;
+        if (onToggle) onToggle(e.target.checked);
+        scheduleRebuild(true);
+      });
+    };
+    bindCheck('chkSkirtHoles', 'enableSkirtHoles');
+    bindCheck('chkEngraving', 'enableEngraving', (on) => {
+      $('engravingBox').style.display = on ? 'block' : 'none';
+    });
+    bindCheck('chkNameEngraving', 'enableNameEngraving');
+    bindCheck('chkEnableRibs', 'enableRibs', (on) => {
+      $('ribsOptionsBox').style.display = on ? 'block' : 'none';
+    });
+    if ($('chkRibTruss')) bindCheck('chkRibTruss', 'enableRibTruss');
+    bindCheck('chkRelief', 'enableRelief', (on) => {
+      $('reliefBox').style.display = on ? 'block' : 'none';
+    });
+    bindCheck('chkLegMounts', 'enableLegMounts', (on) => {
+      $('legMountsBox').style.display = on ? 'block' : 'none';
+    });
+    bindCheck('chkLiftingHoles', 'enableLiftingHoles');
+    bindCheck('chkLegPlates', 'enableLegPlates', (on) => {
+      $('legPlatesBox').style.display = on ? 'block' : 'none';
+    });
+    bindCheck('chkEnableLegs', 'enableLegs', (on) => {
+      $('legTubesBox').style.display = on ? 'block' : 'none';
+      if (state.viewMode === '3d') view3d.resetCamera('iso');
+    });
+
+    // Tube wall thickness & Foot/Wheel type switcher
+    $('selTubeWall').addEventListener('change', (e) => {
+      state.legTubeWall = parseInt(e.target.value, 10) || 4;
+      updateDynamicReadouts();
+      scheduleRebuild(true);
+    });
+    document.querySelectorAll('#legFootTypeSwitcher .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.legFootType = btn.dataset.foot;
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+    document.querySelectorAll('#comboLiftSwitcher .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.comboLiftMode = btn.dataset.lift;
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+
+    // Engraving layout
+    document.querySelectorAll('#engravingLayoutSwitcher .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.engravingLayout = btn.dataset.layout;
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+
+    // Selects
+    $('selLegCols').addEventListener('change', (e) => {
+      state.legHolesPerRow = parseInt(e.target.value, 10) || 2;
+      updateDynamicReadouts();
+      scheduleRebuild(true);
+    });
+    $('selLegRows').addEventListener('change', (e) => {
+      state.legRows = parseInt(e.target.value, 10) || 2;
+      updateDynamicReadouts();
+      scheduleRebuild(true);
+    });
+
+    // Sliders paired with Direct Editable Millimeter Inputs + Auto-Rounding to Clean Round Steps!
+    const snapRoundMm = (mmVal, minMm, maxMm, stepMm) => {
+      const clamped = Math.max(minMm, Math.min(maxMm, mmVal));
+      const snapped = Math.round(clamped / stepMm) * stepMm;
+      const bounded = Math.max(minMm, Math.min(maxMm, snapped));
+      return Math.round(bounded * 1000) / 1000;
+    };
+
+    const bindRangeWithInput = (rngId, inpId, noteId, key, minMm, maxMm, stepMm, decMm, decIn, exampleStr) => {
+      const rng = $(rngId);
+      const inp = $(inpId);
+      const note = $(noteId);
+      if (!rng || !inp) return;
+
+      const syncSizePills = () => {
+        if (key === 'length' || key === 'width') {
+          document.querySelectorAll('#tableSizePresets .size-pill').forEach(b => {
+            b.classList.toggle('active', Number(b.dataset.l) === Number(state.length) && Number(b.dataset.w) === Number(state.width));
+          });
+        }
+      };
+
+      const applyValue = (mmVal, immediate) => {
+        state[key] = mmVal;
+        if (key === 'ribSpacing') {
+          state.longRibAuto = true;
+          state.shortRibAuto = true;
+        }
+        rng.value = mmVal;
+        const u = state.unit;
+        inp.value = I18N.fmtNum(mmVal, u, u === 'inch' ? decIn : decMm);
+        syncSizePills();
+        updateDynamicReadouts();
+        scheduleRebuild(immediate);
+      };
+
+      // Slider drag -> live update
+      rng.addEventListener('input', (e) => {
+        const val = snapRoundMm(parseFloat(e.target.value), minMm, maxMm, stepMm);
+        applyValue(val, false);
+      });
+
+      // Typing in input -> show helpful round-step note without fighting mid-keystroke!
+      inp.addEventListener('focus', () => {
+        if (note) {
+          note.className = 'round-dim-note visible';
+          note.textContent = t('roundNoteFocus', stepMm, exampleStr);
+        }
+      });
+
+      inp.addEventListener('input', () => {
+        const raw = parseFloat(inp.value);
+        if (isNaN(raw)) return;
+        const mm = I18N.unitToMm(raw, state.unit);
+        const snapped = snapRoundMm(mm, minMm, maxMm, stepMm);
+        const isExactRound = Math.abs(mm - snapped) < 1e-3 && mm >= minMm && mm <= maxMm;
+        if (note) {
+          note.classList.add('visible');
+          if (!isExactRound) {
+            note.classList.add('is-warn');
+            note.textContent = t('roundNoteWarn', Math.round(mm * 10) / 10, snapped, stepMm);
+          } else {
+            note.classList.remove('is-warn');
+            note.textContent = t('roundNoteFocus', stepMm, exampleStr);
+            // If user typed an exact valid round value, update CAD live!
+            state[key] = snapped;
+            rng.value = snapped;
+            syncSizePills();
+            updateDynamicReadouts();
+            scheduleRebuild();
+          }
+        }
+      });
+
+      const commitInput = () => {
+        const raw = parseFloat(inp.value);
+        if (isNaN(raw)) {
+          applyValue(state[key], false);
+        } else {
+          const mm = I18N.unitToMm(raw, state.unit);
+          const snapped = snapRoundMm(mm, minMm, maxMm, stepMm);
+          const wasCorrected = Math.abs(mm - snapped) >= 1e-2;
+          applyValue(snapped, true);
+          if (wasCorrected) {
+            showToast(t('roundToastSnapped', Math.round(mm * 10) / 10, snapped));
+          }
+        }
+        if (note) {
+          note.className = 'round-dim-note';
+        }
+      };
+
+      inp.addEventListener('blur', commitInput);
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitInput();
+          inp.blur();
+        }
+      });
+    };
+
+    bindRangeWithInput('rngLength',     'inpLength',     'noteLength',     'length',          500,  5000, 100, 0, 2, '1000, 1500, 2000, 3000 mm');
+    bindRangeWithInput('rngWidth',      'inpWidth',      'noteWidth',      'width',           400,  5000, 100, 0, 2, '800, 1000, 1200, 1500 mm');
+    bindRangeWithInput('rngHeight',     'inpHeight',     'noteHeight',     'skirtHeight',     100,   500,  50, 0, 2, '100, 150, 200, 250, 300 mm');
+    bindRangeWithInput('rngRibSpacing', 'inpRibSpacing', 'noteRibSpacing', 'ribSpacing',      200,   600,  50, 0, 2, '200, 300, 400, 500 mm');
+    bindRangeWithInput('rngReliefDia',  'inpReliefDia',  'noteReliefDia',  'reliefDiameter',  0.5,     5, 0.5, 1, 3, '1, 1.5, 2, 2.5, 3 mm');
+    bindRangeWithInput('rngWorkHeight', 'inpWorkHeight', 'noteWorkHeight', 'tableWorkHeight', 600,  1050,  50, 0, 2, '750, 800, 850, 900 mm');
+
+    // Also auto-round other millimeter number inputs on blur/Enter so odd values like 97 never stick!
+    const enforceRoundOnBlur = (id, key, minMm, maxMm, stepMm) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        const raw = parseFloat(el.value);
+        if (isNaN(raw)) return;
+        const mm = I18N.unitToMm(raw, state.unit);
+        const snapped = snapRoundMm(mm, minMm, maxMm, stepMm);
+        if (Math.abs(mm - snapped) >= 1e-2) {
+          state[key] = snapped;
+          el.value = I18N.fmtNum(snapped, state.unit, state.unit === 'inch' ? 2 : 0);
+          showToast(t('roundToastSnapped', Math.round(mm * 10) / 10, snapped));
+          updateDynamicReadouts();
+          scheduleRebuild(true);
+        }
+      });
+    };
+    enforceRoundOnBlur('inpPitch',          'pitch',              10,  400, 5);
+    enforceRoundOnBlur('inpMargin',         'margin',             10,  400, 5);
+    enforceRoundOnBlur('inpTabWidth',       'tabWidth',           15,  150, 5);
+    enforceRoundOnBlur('inpLegPlateSize',   'legPlateSize',       80,  400, 10);
+    enforceRoundOnBlur('inpLevelingFootH',  'levelingFootHeight', 20,  200, 5);
+    enforceRoundOnBlur('inpCastorH',        'castorHeight',       50,  260, 5);
+
+    // Exploded View slider (instant 60fps 3D update without rebuilding geometry!)
+    $('rngExploded').addEventListener('input', (e) => {
+      state.exploded = parseInt(e.target.value, 10) || 0;
+      $('valExploded').textContent = `${state.exploded}%`;
+      view3d.setExploded(state.exploded);
+      if (state.exploded > 0 && state.viewMode !== '3d') {
+        setViewMode('3d');
+      }
+    });
+
+    $('chkShowDims').addEventListener('change', (e) => {
+      state.showDimensions = e.target.checked;
+      view3d.setShowDimensions(state.showDimensions);
+    });
+
+    $('chkRenderHoles3D').addEventListener('change', (e) => {
+      state.renderHoles3D = e.target.checked;
+      view3d.setRenderHoles(state.renderHoles3D);
+    });
+
+    $('chkHighlight3D').addEventListener('change', (e) => {
+      state.highlightParts3D = e.target.checked;
+      view3d.setHighlightParts(state.highlightParts3D);
+    });
+
+    // 2D Toolbar
+    $('btnToolRuler').addEventListener('click', () => {
+      view2d.setTool(view2d.activeTool === 'ruler' ? 'none' : 'ruler');
+    });
+    $('btnResetZoom2D').addEventListener('click', () => {
+      view2d.fitToView();
+    });
+
+    // 3D Camera controls
+    $('btnResetCam3D').addEventListener('click', () => view3d.resetCamera('iso'));
+    document.querySelectorAll('.cam-pill').forEach(btn => {
+      btn.addEventListener('click', () => view3d.resetCamera(btn.dataset.cam));
+    });
+
+    // About popup & Interactive Dalmafence Logo Crest click (centers view smoothly)
+    $('btnAbout').addEventListener('click', () => {
+      const pop = $('aboutPopup');
+      pop.style.display = pop.style.display === 'none' ? 'block' : 'none';
+    });
+    const recenterActiveView = () => {
+      if (state.viewMode === '3d') view3d.resetCamera('iso');
+      else if (state.viewMode === '2d') view2d.fitToView();
+    };
+    if ($('dfViewportCrest')) $('dfViewportCrest').addEventListener('click', recenterActiveView);
+    if ($('dfHeaderLogo')) $('dfHeaderLogo').addEventListener('click', recenterActiveView);
+
+    // Save Project JSON
+    $('btnSaveJson').addEventListener('click', () => {
+      const json = JSON.stringify(state, null, 2);
+      const blob = new Blob([json], { type: 'application/json' });
+      DXF.triggerDownload(blob, `WeldingTable_Project_${state.length}x${state.width}.json`);
+      showToast(t('toastSaved'));
+    });
+
+    // Open Project JSON
+    $('btnOpenJson').addEventListener('click', () => $('fileOpenJson').click());
+    $('fileOpenJson').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          state = Object.assign({}, Geometry.DEFAULT_STATE, parsed);
+          applyTheme(state.theme);
+          applyI18n();
+          syncControlsFromState();
+          rebuildAll(true);
+          showToast(t('toastLoaded'));
+        } catch (err) {
+          showToast(t('toastInvalidJson'));
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    // Share Link
+    $('btnShareLink').addEventListener('click', () => {
+      const compact = Object.assign({}, state);
+      const b64 = btoa(encodeURIComponent(JSON.stringify(compact)));
+      const url = `${window.location.origin}${window.location.pathname}#cfg=${b64}`;
+      window.history.replaceState(null, '', `#cfg=${b64}`);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => showToast(t('toastLinkCopied')));
+      } else {
+        showToast(t('toastLinkCopied'));
+      }
+    });
+
+    // Build Option Switcher (DIY Kit vs Gotov zavareni stol)
+    document.querySelectorAll('#buildOptionSwitcher .seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.buildOption = btn.dataset.build;
+        updateQuoteDisplay();
+      });
+    });
+
+    // Open Quote / Send Mail Modal (Clients cannot download DXFs directly!)
+    $('btnOpenQuoteModal').addEventListener('click', () => openQuoteModal(false));
+    $('btnQuickPrintQuote').addEventListener('click', () => openQuoteModal(true));
+    $('btnCloseQuoteModal').addEventListener('click', () => { $('quoteModal').style.display = 'none'; });
+    $('btnDoneQuoteModal').addEventListener('click', () => { $('quoteModal').style.display = 'none'; });
+    $('btnPrintOffer').addEventListener('click', () => window.print());
+    $('btnPrintOfferAfter').addEventListener('click', () => window.print());
+
+    // Submit Quote -> Email DXFs + Cost/Profit Excel (.xlsx) ZIP to dalmafence@gmail.com
+    $('quoteForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentModel || !currentQuote) return;
+
+      const clientInfo = {
+        name: $('inpClientName').value.trim(),
+        email: $('inpClientEmail').value.trim(),
+        phone: $('inpClientPhone').value.trim(),
+        notes: $('inpClientNotes').value.trim(),
+      };
+
+      const submitBtn = $('btnSubmitQuote');
+      const submitTxt = $('btnSubmitQuoteText');
+      const errBox = $('mailErrorBox');
+      errBox.style.display = 'none';
+      submitBtn.disabled = true;
+      submitTxt.textContent = t('sendingBtn');
+
+      try {
+        const res = await Mailer.sendQuoteByEmail(
+          currentModel,
+          currentQuote,
+          pricingCfg,
+          clientInfo,
+          activeQuoteId
+        );
+        $('quoteForm').style.display = 'none';
+        const srvMsgHtml = res.serverMessage
+          ? `<div style="margin-top:8px;padding:7px 10px;border-radius:7px;background:rgba(59,130,246,0.12);font-size:11.5px;">Odgovor poslužitelja: <strong>${res.serverMessage}</strong></div>`
+          : '';
+        const activationHint = res.mode === 'formsubmit'
+          ? `<div style="margin-top:8px;font-size:11px;opacity:0.85;">Ako je ovo prvo slanje putem FormSubmit.co, provjerite Inbox/Spam na <strong>${res.recipient}</strong> za aktivacijski link.</div>`
+          : '';
+        const directListHtml = (res.directAttachedNames && res.directAttachedNames.length > 0)
+          ? `<div style="margin-top:6px;font-size:11.5px;opacity:0.9;">Direktno priloženi CypCut DXF &amp; IGES nesting fajlovi (${res.directAttachedNames.length}): <code>${res.directAttachedNames.join('</code>, <code>')}</code></div>`
+          : '';
+        $('mailSuccessDetail').innerHTML = `
+          Ponuda <strong>${res.quoteId}</strong> (${Pricing.fmtEur(currentQuote.priceGross, currentQuote.currency)})
+          poslana je na <strong>${res.recipient}</strong> s ukupno <strong>${res.attachmentsCount} privitaka</strong>:
+          Excel (<code>${res.xlsxFilename}</code>) + komprimirani ZIP paket (<code>${res.zipFilename}</code>, ${res.zipSizeKb} KB).
+          ${directListHtml}
+          ${srvMsgHtml}
+          ${activationHint}
+        `;
+        $('mailSuccessBox').style.display = 'block';
+        showToast(`Upit ${res.quoteId} poslan na ${res.recipient}!`);
+      } catch (err) {
+        if (err && err.message === 'FILE_PROTOCOL') {
+          errBox.innerHTML = `
+            <strong>Slanje e-pošte zahtijeva HTTP/HTTPS poslužitelj.</strong><br/>
+            Pokrenite <code>POKRENI.bat</code> u mapi projekta (otvara <code>http://localhost:8765</code>) ili postavite konfigurator na web hosting.
+          `;
+        } else {
+          errBox.textContent = `Greška pri slanju na ${pricingCfg.recipientEmail}: ${err.message || err}`;
+        }
+        errBox.style.display = 'block';
+      } finally {
+        submitBtn.disabled = false;
+        submitTxt.textContent = t('sendNowBtn');
+      }
+    });
+
+    // Admin Modal & PIN Gate
+    $('btnAdmin').addEventListener('click', openAdminModal);
+    $('btnCloseAdminModal').addEventListener('click', () => { $('adminModal').style.display = 'none'; });
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+        e.preventDefault();
+        openAdminModal();
+      }
+    });
+
+    const tryUnlockAdmin = () => {
+      const entered = $('inpAdminPinCheck').value.trim();
+      if (entered === String(pricingCfg.adminPin || '1234')) {
+        adminUnlocked = true;
+        $('adminPinGate').style.display = 'none';
+        $('adminBody').style.display = 'block';
+        syncAdminInputsFromCfg();
+        updateAdminKpis();
+      } else {
+        $('adminPinError').textContent = t('wrongPin');
+        $('adminPinError').style.display = 'block';
+      }
+    };
+    $('btnUnlockAdmin').addEventListener('click', tryUnlockAdmin);
+    $('inpAdminPinCheck').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') tryUnlockAdmin();
+    });
+
+    // Admin pricing inputs (live recalc + save to localStorage)
+    const bindAdminNum = (id, key) => {
+      $(id).addEventListener('input', (e) => {
+        const v = parseFloat(e.target.value);
+        if (isNaN(v)) return;
+        pricingCfg[key] = v;
+        Pricing.savePricing(pricingCfg);
+        updateQuoteDisplay();
+      });
+    };
+    bindAdminNum('admSteelKg', 'steelPricePerKg');
+    bindAdminNum('admWastePct', 'wastePercent');
+    bindAdminNum('admLaserM', 'laserCutPerMeter8mm');
+    bindAdminNum('admPierce', 'piercePerHole');
+    bindAdminNum('admEngraveM', 'engravePerMeter');
+    bindAdminNum('admSetupFee', 'setupAndPackFee');
+    bindAdminNum('admWeldBase', 'weldingBaseFee');
+    bindAdminNum('admWeldKg', 'weldingPerKg');
+    bindAdminNum('admMarginPct', 'marginPercent');
+    bindAdminNum('admVatPct', 'vatPercent');
+
+    $('admRecipient').addEventListener('input', (e) => {
+      pricingCfg.recipientEmail = e.target.value.trim() || 'dalmafence@gmail.com';
+      Pricing.savePricing(pricingCfg);
+    });
+    $('admMailMode').addEventListener('change', (e) => {
+      pricingCfg.mailMode = e.target.value;
+      Pricing.savePricing(pricingCfg);
+    });
+
+    // Admin Test Mail button (verifies web hosting PHP / SMTP delivery)
+    $('btnAdminTestMail').addEventListener('click', async () => {
+      if (!currentModel || !currentQuote) return;
+      const btn = $('btnAdminTestMail');
+      const msgEl = $('adminTestMailMsg');
+      btn.disabled = true;
+      msgEl.style.display = 'block';
+      msgEl.style.color = 'var(--text-muted)';
+      msgEl.textContent = 'Šaljem testni mail (Excel + komprimirani ZIP + CypCut DXF & IGES nesting)...';
+      try {
+        const qid = 'TEST-' + Pricing.generateQuoteId();
+        const res = await Mailer.sendQuoteByEmail(
+          currentModel,
+          currentQuote,
+          pricingCfg,
+          { name: 'Admin Test', email: pricingCfg.recipientEmail, phone: '-', notes: 'Test slanja s web hostinga (CypCut DXF + IGES)' },
+          qid
+        );
+        msgEl.style.color = '#4ade80';
+        msgEl.textContent = `✓ Uspješno poslano na ${res.recipient} (${res.attachmentsCount} privitaka, ZIP ${res.zipSizeKb} KB)! ${res.serverMessage}`;
+      } catch (err) {
+        msgEl.style.color = '#f87171';
+        msgEl.textContent = `✗ Greška: ${err.message || err}`;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    // Admin-only Test Export Buttons (IGES .igs, Excel .xlsx & Full ZIP)
+    if ($('btnAdminDownloadIgs')) {
+      $('btnAdminDownloadIgs').addEventListener('click', () => {
+        if (!currentModel || !currentModel.tubeNesting || !currentModel.tubeNesting.bars.length || !global.WTG.IGES) {
+          showToast('Uključite noge od cijevi za IGES izvoz.');
+          return;
+        }
+        const bar = currentModel.tubeNesting.bars[0];
+        const d = currentModel.dims;
+        const fname = `NEST_CIJEV_1_${bar.spec.id}_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}.igs`;
+        const igsText = global.WTG.IGES.exportNestedBarIGS(bar, d.legTubeW, d.legTubeD, d.legTubeWall, fname);
+        const blob = new Blob([igsText], { type: 'model/iges' });
+        DXF.triggerDownload(blob, fname);
+        showToast(`IGES (.igs) za laser cijevi preuzet (${fname})!`);
+      });
+    }
+    $('btnAdminDownloadXlsx').addEventListener('click', () => {
+      if (!currentModel || !currentQuote) return;
+      const qid = Pricing.generateQuoteId();
+      const blob = Excel.generateCostProfitXlsxBlob(currentModel, currentQuote, { name: 'Interni test' }, qid);
+      DXF.triggerDownload(blob, `Trosak_i_Profit_${qid}.xlsx`);
+      showToast('Excel tablica troška i profita (.xlsx) preuzeta!');
+    });
+    $('btnAdminDownloadZip').addEventListener('click', async () => {
+      if (!currentModel || !currentQuote) return;
+      const qid = Pricing.generateQuoteId();
+      const pkg = await DXF.exportOrderPackageZipBlobAsync(currentModel, currentQuote, { name: 'Interni test' }, qid);
+      const kb = Math.round(pkg.zipBlob.size / 1024);
+      DXF.triggerDownload(pkg.zipBlob, `Dalmafence_CypCut_DXF_IGES_${qid}_${state.length}x${state.width}.zip`);
+      showToast(`Komprimirani ZIP paket (${kb} KB — CypCut DXF + IGES + Excel) preuzet!`);
+    });
+  }
+
+  // ==========================================================================
+  // Boot
+  // ==========================================================================
+  function init() {
+    loadFromUrlHash();
+
+    view2d = new View2D($('mount2D'), {
+      onHoverPart: handleHoverPart,
+      onToolChange: (tool) => {
+        $('btnToolRuler').classList.toggle('active', tool === 'ruler');
+        const pill = $('toolHintPill');
+        if (tool === 'ruler') {
+          pill.textContent = t('rulerHint');
+          pill.style.display = 'block';
+        } else {
+          pill.style.display = 'none';
+        }
+      },
+    });
+
+    if (ViewTubes && $('mountTubes')) {
+      viewTubes = new ViewTubes($('mountTubes'));
+    }
+
+    view3d = new View3D($('mount3D'), {
+      onHoverPart: handleHoverPart,
+    });
+    view3d.setShowDimensions(state.showDimensions);
+    view3d.setRenderHoles(state.renderHoles3D);
+    view3d.setHighlightParts(state.highlightParts3D);
+    view3d.setExploded(state.exploded);
+
+    bindUI();
+    applyTheme(state.theme);
+    applyI18n();
+    syncControlsFromState();
+    rebuildAll(true);
+    setViewMode(state.viewMode || '2d');
+  }
+
+  window.addEventListener('DOMContentLoaded', init);
+})(window);
