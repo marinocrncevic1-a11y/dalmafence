@@ -808,45 +808,6 @@
     if ($('admMailMode')) $('admMailMode').value = pricingCfg.mailMode || 'php';
   }
 
-  function openAssemblyModal() {
-    if (!currentModel || !AssemblyGuide) return;
-    const d = currentModel.dims;
-    const isEn = state.lang === 'en';
-    const subEl = $('assemblyModalSub');
-    if (subEl) {
-      subEl.textContent = isEn
-        ? `Tailored build & anti-warp welding sequence for ${d.L} × ${d.W} × ${d.H} mm (t=${d.t} mm) table — from first plate to final grind.`
-        : `Personalizirani redoslijed sastavljanja i varenja bez uvijanja za stol ${d.L} × ${d.W} × ${d.H} mm (t=${d.t} mm) — od prve do zadnje ploče.`;
-    }
-    $('assemblyModalBody').innerHTML = AssemblyGuide.renderManualHtml(currentModel, state.lang);
-    $('assemblyModal').style.display = 'flex';
-  }
-
-  function printAssemblyManual() {
-    if (!currentModel || !AssemblyGuide) return;
-    const html = AssemblyGuide.generateStandaloneHtml(currentModel, { name: 'Dalmafence Konfiguracija' }, activeQuoteId || 'STOL', state.lang);
-    const win = window.open('', '_blank', 'width=1020,height=840');
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      win.focus();
-      setTimeout(() => { try { win.print(); } catch (e) {} }, 250);
-    } else {
-      window.print();
-    }
-  }
-
-  function downloadAssemblyManualHtml() {
-    if (!currentModel || !AssemblyGuide) return;
-    const d = currentModel.dims;
-    const html = AssemblyGuide.generateStandaloneHtml(currentModel, { name: 'Dalmafence Konfiguracija' }, activeQuoteId || 'STOL', state.lang);
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const fname = `UPUTE_SASTAVLJANJE_I_VARENJE_${d.L}x${d.W}x${d.H}.html`;
-    DXF.triggerDownload(blob, fname);
-    showToast(state.lang === 'en' ? `Assembly guide downloaded (${fname})!` : `Upute za sastavljanje preuzete (${fname})!`);
-  }
-
   function scrollToAdminSection() {
     const isMob = window.matchMedia('(max-width: 860px)').matches;
     if (isMob) {
@@ -1688,25 +1649,6 @@
       }
     });
 
-    // IKEA-Style Step-by-Step Assembly & Anti-Warp Welding Guide Modal
-    if ($('btnOpenAssemblyGuide')) {
-      $('btnOpenAssemblyGuide').addEventListener('click', openAssemblyModal);
-    }
-    if ($('btnCloseAssemblyModal')) {
-      $('btnCloseAssemblyModal').addEventListener('click', () => { $('assemblyModal').style.display = 'none'; });
-    }
-    if ($('assemblyModal')) {
-      $('assemblyModal').addEventListener('click', (e) => {
-        if (e.target === $('assemblyModal')) $('assemblyModal').style.display = 'none';
-      });
-    }
-    if ($('btnPrintAssembly')) {
-      $('btnPrintAssembly').addEventListener('click', printAssemblyManual);
-    }
-    if ($('btnDownloadAssemblyHtml')) {
-      $('btnDownloadAssemblyHtml').addEventListener('click', downloadAssemblyManualHtml);
-    }
-
     // Open Quote / Send Mail Modal (Clients cannot download DXFs directly!)
     $('btnOpenQuoteModal').addEventListener('click', () => openQuoteModal(false));
     $('btnQuickPrintQuote').addEventListener('click', () => openQuoteModal(true));
@@ -1752,7 +1694,7 @@
         $('mailSuccessDetail').innerHTML = `
           Ponuda <strong>${res.quoteId}</strong> (${Pricing.fmtEur(currentQuote.priceGross, currentQuote.currency)})
           poslana je na <strong>${res.recipient}</strong> u jednoj ZIP arhivi
-          (<code>${res.zipFilename}</code>, ${res.zipSizeKb} KB — CypCut DXF nestovi + IGES nestovi cijevi + Excel tablica + IKEA upute za varenje).
+          (<code>${res.zipFilename}</code>, ${res.zipSizeKb} KB — CypCut DXF nestovi + IGES nestovi cijevi + Excel tablica + upute za sastavljanje).
           ${srvMsgHtml}
           ${activationHint}
         `;
@@ -1965,7 +1907,7 @@
       const kb = Math.max(1, Math.round(pkg.zipBlob.size / 1024));
       const zipName = DXF.buildOrderZipFilename(testClient, qid);
       DXF.triggerDownload(pkg.zipBlob, zipName);
-      showToast(`ZIP arhiva (${zipName}, ${kb} KB — nestovi + Excel + IKEA upute + 3D projekt) preuzeta!`);
+      showToast(`ZIP arhiva (${zipName}, ${kb} KB — nestovi + Excel + upute za sastavljanje + 3D projekt) preuzeta!`);
     });
   }
 

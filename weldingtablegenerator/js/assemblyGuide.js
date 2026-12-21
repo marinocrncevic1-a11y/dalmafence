@@ -1,14 +1,12 @@
 /* ============================================================================
- * assemblyGuide.js — Dynamic IKEA-Style Step-by-Step Assembly & Anti-Warp
+ * assemblyGuide.js — Dynamic Step-by-Step Technical Assembly & Anti-Warp
  *                    Welding Manual Generator (tailored to EACH configured table!)
  *
- * Generates:
+ * Included exclusively inside the order ZIP archive sent by email:
  *  - Dynamic step sequence from first plate to final grind & leveling
- *  - Authentic anti-warp welding choreography (upside-down build, center-outward
+ *  - Anti-warp welding choreography (upside-down build, center-outward
  *    tacking, diagonal alternating skip-weld heat-balance diagram, drop-in leg boxes)
- *  - Crisp IKEA-style technical vector SVG diagrams per step
- *  - Interactive in-app manual HTML + standalone printable A4 HTML file included
- *    inside the order ZIP archive!
+ *  - Crisp monochrome technical vector SVG diagrams per step + complete BOM table
  * ========================================================================== */
 (function (global) {
   'use strict';
@@ -22,10 +20,10 @@
   }
 
   // ==========================================================================
-  // IKEA-Style Technical Vector SVG Diagrams (Crisp Monochrome + Gold/Weld Accents)
+  // Technical Vector SVG Diagrams (Crisp Monochrome Line-Art + Accent Callouts)
   // ==========================================================================
   function svgStep1TopPlate(L, W, t) {
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="arrG1" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
           <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
@@ -57,7 +55,7 @@
   }
 
   function svgStep2RibGrid(nLong, nShort) {
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="arrG2" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
           <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
@@ -95,7 +93,7 @@
   }
 
   function svgStep3Skirts() {
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="arrG3" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
           <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
@@ -143,7 +141,7 @@
       `<circle cx="${p.x}" cy="${p.y}" r="10" fill="#dc2626" stroke="#ffffff" stroke-width="1.6"/>` +
       `<text x="${p.x}" y="${p.y + 3.5}" font-size="10" font-weight="800" text-anchor="middle" fill="#ffffff">${p.n}</text>`
     ).join('');
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <!-- Table frame -->
       <rect x="64" y="34" width="232" height="122" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
       <!-- Rib grid -->
@@ -163,7 +161,7 @@
   }
 
   function svgStep5LegBoxes(totalLegs) {
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="arrG5" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
           <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
@@ -200,7 +198,7 @@
   }
 
   function svgStep6LegsAndCastorSlots(tubeProf, isCombo) {
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <marker id="arrG6" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
           <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
@@ -253,7 +251,7 @@
   }
 
   function svgStep7FlipAndFinish(weightKg) {
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <!-- Upright completed welding table -->
       <polygon points="58,64 256,48 308,74 110,90" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
       <polygon points="58,64 110,90 110,108 58,82" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
@@ -278,7 +276,7 @@
   }
 
   function svgStep8Accessories(count) {
-    return `<svg viewBox="0 0 360 190" class="ikea-svg" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
       <!-- 3D Box Square + V-Block interlocking diagram -->
       <rect x="34" y="36" width="126" height="114" rx="8" fill="#f8fafc" stroke="#d4af37" stroke-width="1.5"/>
       <polygon points="56,126 112,126 112,62 86,62 86,102 56,102" fill="#fef3c7" stroke="#0f172a" stroke-width="1.8"/>
@@ -564,15 +562,38 @@
 
     const patMapHr = { square: 'Kvadratna', diagonal: 'Dijagonalna', staggered: 'Pomaknuta' };
     const patLabel = isEn ? model.cfg.holePattern : (patMapHr[model.cfg.holePattern] || model.cfg.holePattern);
+    const partsRowsHtml = (model.parts || []).map((p, idx) => `
+      <tr>
+        <td class="c-idx">${String(idx + 1).padStart(2, '0')}</td>
+        <td class="c-code">${esc(p.codeName)}</td>
+        <td class="c-dim">${Math.round(p.width)} × ${Math.round(p.height)} × ${d.t} mm</td>
+        <td class="c-qty">×${p.qty}</td>
+      </tr>
+    `).join('');
+
     const summaryBar = `
-      <div class="ikea-meta-strip">
-        <div class="ikea-meta-item"><span>${isEn ? 'Table Size' : 'Dimenzije stola'}</span><strong>${d.L} × ${d.W} × ${d.H} mm (t=${d.t} mm)</strong></div>
-        <div class="ikea-meta-item"><span>${isEn ? 'Hole System' : 'Sustav rupa'}</span><strong>Ø${model.cfg.holeDiameter} / ${model.cfg.pitch} mm (${patLabel})</strong></div>
-        <div class="ikea-meta-item"><span>${isEn ? 'Estimated Mass' : 'Okvirna masa'}</span><strong>${model.metrics.totalWeightKg.toFixed(1)} kg</strong></div>
-        <div class="ikea-meta-item"><span>${isEn ? 'Total Steps' : 'Ukupno koraka'}</span><strong>${steps.length} ${isEn ? 'steps' : 'koraka'}</strong></div>
+      <div class="df-meta-strip">
+        <div class="df-meta-item"><span>${isEn ? 'Table Size' : 'Dimenzije stola'}</span><strong>${d.L} × ${d.W} × ${d.H} mm (t=${d.t} mm)</strong></div>
+        <div class="df-meta-item"><span>${isEn ? 'Hole System' : 'Sustav rupa'}</span><strong>Ø${model.cfg.holeDiameter} / ${model.cfg.pitch} mm (${patLabel})</strong></div>
+        <div class="df-meta-item"><span>${isEn ? 'Estimated Mass' : 'Okvirna masa'}</span><strong>${model.metrics.totalWeightKg.toFixed(1)} kg</strong></div>
+        <div class="df-meta-item"><span>${isEn ? 'Total Steps' : 'Ukupno koraka'}</span><strong>${steps.length} ${isEn ? 'steps' : 'koraka'}</strong></div>
       </div>
-      <div class="ikea-golden-rule">
-        <strong>${isEn ? '🔥 ANTI-WARP WELDING PROTOCOL (READ BEFORE STARTING)' : '🔥 PROTOKOL PROTIV UVIJANJA STOLA (PROČITATI PRIJE VARENJA)'}</strong>
+      <div class="df-bom-card">
+        <div class="df-bom-title">${isEn ? 'PARTS CHECKLIST (VERIFY BEFORE WELDING)' : 'POPIS DIJELOVA ZA SASTAVLJANJE (PROVJERITI PRIJE VARENJA)'}</div>
+        <table class="df-bom-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>${isEn ? 'Part Code' : 'Oznaka dijela'}</th>
+              <th>${isEn ? 'Dimensions' : 'Dimenzije'}</th>
+              <th>${isEn ? 'Qty' : 'Kom'}</th>
+            </tr>
+          </thead>
+          <tbody>${partsRowsHtml}</tbody>
+        </table>
+      </div>
+      <div class="df-golden-rule">
+        <strong>${isEn ? 'ANTI-WARP WELDING PROTOCOL (READ BEFORE STARTING)' : 'PROTOKOL PROTIV UVIJANJA STOLA (PROČITATI PRIJE VARENJA)'}</strong>
         <p>${isEn
           ? '1) Always build UPSIDE-DOWN on a level surface. 2) Assemble & TACK-WELD everything before laying full welds. 3) Weld ONLY 25–35 mm stitches jumping to diagonally opposite quadrants (keep plate < 80 °C). 4) Drop pre-assembled leg boxes in LAST from the open bottom!'
           : '1) Uvijek sastavljajte NAOPAKO na ravnoj podlozi u vaser-vagi. 2) Prvo sve složite i samo HEFTAJTE (točkasto). 3) Varite isključivo kratkim varovima 25–35 mm skačući na dijagonalno suprotnu stranu (lim < 80 °C). 4) Kutije nogu ubacujte ZADNJE odozdo kad je okvir već krut!'
@@ -581,27 +602,27 @@
     `;
 
     const cardsHtml = steps.map((st) => `
-      <article class="ikea-step-card">
-        <div class="ikea-step-head">
-          <div class="ikea-step-num">${String(st.num).padStart(2, '0')}</div>
+      <article class="df-step-card">
+        <div class="df-step-head">
+          <div class="df-step-num">${String(st.num).padStart(2, '0')}</div>
           <div>
-            <div class="ikea-step-badge">${esc(st.badge)}</div>
-            <h3 class="ikea-step-title">${esc(st.title)}</h3>
+            <div class="df-step-badge">${esc(st.badge)}</div>
+            <h3 class="df-step-title">${esc(st.title)}</h3>
           </div>
         </div>
-        <div class="ikea-step-grid">
-          <div class="ikea-step-diagram">
+        <div class="df-step-grid">
+          <div class="df-step-diagram">
             ${st.svg}
-            <div class="ikea-parts-box">
-              <div class="ikea-parts-hdr">${isEn ? 'Parts for this step:' : 'Dijelovi za ovaj korak:'}</div>
+            <div class="df-parts-box">
+              <div class="df-parts-hdr">${isEn ? 'Parts for this step:' : 'Dijelovi za ovaj korak:'}</div>
               <ul>${st.parts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
             </div>
           </div>
-          <div class="ikea-step-body">
-            <ol class="ikea-step-list">
+          <div class="df-step-body">
+            <ol class="df-step-list">
               ${st.instructions.map(line => `<li>${esc(line)}</li>`).join('')}
             </ol>
-            <div class="ikea-warp-tip">
+            <div class="df-warp-tip">
               <strong>⚠ ${isEn ? 'Anti-Warp Tip:' : 'Savjet protiv uvijanja:'}</strong> ${esc(st.antiWarpTip)}
             </div>
           </div>
@@ -609,11 +630,11 @@
       </article>
     `).join('');
 
-    return summaryBar + `<div class="ikea-steps-list">${cardsHtml}</div>`;
+    return summaryBar + `<div class="df-steps-list">${cardsHtml}</div>`;
   }
 
   // ==========================================================================
-  // Generate Standalone Offline Printable A4 HTML Manual (for Email ZIP Archive!)
+  // Generate Standalone Offline Printable A4 HTML Manual (ZIP-only!)
   // ==========================================================================
   function generateStandaloneHtml(model, clientInfo, quoteId, lang) {
     const isEn = lang === 'en';
@@ -626,45 +647,54 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DALMAFENCE — Upute za sastavljanje i varenje (${esc(quoteId || 'STOL')})</title>
+  <title>DALMAFENCE — Tehničke upute za sastavljanje i zavarivanje (${esc(quoteId || 'STOL')})</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 24px; font-family: 'Segoe UI', Arial, sans-serif; background: #eef2f1; color: #0f172a; }
-    .sheet { max-width: 960px; margin: 0 auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 14px; overflow: hidden; box-shadow: 0 12px 36px rgba(0,0,0,0.08); }
-    .doc-header { background: #042826; color: #ffffff; padding: 22px 28px; border-bottom: 4px solid #d4af37; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-    .doc-brand { font-size: 12px; letter-spacing: 2px; color: #f3d98b; font-weight: 800; }
-    .doc-header h1 { margin: 4px 0 0; font-size: 21px; }
-    .doc-sub { font-size: 12.5px; color: #b8d3ce; margin-top: 4px; }
-    .print-btn { padding: 9px 16px; border-radius: 8px; border: none; background: linear-gradient(135deg,#b88a24,#e5c870); color: #031d1b; font-weight: 800; cursor: pointer; font-size: 13px; }
-    .doc-content { padding: 22px 26px 28px; }
-    .ikea-meta-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
-    .ikea-meta-item { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 9px 12px; }
-    .ikea-meta-item span { display: block; font-size: 10.5px; color: #64748b; text-transform: uppercase; font-weight: 700; }
-    .ikea-meta-item strong { display: block; font-size: 13.5px; color: #042826; margin-top: 2px; }
-    .ikea-golden-rule { background: #fef3c7; border: 1.5px solid #d97706; border-radius: 10px; padding: 12px 15px; margin-bottom: 18px; color: #78350f; }
-    .ikea-golden-rule strong { display: block; font-size: 12.5px; margin-bottom: 4px; }
-    .ikea-golden-rule p { margin: 0; font-size: 12.5px; line-height: 1.5; }
-    .ikea-steps-list { display: flex; flex-direction: column; gap: 16px; }
-    .ikea-step-card { border: 1.5px solid #cbd5e1; border-radius: 12px; overflow: hidden; page-break-inside: avoid; background: #ffffff; }
-    .ikea-step-head { display: flex; align-items: center; gap: 14px; padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
-    .ikea-step-num { width: 42px; height: 42px; border-radius: 10px; background: #042826; color: #f3d98b; font-size: 19px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; border: 2px solid #d4af37; }
-    .ikea-step-badge { font-size: 10px; font-weight: 800; letter-spacing: 0.9px; color: #065f46; text-transform: uppercase; }
-    .ikea-step-title { margin: 2px 0 0; font-size: 15.5px; color: #0f172a; }
-    .ikea-step-grid { display: grid; grid-template-columns: 360px 1fr; gap: 16px; padding: 14px 16px; align-items: start; }
-    .ikea-svg { width: 100%; height: auto; display: block; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; }
-    .ikea-parts-box { margin-top: 8px; padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 11.5px; }
-    .ikea-parts-hdr { font-weight: 800; color: #042826; margin-bottom: 4px; }
-    .ikea-parts-box ul { margin: 0; padding-left: 16px; color: #334155; }
-    .ikea-step-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #1e293b; display: flex; flex-direction: column; gap: 7px; }
-    .ikea-warp-tip { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 12px; line-height: 1.45; }
+    body { margin: 0; padding: 28px; font-family: 'Segoe UI', -apple-system, Arial, sans-serif; background: #f3f4f6; color: #111827; }
+    .sheet { max-width: 940px; margin: 0 auto; background: #ffffff; border: 1px solid #d1d5db; border-radius: 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.06); }
+    .doc-header { background: #111827; color: #ffffff; padding: 24px 30px; border-bottom: 3px solid #d4af37; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .doc-brand { font-size: 11px; letter-spacing: 2.6px; color: #e5c870; font-weight: 800; text-transform: uppercase; }
+    .doc-header h1 { margin: 5px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
+    .doc-sub { font-size: 12px; color: #9ca3af; margin-top: 5px; }
+    .print-btn { padding: 9px 16px; border-radius: 5px; border: 1px solid #d4af37; background: #d4af37; color: #111827; font-weight: 800; cursor: pointer; font-size: 12.5px; }
+    .doc-content { padding: 24px 28px 32px; }
+    .df-meta-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .df-meta-item { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 4px; padding: 9px 12px; }
+    .df-meta-item span { display: block; font-size: 10px; color: #6b7280; text-transform: uppercase; font-weight: 700; letter-spacing: 0.6px; }
+    .df-meta-item strong { display: block; font-size: 13px; color: #111827; margin-top: 3px; }
+    .df-bom-card { border: 1px solid #d1d5db; border-radius: 4px; margin-bottom: 16px; overflow: hidden; page-break-inside: avoid; }
+    .df-bom-title { background: #f3f4f6; padding: 8px 12px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.8px; color: #111827; border-bottom: 1px solid #d1d5db; }
+    .df-bom-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .df-bom-table th { text-align: left; padding: 6px 12px; background: #f9fafb; color: #4b5563; font-size: 10.5px; text-transform: uppercase; border-bottom: 1px solid #e5e7eb; }
+    .df-bom-table td { padding: 5px 12px; border-bottom: 1px solid #f3f4f6; color: #1f2937; }
+    .df-bom-table .c-idx { width: 42px; font-weight: 700; color: #6b7280; font-family: Consolas, monospace; }
+    .df-bom-table .c-code { font-weight: 700; }
+    .df-bom-table .c-dim { font-family: Consolas, monospace; color: #374151; }
+    .df-bom-table .c-qty { font-weight: 800; text-align: right; font-family: Consolas, monospace; }
+    .df-golden-rule { background: #fffbeb; border-left: 4px solid #d97706; border-top: 1px solid #fde68a; border-right: 1px solid #fde68a; border-bottom: 1px solid #fde68a; border-radius: 4px; padding: 12px 15px; margin-bottom: 20px; color: #78350f; }
+    .df-golden-rule strong { display: block; font-size: 12px; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .df-golden-rule p { margin: 0; font-size: 12.5px; line-height: 1.5; }
+    .df-steps-list { display: flex; flex-direction: column; gap: 18px; }
+    .df-step-card { border: 1px solid #d1d5db; border-radius: 4px; overflow: hidden; page-break-inside: avoid; background: #ffffff; }
+    .df-step-head { display: flex; align-items: center; gap: 14px; padding: 11px 16px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
+    .df-step-num { width: 40px; height: 40px; border-radius: 4px; background: #111827; color: #e5c870; font-size: 18px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-family: Consolas, monospace; }
+    .df-step-badge { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #6b7280; text-transform: uppercase; }
+    .df-step-title { margin: 2px 0 0; font-size: 15px; color: #111827; font-weight: 700; }
+    .df-step-grid { display: grid; grid-template-columns: 360px 1fr; gap: 18px; padding: 14px 16px; align-items: start; }
+    .df-manual-svg { width: 100%; height: auto; display: block; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 4px; }
+    .df-parts-box { margin-top: 8px; padding: 8px 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 4px; font-size: 11.5px; }
+    .df-parts-hdr { font-weight: 800; color: #111827; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
+    .df-parts-box ul { margin: 0; padding-left: 16px; color: #374151; font-family: Consolas, monospace; font-size: 11px; }
+    .df-step-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #1f2937; display: flex; flex-direction: column; gap: 7px; }
+    .df-warp-tip { margin-top: 12px; padding: 9px 12px; border-radius: 4px; background: #fff7ed; border-left: 3px solid #ea580c; border-top: 1px solid #fed7aa; border-right: 1px solid #fed7aa; border-bottom: 1px solid #fed7aa; color: #9a3412; font-size: 12px; line-height: 1.45; }
     @media print {
       body { background: #ffffff; padding: 0; }
       .sheet { box-shadow: none; border: none; max-width: none; }
       .print-btn { display: none !important; }
     }
     @media (max-width: 780px) {
-      .ikea-meta-strip { grid-template-columns: repeat(2, 1fr); }
-      .ikea-step-grid { grid-template-columns: 1fr; }
+      .df-meta-strip { grid-template-columns: repeat(2, 1fr); }
+      .df-step-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -672,9 +702,9 @@
   <div class="sheet">
     <header class="doc-header">
       <div>
-        <div class="doc-brand">DALMAFENCE — PRECISION STEEL</div>
-        <h1>Upute za sastavljanje i varenje bez uvijanja (${d.L}×${d.W}×${d.H} mm)</h1>
-        <div class="doc-sub">Ponuda: <strong>${esc(quoteId || '—')}</strong> &nbsp;|&nbsp; Klijent: <strong>${esc(clientName)}</strong> &nbsp;|&nbsp; Generirano: ${new Date().toLocaleDateString('hr-HR')}</div>
+        <div class="doc-brand">DALMAFENCE — TECHNICAL ASSEMBLY MANUAL</div>
+        <h1>Tehničke upute za sastavljanje i zavarivanje (${d.L}×${d.W}×${d.H} mm)</h1>
+        <div class="doc-sub">Ponuda: <strong>${esc(quoteId || '—')}</strong> &nbsp;|&nbsp; Klijent: <strong>${esc(clientName)}</strong> &nbsp;|&nbsp; Datum: ${new Date().toLocaleDateString('hr-HR')}</div>
       </div>
       <button class="print-btn" onclick="window.print()">Ispiši / Spremi PDF</button>
     </header>

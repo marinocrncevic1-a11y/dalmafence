@@ -679,7 +679,7 @@
       }
     }
 
-    // 4. IKEA-style Step-by-Step Assembly & Anti-Warp Welding Guide (standalone printable A4 HTML)
+    // 4. Step-by-Step Technical Assembly & Anti-Warp Welding Guide (standalone printable A4 HTML, ZIP-only!)
     let guideFilename = '';
     if (global.WTG && global.WTG.AssemblyGuide) {
       guideFilename = `UPUTE_SASTAVLJANJE_I_VARENJE_${quoteId}.html`;
@@ -741,8 +741,8 @@
       ` - UKUPNA PONUDA S PDV-om:  ${quote.priceGross.toFixed(2)} EUR`,
       ...(guideFilename ? [
         '',
-        'UPUTE ZA SASTAVLJANJE I VARENJE BEZ UVIJANJA (IKEA STIL):',
-        ` - ${guideFilename} (otvoriti u pregledniku za korak-po-korak sheme i ispis/PDF)`,
+        'UPUTE ZA SASTAVLJANJE I ZAVARIVANJE BEZ UVIJANJA:',
+        ` - ${guideFilename} (otvoriti u pregledniku za korak-po-korak tehničke sheme i ispis/PDF)`,
       ] : []),
       '',
       'DATOTEKA 3D KONFIGURATORA (ZA NAKNADNE IZMJENE KLIJENTOVIH I ADMIN PARAMETARA):',
