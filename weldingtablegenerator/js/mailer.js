@@ -84,6 +84,8 @@
     fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${quote.priceGross.toFixed(2)} €`);
     fd.append('Otvori_3D_Konfigurator', direct3dUrl);
     fd.append('Datoteka_3D_Konfiguracije', `KONFIGURACIJA_3D_${quoteId}.json + OTVORI_3D_KONFIGURATOR_${quoteId}.html (u ZIP arhivi — otvara klijentov 3D prikaz s mogućnošću izmjene svih i Admin parametara)`);
+    fd.append('cf-turnstile-response', (clientInfo && clientInfo.turnstileToken) || '');
+    fd.append('_hp_company', (clientInfo && clientInfo.honeypot) || '');
     fd.append('recipient', recipient);
 
     // Attach ONLY the single ZIP archive ({Ime_Prezime}_{Broj_Ponude}.zip) containing all nests + Excel!

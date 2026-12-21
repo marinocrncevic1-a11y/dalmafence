@@ -14,6 +14,10 @@
   let activeQuoteId = Pricing.generateQuoteId();
   let adminUnlocked = false;
   let adminSessionToken = null;
+  const TURNSTILE_SITEKEY = '0x4AAAAAAG6lfAlVnaiP9lTf';
+  let quoteTurnstileWidgetId = null;
+  let quoteTurnstileToken = '';
+  let turnstileRetryTimer = null;
   let view2d = null;
   let viewTubes = null;
   let view3d = null;
@@ -789,9 +793,37 @@
     $('mailSuccessBox').style.display = 'none';
     $('quoteForm').style.display = 'block';
     $('quoteModal').style.display = 'flex';
+    ensureQuoteTurnstileRendered();
 
     if (triggerPrint) {
       setTimeout(() => window.print(), 120);
+    }
+  }
+
+  function ensureQuoteTurnstileRendered() {
+    clearTimeout(turnstileRetryTimer);
+    quoteTurnstileToken = '';
+    const hostEl = $('quoteTurnstileWidget');
+    if (!hostEl) return;
+    if (window.turnstile && typeof window.turnstile.render === 'function') {
+      if (quoteTurnstileWidgetId !== null) {
+        try { window.turnstile.reset(quoteTurnstileWidgetId); } catch (e) {}
+      } else {
+        quoteTurnstileWidgetId = window.turnstile.render('#quoteTurnstileWidget', {
+          sitekey: TURNSTILE_SITEKEY,
+          action: 'quote_submit',
+          theme: state.theme === 'light' ? 'light' : 'dark',
+          language: state.lang === 'en' ? 'en' : 'hr',
+          callback: (tok) => {
+            quoteTurnstileToken = tok || '';
+            if ($('mailErrorBox')) $('mailErrorBox').style.display = 'none';
+          },
+          'expired-callback': () => { quoteTurnstileToken = ''; },
+          'error-callback': () => { quoteTurnstileToken = ''; },
+        });
+      }
+    } else if ($('quoteModal') && $('quoteModal').style.display !== 'none') {
+      turnstileRetryTimer = setTimeout(ensureQuoteTurnstileRendered, 250);
     }
   }
 
@@ -1662,17 +1694,35 @@
       e.preventDefault();
       if (!currentModel || !currentQuote) return;
 
+      const freshTurnstileToken =
+        quoteTurnstileToken ||
+        (window.turnstile && quoteTurnstileWidgetId !== null && typeof window.turnstile.getResponse === 'function'
+          ? (window.turnstile.getResponse(quoteTurnstileWidgetId) || '')
+          : '');
+
+      const errBox = $('mailErrorBox');
+      errBox.style.display = 'none';
+
+      const isProdDomain = /(^|\.)dalmafence\.com$/i.test(window.location.hostname || '');
+      if (isProdDomain && !freshTurnstileToken) {
+        errBox.textContent = state.lang === 'en'
+          ? 'Please complete the human verification check before sending your inquiry.'
+          : 'Molimo potvrdite sigurnosnu provjeru (da niste robot) prije slanja upita.';
+        errBox.style.display = 'block';
+        return;
+      }
+
       const clientInfo = {
         name: $('inpClientName').value.trim(),
         email: $('inpClientEmail').value.trim(),
         phone: $('inpClientPhone').value.trim(),
         notes: $('inpClientNotes').value.trim(),
+        turnstileToken: freshTurnstileToken,
+        honeypot: $('inpHpCompany') ? $('inpHpCompany').value : '',
       };
 
       const submitBtn = $('btnSubmitQuote');
       const submitTxt = $('btnSubmitQuoteText');
-      const errBox = $('mailErrorBox');
-      errBox.style.display = 'none';
       submitBtn.disabled = true;
       submitTxt.textContent = t('sendingBtn');
 
@@ -1713,6 +1763,11 @@
       } finally {
         submitBtn.disabled = false;
         submitTxt.textContent = t('sendNowBtn');
+        // Turnstile tokens are single-use: always reset after every submission attempt
+        quoteTurnstileToken = '';
+        if (window.turnstile && quoteTurnstileWidgetId !== null) {
+          try { window.turnstile.reset(quoteTurnstileWidgetId); } catch (e) {}
+        }
       }
     });
 

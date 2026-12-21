@@ -2849,6 +2849,12 @@ body:not(.admin-unlocked) .admin-only-flex {
   max-width: 440px !important;
   width: 92vw;
 }
+.turnstile-wrap {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  min-height: 66px;
+}
 .pin-input-wrap {
   position: relative;
   flex: 1;

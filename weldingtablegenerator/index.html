@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Konfigurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261221aa" />
+  <link rel="stylesheet" href="styles.css?v=20261221ad" />
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -921,6 +922,12 @@
           </label>
         </div>
 
+        <!-- Silent anti-bot honeypot + Cloudflare Turnstile human verification -->
+        <input type="text" id="inpHpCompany" name="_hp_company" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;pointer-events:none;" aria-hidden="true" />
+        <div class="turnstile-wrap">
+          <div id="quoteTurnstileWidget"></div>
+        </div>
+
         <div class="mail-error-box" id="mailErrorBox" style="display:none;"></div>
 
         <div class="modal-actions">
@@ -991,10 +998,10 @@
   <script src="js/dxf.js?v=20261221ac"></script>
   <script src="js/pricing.js?v=20261221y"></script>
   <script src="js/excel.js?v=20261221y"></script>
-  <script src="js/mailer.js?v=20261221w"></script>
+  <script src="js/mailer.js?v=20261221ad"></script>
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221ab"></script>
-  <script src="js/app.js?v=20261221ac"></script>
+  <script src="js/app.js?v=20261221ad"></script>
 </body>
 </html>
