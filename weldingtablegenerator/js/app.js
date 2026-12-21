@@ -512,6 +512,9 @@
     $('qPriceGross').textContent = Pricing.fmtEur(q.priceGross, q.currency);
     $('qDelivery').textContent = q.deliveryEstimate;
     $('footerPriceGross').textContent = Pricing.fmtEur(q.priceGross, q.currency);
+    if ($('fabPriceGross')) {
+      $('fabPriceGross').textContent = Pricing.fmtEur(q.priceGross, q.currency);
+    }
 
     // Accessories row in sidebar quote card
     const qAccRow = $('qAccRow');
@@ -1517,6 +1520,50 @@
         state.buildOption = 'kit';
         updateQuoteDisplay();
       });
+    });
+
+    // Responsive Slide-In / Slide-Out Sidebar Drawer ("Konfiguriraj")
+    const isMobileViewport = () => window.matchMedia('(max-width: 860px)').matches;
+    const setDrawerOpen = (open) => {
+      const wantOpen = !!open;
+      if (isMobileViewport()) {
+        document.body.classList.toggle('drawer-open', wantOpen);
+        document.body.classList.remove('sidebar-collapsed');
+      } else {
+        document.body.classList.toggle('sidebar-collapsed', !wantOpen);
+        document.body.classList.remove('drawer-open');
+      }
+      if ($('btnToggleDrawer')) {
+        $('btnToggleDrawer').setAttribute('aria-expanded', wantOpen ? 'true' : 'false');
+      }
+      // Resize Three.js / 2D viewport smoothly after transition
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+      setTimeout(() => window.dispatchEvent(new Event('resize')), 320);
+    };
+
+    if ($('btnToggleDrawer')) {
+      $('btnToggleDrawer').addEventListener('click', () => {
+        const currentlyOpen = isMobileViewport()
+          ? document.body.classList.contains('drawer-open')
+          : !document.body.classList.contains('sidebar-collapsed');
+        setDrawerOpen(!currentlyOpen);
+      });
+    }
+    if ($('btnCloseDrawer')) {
+      $('btnCloseDrawer').addEventListener('click', () => setDrawerOpen(false));
+    }
+    if ($('drawerBackdrop')) {
+      $('drawerBackdrop').addEventListener('click', () => setDrawerOpen(false));
+    }
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.body.classList.contains('drawer-open')) {
+        setDrawerOpen(false);
+      }
+    });
+    window.addEventListener('resize', () => {
+      if (!isMobileViewport() && document.body.classList.contains('drawer-open')) {
+        document.body.classList.remove('drawer-open');
+      }
     });
 
     // IKEA-Style Step-by-Step Assembly & Anti-Warp Welding Guide Modal

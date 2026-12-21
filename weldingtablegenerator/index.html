@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Konfigurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261221o" />
+  <link rel="stylesheet" href="styles.css?v=20261221s" />
 </head>
 <body>
   <div class="app-shell">
@@ -31,12 +31,16 @@
         </div>
       </div>
 
-      <!-- Unit Switcher -->
-      <div class="unit-bar">
+      <!-- Unit Switcher & Collapsible "Konfiguriraj" Retract Toggle -->
+      <div class="unit-bar unit-bar-flex">
         <div class="segmented" id="unitSwitcher">
           <button class="seg-btn active" data-unit="mm">mm</button>
           <button class="seg-btn" data-unit="inch">inch</button>
         </div>
+        <button type="button" class="btn-drawer-retract" id="btnCloseDrawer" title="Uvuci / sakrij izbornik">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+          <span data-i18n="configureBtn">Konfiguriraj</span>
+        </button>
       </div>
 
       <!-- Scrollable Parameter Cards -->
@@ -530,6 +534,9 @@
       </div>
     </aside>
 
+    <!-- Dimmed Backdrop when Drawer is Open on Mobile -->
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
     <!-- ==================== MAIN CAD VIEWPORT ==================== -->
     <main class="viewport-wrap">
       <!-- Top-Center Mode Switcher (Admin-only: public clients see 3D Sklop ONLY!) -->
@@ -625,6 +632,13 @@
         </span>
         <span class="df-crest-divider"></span>
         <span class="df-crest-tag">PRECISION STEEL</span>
+      </button>
+
+      <!-- Floating "Konfiguriraj" Drawer Toggle Pill (Mobile + Collapsed Desktop) -->
+      <button type="button" class="btn-configure-fab" id="btnToggleDrawer" aria-expanded="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+        <span data-i18n="configureBtn">Konfiguriraj</span>
+        <strong class="fab-price-pill" id="fabPriceGross">—</strong>
       </button>
 
       <!-- Toast -->
@@ -956,21 +970,21 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261221q"></script>
-  <script src="js/strokeFont.js?v=20261221q"></script>
-  <script src="js/nesting.js?v=20261221q"></script>
-  <script src="js/tubeNesting.js?v=20261221q"></script>
-  <script src="js/iges.js?v=20261221q"></script>
-  <script src="js/accessories.js?v=20261221q"></script>
-  <script src="js/geometry.js?v=20261221q"></script>
-  <script src="js/assemblyGuide.js?v=20261221q"></script>
-  <script src="js/dxf.js?v=20261221q"></script>
-  <script src="js/pricing.js?v=20261221q"></script>
-  <script src="js/excel.js?v=20261221q"></script>
-  <script src="js/mailer.js?v=20261221q"></script>
-  <script src="js/view2d.js?v=20261221q"></script>
-  <script src="js/viewTubes.js?v=20261221q"></script>
-  <script src="js/view3d.js?v=20261221q"></script>
-  <script src="js/app.js?v=20261221r"></script>
+  <script src="js/i18n.js?v=20261221s"></script>
+  <script src="js/strokeFont.js?v=20261221s"></script>
+  <script src="js/nesting.js?v=20261221s"></script>
+  <script src="js/tubeNesting.js?v=20261221s"></script>
+  <script src="js/iges.js?v=20261221s"></script>
+  <script src="js/accessories.js?v=20261221s"></script>
+  <script src="js/geometry.js?v=20261221s"></script>
+  <script src="js/assemblyGuide.js?v=20261221s"></script>
+  <script src="js/dxf.js?v=20261221s"></script>
+  <script src="js/pricing.js?v=20261221s"></script>
+  <script src="js/excel.js?v=20261221s"></script>
+  <script src="js/mailer.js?v=20261221s"></script>
+  <script src="js/view2d.js?v=20261221s"></script>
+  <script src="js/viewTubes.js?v=20261221s"></script>
+  <script src="js/view3d.js?v=20261221s"></script>
+  <script src="js/app.js?v=20261221s"></script>
 </body>
 </html>

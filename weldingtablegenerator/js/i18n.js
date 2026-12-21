@@ -217,6 +217,8 @@
       assemblyModalSub: 'Korak-po-korak redoslijed od prve do zadnje ploče s anti-warp rasporedom zavarivanja za ovaj stol.',
       assemblyPrintBtn: 'Ispiši / PDF',
       assemblyDownloadBtn: 'Preuzmi HTML',
+      configureBtn: 'Konfiguriraj',
+      hideMenuTitle: 'Sakrij izbornik',
     },
     en: {
       appTitle: 'Welding Table Generator',
@@ -428,6 +430,8 @@
       assemblyModalSub: 'Tailored plate-by-plate build order with balanced skip-weld choreography to prevent warping.',
       assemblyPrintBtn: 'Print / PDF',
       assemblyDownloadBtn: 'Download HTML',
+      configureBtn: 'Configure',
+      hideMenuTitle: 'Hide menu',
     }
   };
 
