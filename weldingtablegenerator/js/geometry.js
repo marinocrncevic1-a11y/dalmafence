@@ -66,14 +66,14 @@
     pitch: 50,
     margin: 25,
     holePattern: 'square', // 'square' | 'diagonal' | 'staggered'
-    enableSkirtHoles: false,
+    enableSkirtHoles: true,
     enableEngraving: false,
     engravingLayout: 'between', // Always between cells (između ćelija)
     enableNameEngraving: false,
     length: 2000,
     width: 1000,
     skirtHeight: 200,
-    enableRibs: false,
+    enableRibs: true,
     enableRibTruss: false, // Warren-truss rounded triangular cutouts in ribs (saves weight without sacrificing stiffness)
     ribSpacing: 400,
     longRibAuto: true,    // true = auto from ribSpacing, false = manual longRibCount
