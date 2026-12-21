@@ -130,9 +130,9 @@
 
     $('chkSkirtHoles').checked = !!state.enableSkirtHoles;
     $('chkEngraving').checked = !!state.enableEngraving;
-    // Engraving is always between cells (između ćelija)
+    // Engraving is always between cells (između ćelija); part name marking disabled
     state.engravingLayout = 'between';
-    $('chkNameEngraving').checked = !!state.enableNameEngraving;
+    state.enableNameEngraving = false;
 
     // Sliders + direct editable millimeter inputs (internal values in mm, synced both ways!)
     $('rngLength').value = state.length;
@@ -1284,7 +1284,6 @@
     };
     bindCheck('chkSkirtHoles', 'enableSkirtHoles');
     bindCheck('chkEngraving', 'enableEngraving');
-    bindCheck('chkNameEngraving', 'enableNameEngraving');
     bindCheck('chkEnableRibs', 'enableRibs', (on) => {
       $('ribsOptionsBox').style.display = on ? 'block' : 'none';
     });
