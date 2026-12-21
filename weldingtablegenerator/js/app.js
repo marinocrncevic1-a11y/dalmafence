@@ -1459,11 +1459,7 @@
       btn.addEventListener('click', () => view3d.resetCamera(btn.dataset.cam));
     });
 
-    // About popup & Interactive Dalmafence Logo Crest click (centers view smoothly)
-    $('btnAbout').addEventListener('click', () => {
-      const pop = $('aboutPopup');
-      pop.style.display = pop.style.display === 'none' ? 'block' : 'none';
-    });
+    // Interactive Dalmafence Logo Crest click (centers view smoothly)
     const recenterActiveView = () => {
       if (state.viewMode === '3d') view3d.resetCamera('iso');
       else if (state.viewMode === '2d') view2d.fitToView();
