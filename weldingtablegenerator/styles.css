@@ -2563,6 +2563,13 @@ input[type="range"] {
   color: #063d38;
 }
 
+/* ==================== ADMIN-ONLY NESTING / MATERIAL VISIBILITY ==================== */
+/* Public visitors see ONLY 3D Sklop & Offer (no sheet/tube nesting or material usage!) */
+body:not(.admin-unlocked) .admin-only-block,
+body:not(.admin-unlocked) .admin-only-flex {
+  display: none !important;
+}
+
 /* Mobile / narrow screens */
 @media (max-width: 820px) {
   .app-shell {

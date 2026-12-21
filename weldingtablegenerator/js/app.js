@@ -820,7 +820,9 @@
   }
 
   function setViewMode(mode) {
-    state.viewMode = (mode === '3d' || mode === 'tubes') ? mode : '2d';
+    // Public visitors see ONLY 3D Sklop (2D sheet & IGES tube nesting stay hidden behind Admin PIN!)
+    const requested = (mode === '3d' || mode === 'tubes') ? mode : '2d';
+    state.viewMode = adminUnlocked ? requested : '3d';
     document.querySelectorAll('#modeSwitcher .mode-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.mode === state.viewMode);
     });
@@ -1565,10 +1567,12 @@
       const entered = $('inpAdminPinCheck').value.trim();
       if (entered === String(pricingCfg.adminPin || '1234')) {
         adminUnlocked = true;
+        document.body.classList.add('admin-unlocked');
         $('adminPinGate').style.display = 'none';
         $('adminBody').style.display = 'block';
         syncAdminInputsFromCfg();
         updateAdminKpis();
+        showToast('Admin način otključan (2D/IGS nesting i zalihe su sada dostupni).');
       } else {
         $('adminPinError').textContent = t('wrongPin');
         $('adminPinError').style.display = 'block';
@@ -1709,7 +1713,7 @@
     applyI18n();
     syncControlsFromState();
     rebuildAll(true);
-    setViewMode(state.viewMode || '2d');
+    setViewMode(adminUnlocked ? (state.viewMode || '3d') : '3d');
   }
 
   window.addEventListener('DOMContentLoaded', init);

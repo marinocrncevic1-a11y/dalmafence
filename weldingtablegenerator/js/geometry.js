@@ -57,7 +57,7 @@
     unit: 'mm',
     lang: 'hr',
     theme: 'dark',
-    viewMode: '2d',
+    viewMode: '3d',
     fixturePreset: 'S16', // 'S16' | 'S22' | 'S28' | 'Custom'
     holeDiameter: 16,
     pitch: 50,
