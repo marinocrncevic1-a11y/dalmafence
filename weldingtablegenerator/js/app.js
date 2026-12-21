@@ -13,6 +13,7 @@
   let currentQuote = null;
   let activeQuoteId = Pricing.generateQuoteId();
   let adminUnlocked = false;
+  let adminSessionToken = null;
   let view2d = null;
   let viewTubes = null;
   let view3d = null;
@@ -1662,19 +1663,73 @@
       }
     });
 
-    const tryUnlockAdmin = () => {
-      const entered = $('inpAdminPinCheck').value.trim();
-      if (entered === String(pricingCfg.adminPin || '1234')) {
-        adminUnlocked = true;
-        document.body.classList.add('admin-unlocked');
-        $('adminPinGate').style.display = 'none';
-        $('adminBody').style.display = 'block';
-        syncAdminInputsFromCfg();
-        updateAdminKpis();
-        showToast('Admin način otključan (2D/IGS nesting i zalihe su sada dostupni).');
-      } else {
-        $('adminPinError').textContent = t('wrongPin');
-        $('adminPinError').style.display = 'block';
+    const resolveAdminAuthUrl = () => {
+      const host = (window.location && window.location.hostname) || '';
+      if (host === 'dalmafence.com' || host === 'www.dalmafence.com') {
+        return '/api/admin-auth';
+      }
+      return 'https://dalmafence.com/api/admin-auth';
+    };
+
+    const tryUnlockAdmin = async () => {
+      const inp = $('inpAdminPinCheck');
+      const btn = $('btnUnlockAdmin');
+      const errEl = $('adminPinError');
+      const entered = inp.value;
+      if (!entered) {
+        errEl.textContent = t('wrongPin');
+        errEl.style.display = 'block';
+        return;
+      }
+
+      errEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = t('verifyingBtn');
+
+      try {
+        const res = await fetch(resolveAdminAuthUrl(), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: entered }),
+          credentials: 'omit',
+          cache: 'no-store',
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (res.ok && data && data.ok === true && typeof data.token === 'string' && data.token.length > 20) {
+          adminUnlocked = true;
+          adminSessionToken = data.token;
+          inp.value = '';
+          document.body.classList.add('admin-unlocked');
+          $('adminPinGate').style.display = 'none';
+          $('adminBody').style.display = 'block';
+          syncAdminInputsFromCfg();
+          updateAdminKpis();
+          showToast('Admin način otključan (2D/IGS nesting i zalihe su sada dostupni).');
+        } else if (res.status === 429 || (data && data.locked)) {
+          const mins = (data && data.retryAfterMinutes) || 15;
+          errEl.textContent = state.lang === 'en'
+            ? `Too many failed attempts. Locked for ${mins} min.`
+            : `Previše pogrešnih pokušaja. Pristup zaključan na ${mins} min.`;
+          errEl.style.display = 'block';
+          inp.value = '';
+        } else {
+          const rem = data && typeof data.remainingAttempts === 'number' ? data.remainingAttempts : null;
+          errEl.textContent = rem !== null
+            ? (state.lang === 'en' ? `${t('wrongPin')} (${rem} attempts left)` : `${t('wrongPin')} (preostalo pokušaja: ${rem})`)
+            : t('wrongPin');
+          errEl.style.display = 'block';
+          inp.value = '';
+          inp.focus();
+        }
+      } catch (e) {
+        errEl.textContent = state.lang === 'en'
+          ? 'Server verification unavailable (check internet connection).'
+          : 'Provjera PIN-a na poslužitelju nije dostupna (provjerite internet vezu).';
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = t('unlockBtn');
       }
     };
     $('btnUnlockAdmin').addEventListener('click', tryUnlockAdmin);

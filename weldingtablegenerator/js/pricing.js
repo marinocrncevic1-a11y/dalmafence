@@ -10,7 +10,6 @@
     recipientEmail: 'dalmafence@gmail.com',
     mailMode: 'php', // 'php' (web hosting api/send-quote.php) | 'formsubmit'
     customEndpoint: 'api/send-quote.php',
-    adminPin: '1234',
     currency: '€',
     steelPricePerKg: 1.55,       // €/kg raw S235/S355 sheet steel
     legTubePricePerKg: 1.85,     // €/kg structural SHS/RHS steel tube
@@ -34,7 +33,9 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return Object.assign({}, DEFAULT_PRICING);
-      return Object.assign({}, DEFAULT_PRICING, JSON.parse(raw));
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') delete parsed.adminPin;
+      return Object.assign({}, DEFAULT_PRICING, parsed);
     } catch (e) {
       return Object.assign({}, DEFAULT_PRICING);
     }
@@ -42,7 +43,9 @@
 
   function savePricing(pricing) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(pricing));
+      const clean = Object.assign({}, pricing);
+      delete clean.adminPin;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
     } catch (e) {
       // Ignore storage quota errors
     }
