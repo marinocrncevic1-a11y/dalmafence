@@ -140,9 +140,7 @@
   function generateCostProfitXlsxBytes(model, quote, clientInfo, quoteId) {
     const c = clientInfo || {};
     const nowStr = new Date().toLocaleString('hr-HR');
-    const buildLabel = quote.buildOption === 'welded'
-      ? 'Gotov zavareni i brušeni stol'
-      : 'DIY Kit (laserski rezani dijelovi)';
+    const buildLabel = 'Kit za sastavljanje (laserski rezani dijelovi)';
 
     // ========================================================================
     // SHEET 1: Trošak i Profit (Kalkulacija)

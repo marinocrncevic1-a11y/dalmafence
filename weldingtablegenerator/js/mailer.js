@@ -28,9 +28,7 @@
       ? global.WTG.DXF.buildOrderZipFilename(clientInfo, quoteId)
       : `Klijent_${quoteId}.zip`;
 
-    const buildLabel = quote.buildOption === 'welded'
-      ? 'Gotov zavareni stol'
-      : 'DIY Kit (laserski rezani dijelovi)';
+    const buildLabel = 'Kit za sastavljanje (laserski rezani dijelovi)';
 
     const nst = model.nesting;
     const sheetNestSummary = (nst && nst.totalSheets > 0)

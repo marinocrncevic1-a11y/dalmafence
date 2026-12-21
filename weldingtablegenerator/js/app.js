@@ -7,7 +7,7 @@
   const { I18N, Geometry, DXF, Pricing, Excel, Mailer, View2D, ViewTubes, View3D, AssemblyGuide } = global.WTG;
 
   let state = JSON.parse(JSON.stringify(Geometry.DEFAULT_STATE));
-  state.buildOption = 'kit'; // 'kit' | 'welded'
+  state.buildOption = 'kit'; // Kit za sastavljanje (always kit)
   let pricingCfg = Pricing.loadPricing();
   let currentModel = null;
   let currentQuote = null;
@@ -498,7 +498,8 @@
   // ==========================================================================
   function updateQuoteDisplay() {
     if (!currentModel) return;
-    currentQuote = Pricing.calculateQuote(currentModel, pricingCfg, state.buildOption || 'kit');
+    state.buildOption = 'kit';
+    currentQuote = Pricing.calculateQuote(currentModel, pricingCfg, 'kit');
     const q = currentQuote;
 
     document.querySelectorAll('#buildOptionSwitcher .seg-btn').forEach(b => {
@@ -709,9 +710,9 @@
     activeQuoteId = Pricing.generateQuoteId();
     const q = currentQuote;
     const d = currentModel.dims;
-    const buildLabel = q.buildOption === 'welded'
-      ? (state.lang === 'en' ? 'Fully Welded Table' : 'Gotov zavareni stol')
-      : (state.lang === 'en' ? 'DIY Kit (cut parts)' : 'DIY Kit (rezani dijelovi)');
+    const buildLabel = state.lang === 'en'
+      ? 'Assembly Kit (laser-cut parts)'
+      : 'Kit za sastavljanje (laserski rezani dijelovi)';
 
     $('mQuoteId').textContent = activeQuoteId;
     $('mQuoteDate').textContent = new Date().toLocaleDateString('hr-HR');
@@ -1514,10 +1515,10 @@
       }
     });
 
-    // Build Option Switcher (DIY Kit vs Gotov zavareni stol)
+    // Build Option Switcher (Kit za sastavljanje only)
     document.querySelectorAll('#buildOptionSwitcher .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        state.buildOption = btn.dataset.build;
+        state.buildOption = 'kit';
         updateQuoteDisplay();
       });
     });

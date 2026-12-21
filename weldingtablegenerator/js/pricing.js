@@ -60,7 +60,7 @@
     const p = Object.assign({}, DEFAULT_PRICING, pricingCfg || {});
     const m = model.metrics;
     const t = model.dims.t;
-    const option = buildOption === 'welded' ? 'welded' : 'kit';
+    const option = 'kit';
 
     const tableSheetWeightKg = m.tableSheetWeightKg != null ? m.tableSheetWeightKg : (m.sheetWeightKg != null ? m.sheetWeightKg : m.totalWeightKg);
     const sheetWeightKg = m.sheetWeightKg != null ? m.sheetWeightKg : m.totalWeightKg;

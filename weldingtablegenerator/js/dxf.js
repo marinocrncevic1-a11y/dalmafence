@@ -635,7 +635,7 @@
       ` - Dimenzije: ${model.dims.L} x ${model.dims.W} x ${model.dims.H} mm`,
       ` - Debljina lima: ${model.dims.t} mm | Zazor spoja: ${model.dims.c} mm`,
       ` - Sustav rupa: ${model.cfg.fixturePreset} (Ø${model.cfg.holeDiameter} mm, korak ${model.cfg.pitch} mm, ${model.cfg.holePattern})`,
-      ` - Izvedba: ${quote.buildOption === 'welded' ? 'Gotov zavareni stol' : 'DIY Kit (laserski rezani dijelovi)'}`,
+      ` - Izvedba: Kit za sastavljanje (laserski rezani dijelovi)`,
       ` - Neto masa čelika: ${quote.netWeightKg.toFixed(1)} kg (bruto s ${quote.wastePercent}% otpada: ${quote.grossWeightKg.toFixed(1)} kg)`,
       ` - Duljina rezanja: ${quote.cutLengthM.toFixed(2)} m | Broj rupa: ${quote.holesCount} | Graviranje: ${quote.engraveLengthM.toFixed(2)} m`,
       '',
