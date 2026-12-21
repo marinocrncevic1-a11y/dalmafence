@@ -97,7 +97,8 @@
     enableLegPlates: true,
     enableLegs: true,
     tableWorkHeight: 850, // Total working height from floor to top of table (mm)
-    legTubeWall: 4,       // Wall thickness of square leg tube (mm)
+    legTubeWall: 4,        // Wall thickness of square leg tube (mm) — Admin controlled
+    legTubeOuterRadius: 8, // Outer corner radius R of square leg tube (mm) — Admin controlled
     legFootType: 'combo', // 'leveling' | 'castor' | 'combo' (separate leveling foot + side screw-down castor)
     levelingFootHeight: 65, // Client-entered height of M20 leveling foot (mm)
     castorHeight: 135,      // Client-entered overall height of swivel castor (mm)
@@ -1849,7 +1850,8 @@
         //   interlocking directly INTO the corner leg tube wall with laser-cut tabs & slots
         //   (exact same tab-and-slot + dog-bone joint system as the table plates!)
         if ((cfg.legFootType || 'combo') === 'combo') {
-          const legTubeWall = Math.max(2, Math.min(10, Number(cfg.legTubeWall) || 4));
+          const legTubeWall = Math.max(1.5, Math.min(12, Number(cfg.legTubeWall) || 4));
+          const legTubeOuterRadius = Math.max(0.5, Math.min(Math.min(legTubeW, legTubeD) * 0.42, cfg.legTubeOuterRadius != null ? Number(cfg.legTubeOuterRadius) : legTubeWall * 2));
           const tubeTabD = legTubeWall; // Tab depth matches tube wall thickness (flush with inner bore!)
           const brkLen = 115; // Horizontal outrigger projection from leg tube outer face
           const brkW = legTubeD; // Matches tube side face cleanly
@@ -1860,8 +1862,8 @@
           const gTabW = Math.min(34, Math.max(18, Math.round(gW * 0.36)));
           const gTubeTabH = Math.min(34, Math.max(18, Math.round(gH * 0.36)));
           const gussetEdgePad = Math.max(5, Math.min(8, Math.round(t * 0.75)));
-          // Keep both gusset slots strictly inside the flat face of the EN 10219 tube wall (clear of R_out = 2*wall corners!)
-          const tubeFlatHalf = Math.max(10, hbw - 2 * legTubeWall - 2);
+          // Keep both gusset slots strictly inside the flat face of the tube wall (clear of outer corner radius R!)
+          const tubeFlatHalf = Math.max(10, hbw - legTubeOuterRadius - 2);
           const maxFlatGussetOff = Math.max(10, tubeFlatHalf - (t + c) / 2);
           const gussetSideOff = Math.round(Math.min(Math.max(14, hbw - t / 2 - gussetEdgePad), maxFlatGussetOff) * 10) / 10;
           const brkTubeTabW = Math.min(Math.round(brkW * 0.44), Math.max(18, Math.round(tubeFlatHalf * 1.5)));
@@ -2099,7 +2101,8 @@
     // in 'castor' mode, table stands directly on the castor (castorHeight)!
     const footHardwareH = legFootType === 'castor' ? castorHeight : levelingFootHeight;
     const tableWorkHeight = Math.max(H + footHardwareH + 120, Math.min(1200, Number(cfg.tableWorkHeight) || 850));
-    const legTubeWall = Math.max(2, Math.min(10, Number(cfg.legTubeWall) || 4));
+    const legTubeWall = Math.max(1.5, Math.min(12, Number(cfg.legTubeWall) || 4));
+    const legTubeOuterRadius = Math.max(0.5, Math.min(Math.min(legTubeW, legTubeD) * 0.42, cfg.legTubeOuterRadius != null ? Number(cfg.legTubeOuterRadius) : legTubeWall * 2));
     // Tube runs from top of bottom foot plate (y = footHardwareH + t) up through leg plate to underside of Top Plate (y = tableWorkHeight - t)
     const legTubeCutLength = enableLegs ? Math.max(100, Math.round(tableWorkHeight - t - (footHardwareH + t))) : 0;
     const totalLegsCount = hasAnyLegs ? activeLegPairs * 2 : 0;
@@ -2228,7 +2231,7 @@
         legPlateSize, reqLegPlateSize, legTubeW, legTubeD, legTubeTol, cutoutW, cutoutD,
         legPlateZBot, legPlateZCenter, legBoxH, cornerLegX, cornerLegY,
         activeLegPairs, recommendedLegPairs, maxLegPairs, legWallBlockedHoles,
-        enableLegs, legFootType, comboLiftMode, levelingFootHeight, castorHeight, footHardwareH, tableWorkHeight, legTubeWall, legTubeCutLength, totalLegsCount,
+        enableLegs, legFootType, comboLiftMode, levelingFootHeight, castorHeight, footHardwareH, tableWorkHeight, legTubeWall, legTubeOuterRadius, legTubeCutLength, totalLegsCount,
         castorBracketSlotX, cornerLegTubeSlots,
       },
       ribPositions: {

@@ -649,7 +649,7 @@
       this._disposeGroup(this.assemblyGroup);
       this.meshItems = [];
 
-      const { L, W, H, t, ribTotalH, enableLegs, tableWorkHeight, footHardwareH, legTubeW, legTubeD, legTubeWall, legTubeCutLength, legFootType, comboLiftMode } = model.dims;
+      const { L, W, H, t, ribTotalH, enableLegs, tableWorkHeight, footHardwareH, legTubeW, legTubeD, legTubeWall, legTubeOuterRadius, legTubeCutLength, legFootType, comboLiftMode } = model.dims;
       const { longRibYs, shortRibXs } = model.ribPositions;
       // In 'combo' + 'wheels' transport mode, screwing the side castors down lifts the entire table +20 mm off its leveling feet!
       const transportLiftY = (enableLegs && legFootType === 'combo' && comboLiftMode === 'wheels') ? 20 : 0;
@@ -864,18 +864,45 @@
 
       // 9. SQUARE HOLLOW LEG TUBES + LASER FOOT PLATES + LEVELING FEET / CASTORS / 2-IN-1 COMBO
       if (enableLegs && legTubeCutLength > 0) {
-        // Build hollow SHS/RHS tube geometry (square profile with inner hollow hole)
+        // Build hollow SHS/RHS tube geometry with exact outer & inner corner radii (R)
+        const addRoundedRectPath = (pathObj, hw, hd, r, ccw) => {
+          const rad = Math.max(0.3, Math.min(r, hw - 0.4, hd - 0.4));
+          if (!ccw) {
+            pathObj.moveTo(-hw + rad, -hd);
+            pathObj.lineTo(hw - rad, -hd);
+            pathObj.absarc(hw - rad, -hd + rad, rad, -Math.PI / 2, 0, false);
+            pathObj.lineTo(hw, hd - rad);
+            pathObj.absarc(hw - rad, hd - rad, rad, 0, Math.PI / 2, false);
+            pathObj.lineTo(-hw + rad, hd);
+            pathObj.absarc(-hw + rad, hd - rad, rad, Math.PI / 2, Math.PI, false);
+            pathObj.lineTo(-hw, -hd + rad);
+            pathObj.absarc(-hw + rad, -hd + rad, rad, Math.PI, Math.PI * 1.5, false);
+          } else {
+            pathObj.moveTo(-hw + rad, -hd);
+            pathObj.absarc(-hw + rad, -hd + rad, rad, Math.PI * 1.5, Math.PI, true);
+            pathObj.lineTo(-hw, hd - rad);
+            pathObj.absarc(-hw + rad, hd - rad, rad, Math.PI, Math.PI / 2, true);
+            pathObj.lineTo(hw - rad, hd);
+            pathObj.absarc(hw - rad, hd - rad, rad, Math.PI / 2, 0, true);
+            pathObj.lineTo(hw, -hd + rad);
+            pathObj.absarc(hw - rad, -hd + rad, rad, 0, -Math.PI / 2, true);
+          }
+          pathObj.closePath();
+        };
+
         const tShape = new THREE.Shape();
         const htw = legTubeW / 2, htd = legTubeD / 2;
-        tShape.moveTo(-htw, -htd); tShape.lineTo(htw, -htd); tShape.lineTo(htw, htd); tShape.lineTo(-htw, htd); tShape.closePath();
+        const rOut = Math.max(0.5, Math.min(legTubeOuterRadius != null ? legTubeOuterRadius : legTubeWall * 2, Math.min(htw, htd) * 0.85));
+        addRoundedRectPath(tShape, htw, htd, rOut, false);
         const inW = legTubeW - 2 * legTubeWall;
         const inD = legTubeD - 2 * legTubeWall;
         if (inW > 4 && inD > 4) {
           const hPath = new THREE.Path();
-          hPath.moveTo(-inW / 2, -inD / 2); hPath.lineTo(-inW / 2, inD / 2); hPath.lineTo(inW / 2, inD / 2); hPath.lineTo(inW / 2, -inD / 2); hPath.closePath();
+          const rIn = Math.max(0.4, rOut - legTubeWall);
+          addRoundedRectPath(hPath, inW / 2, inD / 2, rIn, true);
           tShape.holes.push(hPath);
         }
-        const tubeGeo = new THREE.ExtrudeGeometry(tShape, { depth: legTubeCutLength, bevelEnabled: false });
+        const tubeGeo = new THREE.ExtrudeGeometry(tShape, { depth: legTubeCutLength, bevelEnabled: false, curveSegments: 8 });
         tubeGeo.translate(0, 0, -legTubeCutLength / 2);
         tubeGeo.computeVertexNormals();
         const tubeEdgeGeo = new THREE.EdgesGeometry(tubeGeo, 32);

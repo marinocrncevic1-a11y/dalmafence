@@ -37,8 +37,9 @@
 
     const tn = model.tubeNesting;
     const d = model.dims;
+    const rOutVal = d.legTubeOuterRadius != null ? d.legTubeOuterRadius : d.legTubeWall * 2;
     const tubeNestSummary = (d.enableLegs && tn && tn.totalBars > 0)
-      ? `${tn.formatSummary} (${tn.totalStockM.toFixed(1)} m, profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm, ${d.totalLegsCount}×${d.legTubeCutLength} mm, mrtva zona ${tn.deadZoneMm} mm, razmak ${tn.kerfMm} mm)`
+      ? `${tn.formatSummary} (${tn.totalStockM.toFixed(1)} m, profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm, R=${rOutVal} mm, ${d.totalLegsCount}×${d.legTubeCutLength} mm, mrtva zona ${tn.deadZoneMm} mm, razmak ${tn.kerfMm} mm)`
       : 'Bez nogu od cijevi';
 
     const accItems = (quote.accessoriesBreakdown || []).filter(a => a.qty > 0);

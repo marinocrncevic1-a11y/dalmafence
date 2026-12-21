@@ -326,16 +326,6 @@
                   <div class="round-dim-note" id="noteWorkHeight"></div>
                 </div>
 
-                <label class="field" style="margin-bottom:8px;">
-                  <span data-i18n="tubeWallLabel">Stijenka cijevi</span>
-                  <select id="selTubeWall">
-                    <option value="3">3 mm</option>
-                    <option value="4" selected>4 mm</option>
-                    <option value="5">5 mm</option>
-                    <option value="6">6 mm</option>
-                  </select>
-                </label>
-
                 <div class="sub-label" style="margin-top:4px;" data-i18n="footTypeLabel">Oslonac nogu (samo za ideju)</div>
                 <div class="segmented segmented-3" id="legFootTypeSwitcher">
                   <button type="button" class="seg-btn" data-foot="leveling" data-i18n="footLeveling">Podesive stope</button>
@@ -942,6 +932,14 @@
                 <button type="button" class="preset-btn" data-bar="6m" title="6000 mm (max rez 5700 mm)">6 m</button>
               </div>
               <div class="nest-gap-row">
+                <span data-i18n="tubeWallLabel">Stijenka cijevi (mm)</span>
+                <input type="number" id="selTubeWall" step="0.5" min="1.5" max="12" value="4" />
+              </div>
+              <div class="nest-gap-row">
+                <span data-i18n="tubeOuterRadiusLabel">Vanjski radijus cijevi R (mm)</span>
+                <input type="number" id="inpTubeOuterRadius" step="0.5" min="0.5" max="30" value="8" />
+              </div>
+              <div class="nest-gap-row">
                 <span data-i18n="tubeDeadZoneLabel">Mrtva zona čeljusti (mm)</span>
                 <input type="number" id="inpTubeDeadZone" step="10" min="0" max="800" value="300" />
               </div>
@@ -970,21 +968,21 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261221t"></script>
+  <script src="js/i18n.js?v=20261221u"></script>
   <script src="js/strokeFont.js?v=20261221s"></script>
   <script src="js/nesting.js?v=20261221s"></script>
   <script src="js/tubeNesting.js?v=20261221s"></script>
-  <script src="js/iges.js?v=20261221s"></script>
+  <script src="js/iges.js?v=20261221u"></script>
   <script src="js/accessories.js?v=20261221s"></script>
-  <script src="js/geometry.js?v=20261221s"></script>
+  <script src="js/geometry.js?v=20261221u"></script>
   <script src="js/assemblyGuide.js?v=20261221s"></script>
-  <script src="js/dxf.js?v=20261221s"></script>
+  <script src="js/dxf.js?v=20261221u"></script>
   <script src="js/pricing.js?v=20261221t"></script>
   <script src="js/excel.js?v=20261221s"></script>
-  <script src="js/mailer.js?v=20261221s"></script>
+  <script src="js/mailer.js?v=20261221u"></script>
   <script src="js/view2d.js?v=20261221s"></script>
-  <script src="js/viewTubes.js?v=20261221s"></script>
-  <script src="js/view3d.js?v=20261221s"></script>
-  <script src="js/app.js?v=20261221t"></script>
+  <script src="js/viewTubes.js?v=20261221u"></script>
+  <script src="js/view3d.js?v=20261221u"></script>
+  <script src="js/app.js?v=20261221u"></script>
 </body>
 </html>

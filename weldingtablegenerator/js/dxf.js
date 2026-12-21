@@ -592,13 +592,14 @@
       const cornerSlots = Array.isArray(d.cornerLegTubeSlots) ? d.cornerLegTubeSlots : [];
       const hasCornerSlots = cornerSlots.length > 0;
 
+      const rOutVal = d.legTubeOuterRadius != null ? d.legTubeOuterRadius : d.legTubeWall * 2;
       tubeLines.push('');
-      tubeLines.push(`NESTING CIJEVI ZA LASER CIJEVI — IGES 5.3 (.igs) [Profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm]:`);
+      tubeLines.push(`NESTING CIJEVI ZA LASER CIJEVI — IGES 5.3 (.igs) [Profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm, R=${rOutVal} mm]:`);
       tubeLines.push(` - Šipke: ${tn.formatSummary} (${tn.totalStockM.toFixed(1)} m) | Iskorištenost: ${tn.utilizationPct.toFixed(1)}% | Mrtva zona čeljusti: ${tn.deadZoneMm} mm (${(tn.deadZoneMm / 10).toFixed(0)} cm)/šipki | Razmak reza: ${tn.kerfMm} mm${hasCornerSlots ? ' | 3 utora na kutnim cijevima za spoj nosača kotača' : ''}`);
       for (const bar of tn.bars) {
-        const barBase = `NEST_CIJEV_${bar.index}_${bar.spec.id}_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}.igs`;
+        const barBase = `NEST_CIJEV_${bar.index}_${bar.spec.id}_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}_R${rOutVal}.igs`;
         const barPath = `IGS_NESTING_CIJEVI/${barBase}`;
-        const barIgsStr = IGES.exportNestedBarIGS(bar, d.legTubeW, d.legTubeD, d.legTubeWall, barBase);
+        const barIgsStr = IGES.exportNestedBarIGS(bar, d.legTubeW, d.legTubeD, d.legTubeWall, barBase, rOutVal);
         zipFiles.push({
           name: barPath,
           content: barIgsStr,

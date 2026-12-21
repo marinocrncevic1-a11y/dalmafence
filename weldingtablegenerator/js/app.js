@@ -184,7 +184,8 @@
     $('legTubesBox').style.display = state.enableLegs !== false ? 'block' : 'none';
     $('rngWorkHeight').value = state.tableWorkHeight || 850;
     setNum('inpWorkHeight', state.tableWorkHeight || 850, d0, 50, 1);
-    $('selTubeWall').value = String(state.legTubeWall || 4);
+    if ($('selTubeWall')) $('selTubeWall').value = String(state.legTubeWall != null ? state.legTubeWall : 4);
+    if ($('inpTubeOuterRadius')) $('inpTubeOuterRadius').value = String(state.legTubeOuterRadius != null ? state.legTubeOuterRadius : 8);
     const footMode = state.legFootType || 'combo';
     document.querySelectorAll('#legFootTypeSwitcher .seg-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.foot === footMode);
@@ -1269,12 +1270,28 @@
       if (state.viewMode === '3d') view3d.resetCamera('iso');
     });
 
-    // Tube wall thickness & Foot/Wheel type switcher
-    $('selTubeWall').addEventListener('change', (e) => {
-      state.legTubeWall = parseInt(e.target.value, 10) || 4;
+    // Admin Tube Wall Thickness & Outer Corner Radius R (mm) + Foot/Wheel type switcher
+    const handleTubeWallInput = (e) => {
+      const v = parseFloat(e.target.value);
+      if (isNaN(v)) return;
+      state.legTubeWall = Math.max(1.5, Math.min(12, v));
       updateDynamicReadouts();
       scheduleRebuild(true);
-    });
+    };
+    if ($('selTubeWall')) {
+      $('selTubeWall').addEventListener('input', handleTubeWallInput);
+      $('selTubeWall').addEventListener('change', handleTubeWallInput);
+    }
+    const handleTubeOuterRadiusInput = (e) => {
+      const v = parseFloat(e.target.value);
+      if (isNaN(v)) return;
+      state.legTubeOuterRadius = Math.max(0.5, Math.min(30, v));
+      scheduleRebuild(true);
+    };
+    if ($('inpTubeOuterRadius')) {
+      $('inpTubeOuterRadius').addEventListener('input', handleTubeOuterRadiusInput);
+      $('inpTubeOuterRadius').addEventListener('change', handleTubeOuterRadiusInput);
+    }
     document.querySelectorAll('#legFootTypeSwitcher .seg-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         state.legFootType = btn.dataset.foot;
@@ -1804,8 +1821,9 @@
         }
         const bar = currentModel.tubeNesting.bars[0];
         const d = currentModel.dims;
-        const fname = `NEST_CIJEV_1_${bar.spec.id}_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}.igs`;
-        const igsText = global.WTG.IGES.exportNestedBarIGS(bar, d.legTubeW, d.legTubeD, d.legTubeWall, fname);
+        const rOutVal = d.legTubeOuterRadius != null ? d.legTubeOuterRadius : d.legTubeWall * 2;
+        const fname = `NEST_CIJEV_1_${bar.spec.id}_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}_R${rOutVal}.igs`;
+        const igsText = global.WTG.IGES.exportNestedBarIGS(bar, d.legTubeW, d.legTubeD, d.legTubeWall, fname, rOutVal);
         const blob = new Blob([igsText], { type: 'model/iges' });
         DXF.triggerDownload(blob, fname);
         showToast(`IGES (.igs) za laser cijevi preuzet (${fname})!`);

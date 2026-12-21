@@ -82,7 +82,8 @@
       this.svg.appendChild(defs);
 
       // Header summary
-      const profStr = `${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm`;
+      const rOutHdr = d.legTubeOuterRadius != null ? d.legTubeOuterRadius : d.legTubeWall * 2;
+      const profStr = `${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm (R=${Number(rOutHdr.toFixed(1))} mm)`;
       const title = isEn
         ? `TUBE LASER NESTING (IGES .igs READY) — PROFILE ${profStr}`
         : `NESTING CIJEVI ZA LASER (SPREMNO ZA IGES .igs) — PROFIL ${profStr}`;
@@ -257,9 +258,9 @@
       const ow = d.legTubeW * scaleCs;
       const oh = d.legTubeD * scaleCs;
       const wt = Math.max(3, d.legTubeWall * scaleCs);
-      const rOutMm = Math.min(d.legTubeWall * 2, Math.min(d.legTubeW, d.legTubeD) * 0.22);
-      const rOutPx = Math.max(2, rOutMm * scaleCs);
-      const rInPx = Math.max(1, Math.max(0.5, rOutMm - d.legTubeWall) * scaleCs);
+      const rOutMm = Math.max(0.5, Math.min(d.legTubeOuterRadius != null ? d.legTubeOuterRadius : d.legTubeWall * 2, Math.min(d.legTubeW, d.legTubeD) * 0.44));
+      const rOutPx = Math.max(1.5, rOutMm * scaleCs);
+      const rInPx = Math.max(0.8, Math.max(0.4, rOutMm - d.legTubeWall) * scaleCs);
       const cx = csX + csW / 2;
       const cy = csY + 100;
 
@@ -281,7 +282,7 @@
       }, `${d.legTubeW} × ${d.legTubeD} × ${d.legTubeWall} mm`));
       this.svg.appendChild(el('text', {
         x: cx, y: csY + 194, 'text-anchor': 'middle', class: 'tn-tick', 'font-size': '10.5',
-      }, `EN 10219 • R=${rOutMm.toFixed(0)} mm`));
+      }, `R_vanj = ${Number(rOutMm.toFixed(1))} mm`));
       this.svg.appendChild(el('text', {
         x: cx, y: csY + 210, 'text-anchor': 'middle', class: 'tn-tick', 'font-size': '10',
       }, 'IGES 5.3 (.igs) B-Rep'));

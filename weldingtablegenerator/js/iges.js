@@ -358,13 +358,14 @@
      * Optional `slots` array ([{ cx, cz, lenX, lenZ }] relative to xStart) cuts watertight
      * through-wall laser slots on the +Y flat wall (for interlocking castor bracket & gusset tabs!).
      */
-    addHollowTube(W, D, wall, xStart, xEnd, slots) {
+    addHollowTube(W, D, wall, xStart, xEnd, slots, outerRadius) {
       const wEff = Math.max(10, Number(W) || 80);
       const dEff = Math.max(10, Number(D) || 80);
       const wallEff = Math.max(1, Math.min(Math.min(wEff, dEff) * 0.35, Number(wall) || 4));
-      // EN 10219 standard cold-formed SHS/RHS corner radii: R_out = 2*t, R_in = 1*t
-      const rOut = Math.min(wallEff * 2.0, Math.min(wEff, dEff) * 0.22);
-      const rIn = Math.max(0.5, rOut - wallEff);
+      // Use explicit Admin outer corner radius R if provided, else EN 10219 default R_out = 2*t
+      const reqOuterR = (outerRadius != null && isFinite(Number(outerRadius))) ? Number(outerRadius) : (wallEff * 2.0);
+      const rOut = Math.max(0.4, Math.min(reqOuterR, Math.min(wEff, dEff) * 0.44));
+      const rIn = Math.max(0.4, rOut - wallEff);
       const wIn = wEff - 2 * wallEff;
       const dIn = dEff - 2 * wallEff;
 
@@ -490,12 +491,13 @@
    * Export ONE single cut leg tube as IGES 5.3 (.igs) along X in [0, lengthMm].
    * Optional `slots` cuts matching through-wall tab slots for the combo castor bracket & gussets!
    */
-  function exportSingleTubeIGS(W, D, wall, lengthMm, fileName, slots) {
+  function exportSingleTubeIGS(W, D, wall, lengthMm, fileName, slots, outerRadius) {
+    const rOutVal = (outerRadius != null && isFinite(Number(outerRadius))) ? Number(outerRadius) : (Number(wall) || 4) * 2;
     const fn = fileName || `CIJEV_${Math.round(W)}x${Math.round(D)}x${wall}_L${Math.round(lengthMm)}mm.igs`;
     const w = new IgesWriter(`SHS_${Math.round(W)}x${Math.round(D)}x${wall}`, fn, Math.max(1000, lengthMm));
     const slotNote = (Array.isArray(slots) && slots.length > 0) ? ` | LASER SLOTS: ${slots.length}` : '';
-    w.startLines.push(`PROFILE: SHS/RHS ${W}x${D}x${wall} MM | CUT LENGTH: ${Math.round(lengthMm)} MM${slotNote}`);
-    w.addHollowTube(W, D, wall, 0, lengthMm, slots);
+    w.startLines.push(`PROFILE: SHS/RHS ${W}x${D}x${wall} MM (R_OUT=${n(rOutVal)} MM) | CUT LENGTH: ${Math.round(lengthMm)} MM${slotNote}`);
+    w.addHollowTube(W, D, wall, 0, lengthMm, slots, rOutVal);
     return w.build();
   }
 
@@ -503,7 +505,8 @@
    * Export ONE nested stock bar (3 m or 6 m) as IGES 5.3 (.igs) containing all cut tubes
    * laid out sequentially along X starting at X=0, leaving the final 300 mm (30 cm) dead zone uncut!
    */
-  function exportNestedBarIGS(bar, W, D, wall, fileName) {
+  function exportNestedBarIGS(bar, W, D, wall, fileName, outerRadius) {
+    const rOutVal = (outerRadius != null && isFinite(Number(outerRadius))) ? Number(outerRadius) : (Number(wall) || 4) * 2;
     const fn = fileName || `NEST_CIJEV_${bar.index}_${bar.spec.id}_${Math.round(W)}x${Math.round(D)}x${wall}.igs`;
     const w = new IgesWriter(`BAR${bar.index}_${bar.spec.id}_${Math.round(W)}x${Math.round(D)}x${wall}`, fn, bar.lengthMm);
     const gapMm = bar.pieces.length > 1 ? Math.max(0, Math.round((bar.pieces[1].xStart - bar.pieces[0].xEnd) * 100) / 100) : 0;
@@ -513,10 +516,10 @@
       `BAR #${bar.index}: ${bar.lengthMm} MM STOCK | USABLE: ${bar.usableLenMm} MM | CHUCK DEAD ZONE: ${bar.deadZoneMm} MM | ${gapNote}`
     );
     w.startLines.push(
-      `PROFILE: ${W}x${D}x${wall} MM | PIECES: ${bar.pieces.length} | SLOTS: ${totalSlots} | UTILIZATION: ${bar.utilizationPct.toFixed(1)}%`
+      `PROFILE: ${W}x${D}x${wall} MM (R_OUT=${n(rOutVal)} MM) | PIECES: ${bar.pieces.length} | SLOTS: ${totalSlots} | UTILIZATION: ${bar.utilizationPct.toFixed(1)}%`
     );
     for (const p of bar.pieces) {
-      w.addHollowTube(W, D, wall, p.xStart, p.xEnd, p.slots);
+      w.addHollowTube(W, D, wall, p.xStart, p.xEnd, p.slots, rOutVal);
     }
     return w.build();
   }
