@@ -796,18 +796,16 @@
   }
 
   function syncAdminInputsFromCfg() {
-    $('admSteelKg').value = pricingCfg.steelPricePerKg;
-    $('admWastePct').value = pricingCfg.wastePercent;
-    $('admLaserM').value = pricingCfg.laserCutPerMeter8mm;
-    $('admPierce').value = pricingCfg.piercePerHole;
-    $('admEngraveM').value = pricingCfg.engravePerMeter;
-    $('admSetupFee').value = pricingCfg.setupAndPackFee;
-    $('admWeldBase').value = pricingCfg.weldingBaseFee;
-    $('admWeldKg').value = pricingCfg.weldingPerKg;
-    $('admMarginPct').value = pricingCfg.marginPercent;
-    $('admVatPct').value = pricingCfg.vatPercent;
-    $('admRecipient').value = pricingCfg.recipientEmail;
-    $('admMailMode').value = pricingCfg.mailMode || 'php';
+    if ($('admSteelKg')) $('admSteelKg').value = pricingCfg.steelPricePerKg;
+    if ($('admWastePct')) $('admWastePct').value = pricingCfg.wastePercent;
+    if ($('admLaserM')) $('admLaserM').value = pricingCfg.laserCutPerMeter8mm;
+    if ($('admPierce')) $('admPierce').value = pricingCfg.piercePerHole;
+    if ($('admEngraveM')) $('admEngraveM').value = pricingCfg.engravePerMeter;
+    if ($('admSetupFee')) $('admSetupFee').value = pricingCfg.setupAndPackFee;
+    if ($('admMarginPct')) $('admMarginPct').value = pricingCfg.marginPercent;
+    if ($('admVatPct')) $('admVatPct').value = pricingCfg.vatPercent;
+    if ($('admRecipient')) $('admRecipient').value = pricingCfg.recipientEmail;
+    if ($('admMailMode')) $('admMailMode').value = pricingCfg.mailMode || 'php';
   }
 
   function openAssemblyModal() {
@@ -849,19 +847,41 @@
     showToast(state.lang === 'en' ? `Assembly guide downloaded (${fname})!` : `Upute za sastavljanje preuzete (${fname})!`);
   }
 
+  function scrollToAdminSection() {
+    const isMob = window.matchMedia('(max-width: 860px)').matches;
+    if (isMob) {
+      document.body.classList.add('drawer-open');
+    } else {
+      document.body.classList.remove('sidebar-collapsed');
+    }
+    const target = $('adminProfitCard') || $('adminBody');
+    if (target && typeof target.scrollIntoView === 'function') {
+      setTimeout(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+    }
+  }
+
+  function lockAdminMode() {
+    adminUnlocked = false;
+    adminSessionToken = null;
+    document.body.classList.remove('admin-unlocked');
+    setViewMode('3d');
+    const scroller = document.querySelector('.sidebar-scroll');
+    if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+    showToast('Admin način zaključan (prikaz za klijente).');
+  }
+
   function openAdminModal() {
-    $('adminPinError').style.display = 'none';
-    $('inpAdminPinCheck').value = '';
     if (adminUnlocked) {
-      $('adminPinGate').style.display = 'none';
-      $('adminBody').style.display = 'block';
       syncAdminInputsFromCfg();
       updateAdminKpis();
-    } else {
-      $('adminPinGate').style.display = 'flex';
-      $('adminBody').style.display = 'none';
+      scrollToAdminSection();
+      return;
     }
+    $('adminPinError').style.display = 'none';
+    $('inpAdminPinCheck').value = '';
+    $('adminPinGate').style.display = 'flex';
     $('adminModal').style.display = 'flex';
+    setTimeout(() => { try { $('inpAdminPinCheck').focus(); } catch (e) {} }, 60);
   }
 
   // ==========================================================================
@@ -1799,11 +1819,11 @@
           adminSessionToken = data.token;
           inp.value = '';
           document.body.classList.add('admin-unlocked');
-          $('adminPinGate').style.display = 'none';
-          $('adminBody').style.display = 'block';
+          $('adminModal').style.display = 'none';
           syncAdminInputsFromCfg();
           updateAdminKpis();
-          showToast('Admin način otključan (2D/IGS nesting i zalihe su sada dostupni).');
+          scrollToAdminSection();
+          showToast('Admin način otključan — nesting, stijenka/radijus i profit sada su u izborniku!');
         } else if (res.status === 429 || (data && data.locked)) {
           const mins = (data && data.retryAfterMinutes) || 15;
           errEl.textContent = state.lang === 'en'
@@ -1835,9 +1855,18 @@
       if (e.key === 'Enter') tryUnlockAdmin();
     });
 
+    if ($('btnScrollToAdmin')) {
+      $('btnScrollToAdmin').addEventListener('click', scrollToAdminSection);
+    }
+    if ($('btnLockAdmin')) {
+      $('btnLockAdmin').addEventListener('click', lockAdminMode);
+    }
+
     // Admin pricing inputs (live recalc + save to localStorage)
     const bindAdminNum = (id, key) => {
-      $(id).addEventListener('input', (e) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
         const v = parseFloat(e.target.value);
         if (isNaN(v)) return;
         pricingCfg[key] = v;
@@ -1851,8 +1880,6 @@
     bindAdminNum('admPierce', 'piercePerHole');
     bindAdminNum('admEngraveM', 'engravePerMeter');
     bindAdminNum('admSetupFee', 'setupAndPackFee');
-    bindAdminNum('admWeldBase', 'weldingBaseFee');
-    bindAdminNum('admWeldKg', 'weldingPerKg');
     bindAdminNum('admMarginPct', 'marginPercent');
     bindAdminNum('admVatPct', 'vatPercent');
 

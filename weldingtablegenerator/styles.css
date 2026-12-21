@@ -2844,6 +2844,93 @@ body:not(.admin-unlocked) .admin-only-flex {
   }
 }
 
+/* ==================== INLINE ADMIN MODE IN CONFIGURATOR SIDEBAR ==================== */
+.modal-pin-compact {
+  max-width: 440px !important;
+  width: 92vw;
+}
+body.admin-unlocked #btnAdmin {
+  border-color: rgba(240, 208, 107, 0.9);
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.28), rgba(6, 61, 56, 0.7));
+  color: #f6e09a;
+  box-shadow: 0 0 12px rgba(212, 175, 55, 0.35);
+}
+.admin-mode-banner {
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.16), rgba(6, 61, 56, 0.52));
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  margin-bottom: 10px;
+}
+.admin-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.admin-banner-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.admin-banner-sub {
+  margin-top: 5px;
+  font-size: 11px;
+  line-height: 1.38;
+  color: var(--text-muted);
+}
+.admin-live-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  background: linear-gradient(135deg, #c69a2b, #e8cc74);
+  color: #031e1c;
+}
+.btn-lock-admin {
+  border-color: rgba(248, 113, 113, 0.55) !important;
+  color: #fca5a5 !important;
+}
+.btn-lock-admin:hover {
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+  background: rgba(239, 68, 68, 0.25) !important;
+}
+.card-admin {
+  border-color: rgba(212, 175, 55, 0.45) !important;
+  box-shadow: inset 3px 0 0 #d4af37;
+}
+.admin-sidebar-kpi-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.admin-sidebar-kpi-grid .admin-kpi {
+  padding: 8px 10px;
+}
+.admin-sidebar-kpi-grid .admin-kpi strong {
+  font-size: 15px;
+}
+.admin-sidebar-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+.admin-sidebar-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.admin-sidebar-tools .btn {
+  width: 100%;
+  justify-content: center;
+}
+
 /* ==================== PRICED CHECKBOX OPTIONS & COLLAPSIBLE SUB-INFO ==================== */
 .check-priced {
   justify-content: space-between;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Konfigurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261221y" />
+  <link rel="stylesheet" href="styles.css?v=20261221z" />
 </head>
 <body>
   <div class="app-shell">
@@ -45,6 +45,18 @@
 
       <!-- Scrollable Parameter Cards -->
       <div class="sidebar-scroll">
+        <!-- ADMIN MODE ACTIVE BANNER (Visible ONLY after server-verified Admin PIN unlock!) -->
+        <div class="admin-mode-banner admin-only-block" id="adminModeBanner">
+          <div class="admin-banner-top">
+            <span class="admin-live-pill">ADMIN NAČIN</span>
+            <div class="admin-banner-btns">
+              <button type="button" class="btn-mini" id="btnScrollToAdmin">Profit &amp; Nesting ↓</button>
+              <button type="button" class="btn-mini btn-lock-admin" id="btnLockAdmin">Zaključaj</button>
+            </div>
+          </div>
+          <div class="admin-banner-sub">Uređujete cijeli konfigurator + skrivene Admin postavke uživo uz 2D/IGS/3D prikaz.</div>
+        </div>
+
         <!-- SECTION 1: STANDARD FIXTURE SYSTEM -->
         <section class="card">
           <div class="card-title" data-i18n="fixtureSystem">Sustav Rupa (po standardima)</div>
@@ -490,6 +502,167 @@
           </div>
           <div class="offer-footnote" id="sidebarOfferNote" data-i18n="offerFootDisclaimer">Napomena: Kotači i nivelirajuće stope nisu uključeni u cijenu ponude (prikazani su samo za ideju; u cijenu je uključena čelična priprema i nosači za njihovu ugradnju).</div>
         </section>
+
+        <!-- ==================== INLINE ADMIN SECTIONS (VISIBLE ONLY IN ADMIN MODE!) ==================== -->
+        <div id="adminBody" class="admin-only-block">
+          <!-- ADMIN SECTION A: COST, MARGIN & PROFIT -->
+          <section class="card card-admin" id="adminProfitCard">
+            <div class="card-title-row" style="margin-bottom:8px;">
+              <span class="card-title" style="margin:0;">Trošak, Marža &amp; Profit</span>
+              <span class="admin-live-pill">ADMIN</span>
+            </div>
+
+            <div class="admin-sidebar-kpi-grid">
+              <div class="admin-kpi">
+                <span>Naš ukupni trošak</span>
+                <strong id="admTotalCost">—</strong>
+                <small id="admCostDetail">—</small>
+              </div>
+              <div class="admin-kpi kpi-profit">
+                <span>ČISTI PROFIT</span>
+                <strong id="admProfit">—</strong>
+                <small id="admMarginInfo">—</small>
+              </div>
+              <div class="admin-kpi kpi-offer">
+                <span>Ponuda (bez / s PDV)</span>
+                <strong id="admOfferNet">—</strong>
+                <small id="admOfferGross">—</small>
+              </div>
+            </div>
+
+            <div class="admin-sidebar-form-grid">
+              <label class="field">
+                <span>Čelik (€/kg)</span>
+                <input type="number" id="admSteelKg" step="0.05" min="0" />
+              </label>
+              <label class="field">
+                <span>Otpad lima (%)</span>
+                <input type="number" id="admWastePct" step="1" min="0" max="60" />
+              </label>
+              <label class="field">
+                <span>Laser 8mm (€/m)</span>
+                <input type="number" id="admLaserM" step="0.05" min="0" />
+              </label>
+              <label class="field">
+                <span>Probijanje (€/kom)</span>
+                <input type="number" id="admPierce" step="0.01" min="0" />
+              </label>
+              <label class="field">
+                <span>Graviranje (€/m)</span>
+                <input type="number" id="admEngraveM" step="0.05" min="0" />
+              </label>
+              <label class="field">
+                <span>Priprema (€)</span>
+                <input type="number" id="admSetupFee" step="5" min="0" />
+              </label>
+              <label class="field">
+                <span>Marža / profit (%)</span>
+                <input type="number" id="admMarginPct" step="1" min="0" max="300" />
+              </label>
+              <label class="field">
+                <span>PDV (%)</span>
+                <input type="number" id="admVatPct" step="1" min="0" max="50" />
+              </label>
+            </div>
+            <div class="admin-sidebar-form-grid" style="margin-top:8px;">
+              <label class="field" style="grid-column:1 / -1;">
+                <span>Primatelj e-pošte</span>
+                <input type="email" id="admRecipient" />
+              </label>
+              <label class="field" style="grid-column:1 / -1;">
+                <span>Način slanja e-pošte</span>
+                <select id="admMailMode">
+                  <option value="php">Cloudflare / Web hosting API</option>
+                  <option value="formsubmit">FormSubmit.co (rezervno)</option>
+                </select>
+              </label>
+            </div>
+          </section>
+
+          <!-- ADMIN SECTION B: SHEET NESTING (CYPCUT DXF) -->
+          <section class="card card-admin" id="sheetNestAdminBox">
+            <div class="card-title-row" style="margin-bottom:8px;">
+              <span class="card-title" style="margin:0;">Nesting Limova (CypCut DXF)</span>
+              <span class="admin-live-pill">ADMIN</span>
+            </div>
+            <div class="sub-label" style="margin-top:0;"><span data-i18n="sheetSize">Format lima (uspravno)</span> <span id="sheetUnitTag">(mm)</span></div>
+            <div class="preset-row preset-row-4" id="sheetFormatPresets">
+              <button type="button" class="preset-btn active" data-sheet="auto" data-i18n="nestAuto">Auto</button>
+              <button type="button" class="preset-btn" data-sheet="2x1" title="1000 × 2000 mm">2×1 m</button>
+              <button type="button" class="preset-btn" data-sheet="2.5x1.25" title="1250 × 2500 mm">2.5×1.25</button>
+              <button type="button" class="preset-btn" data-sheet="3x1.5" title="1500 × 3000 mm">3×1.5 m</button>
+            </div>
+            <button type="button" class="preset-btn custom-stock-toggle" id="btnSheetCustomStock" data-sheet="custom" data-i18n="customStockBtn">Moje ploče / Zaliha (ručni unos dimenzija i komada)</button>
+
+            <div id="customSheetsBox" class="sub-box custom-sheets-box" style="display:none;">
+              <div class="cs-head-row">
+                <span>Širina × Visina (mm)</span>
+                <span>Kom</span>
+              </div>
+              <div id="customSheetsList" class="cs-list"></div>
+              <button type="button" class="btn btn-ghost cs-add-btn" id="btnAddCustomSheet" data-i18n="addSheetRowBtn">+ Dodaj ploču / ostatak</button>
+            </div>
+
+            <div class="nest-gap-row">
+              <span data-i18n="nestGapLabel">Razmak rezanja (mm)</span>
+              <input type="number" id="inpNestGap" step="1" min="2" max="25" value="8" />
+            </div>
+            <div class="nest-summary-box" id="sheetNestSummary">—</div>
+            <div class="sheet-status ok" id="sheetStatus"></div>
+            <button type="button" class="btn btn-ghost" id="btnOpenSheetView" style="width:100%;margin-top:6px;">Prikaži 2D nesting limova (DXF)</button>
+          </section>
+
+          <!-- ADMIN SECTION C: TUBE NESTING & PROFILE (IGES .igs) -->
+          <section class="card card-admin" id="tubeNestCardBox">
+            <div class="card-title-row" style="margin-bottom:8px;">
+              <span class="card-title" style="margin:0;" data-i18n="tubeNestTitle">Nesting cijevi za laser (IGES .igs)</span>
+              <span class="admin-live-pill">ADMIN</span>
+            </div>
+            <div class="preset-row preset-row-3" id="tubeBarPresets">
+              <button type="button" class="preset-btn active" data-bar="auto" data-i18n="nestAuto">Auto</button>
+              <button type="button" class="preset-btn" data-bar="3m" title="3000 mm (max rez 2700 mm)">3 m</button>
+              <button type="button" class="preset-btn" data-bar="6m" title="6000 mm (max rez 5700 mm)">6 m</button>
+            </div>
+            <div class="nest-gap-row">
+              <span data-i18n="tubeWallLabel">Stijenka cijevi (mm)</span>
+              <input type="number" id="selTubeWall" step="0.5" min="1.5" max="12" value="4" />
+            </div>
+            <div class="nest-gap-row">
+              <span data-i18n="tubeOuterRadiusLabel">Vanjski radijus cijevi R (mm)</span>
+              <input type="number" id="inpTubeOuterRadius" step="0.5" min="0.5" max="30" value="8" />
+            </div>
+            <div class="nest-gap-row">
+              <span data-i18n="tubeDeadZoneLabel">Mrtva zona čeljusti (mm)</span>
+              <input type="number" id="inpTubeDeadZone" step="10" min="0" max="800" value="300" />
+            </div>
+            <div class="nest-gap-row">
+              <span data-i18n="tubeKerfLabel">Razmak reza (0 = zajednički rez)</span>
+              <input type="number" id="inpTubeKerf" step="0.5" min="0" max="20" value="0" />
+            </div>
+            <div class="nest-summary-box" id="tubeNestSummary">—</div>
+            <button type="button" class="btn btn-ghost" id="btnOpenTubeView" style="width:100%;margin-top:6px;" data-i18n="tubeViewBtn">Prikaži nesting cijevi (IGS)</button>
+          </section>
+
+          <!-- ADMIN SECTION D: EXPORT, CLIENT PROJECT LOAD & TEST TOOLS -->
+          <section class="card card-admin">
+            <div class="card-title-row" style="margin-bottom:8px;">
+              <span class="card-title" style="margin:0;">Izvoz &amp; Admin Alati</span>
+              <span class="admin-live-pill">ADMIN</span>
+            </div>
+            <div class="admin-sidebar-tools">
+              <button type="button" class="btn btn-primary" id="btnAdminDownloadZip">Preuzmi ZIP (DXF + IGS + Excel + 3D)</button>
+              <div class="grid-2" style="gap:6px;">
+                <button type="button" class="btn btn-secondary" id="btnAdminLoadJson">Učitaj klijentov .json</button>
+                <button type="button" class="btn btn-secondary" id="btnAdminDownloadXlsx">Excel (.xlsx)</button>
+              </div>
+              <div class="grid-2" style="gap:6px;">
+                <button type="button" class="btn btn-secondary" id="btnAdminDownloadIgs">Laser IGS (.igs)</button>
+                <button type="button" class="btn btn-ghost" id="btnAdminTestMail">Testni mail</button>
+              </div>
+            </div>
+            <div id="adminTestMailMsg" class="hint-text" style="margin-top:8px;display:none;"></div>
+          </section>
+        </div>
       </div>
 
       <!-- Sticky Quote & Order Footer (No direct public DXF downloads!) -->
@@ -796,13 +969,13 @@
     </div>
   </div>
 
-  <!-- ==================== ADMIN PRICING, PROFIT & EMAIL MODAL ==================== -->
+  <!-- ==================== ADMIN PIN LOGIN DIALOG (UNLOCKS INLINE ADMIN CONFIGURATOR MODE) ==================== -->
   <div class="modal-backdrop" id="adminModal" style="display:none;">
-    <div class="modal-card modal-wide" role="dialog" aria-modal="true">
+    <div class="modal-card modal-pin-compact" role="dialog" aria-modal="true">
       <div class="modal-head">
         <div>
-          <h2 data-i18n="adminTitle">Admin Cjenik, Profit &amp; E-mail Postavke</h2>
-          <p>Interni kalkulator troška proizvodnje, marže i izvoza za <strong>dalmafence@gmail.com</strong></p>
+          <h2 data-i18n="adminTitle">Admin Prijava</h2>
+          <p>Otključava interne postavke (nesting, stijenka/radijus, trošak i profit) direktno u konfiguratoru.</p>
         </div>
         <button class="modal-close" id="btnCloseAdminModal">×</button>
       </div>
@@ -815,153 +988,6 @@
           <button class="btn btn-primary" id="btnUnlockAdmin" data-i18n="unlockBtn">Otključaj</button>
         </div>
         <div class="pin-error" id="adminPinError" style="display:none;"></div>
-      </div>
-
-      <!-- Unlocked Admin Body -->
-      <div id="adminBody" style="display:none;">
-        <!-- Live Cost & Profit Dashboard -->
-        <div class="admin-kpi-grid">
-          <div class="admin-kpi">
-            <span>Naš ukupni trošak</span>
-            <strong id="admTotalCost">—</strong>
-            <small id="admCostDetail">—</small>
-          </div>
-          <div class="admin-kpi kpi-profit">
-            <span>ČISTI PROFIT</span>
-            <strong id="admProfit">—</strong>
-            <small id="admMarginInfo">—</small>
-          </div>
-          <div class="admin-kpi kpi-offer">
-            <span>Ponuda (bez / s PDV)</span>
-            <strong id="admOfferNet">—</strong>
-            <small id="admOfferGross">—</small>
-          </div>
-        </div>
-
-        <div class="admin-form-grid">
-          <label class="field">
-            <span>Cijena čelika (€/kg)</span>
-            <input type="number" id="admSteelKg" step="0.05" min="0" />
-          </label>
-          <label class="field">
-            <span>Otpad / škart lima (%)</span>
-            <input type="number" id="admWastePct" step="1" min="0" max="60" />
-          </label>
-          <label class="field">
-            <span>Lasersko rezanje 8mm (€/m)</span>
-            <input type="number" id="admLaserM" step="0.05" min="0" />
-          </label>
-          <label class="field">
-            <span>Probijanje rupa (€/kom)</span>
-            <input type="number" id="admPierce" step="0.01" min="0" />
-          </label>
-          <label class="field">
-            <span>Graviranje (€/m)</span>
-            <input type="number" id="admEngraveM" step="0.05" min="0" />
-          </label>
-          <label class="field">
-            <span>Priprema i pakiranje (€)</span>
-            <input type="number" id="admSetupFee" step="5" min="0" />
-          </label>
-          <label class="field">
-            <span>Zavarivanje baza (€)</span>
-            <input type="number" id="admWeldBase" step="10" min="0" />
-          </label>
-          <label class="field">
-            <span>Zavarivanje (€/kg)</span>
-            <input type="number" id="admWeldKg" step="0.05" min="0" />
-          </label>
-          <label class="field">
-            <span>Planirana marža / profit (%)</span>
-            <input type="number" id="admMarginPct" step="1" min="0" max="300" />
-          </label>
-          <label class="field">
-            <span>PDV (%)</span>
-            <input type="number" id="admVatPct" step="1" min="0" max="50" />
-          </label>
-          <label class="field">
-            <span>Primatelj e-pošte</span>
-            <input type="email" id="admRecipient" />
-          </label>
-          <label class="field">
-            <span>Način slanja e-pošte</span>
-            <select id="admMailMode">
-              <option value="php">Web hosting PHP (api/send-quote.php)</option>
-              <option value="formsubmit">FormSubmit.co (bez PHP servera)</option>
-            </select>
-          </label>
-        </div>
-
-        <!-- Admin-Only Sheet & Tube Nesting Settings (moved cleanly out of client sidebar!) -->
-        <div class="admin-nesting-section">
-          <div class="admin-nesting-title">Nesting limova (CypCut DXF) &amp; cijevi (IGES .igs) — samo za Admina</div>
-          <div class="admin-nesting-grid">
-            <div class="sheet-check admin-nest-card" id="sheetNestAdminBox">
-              <div class="sub-label" style="margin-top:0;"><span data-i18n="sheetSize">Format lima (uspravno)</span> <span id="sheetUnitTag">(mm)</span></div>
-              <div class="preset-row preset-row-4" id="sheetFormatPresets">
-                <button type="button" class="preset-btn active" data-sheet="auto" data-i18n="nestAuto">Auto</button>
-                <button type="button" class="preset-btn" data-sheet="2x1" title="1000 × 2000 mm">2×1 m</button>
-                <button type="button" class="preset-btn" data-sheet="2.5x1.25" title="1250 × 2500 mm">2.5×1.25</button>
-                <button type="button" class="preset-btn" data-sheet="3x1.5" title="1500 × 3000 mm">3×1.5 m</button>
-              </div>
-              <button type="button" class="preset-btn custom-stock-toggle" id="btnSheetCustomStock" data-sheet="custom" data-i18n="customStockBtn">Moje ploče / Zaliha (ručni unos dimenzija i komada)</button>
-
-              <!-- User-Editable Sheet Stock Inventory -->
-              <div id="customSheetsBox" class="sub-box custom-sheets-box" style="display:none;">
-                <div class="cs-head-row">
-                  <span>Širina × Visina (mm)</span>
-                  <span>Kom</span>
-                </div>
-                <div id="customSheetsList" class="cs-list"></div>
-                <button type="button" class="btn btn-ghost cs-add-btn" id="btnAddCustomSheet" data-i18n="addSheetRowBtn">+ Dodaj ploču / ostatak</button>
-              </div>
-
-              <div class="nest-gap-row">
-                <span data-i18n="nestGapLabel">Razmak rezanja (mm)</span>
-                <input type="number" id="inpNestGap" step="1" min="2" max="25" value="8" />
-              </div>
-              <div class="nest-summary-box" id="sheetNestSummary">—</div>
-              <div class="sheet-status ok" id="sheetStatus"></div>
-              <button type="button" class="btn btn-ghost" id="btnOpenSheetView" style="width:100%;margin-top:6px;">Prikaži 2D nesting limova (DXF)</button>
-            </div>
-
-            <div class="tube-nest-box admin-nest-card" id="tubeNestCardBox" style="margin-top:0;">
-              <div class="sub-label" style="margin-top:0;" data-i18n="tubeNestTitle">Nesting cijevi za laser (IGES .igs)</div>
-              <div class="preset-row preset-row-3" id="tubeBarPresets">
-                <button type="button" class="preset-btn active" data-bar="auto" data-i18n="nestAuto">Auto</button>
-                <button type="button" class="preset-btn" data-bar="3m" title="3000 mm (max rez 2700 mm)">3 m</button>
-                <button type="button" class="preset-btn" data-bar="6m" title="6000 mm (max rez 5700 mm)">6 m</button>
-              </div>
-              <div class="nest-gap-row">
-                <span data-i18n="tubeWallLabel">Stijenka cijevi (mm)</span>
-                <input type="number" id="selTubeWall" step="0.5" min="1.5" max="12" value="4" />
-              </div>
-              <div class="nest-gap-row">
-                <span data-i18n="tubeOuterRadiusLabel">Vanjski radijus cijevi R (mm)</span>
-                <input type="number" id="inpTubeOuterRadius" step="0.5" min="0.5" max="30" value="8" />
-              </div>
-              <div class="nest-gap-row">
-                <span data-i18n="tubeDeadZoneLabel">Mrtva zona čeljusti (mm)</span>
-                <input type="number" id="inpTubeDeadZone" step="10" min="0" max="800" value="300" />
-              </div>
-              <div class="nest-gap-row">
-                <span data-i18n="tubeKerfLabel">Razmak reza (0 = zajednički rez)</span>
-                <input type="number" id="inpTubeKerf" step="0.5" min="0" max="20" value="0" />
-              </div>
-              <div class="nest-summary-box" id="tubeNestSummary">—</div>
-              <button type="button" class="btn btn-ghost" id="btnOpenTubeView" style="width:100%;margin-top:6px;" data-i18n="tubeViewBtn">Prikaži nesting cijevi (IGS)</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="admin-tools-bar">
-          <button class="btn btn-secondary" id="btnAdminLoadJson">Učitaj klijentov .json</button>
-          <button class="btn btn-ghost" id="btnAdminTestMail">Pošalji testni mail</button>
-          <button class="btn btn-secondary" id="btnAdminDownloadIgs">Test: Preuzmi IGS (.igs)</button>
-          <button class="btn btn-secondary" id="btnAdminDownloadXlsx">Test: Preuzmi Excel (.xlsx)</button>
-          <button class="btn btn-primary" id="btnAdminDownloadZip">Test: Preuzmi ZIP (DXF + IGS + Excel)</button>
-        </div>
-        <div id="adminTestMailMsg" class="hint-text" style="margin-top:8px;display:none;"></div>
       </div>
     </div>
   </div>
@@ -985,6 +1011,6 @@
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221u"></script>
-  <script src="js/app.js?v=20261221y"></script>
+  <script src="js/app.js?v=20261221z"></script>
 </body>
 </html>
