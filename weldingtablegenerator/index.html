@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D CAD &amp; Laser DXF Konfigurator Stola za Zavarivanje</title>
-  <link rel="stylesheet" href="styles.css?v=20261221g" />
+  <link rel="stylesheet" href="styles.css?v=20261221h" />
 </head>
 <body>
   <div class="app-shell">
@@ -250,75 +250,6 @@
               <div class="round-dim-note" id="noteReliefDia"></div>
             </div>
           </div>
-        </section>
-
-        <!-- SECTION 5: ERGONOMICS -->
-        <section class="card">
-          <div class="card-title" data-i18n="ergonomics">Ergonomija i montaža</div>
-
-          <label class="check-row">
-            <input type="checkbox" id="chkLegMounts" />
-            <span data-i18n="legMountHoles">Rupe za montažu nogu</span>
-          </label>
-
-          <div class="sub-box" id="legMountsBox" style="display:none;">
-            <div class="grid-2">
-              <label class="field">
-                <span data-i18n="boltSize">Vijak (M)</span>
-                <input type="number" id="inpBoltSize" step="1" min="6" max="30" />
-              </label>
-              <div class="field">
-                <span data-i18n="holeDiaAuto">Rupa Ø (auto)</span>
-                <div class="readonly-pill" id="valAutoBoltHole">17.5 mm</div>
-              </div>
-            </div>
-            <div class="grid-2" style="margin-top:8px;">
-              <label class="field">
-                <span data-i18n="patternX">Razmak X</span>
-                <input type="number" id="inpLegPatX" step="5" min="15" max="300" />
-              </label>
-              <label class="field">
-                <span data-i18n="patternY">Razmak Y</span>
-                <input type="number" id="inpLegPatY" step="5" min="15" max="300" />
-              </label>
-            </div>
-            <div class="grid-2" style="margin-top:8px;">
-              <label class="field">
-                <span data-i18n="holesPerRow">Rupa po redu</span>
-                <select id="selLegCols">
-                  <option value="1">1</option>
-                  <option value="2" selected>2</option>
-                  <option value="3">3</option>
-                  <option value="4">4</option>
-                </select>
-              </label>
-              <label class="field">
-                <span data-i18n="rows">Redova</span>
-                <select id="selLegRows">
-                  <option value="1">1</option>
-                  <option value="2" selected>2</option>
-                  <option value="3">3</option>
-                  <option value="4">4</option>
-                </select>
-              </label>
-            </div>
-            <div class="grid-2" style="margin-top:8px;">
-              <label class="field">
-                <span data-i18n="fromEdge">Od ruba</span>
-                <input type="number" id="inpLegFromEdge" step="5" min="20" max="400" />
-              </label>
-              <label class="field">
-                <span data-i18n="fromBottom">Od dna</span>
-                <input type="number" id="inpLegFromBottom" step="5" min="15" max="300" />
-              </label>
-            </div>
-            <div class="hint-text" id="legMountHint" style="margin-top:8px;"></div>
-          </div>
-
-          <label class="check-row" style="margin-top:8px;">
-            <input type="checkbox" id="chkLiftingHoles" />
-            <span data-i18n="liftingHoles">Otvori za podizanje (bočnice)</span>
-          </label>
         </section>
 
         <!-- SECTION 6: BOTTOM LEG PLATES (INTERLOCKED + AUTO OPTIMAL LEGS) -->
@@ -1018,20 +949,20 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261221g"></script>
-  <script src="js/strokeFont.js?v=20261221g"></script>
-  <script src="js/nesting.js?v=20261221g"></script>
-  <script src="js/tubeNesting.js?v=20261221g"></script>
-  <script src="js/iges.js?v=20261221g"></script>
-  <script src="js/accessories.js?v=20261221g"></script>
-  <script src="js/geometry.js?v=20261221g"></script>
-  <script src="js/dxf.js?v=20261221g"></script>
-  <script src="js/pricing.js?v=20261221g"></script>
-  <script src="js/excel.js?v=20261221g"></script>
-  <script src="js/mailer.js?v=20261221g"></script>
-  <script src="js/view2d.js?v=20261221g"></script>
-  <script src="js/viewTubes.js?v=20261221g"></script>
-  <script src="js/view3d.js?v=20261221g"></script>
-  <script src="js/app.js?v=20261221g"></script>
+  <script src="js/i18n.js?v=20261221h"></script>
+  <script src="js/strokeFont.js?v=20261221h"></script>
+  <script src="js/nesting.js?v=20261221h"></script>
+  <script src="js/tubeNesting.js?v=20261221h"></script>
+  <script src="js/iges.js?v=20261221h"></script>
+  <script src="js/accessories.js?v=20261221h"></script>
+  <script src="js/geometry.js?v=20261221h"></script>
+  <script src="js/dxf.js?v=20261221h"></script>
+  <script src="js/pricing.js?v=20261221h"></script>
+  <script src="js/excel.js?v=20261221h"></script>
+  <script src="js/mailer.js?v=20261221h"></script>
+  <script src="js/view2d.js?v=20261221h"></script>
+  <script src="js/viewTubes.js?v=20261221h"></script>
+  <script src="js/view3d.js?v=20261221h"></script>
+  <script src="js/app.js?v=20261221h"></script>
 </body>
 </html>

@@ -165,16 +165,9 @@
     setNum('inpReliefDia', state.reliefDiameter, d1, 0.5, 0.02);
 
     // Ergonomics
-    $('chkLegMounts').checked = !!state.enableLegMounts;
-    $('legMountsBox').style.display = state.enableLegMounts ? 'block' : 'none';
-    setNum('inpBoltSize', state.boltSize, isIn ? 3 : 0, 1, 0.0625);
-    setNum('inpLegPatX', state.legPatternX, isIn ? 3 : 0, 5, 0.25);
-    setNum('inpLegPatY', state.legPatternY, isIn ? 3 : 0, 5, 0.25);
-    $('selLegCols').value = String(state.legHolesPerRow);
-    $('selLegRows').value = String(state.legRows);
-    setNum('inpLegFromEdge', state.legFromEdge, isIn ? 3 : 0, 5, 0.25);
-    setNum('inpLegFromBottom', state.legFromBottom, isIn ? 3 : 0, 5, 0.25);
-    $('chkLiftingHoles').checked = !!state.enableLiftingHoles;
+    // Ergonomics section removed — keep leg mounts & lifting holes disabled
+    state.enableLegMounts = false;
+    state.enableLiftingHoles = false;
 
     // Bottom Leg Plates (with tube cutout + tolerance)
     $('chkLegPlates').checked = state.enableLegPlates !== false;
@@ -272,19 +265,6 @@
     } else {
       patNote.style.display = 'none';
     }
-
-    const autoBolt = Geometry.calcBoltClearanceHole(state.boltSize);
-    $('valAutoBoltHole').textContent = `${I18N.fmtNum(autoBolt, u, u === 'inch' ? 3 : 1)} ${uLbl}`;
-
-    const perCorner = (parseInt(state.legHolesPerRow, 10) || 2) * (parseInt(state.legRows, 10) || 2);
-    const minSp = Math.round(state.boltSize * 1.5);
-    $('legMountHint').textContent = t(
-      'legMountHint',
-      perCorner,
-      Math.round(state.boltSize),
-      I18N.fmtNum(minSp, u, u === 'inch' ? 2 : 0),
-      uLbl
-    );
 
     // Leg plate tube cutout live summary + optimal leg span readout
     const tw = Number(state.legTubeW) || 80;
@@ -960,11 +940,6 @@
     bindUnitNumber('inpThickness', 'metalThickness', 2, 30, false);
     bindUnitNumber('inpTabWidth', 'tabWidth', 15, 150, false);
     bindUnitNumber('inpClearance', 'jointClearance', 0, 2.5, false);
-    bindUnitNumber('inpBoltSize', 'boltSize', 6, 36, false);
-    bindUnitNumber('inpLegPatX', 'legPatternX', 15, 300, false);
-    bindUnitNumber('inpLegPatY', 'legPatternY', 15, 300, false);
-    bindUnitNumber('inpLegFromEdge', 'legFromEdge', 15, 400, false);
-    bindUnitNumber('inpLegFromBottom', 'legFromBottom', 10, 300, false);
 
     // Portrait Sheet Nesting Format Switcher, Custom Stock Inventory & Cutting Gap
     document.querySelectorAll('#sheetFormatPresets .preset-btn').forEach(btn => {
@@ -1234,10 +1209,6 @@
     bindCheck('chkRelief', 'enableRelief', (on) => {
       $('reliefBox').style.display = on ? 'block' : 'none';
     });
-    bindCheck('chkLegMounts', 'enableLegMounts', (on) => {
-      $('legMountsBox').style.display = on ? 'block' : 'none';
-    });
-    bindCheck('chkLiftingHoles', 'enableLiftingHoles');
     bindCheck('chkLegPlates', 'enableLegPlates', (on) => {
       $('legPlatesBox').style.display = on ? 'block' : 'none';
     });
@@ -1274,18 +1245,6 @@
         syncControlsFromState();
         scheduleRebuild(true);
       });
-    });
-
-    // Selects
-    $('selLegCols').addEventListener('change', (e) => {
-      state.legHolesPerRow = parseInt(e.target.value, 10) || 2;
-      updateDynamicReadouts();
-      scheduleRebuild(true);
-    });
-    $('selLegRows').addEventListener('change', (e) => {
-      state.legRows = parseInt(e.target.value, 10) || 2;
-      updateDynamicReadouts();
-      scheduleRebuild(true);
     });
 
     // Sliders paired with Direct Editable Millimeter Inputs + Auto-Rounding to Clean Round Steps!
