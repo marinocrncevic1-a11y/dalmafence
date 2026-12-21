@@ -235,7 +235,7 @@
       b.classList.toggle('active', b.dataset.bar === activeBar);
     });
     if ($('inpTubeDeadZone')) $('inpTubeDeadZone').value = String(state.tubeDeadZone != null ? state.tubeDeadZone : 300);
-    if ($('inpTubeKerf')) $('inpTubeKerf').value = String(state.tubeKerf != null ? state.tubeKerf : 5);
+    if ($('inpTubeKerf')) $('inpTubeKerf').value = String(state.tubeKerf != null ? state.tubeKerf : 0);
 
     updateDynamicReadouts();
   }

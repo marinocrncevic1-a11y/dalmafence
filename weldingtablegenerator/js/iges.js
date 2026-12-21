@@ -388,8 +388,10 @@
   function exportNestedBarIGS(bar, W, D, wall, fileName) {
     const fn = fileName || `NEST_CIJEV_${bar.index}_${bar.spec.id}_${Math.round(W)}x${Math.round(D)}x${wall}.igs`;
     const w = new IgesWriter(`BAR${bar.index}_${bar.spec.id}_${Math.round(W)}x${Math.round(D)}x${wall}`, fn, bar.lengthMm);
+    const gapMm = bar.pieces.length > 1 ? Math.max(0, Math.round((bar.pieces[1].xStart - bar.pieces[0].xEnd) * 100) / 100) : 0;
+    const gapNote = gapMm <= 0.001 ? 'COMMON-LINE CUT (0 MM GAP)' : `INTER-PIECE GAP: ${gapMm} MM`;
     w.startLines.push(
-      `BAR #${bar.index}: ${bar.lengthMm} MM STOCK | USABLE: ${bar.usableLenMm} MM | CHUCK DEAD ZONE: ${bar.deadZoneMm} MM`
+      `BAR #${bar.index}: ${bar.lengthMm} MM STOCK | USABLE: ${bar.usableLenMm} MM | CHUCK DEAD ZONE: ${bar.deadZoneMm} MM | ${gapNote}`
     );
     w.startLines.push(
       `PROFILE: ${W}x${D}x${wall} MM | PIECES: ${bar.pieces.length} | UTILIZATION: ${bar.utilizationPct.toFixed(1)}%`

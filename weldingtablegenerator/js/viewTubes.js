@@ -126,9 +126,12 @@
         const usableWpx = bar.usableLenMm * pxPerMm;
 
         // Bar header label
+        const gapTag = (tn.kerfMm || 0) <= 0.001
+          ? (isEn ? 'Common-line (0 mm gap)' : 'Zajednički rez (0 mm razmak)')
+          : (isEn ? `Gap ${tn.kerfMm} mm` : `Razmak ${tn.kerfMm} mm`);
         const barHdr = isEn
-          ? `BAR #${bar.index} • ${bar.spec.id.toUpperCase()} (${bar.lengthMm} mm) • ${bar.pieces.length} pcs • Util. ${bar.utilizationPct.toFixed(1)}% • Offcut ${Math.round(bar.remnantMm)} mm`
-          : `ŠIPKA #${bar.index} • ${bar.spec.id.toUpperCase()} (${bar.lengthMm} mm) • ${bar.pieces.length} kom • Iskor. ${bar.utilizationPct.toFixed(1)}% • Ostatak ${Math.round(bar.remnantMm)} mm`;
+          ? `BAR #${bar.index} • ${bar.spec.id.toUpperCase()} (${bar.lengthMm} mm) • ${bar.pieces.length} pcs • ${gapTag} • Util. ${bar.utilizationPct.toFixed(1)}% • Offcut ${Math.round(bar.remnantMm)} mm`
+          : `ŠIPKA #${bar.index} • ${bar.spec.id.toUpperCase()} (${bar.lengthMm} mm) • ${bar.pieces.length} kom • ${gapTag} • Iskor. ${bar.utilizationPct.toFixed(1)}% • Ostatak ${Math.round(bar.remnantMm)} mm`;
         this.svg.appendChild(el('text', {
           x: padL, y: y0 - 12, class: 'tn-bar-hdr', 'font-size': '13.5',
         }, barHdr));

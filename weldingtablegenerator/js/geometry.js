@@ -119,7 +119,7 @@
     ],
     tubeBarFormat: 'auto', // 'auto' | '3m' | '6m'
     tubeDeadZone: 300,     // mm (30 cm) rear chuck dead zone uncuttable by tube laser
-    tubeKerf: 5,           // mm cutting kerf gap between tube pieces
+    tubeKerf: 0,           // mm cutting gap between tube pieces (0 = common-line cut / bez razmaka!)
     sheetWidth: 1500,
     sheetHeight: 3000,
     accessories: {},     // { stop_150: qty, sq3d_175: qty, ... }
@@ -2110,7 +2110,7 @@
         tubePieces,
         cfg.tubeBarFormat || 'auto',
         cfg.tubeDeadZone != null ? cfg.tubeDeadZone : 300,
-        cfg.tubeKerf != null ? cfg.tubeKerf : 5,
+        cfg.tubeKerf != null ? cfg.tubeKerf : 0,
         { w: legTubeW, d: legTubeD, wall: legTubeWall }
       );
     }

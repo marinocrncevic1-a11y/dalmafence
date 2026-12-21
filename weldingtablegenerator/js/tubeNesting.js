@@ -5,7 +5,7 @@
  *  - Standard raw bar lengths: 3000 mm (3 m) and 6000 mm (6 m)
  *  - Mandatory rear chuck dead zone (mrtva zona čeljusti): 300 mm (30 cm) default
  *    that the tube laser head CANNOT cut!
- *  - Configurable inter-piece kerf/gap (default 5 mm)
+ *  - Configurable inter-piece kerf/gap (default 0 mm = common-line / zajednički rez)
  *  - 'auto' mode tests 3m-only, 6m-only, AND optimal mixed 6m + 3m combinations
  *    to minimize total purchased steel tube length (m) and scrap %!
  * ========================================================================== */
@@ -96,12 +96,12 @@
    *  - pieces: [{ id, label, lengthMm }]
    *  - barChoice: 'auto' | '3m' | '6m'
    *  - deadZoneMm: default 300 (30 cm chuck tailing)
-   *  - kerfMm: default 5 mm between cuts
+   *  - kerfMm: default 0 mm (common-line cut / bez razmaka između cijevi)
    */
   function nestTubes(pieces, barChoice, deadZoneMm, kerfMm, profileInfo) {
     const choice = barChoice || 'auto';
-    const deadZone = Math.max(0, Math.min(800, Number(deadZoneMm) != null ? Number(deadZoneMm) : 300));
-    const kerf = Math.max(0, Math.min(30, Number(kerfMm) != null ? Number(kerfMm) : 5));
+    const deadZone = Math.max(0, Math.min(800, deadZoneMm != null && !isNaN(Number(deadZoneMm)) ? Number(deadZoneMm) : 300));
+    const kerf = Math.max(0, Math.min(30, kerfMm != null && !isNaN(Number(kerfMm)) ? Number(kerfMm) : 0));
     const prof = profileInfo || { w: 80, d: 80, wall: 4 };
 
     const cutsDesc = [...(pieces || [])].sort((a, b) => b.lengthMm - a.lengthMm);
