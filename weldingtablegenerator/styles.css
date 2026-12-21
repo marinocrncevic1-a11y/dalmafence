@@ -2849,6 +2849,41 @@ body:not(.admin-unlocked) .admin-only-flex {
   max-width: 440px !important;
   width: 92vw;
 }
+.pin-input-wrap {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+}
+.pin-input-wrap input {
+  width: 100%;
+  padding-right: 38px !important;
+}
+.pin-eye-btn {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.14s ease, background 0.14s ease;
+}
+.pin-eye-btn:hover {
+  color: var(--accent-bright);
+  background: rgba(212, 175, 55, 0.14);
+}
+.pin-eye-btn svg {
+  width: 17px;
+  height: 17px;
+}
 body.admin-unlocked #btnAdmin {
   border-color: rgba(240, 208, 107, 0.9);
   background: linear-gradient(135deg, rgba(212, 175, 55, 0.28), rgba(6, 61, 56, 0.7));

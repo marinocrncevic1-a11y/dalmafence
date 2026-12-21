@@ -879,6 +879,9 @@
     }
     $('adminPinError').style.display = 'none';
     $('inpAdminPinCheck').value = '';
+    $('inpAdminPinCheck').type = 'password';
+    if ($('iconPinEyeShow')) $('iconPinEyeShow').style.display = 'block';
+    if ($('iconPinEyeHide')) $('iconPinEyeHide').style.display = 'none';
     $('adminPinGate').style.display = 'flex';
     $('adminModal').style.display = 'flex';
     setTimeout(() => { try { $('inpAdminPinCheck').focus(); } catch (e) {} }, 60);
@@ -1854,6 +1857,16 @@
     $('inpAdminPinCheck').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') tryUnlockAdmin();
     });
+    if ($('btnTogglePinEye')) {
+      $('btnTogglePinEye').addEventListener('click', () => {
+        const inp = $('inpAdminPinCheck');
+        const showing = inp.type === 'text';
+        inp.type = showing ? 'password' : 'text';
+        if ($('iconPinEyeShow')) $('iconPinEyeShow').style.display = showing ? 'block' : 'none';
+        if ($('iconPinEyeHide')) $('iconPinEyeHide').style.display = showing ? 'none' : 'block';
+        inp.focus();
+      });
+    }
 
     if ($('btnScrollToAdmin')) {
       $('btnScrollToAdmin').addEventListener('click', scrollToAdminSection);
