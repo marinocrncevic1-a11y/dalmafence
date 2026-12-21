@@ -269,13 +269,17 @@
       cellNum('D19', quote.setupCost, 5),
       cellFormula('E19', 'ROUND(B19*D19,2)', quote.setupCost, 5),
     ]);
-    // Row 20: Welding & Assembly (if welded)
+    // Row 20: Paid Optional Features (checked checkboxes)
+    const optCount = quote.activeOptionsCount || 0;
+    const optNames = Array.isArray(quote.activeOptionsList) && quote.activeOptionsList.length
+      ? quote.activeOptionsList.join(', ')
+      : 'nema uključenih opcija';
     addRow(20, [
-      cellStr('A20', 'Zavarivanje, brušenje i završna kontrola', 0),
-      cellNum('B20', quote.buildOption === 'welded' ? 1 : 0, 10),
-      cellStr('C20', 'usluga', 0),
-      cellNum('D20', quote.weldingCost, 5),
-      cellFormula('E20', 'ROUND(B20*D20,2)', quote.weldingCost, 5),
+      cellStr('A20', `Dodatne opcije / obrada (${optCount} uklj.: ${optNames})`, 0),
+      cellNum('B20', optCount > 0 ? 1 : 0, 10),
+      cellStr('C20', 'paket', 0),
+      cellNum('D20', quote.optionsAddonCost || 0, 5),
+      cellFormula('E20', 'ROUND(B20*D20,2)', quote.optionsAddonCost || 0, 5),
     ]);
 
     // Row 21: TOTAL PRODUCTION COST

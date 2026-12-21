@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Konfigurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261221s" />
+  <link rel="stylesheet" href="styles.css?v=20261221y" />
 </head>
 <body>
   <div class="app-shell">
@@ -80,15 +80,23 @@
           </div>
           <div class="hint-text" id="patternNote" style="display:none;color:var(--accent);"></div>
 
-          <label class="check-row">
-            <input type="checkbox" id="chkSkirtHoles" checked />
-            <span data-i18n="skirtHoles">Rupe na bočnim stranicama</span>
+          <label class="check-row check-priced">
+            <span class="check-left">
+              <input type="checkbox" id="chkSkirtHoles" />
+              <span data-i18n="skirtHoles">Rupe na bočnim stranicama</span>
+            </span>
+            <span class="opt-price-badge" id="badgeOptSkirtHoles">+27 €+</span>
           </label>
+          <div class="opt-info-box" id="skirtHolesBox" style="display:none;"></div>
 
-          <label class="check-row">
-            <input type="checkbox" id="chkEngraving" checked />
-            <span data-i18n="gridEngraving">Graviranje mreže (između ćelija)</span>
+          <label class="check-row check-priced">
+            <span class="check-left">
+              <input type="checkbox" id="chkEngraving" />
+              <span data-i18n="gridEngraving">Graviranje mreže (između ćelija)</span>
+            </span>
+            <span class="opt-price-badge" id="badgeOptEngraving">+18 €+</span>
           </label>
+          <div class="opt-info-box" id="engravingBox" style="display:none;"></div>
         </section>
 
         <!-- SECTION 2: DIMENSIONS -->
@@ -146,12 +154,15 @@
         <section class="card">
           <div class="card-title" data-i18n="internalFrame">Unutarnji okvir (Rebra)</div>
 
-          <label class="check-row check-card">
-            <input type="checkbox" id="chkEnableRibs" checked />
-            <span data-i18n="generateRibs">Generiraj potporna rebra</span>
+          <label class="check-row check-card check-priced">
+            <span class="check-left">
+              <input type="checkbox" id="chkEnableRibs" />
+              <span data-i18n="generateRibs">Generiraj potporna rebra</span>
+            </span>
+            <span class="opt-price-badge" id="badgeOptRibs">+36 €+</span>
           </label>
 
-          <div id="ribsOptionsBox">
+          <div id="ribsOptionsBox" style="display:none;">
             <div class="slider-field" style="margin-top:10px;">
               <div class="slider-head">
                 <span><span data-i18n="ribSpacing">Razmak rebara</span> <span class="unit-tag" id="ribUnitTag">(mm)</span></span>
@@ -193,10 +204,14 @@
               <div class="hint-text" id="ribCountHint" style="margin-top:6px;"></div>
             </div>
 
-            <label class="check-row" style="margin-top:8px;">
-              <input type="checkbox" id="chkRibTruss" checked />
-              <span data-i18n="ribTrussLabel">Trokutasti prorezi rebara (rešetka bez gubitka nosivosti)</span>
+            <label class="check-row check-priced" style="margin-top:8px;">
+              <span class="check-left">
+                <input type="checkbox" id="chkRibTruss" />
+                <span data-i18n="ribTrussLabel">Trokutasti prorezi rebara (rešetka bez gubitka nosivosti)</span>
+              </span>
+              <span class="opt-price-badge" id="badgeOptRibTruss">+45 €</span>
             </label>
+            <div class="opt-info-box" id="ribTrussBox" style="display:none;"></div>
           </div>
         </section>
 
@@ -223,12 +238,15 @@
             <input type="number" id="inpClearance" step="0.05" min="0" max="2.5" />
           </label>
 
-          <label class="check-row" style="margin-top:10px;">
-            <input type="checkbox" id="chkRelief" checked />
-            <span data-i18n="dogBoneReliefs">Dog-bone rasterećenja (lukovi)</span>
+          <label class="check-row check-priced" style="margin-top:10px;">
+            <span class="check-left">
+              <input type="checkbox" id="chkRelief" />
+              <span data-i18n="dogBoneReliefs">Dog-bone rasterećenja (lukovi)</span>
+            </span>
+            <span class="opt-price-badge" id="badgeOptRelief">+33 €</span>
           </label>
 
-          <div class="sub-box" id="reliefBox">
+          <div class="sub-box" id="reliefBox" style="display:none;">
             <div class="slider-field" style="margin-bottom:0;">
               <div class="slider-head">
                 <span><span data-i18n="reliefDiameter">Promjer</span> <span class="unit-tag-sm" id="relUnitTag"></span></span>
@@ -247,12 +265,15 @@
         <section class="card">
           <div class="card-title" data-i18n="legPlatesTitle">Donje ploče za noge (učvršćene zupcima)</div>
 
-          <label class="check-row check-card">
-            <input type="checkbox" id="chkLegPlates" checked />
-            <span data-i18n="enableLegPlates">Generiraj donje ploče za noge (prorez za cijev)</span>
+          <label class="check-row check-card check-priced">
+            <span class="check-left">
+              <input type="checkbox" id="chkLegPlates" />
+              <span data-i18n="enableLegPlates">Generiraj donje ploče za noge (prorez za cijev)</span>
+            </span>
+            <span class="opt-price-badge" id="badgeOptLegPlates">+27 €+</span>
           </label>
 
-          <div id="legPlatesBox" class="sub-box">
+          <div id="legPlatesBox" class="sub-box" style="display:none;">
             <!-- Optimal / Manual Leg Count Stepper -->
             <div class="leg-count-bar">
               <div>
@@ -285,12 +306,15 @@
           <!-- Square Tube Legs + Feet / Castors / 2-in-1 Leveling Castor (always accessible for IGES tube export!) -->
           <div class="sub-box" style="margin-top:8px;">
             <div class="leg-tubes-divider" style="margin-top:0;padding-top:0;border-top:none;">
-              <label class="check-row" style="margin-top:0;">
-                <input type="checkbox" id="chkEnableLegs" checked />
-                <span data-i18n="enableLegsLabel">Uključi noge od cijevi + oslonac</span>
+              <label class="check-row check-priced" style="margin-top:0;">
+                <span class="check-left">
+                  <input type="checkbox" id="chkEnableLegs" />
+                  <span data-i18n="enableLegsLabel">Uključi noge od cijevi + oslonac</span>
+                </span>
+                <span class="opt-price-badge" id="badgeOptLegs">+36 €+</span>
               </label>
 
-              <div id="legTubesBox" style="margin-top:8px;">
+              <div id="legTubesBox" style="margin-top:8px;display:none;">
                 <div class="slider-field" style="margin-bottom:8px;">
                   <div class="slider-head">
                     <span><span data-i18n="workHeightLabel">Radna visina stola</span> <span class="unit-tag-sm" id="whUnitTag">(mm)</span></span>
@@ -952,15 +976,15 @@
   <script src="js/tubeNesting.js?v=20261221s"></script>
   <script src="js/iges.js?v=20261221u"></script>
   <script src="js/accessories.js?v=20261221s"></script>
-  <script src="js/geometry.js?v=20261221v"></script>
+  <script src="js/geometry.js?v=20261221y"></script>
   <script src="js/assemblyGuide.js?v=20261221s"></script>
   <script src="js/dxf.js?v=20261221w"></script>
-  <script src="js/pricing.js?v=20261221t"></script>
-  <script src="js/excel.js?v=20261221s"></script>
+  <script src="js/pricing.js?v=20261221y"></script>
+  <script src="js/excel.js?v=20261221y"></script>
   <script src="js/mailer.js?v=20261221w"></script>
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221u"></script>
-  <script src="js/app.js?v=20261221x"></script>
+  <script src="js/app.js?v=20261221y"></script>
 </body>
 </html>

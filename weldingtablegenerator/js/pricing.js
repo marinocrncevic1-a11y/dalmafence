@@ -21,6 +21,13 @@
     piercePerHole: 0.06,         // €/hole laser piercing cost
     engravePerMeter: 0.45,       // €/m laser marking
     setupAndPackFee: 35,         // € CAD prep, nesting & packaging
+    optionSkirtHolesFee: 15,     // € surcharge when side skirt holes enabled (+ cut & pierce)
+    optionEngravingFee: 10,      // € surcharge when grid engraving enabled (+ meter rate)
+    optionRibsFee: 20,           // € surcharge when internal support ribs enabled (+ steel & cut)
+    optionRibTrussFee: 25,       // € surcharge when triangular truss rib cutouts enabled
+    optionReliefFee: 18,         // € surcharge when dog-bone arc corner reliefs enabled
+    optionLegPlatesFee: 15,      // € surcharge when bottom leg plates enabled (+ steel & cut)
+    optionLegsFee: 20,           // € surcharge when tube legs + brackets enabled (+ tube steel)
     weldingBaseFee: 220,         // € base labor if "Gotov zavareni stol"
     weldingPerKg: 0.45,          // €/kg handling/welding/grinding labor
     marginPercent: 45,           // % markup on production cost
@@ -162,11 +169,42 @@
     const pierceCost = round2(tableHolesCount * pierceRate);
     const engraveCost = round2(tableEngraveLengthM * engraveRate);
     const setupCost = round2(Number(p.setupAndPackFee) || 0);
-    const weldingCost = option === 'welded'
-      ? round2((Number(p.weldingBaseFee) || 0) + (tableSheetWeightKg + legTubesWeightKg) * (Number(p.weldingPerKg) || 0))
-      : 0;
+    const weldingCost = 0;
 
-    const totalCost = round2(materialCost + legTubesCost + legHardwareCost + laserCutCost + pierceCost + engraveCost + accessoriesCost + setupCost + weldingCost);
+    // Per-checkbox paid option surcharges (every checked option adds cost!)
+    const cfg = model.cfg || {};
+    const grossMult = (1 + marginPct / 100) * (1 + vatPct / 100);
+    const feeSkirtHoles = round2(Number(p.optionSkirtHolesFee) || 15);
+    const feeEngraving  = round2(Number(p.optionEngravingFee)  || 10);
+    const feeRibs       = round2(Number(p.optionRibsFee)       || 20);
+    const feeRibTruss   = round2(Number(p.optionRibTrussFee)   || 25);
+    const feeRelief     = round2(Number(p.optionReliefFee)     || 18);
+    const feeLegPlates  = round2(Number(p.optionLegPlatesFee)  || 15);
+    const feeLegs       = round2(Number(p.optionLegsFee)       || 20);
+
+    const activeOptionsList = [];
+    let optionsAddonCost = 0;
+    if (cfg.enableSkirtHoles) { optionsAddonCost += feeSkirtHoles; activeOptionsList.push('Rupe na bočnicama'); }
+    if (cfg.enableEngraving)  { optionsAddonCost += feeEngraving;  activeOptionsList.push('Graviranje mreže'); }
+    if (cfg.enableRibs)       { optionsAddonCost += feeRibs;       activeOptionsList.push('Potporna rebra'); }
+    if (cfg.enableRibs && cfg.enableRibTruss) { optionsAddonCost += feeRibTruss; activeOptionsList.push('Trokutasti prorezi'); }
+    if (cfg.enableRelief)     { optionsAddonCost += feeRelief;     activeOptionsList.push('Dog-bone rasterećenja'); }
+    if (cfg.enableLegPlates)  { optionsAddonCost += feeLegPlates;  activeOptionsList.push('Donje ploče za noge'); }
+    if (enableLegs)           { optionsAddonCost += feeLegs;       activeOptionsList.push('Noge od cijevi'); }
+    optionsAddonCost = round2(optionsAddonCost);
+
+    const optionFeesGross = {
+      skirtHoles: round2(feeSkirtHoles * grossMult),
+      engraving:  round2(feeEngraving  * grossMult),
+      ribs:       round2(feeRibs       * grossMult),
+      ribTruss:   round2(feeRibTruss   * grossMult),
+      relief:     round2(feeRelief     * grossMult),
+      legPlates:  round2(feeLegPlates  * grossMult),
+      legs:       round2(feeLegs       * grossMult),
+    };
+    const optionsAddonPriceGross = round2(optionsAddonCost * grossMult);
+
+    const totalCost = round2(materialCost + legTubesCost + legHardwareCost + laserCutCost + pierceCost + engraveCost + accessoriesCost + setupCost + optionsAddonCost + weldingCost);
     const profit = round2(totalCost * (marginPct / 100));
     const priceNet = round2(totalCost + profit);
     const vatAmount = round2(priceNet * (vatPct / 100));
@@ -244,6 +282,11 @@
       pierceCost,
       engraveCost,
       setupCost,
+      optionsAddonCost,
+      optionsAddonPriceGross,
+      optionFeesGross,
+      activeOptionsCount: activeOptionsList.length,
+      activeOptionsList,
       weldingCost,
       totalCost,
       marginPct,

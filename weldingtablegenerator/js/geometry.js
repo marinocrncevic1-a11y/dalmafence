@@ -66,15 +66,15 @@
     pitch: 50,
     margin: 25,
     holePattern: 'square', // 'square' | 'diagonal' | 'staggered'
-    enableSkirtHoles: true,
-    enableEngraving: true,
+    enableSkirtHoles: false,
+    enableEngraving: false,
     engravingLayout: 'between', // Always between cells (između ćelija)
     enableNameEngraving: false,
     length: 2000,
     width: 1000,
     skirtHeight: 200,
-    enableRibs: true,
-    enableRibTruss: true, // Warren-truss rounded triangular cutouts in ribs (saves weight without sacrificing stiffness)
+    enableRibs: false,
+    enableRibTruss: false, // Warren-truss rounded triangular cutouts in ribs (saves weight without sacrificing stiffness)
     ribSpacing: 400,
     longRibAuto: true,    // true = auto from ribSpacing, false = manual longRibCount
     longRibCount: 2,      // manual count of Long Ribs (along Length L, placed across Width W)
@@ -83,7 +83,7 @@
     metalThickness: 8,
     tabWidth: 50,
     jointClearance: 0.2,
-    enableRelief: true,
+    enableRelief: false,
     reliefDiameter: 2,
     enableLegMounts: false,
     boltSize: 16,
@@ -94,8 +94,8 @@
     legFromEdge: 60,
     legFromBottom: 40,
     enableLiftingHoles: false,
-    enableLegPlates: true,
-    enableLegs: true,
+    enableLegPlates: false,
+    enableLegs: false,
     tableWorkHeight: 850, // Total working height from floor to top of table (mm)
     legTubeWall: 4,        // Wall thickness of square leg tube (mm) — Admin controlled
     legTubeOuterRadius: 8, // Outer corner radius R of square leg tube (mm) — Admin controlled

@@ -129,7 +129,9 @@
     });
 
     $('chkSkirtHoles').checked = !!state.enableSkirtHoles;
+    if ($('skirtHolesBox')) $('skirtHolesBox').style.display = state.enableSkirtHoles ? 'block' : 'none';
     $('chkEngraving').checked = !!state.enableEngraving;
+    if ($('engravingBox')) $('engravingBox').style.display = state.enableEngraving ? 'block' : 'none';
     // Engraving is always between cells (između ćelija); part name marking disabled
     state.engravingLayout = 'between';
     state.enableNameEngraving = false;
@@ -145,7 +147,8 @@
     // Ribs
     $('chkEnableRibs').checked = !!state.enableRibs;
     $('ribsOptionsBox').style.display = state.enableRibs ? 'block' : 'none';
-    if ($('chkRibTruss')) $('chkRibTruss').checked = state.enableRibTruss !== false;
+    if ($('chkRibTruss')) $('chkRibTruss').checked = !!state.enableRibTruss;
+    if ($('ribTrussBox')) $('ribTrussBox').style.display = (state.enableRibs && state.enableRibTruss) ? 'block' : 'none';
     $('rngRibSpacing').value = state.ribSpacing;
     setNum('inpRibSpacing', state.ribSpacing, d0, 50, 1);
 
@@ -180,8 +183,8 @@
     setNum('inpLegPlateSize', state.legPlateSize || 160, isIn ? 2 : 0, 10, 0.5);
 
     // Square Leg Tubes + Feet / Castors / 2-in-1 Combo
-    $('chkEnableLegs').checked = state.enableLegs !== false;
-    $('legTubesBox').style.display = state.enableLegs !== false ? 'block' : 'none';
+    $('chkEnableLegs').checked = !!state.enableLegs;
+    $('legTubesBox').style.display = state.enableLegs ? 'block' : 'none';
     $('rngWorkHeight').value = state.tableWorkHeight || 850;
     setNum('inpWorkHeight', state.tableWorkHeight || 850, d0, 50, 1);
     if ($('selTubeWall')) $('selTubeWall').value = String(state.legTubeWall != null ? state.legTubeWall : 4);
@@ -519,6 +522,46 @@
       $('fabPriceGross').textContent = Pricing.fmtEur(q.priceGross, q.currency);
     }
 
+    // Update live priced badges & compact sub-info panels for every toggleable option
+    const fg = q.optionFeesGross || {};
+    const fmtOpt = (val, active, plusMat) => {
+      const base = `+${Math.round(val || 0)} €${plusMat ? '+' : ''}`;
+      return active ? `✓ ${base}` : base;
+    };
+    const setBadge = (id, active, val, plusMat) => {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = fmtOpt(val, active, plusMat);
+      el.classList.toggle('is-active', !!active);
+    };
+    setBadge('badgeOptSkirtHoles', !!state.enableSkirtHoles, fg.skirtHoles, true);
+    setBadge('badgeOptEngraving',  !!state.enableEngraving,  fg.engraving,  true);
+    setBadge('badgeOptRibs',       !!state.enableRibs,       fg.ribs,       true);
+    setBadge('badgeOptRibTruss',   !!(state.enableRibs && state.enableRibTruss), fg.ribTruss, false);
+    setBadge('badgeOptRelief',     !!state.enableRelief,     fg.relief,     false);
+    setBadge('badgeOptLegPlates',  !!state.enableLegPlates,  fg.legPlates,  true);
+    setBadge('badgeOptLegs',       !!state.enableLegs,       fg.legs,       true);
+
+    const isEnLang = state.lang === 'en';
+    if ($('skirtHolesBox')) {
+      const longP = currentModel.parts.find(p => p.id === 'long');
+      const shortP = currentModel.parts.find(p => p.id === 'short');
+      const skHoles = (longP ? longP.holes.length * longP.qty : 0) + (shortP ? shortP.holes.length * shortP.qty : 0);
+      $('skirtHolesBox').textContent = isEnLang
+        ? `✓ ${skHoles} side holes added (Ø${currentModel.cfg.holeDiameter} / ${currentModel.cfg.pitch} mm pitch) — included in quote.`
+        : `✓ Dodano ${skHoles} bočnih rupa (Ø${currentModel.cfg.holeDiameter} / korak ${currentModel.cfg.pitch} mm) — obračunato u ponudi.`;
+    }
+    if ($('engravingBox')) {
+      $('engravingBox').textContent = isEnLang
+        ? `✓ Grid engraving between cells (${q.tableEngraveLengthM.toFixed(1)} m laser marking) — included in quote.`
+        : `✓ Graviranje mreže između ćelija (${q.tableEngraveLengthM.toFixed(1)} m laserske gravure) — obračunato u ponudi.`;
+    }
+    if ($('ribTrussBox')) {
+      $('ribTrussBox').textContent = isEnLang
+        ? '✓ Triangular Warren-truss cutouts enabled on internal ribs — laser machining included in quote.'
+        : '✓ Trokutasti rešetkasti prorezi uključeni na unutarnjim rebrima — laserska obrada obračunata u ponudi.';
+    }
+
     // Accessories row in sidebar quote card
     const qAccRow = $('qAccRow');
     if (qAccRow) {
@@ -704,7 +747,7 @@
     if (!currentQuote) return;
     const q = currentQuote;
     $('admTotalCost').textContent = Pricing.fmtEur(q.totalCost, q.currency);
-    $('admCostDetail').textContent = `Lim ${q.materialCost.toFixed(0)}€ + Cijevi ${q.legTubesCost.toFixed(0)}€ + Laser ${(q.laserCutCost + q.pierceCost + q.engraveCost).toFixed(0)}€ + Pribor ${(q.accessoriesCost || 0).toFixed(0)}€`;
+    $('admCostDetail').textContent = `Lim ${q.materialCost.toFixed(0)}€ + Cijevi ${q.legTubesCost.toFixed(0)}€ + Laser ${(q.laserCutCost + q.pierceCost + q.engraveCost).toFixed(0)}€ + Opcije ${(q.optionsAddonCost || 0).toFixed(0)}€ + Pribor ${(q.accessoriesCost || 0).toFixed(0)}€`;
     $('admProfit').textContent = Pricing.fmtEur(q.profit, q.currency);
     $('admMarginInfo').textContent = `Marža ${q.marginPct}% na trošak (${q.profitMarginOnRevenuePct}% udio)`;
     $('admOfferNet').textContent = Pricing.fmtEur(q.priceNet, q.currency);
@@ -1282,12 +1325,21 @@
         scheduleRebuild(true);
       });
     };
-    bindCheck('chkSkirtHoles', 'enableSkirtHoles');
-    bindCheck('chkEngraving', 'enableEngraving');
+    bindCheck('chkSkirtHoles', 'enableSkirtHoles', (on) => {
+      if ($('skirtHolesBox')) $('skirtHolesBox').style.display = on ? 'block' : 'none';
+    });
+    bindCheck('chkEngraving', 'enableEngraving', (on) => {
+      if ($('engravingBox')) $('engravingBox').style.display = on ? 'block' : 'none';
+    });
     bindCheck('chkEnableRibs', 'enableRibs', (on) => {
       $('ribsOptionsBox').style.display = on ? 'block' : 'none';
+      if ($('ribTrussBox')) $('ribTrussBox').style.display = (on && state.enableRibTruss) ? 'block' : 'none';
     });
-    if ($('chkRibTruss')) bindCheck('chkRibTruss', 'enableRibTruss');
+    if ($('chkRibTruss')) {
+      bindCheck('chkRibTruss', 'enableRibTruss', (on) => {
+        if ($('ribTrussBox')) $('ribTrussBox').style.display = (on && state.enableRibs) ? 'block' : 'none';
+      });
+    }
     bindCheck('chkRelief', 'enableRelief', (on) => {
       $('reliefBox').style.display = on ? 'block' : 'none';
     });

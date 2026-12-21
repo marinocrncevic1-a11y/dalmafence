@@ -2844,6 +2844,51 @@ body:not(.admin-unlocked) .admin-only-flex {
   }
 }
 
+/* ==================== PRICED CHECKBOX OPTIONS & COLLAPSIBLE SUB-INFO ==================== */
+.check-priced {
+  justify-content: space-between;
+  gap: 8px;
+}
+.check-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.opt-price-badge {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.opt-price-badge.is-active {
+  background: rgba(34, 197, 94, 0.18);
+  border-color: rgba(74, 222, 128, 0.55);
+  color: #4ade80;
+}
+[data-theme="light"] .opt-price-badge.is-active {
+  background: rgba(21, 128, 61, 0.12);
+  border-color: rgba(21, 128, 61, 0.45);
+  color: #15803d;
+}
+.opt-info-box {
+  margin: 5px 0 6px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: var(--bg-input);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 /* ==================== COLLAPSIBLE DRAWER & MOBILE RESPONSIVE VIEW ==================== */
 .app-shell {
   height: 100vh;
