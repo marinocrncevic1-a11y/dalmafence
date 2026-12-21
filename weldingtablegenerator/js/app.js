@@ -89,9 +89,6 @@
     $('twUnitTag').textContent = `(${uLbl})`;
     $('cUnitTag').textContent = `(${uLbl})`;
     $('relUnitTag').textContent = `(${uLbl})`;
-    $('ltwUnitTag').textContent = `(${uLbl})`;
-    $('ltdUnitTag').textContent = `(${uLbl})`;
-    $('lttUnitTag').textContent = `(${uLbl})`;
     $('lpsUnitTag').textContent = `(${uLbl})`;
     $('whUnitTag').textContent = `(${uLbl})`;
     if ($('lfhUnitTag')) $('lfhUnitTag').textContent = `(${uLbl})`;
@@ -171,12 +168,15 @@
     // Bottom Leg Plates (with tube cutout + tolerance)
     $('chkLegPlates').checked = state.enableLegPlates !== false;
     $('legPlatesBox').style.display = state.enableLegPlates !== false ? 'block' : 'none';
+    // Lock leg tube to allowed presets (60x60, 80x80, 100x100) and fixed 0.2 mm/side (+0.4 mm total) tolerance
+    const presetDimMap = { '60x60': 60, '80x80': 80, '100x100': 100 };
+    if (!presetDimMap[state.legTubePreset]) state.legTubePreset = '80x80';
+    state.legTubeW = presetDimMap[state.legTubePreset];
+    state.legTubeD = presetDimMap[state.legTubePreset];
+    state.legTubeTolerance = 0.4;
     document.querySelectorAll('#legTubePresets .preset-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.tube === (state.legTubePreset || '80x80'));
+      b.classList.toggle('active', b.dataset.tube === state.legTubePreset);
     });
-    setNum('inpLegTubeW', state.legTubeW || 80, isIn ? 3 : 0, 5, 0.25);
-    setNum('inpLegTubeD', state.legTubeD || 80, isIn ? 3 : 0, 5, 0.25);
-    setNum('inpLegTubeTol', state.legTubeTolerance != null ? state.legTubeTolerance : 1.0, isIn ? 3 : 1, 0.1, 0.005);
     setNum('inpLegPlateSize', state.legPlateSize || 160, isIn ? 2 : 0, 10, 0.5);
 
     // Square Leg Tubes + Feet / Castors / 2-in-1 Combo
@@ -266,10 +266,11 @@
       patNote.style.display = 'none';
     }
 
-    // Leg plate tube cutout live summary + optimal leg span readout
+    // Leg plate tube cutout live summary + optimal leg span readout (fixed 0.2 mm per side = +0.4 mm total)
     const tw = Number(state.legTubeW) || 80;
     const td = Number(state.legTubeD) || 80;
-    const tol = Number(state.legTubeTolerance) || 0;
+    const tolPerSide = 0.2;
+    const tol = tolPerSide * 2;
     const dTol = u === 'inch' ? 3 : 1;
     const effPl = currentModel && currentModel.dims ? currentModel.dims.legPlateSize : (Number(state.legPlateSize) || 160);
     $('legCutoutSummaryText').textContent = t(
@@ -278,7 +279,7 @@
       I18N.fmtNum(td + tol, u, dTol),
       I18N.fmtNum(tw, u, dec),
       I18N.fmtNum(td, u, dec),
-      I18N.fmtNum(tol, u, dTol),
+      I18N.fmtNum(tolPerSide, u, dTol),
       I18N.fmtDim(effPl, u),
       uLbl
     );
@@ -1215,22 +1216,6 @@
         scheduleRebuild(true);
       });
     });
-    const bindLegTubeDim = (id, key) => {
-      $(id).addEventListener('input', (e) => {
-        const raw = parseFloat(e.target.value);
-        if (isNaN(raw)) return;
-        state[key] = Math.max(20, Math.min(250, I18N.unitToMm(raw, state.unit)));
-        state.legTubePreset = 'custom';
-        document.querySelectorAll('#legTubePresets .preset-btn').forEach(b => {
-          b.classList.toggle('active', b.dataset.tube === 'custom');
-        });
-        updateDynamicReadouts();
-        scheduleRebuild();
-      });
-    };
-    bindLegTubeDim('inpLegTubeW', 'legTubeW');
-    bindLegTubeDim('inpLegTubeD', 'legTubeD');
-    bindUnitNumber('inpLegTubeTol', 'legTubeTolerance', 0, 10, false);
     bindUnitNumber('inpLegPlateSize', 'legPlateSize', 60, 400, false);
     bindUnitNumber('inpLevelingFootH', 'levelingFootHeight', 20, 200, false);
     bindUnitNumber('inpCastorH', 'castorHeight', 50, 260, false);

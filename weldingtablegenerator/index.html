@@ -273,34 +273,16 @@
             <div class="leg-span-hint ok" id="legSpanHint"></div>
 
             <div class="sub-label" data-i18n="legTubeProfile">Profil cijevi noge</div>
-            <div class="preset-row preset-row-4" id="legTubePresets">
-              <button class="preset-btn" data-tube="60x60">60×60</button>
-              <button class="preset-btn active" data-tube="80x80">80×80</button>
-              <button class="preset-btn" data-tube="100x100">100×100</button>
-              <button class="preset-btn" data-tube="custom" data-i18n="custom">Prilagođeno</button>
+            <div class="preset-row preset-row-3" id="legTubePresets">
+              <button type="button" class="preset-btn" data-tube="60x60">60×60</button>
+              <button type="button" class="preset-btn active" data-tube="80x80">80×80</button>
+              <button type="button" class="preset-btn" data-tube="100x100">100×100</button>
             </div>
 
-            <div class="grid-2">
-              <label class="field">
-                <span><span data-i18n="legTubeW">Cijev A</span> <span class="unit-tag-sm" id="ltwUnitTag"></span></span>
-                <input type="number" id="inpLegTubeW" step="5" min="20" max="250" />
-              </label>
-              <label class="field">
-                <span><span data-i18n="legTubeD">Cijev B</span> <span class="unit-tag-sm" id="ltdUnitTag"></span></span>
-                <input type="number" id="inpLegTubeD" step="5" min="20" max="250" />
-              </label>
-            </div>
-
-            <div class="grid-2" style="margin-top:8px;">
-              <label class="field">
-                <span><span data-i18n="legTubeTol">Tolerancija otvora</span> <span class="unit-tag-sm" id="lttUnitTag"></span></span>
-                <input type="number" id="inpLegTubeTol" step="0.1" min="0" max="10" />
-              </label>
-              <label class="field">
-                <span><span data-i18n="legPlateSize">Veličina ploče</span> <span class="unit-tag-sm" id="lpsUnitTag"></span></span>
-                <input type="number" id="inpLegPlateSize" step="10" min="80" max="400" />
-              </label>
-            </div>
+            <label class="field" style="margin-top:8px;">
+              <span><span data-i18n="legPlateSize">Veličina ploče</span> <span class="unit-tag-sm" id="lpsUnitTag"></span></span>
+              <input type="number" id="inpLegPlateSize" step="10" min="80" max="400" />
+            </label>
 
             <div class="hint-text" id="legCutoutSummaryText" style="margin-top:8px;color:var(--accent);"></div>
           </div>
@@ -968,13 +950,13 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261221u"></script>
+  <script src="js/i18n.js?v=20261221v"></script>
   <script src="js/strokeFont.js?v=20261221s"></script>
   <script src="js/nesting.js?v=20261221s"></script>
   <script src="js/tubeNesting.js?v=20261221s"></script>
   <script src="js/iges.js?v=20261221u"></script>
   <script src="js/accessories.js?v=20261221s"></script>
-  <script src="js/geometry.js?v=20261221u"></script>
+  <script src="js/geometry.js?v=20261221v"></script>
   <script src="js/assemblyGuide.js?v=20261221s"></script>
   <script src="js/dxf.js?v=20261221u"></script>
   <script src="js/pricing.js?v=20261221t"></script>
@@ -983,6 +965,6 @@
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221u"></script>
-  <script src="js/app.js?v=20261221u"></script>
+  <script src="js/app.js?v=20261221v"></script>
 </body>
 </html>

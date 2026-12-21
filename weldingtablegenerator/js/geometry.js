@@ -105,10 +105,10 @@
     comboLiftMode: 'feet', // 'feet' (Na stopama - rad) | 'wheels' (Na kotačima - seljenje)
     legAutoMode: true,
     legPairs: 2, // number of leg pairs along Length (total legs = legPairs * 2: 4, 6, 8, 10, 12)
-    legTubePreset: '80x80', // '60x60' | '80x80' | '100x100' | 'custom'
+    legTubePreset: '80x80', // '60x60' | '80x80' | '100x100' (preset-only!)
     legTubeW: 80,
     legTubeD: 80,
-    legTubeTolerance: 1.0,
+    legTubeTolerance: 0.4, // Fixed 0.2 mm per side (+0.4 mm total)
     legPlateSize: 160,
     exploded: 0, // 0..100
     showDimensions: true,
@@ -785,11 +785,16 @@
     }
 
     // ---- Leg Plates & Optimal Leg Count ----
-    const legTubeW = Math.max(20, Math.min(250, Number(cfg.legTubeW) || 80));
-    const legTubeD = Math.max(20, Math.min(250, Number(cfg.legTubeD) || 80));
-    const legTubeTol = Math.max(0, Math.min(10, Number(cfg.legTubeTolerance) || 0));
-    const cutoutW = legTubeW + legTubeTol;
-    const cutoutD = legTubeD + legTubeTol;
+    // Only preset tube sizes (60x60, 80x80, 100x100) are permitted; cutout tolerance is fixed at 0.2 mm per side (+0.4 mm total).
+    const ALLOWED_LEG_TUBES = { '60x60': 60, '80x80': 80, '100x100': 100 };
+    const tubeDim = ALLOWED_LEG_TUBES[cfg.legTubePreset]
+      || ([60, 80, 100].includes(Number(cfg.legTubeW)) ? Number(cfg.legTubeW) : 80);
+    const legTubeW = tubeDim;
+    const legTubeD = tubeDim;
+    const legTubeTolPerSide = 0.2;
+    const legTubeTol = Math.round(legTubeTolPerSide * 2 * 100) / 100; // 0.4 mm total (0.2 mm on each side)
+    const cutoutW = Math.round((legTubeW + legTubeTol) * 100) / 100;
+    const cutoutD = Math.round((legTubeD + legTubeTol) * 100) / 100;
     const minPlateSize = Math.max(cutoutW, cutoutD) + 30;
     const reqLegPlateSize = Math.max(minPlateSize, Math.min(400, Number(cfg.legPlateSize) || 160));
 
