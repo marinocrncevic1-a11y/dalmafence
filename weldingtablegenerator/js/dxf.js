@@ -525,14 +525,83 @@
     return `${namePart}_${idPart}.zip`;
   }
 
+  function sanitizePricingSnapshot(pricingCfg) {
+    if (!pricingCfg || typeof pricingCfg !== 'object') return null;
+    const clean = Object.assign({}, pricingCfg);
+    delete clean.adminPin;
+    return clean;
+  }
+
+  function buildConfiguratorDirectUrl(model) {
+    const cfg = (model && model.cfg) ? Object.assign({}, model.cfg) : {};
+    let hash = '';
+    try {
+      hash = btoa(encodeURIComponent(JSON.stringify(cfg)));
+    } catch (e) {
+      hash = '';
+    }
+    const base = 'https://dalmafence.com/weldingtablegenerator/';
+    return hash ? `${base}#cfg=${hash}` : base;
+  }
+
+  function buildConfiguratorProjectJson(model, clientInfo, quoteId, pricingCfg) {
+    const c = clientInfo || {};
+    const payload = {
+      format: 'dalmafence-wtg-project-v1',
+      quoteId: quoteId || '',
+      createdAt: new Date().toISOString(),
+      client: {
+        name: c.name || '',
+        email: c.email || '',
+        phone: c.phone || '',
+        notes: c.notes || '',
+      },
+      state: (model && model.cfg) ? Object.assign({}, model.cfg) : {},
+      pricing: sanitizePricingSnapshot(pricingCfg),
+    };
+    return JSON.stringify(payload, null, 2);
+  }
+
+  function buildConfiguratorLauncherHtml(directUrl, clientInfo, quoteId, model) {
+    const d = model.dims;
+    const cName = (clientInfo && clientInfo.name) ? String(clientInfo.name).replace(/[<>&"]/g, '') : 'Klijent';
+    const safeUrl = String(directUrl || 'https://dalmafence.com/weldingtablegenerator/').replace(/"/g, '&quot;');
+    return `<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="refresh" content="0; url=${safeUrl}" />
+  <title>DALMAFENCE — Otvori 3D Konfigurator (${quoteId})</title>
+  <style>
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#031c1a; color:#f3f4f6; font-family:'Segoe UI',Arial,sans-serif; padding:20px; }
+    .box { max-width:520px; background:#062e2b; border:1.5px solid #d4af37; border-radius:14px; padding:24px; text-align:center; }
+    h1 { margin:0 0 8px; font-size:19px; color:#f3d98b; }
+    p { margin:0 0 16px; font-size:13.5px; color:#cbd5e1; line-height:1.5; }
+    a.btn { display:inline-block; padding:11px 20px; border-radius:9px; background:linear-gradient(135deg,#c69a2b,#f0d06b); color:#031d1b; font-weight:800; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>DALMAFENCE — 3D Konfigurator (${quoteId})</h1>
+    <p>Klijent: <strong>${cName}</strong> • Stol: <strong>${d.L} × ${d.W} × ${d.H} mm (lim ${d.t} mm)</strong><br/>Otvaram točnu konfiguraciju klijenta u 3D konfiguratoru (možete mijenjati sve parametre stola i Admin postavke)...</p>
+    <a class="btn" href="${safeUrl}">Otvori u 3D Konfiguratoru</a>
+  </div>
+  <script>window.location.replace(${JSON.stringify(directUrl)});</script>
+</body>
+</html>`;
+  }
+
   /**
    * Build structured Dalmafence Order Package files (NESTS ONLY — zero individual loose parts!):
    *  - Trosak_i_Profit_{quoteId}.xlsx
    *  - DXF_NESTING_CYPCUT/NEST_LIM_1_{w}x{h}_CypCut.dxf, ...
    *  - IGS_NESTING_CIJEVI/NEST_CIJEV_1_{bar}_{prof}.igs, ...
+   *  - UPUTE_SASTAVLJANJE_I_VARENJE_{quoteId}.html
+   *  - KONFIGURACIJA_3D_{quoteId}.json + OTVORI_3D_KONFIGURATOR_{quoteId}.html
    *  - README_PONUDA.txt
    */
-  function buildOrderPackageEntries(model, quote, clientInfo, quoteId) {
+  function buildOrderPackageEntries(model, quote, clientInfo, quoteId, pricingCfg) {
     const unit = model.cfg.unit || 'mm';
     const c = clientInfo || {};
     const zipFiles = [];
@@ -621,6 +690,20 @@
       });
     }
 
+    // 4b. Client 3D Configurator Project File (.json) + 1-Click Browser Launcher (.html)
+    //     Allows Dalmafence to reopen the exact 3D configuration and edit both client & Admin parameters!
+    const projectJsonName = `KONFIGURACIJA_3D_${quoteId}.json`;
+    const launcherHtmlName = `OTVORI_3D_KONFIGURATOR_${quoteId}.html`;
+    const direct3dUrl = buildConfiguratorDirectUrl(model);
+    zipFiles.push({
+      name: projectJsonName,
+      content: buildConfiguratorProjectJson(model, c, quoteId, pricingCfg),
+    });
+    zipFiles.push({
+      name: launcherHtmlName,
+      content: buildConfiguratorLauncherHtml(direct3dUrl, c, quoteId, model),
+    });
+
     // 5. README_PONUDA.txt
     const nst = model.nesting;
     const readmeLines = [
@@ -662,6 +745,11 @@
         ` - ${guideFilename} (otvoriti u pregledniku za korak-po-korak sheme i ispis/PDF)`,
       ] : []),
       '',
+      'DATOTEKA 3D KONFIGURATORA (ZA NAKNADNE IZMJENE KLIJENTOVIH I ADMIN PARAMETARA):',
+      ` - ${projectJsonName} (učitati gumbom "Otvori" ili u Admin modu gumbom "Učitaj klijentov .json")`,
+      ` - ${launcherHtmlName} (dvoklik otvara točnu 3D konfiguraciju klijenta direktno na webu)`,
+      ` - Direktan link: ${direct3dUrl}`,
+      '',
       'POPIS DIJELOVA (BOM — svi dijelovi su složeni u NEST_LIM_*_CypCut.dxf):',
       ...bomLines,
     ];
@@ -670,13 +758,13 @@
     return { zipFiles, directNestedFiles: [] };
   }
 
-  function exportOrderPackageZipBlob(model, quote, clientInfo, quoteId) {
-    const pkg = buildOrderPackageEntries(model, quote, clientInfo, quoteId);
+  function exportOrderPackageZipBlob(model, quote, clientInfo, quoteId, pricingCfg) {
+    const pkg = buildOrderPackageEntries(model, quote, clientInfo, quoteId, pricingCfg);
     return createZipBlob(pkg.zipFiles);
   }
 
-  async function exportOrderPackageZipBlobAsync(model, quote, clientInfo, quoteId) {
-    const pkg = buildOrderPackageEntries(model, quote, clientInfo, quoteId);
+  async function exportOrderPackageZipBlobAsync(model, quote, clientInfo, quoteId, pricingCfg) {
+    const pkg = buildOrderPackageEntries(model, quote, clientInfo, quoteId, pricingCfg);
     const zipBlob = await createZipBlobAsync(pkg.zipFiles);
     return { zipBlob, directNestedFiles: pkg.directNestedFiles, totalFilesInZip: pkg.zipFiles.length };
   }
@@ -744,6 +832,8 @@
     exportFullLayoutDXF,
     exportPartsZipBlob,
     buildOrderZipFilename,
+    buildConfiguratorDirectUrl,
+    buildConfiguratorProjectJson,
     buildOrderPackageEntries,
     exportOrderPackageZipBlob,
     exportOrderPackageZipBlobAsync,

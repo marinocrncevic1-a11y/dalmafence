@@ -891,6 +891,51 @@
     }
   }
 
+  function applyLoadedProjectPayload(parsed, isBoot) {
+    if (!parsed || typeof parsed !== 'object') return false;
+    const incomingState = (parsed.format === 'dalmafence-wtg-project-v1' && parsed.state && typeof parsed.state === 'object')
+      ? parsed.state
+      : parsed;
+
+    state = Object.assign({}, Geometry.DEFAULT_STATE, incomingState);
+    state.buildOption = 'kit';
+
+    // Restore client metadata if loaded from an order project JSON
+    if (parsed.client && typeof parsed.client === 'object') {
+      if ($('inpClientName') && parsed.client.name) $('inpClientName').value = parsed.client.name;
+      if ($('inpClientEmail') && parsed.client.email) $('inpClientEmail').value = parsed.client.email;
+      if ($('inpClientPhone') && parsed.client.phone) $('inpClientPhone').value = parsed.client.phone;
+      if ($('inpClientNotes') && parsed.client.notes) $('inpClientNotes').value = parsed.client.notes;
+    }
+    if (parsed.quoteId) activeQuoteId = parsed.quoteId;
+
+    // Restore pricing snapshot when Admin is unlocked (never imports any PIN!)
+    if (parsed.pricing && typeof parsed.pricing === 'object' && adminUnlocked) {
+      const cleanPricing = Object.assign({}, parsed.pricing);
+      delete cleanPricing.adminPin;
+      pricingCfg = Object.assign({}, pricingCfg, cleanPricing);
+      Pricing.savePricing(pricingCfg);
+    }
+
+    if (!isBoot) {
+      applyTheme(state.theme);
+      applyI18n();
+      syncControlsFromState();
+      rebuildAll(true);
+      if (adminUnlocked) {
+        syncAdminInputsFromCfg();
+        updateAdminKpis();
+      }
+      const clientTag = (parsed.client && parsed.client.name)
+        ? ` (${parsed.client.name}${parsed.quoteId ? ' • ' + parsed.quoteId : ''})`
+        : '';
+      showToast(clientTag
+        ? `Učitana konfiguracija klijenta${clientTag} — možete mijenjati sve parametre i Admin postavke!`
+        : t('toastLoaded'));
+    }
+    return true;
+  }
+
   function loadFromUrlHash() {
     const hash = window.location.hash || '';
     const match = hash.match(/cfg=([^&]+)/);
@@ -898,7 +943,7 @@
     try {
       const jsonStr = decodeURIComponent(atob(match[1]));
       const parsed = JSON.parse(jsonStr);
-      state = Object.assign({}, Geometry.DEFAULT_STATE, parsed);
+      applyLoadedProjectPayload(parsed, true);
     } catch (e) {
       // Ignore malformed hash
     }
@@ -1473,16 +1518,21 @@
     if ($('dfViewportCrest')) $('dfViewportCrest').addEventListener('click', recenterActiveView);
     if ($('dfHeaderLogo')) $('dfHeaderLogo').addEventListener('click', recenterActiveView);
 
-    // Save Project JSON
+    // Save Project JSON (includes both client & admin parameters for full reload!)
     $('btnSaveJson').addEventListener('click', () => {
-      const json = JSON.stringify(state, null, 2);
+      const json = (DXF && typeof DXF.buildConfiguratorProjectJson === 'function' && currentModel)
+        ? DXF.buildConfiguratorProjectJson(currentModel, null, activeQuoteId, adminUnlocked ? pricingCfg : null)
+        : JSON.stringify(state, null, 2);
       const blob = new Blob([json], { type: 'application/json' });
-      DXF.triggerDownload(blob, `WeldingTable_Project_${state.length}x${state.width}.json`);
+      DXF.triggerDownload(blob, `KONFIGURACIJA_3D_${state.length}x${state.width}.json`);
       showToast(t('toastSaved'));
     });
 
-    // Open Project JSON
+    // Open Project JSON (supports both client order .json from email ZIP and legacy .json!)
     $('btnOpenJson').addEventListener('click', () => $('fileOpenJson').click());
+    if ($('btnAdminLoadJson')) {
+      $('btnAdminLoadJson').addEventListener('click', () => $('fileOpenJson').click());
+    }
     $('fileOpenJson').addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -1490,12 +1540,7 @@
       reader.onload = () => {
         try {
           const parsed = JSON.parse(String(reader.result));
-          state = Object.assign({}, Geometry.DEFAULT_STATE, parsed);
-          applyTheme(state.theme);
-          applyI18n();
-          syncControlsFromState();
-          rebuildAll(true);
-          showToast(t('toastLoaded'));
+          applyLoadedProjectPayload(parsed, false);
         } catch (err) {
           showToast(t('toastInvalidJson'));
         }
@@ -1825,11 +1870,11 @@
       if (!currentModel || !currentQuote) return;
       const qid = Pricing.generateQuoteId();
       const testClient = { name: 'Dalmafence Test' };
-      const pkg = await DXF.exportOrderPackageZipBlobAsync(currentModel, currentQuote, testClient, qid);
+      const pkg = await DXF.exportOrderPackageZipBlobAsync(currentModel, currentQuote, testClient, qid, pricingCfg);
       const kb = Math.max(1, Math.round(pkg.zipBlob.size / 1024));
       const zipName = DXF.buildOrderZipFilename(testClient, qid);
       DXF.triggerDownload(pkg.zipBlob, zipName);
-      showToast(`ZIP arhiva (${zipName}, ${kb} KB — nestovi + Excel + IKEA upute) preuzeta!`);
+      showToast(`ZIP arhiva (${zipName}, ${kb} KB — nestovi + Excel + IKEA upute + 3D projekt) preuzeta!`);
     });
   }
 

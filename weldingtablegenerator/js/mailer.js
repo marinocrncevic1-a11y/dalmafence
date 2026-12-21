@@ -13,15 +13,15 @@
   async function sendQuoteByEmail(model, quote, pricingCfg, clientInfo, quoteId) {
     const recipient = (pricingCfg.recipientEmail || 'dalmafence@gmail.com').trim();
 
-    // Build SINGLE DEFLATE-compressed ZIP archive (nests + Excel + README only — no loose individual files!)
+    // Build SINGLE DEFLATE-compressed ZIP archive (nests + Excel + IKEA guide + 3D project JSON + launcher + README)
     let zipBlob;
     let totalFilesInZip = 0;
     if (typeof global.WTG.DXF.exportOrderPackageZipBlobAsync === 'function') {
-      const pkg = await global.WTG.DXF.exportOrderPackageZipBlobAsync(model, quote, clientInfo, quoteId);
+      const pkg = await global.WTG.DXF.exportOrderPackageZipBlobAsync(model, quote, clientInfo, quoteId, pricingCfg);
       zipBlob = pkg.zipBlob;
       totalFilesInZip = pkg.totalFilesInZip || 0;
     } else {
-      zipBlob = global.WTG.DXF.exportOrderPackageZipBlob(model, quote, clientInfo, quoteId);
+      zipBlob = global.WTG.DXF.exportOrderPackageZipBlob(model, quote, clientInfo, quoteId, pricingCfg);
     }
 
     const zipFilename = typeof global.WTG.DXF.buildOrderZipFilename === 'function'
@@ -77,7 +77,13 @@
     fd.append('CISTI_PROFIT_EUR', `${quote.profit.toFixed(2)} € (${quote.marginPct}% marža)`);
     fd.append('PONUDA_BEZ_PDV_EUR', `${quote.priceNet.toFixed(2)} €`);
     fd.append('PDV_EUR', `${quote.vatAmount.toFixed(2)} € (${quote.vatPct}%)`);
+    const direct3dUrl = typeof global.WTG.DXF.buildConfiguratorDirectUrl === 'function'
+      ? global.WTG.DXF.buildConfiguratorDirectUrl(model)
+      : 'https://dalmafence.com/weldingtablegenerator/';
+
     fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${quote.priceGross.toFixed(2)} €`);
+    fd.append('Otvori_3D_Konfigurator', direct3dUrl);
+    fd.append('Datoteka_3D_Konfiguracije', `KONFIGURACIJA_3D_${quoteId}.json + OTVORI_3D_KONFIGURATOR_${quoteId}.html (u ZIP arhivi — otvara klijentov 3D prikaz s mogućnošću izmjene svih i Admin parametara)`);
     fd.append('recipient', recipient);
 
     // Attach ONLY the single ZIP archive ({Ime_Prezime}_{Broj_Ponude}.zip) containing all nests + Excel!
