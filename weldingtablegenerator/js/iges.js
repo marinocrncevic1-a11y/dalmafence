@@ -276,9 +276,89 @@
     }
 
     /**
-     * Add ONE complete 3D hollow SHS/RHS steel tube running along X in [xStart, xEnd].
+     * Add a flat bilinear Type 128 rectangle defined by 4 corners: p00, p10, p01, p11.
      */
-    addHollowTube(W, D, wall, xStart, xEnd) {
+    addFlatQuadSurface(p00, p10, p01, p11, label, color) {
+      return this.addEntity(128, [
+        '128', '1', '1', '1', '1',
+        '0', '0', '1', '0', '0',
+        '0', '0', '1', '1',
+        '0', '0', '1', '1',
+        '1', '1', '1', '1',
+        n(p00[0]), n(p00[1]), n(p00[2]),
+        n(p10[0]), n(p10[1]), n(p10[2]),
+        n(p01[0]), n(p01[1]), n(p01[2]),
+        n(p11[0]), n(p11[1]), n(p11[2]),
+        '0', '1', '0', '1',
+      ], { label, color, subordinate: false });
+    }
+
+    /**
+     * Add a flat wall face at y = yPlane spanning x in [xStart, xEnd], z in [zMin, zMax]
+     * with rectangular through-wall laser cutout slots (Type 144 Trimmed Surface)!
+     */
+    addSlottedWallFace(yPlane, xStart, xEnd, zMin, zMax, worldSlots, label, color) {
+      const xSpan = Math.max(1e-3, xEnd - xStart);
+      const zSpan = Math.max(1e-3, zMax - zMin);
+
+      const planeDE = this.addEntity(128, [
+        '128', '1', '1', '1', '1',
+        '0', '0', '1', '0', '0',
+        '0', '0', '1', '1',
+        '0', '0', '1', '1',
+        '1', '1', '1', '1',
+        n(xStart), n(yPlane), n(zMin),
+        n(xEnd),   n(yPlane), n(zMin),
+        n(xStart), n(yPlane), n(zMax),
+        n(xEnd),   n(yPlane), n(zMax),
+        '0', '1', '0', '1',
+      ], { label: 'WALL_PLN', color, subordinate: true });
+
+      const buildRectLoop142 = (xa, xb, za, zb, ccw) => {
+        const corners = ccw
+          ? [[xa, za], [xb, za], [xb, zb], [xa, zb]]
+          : [[xa, za], [xa, zb], [xb, zb], [xb, za]];
+        const bCurveDEs = [];
+        const cCurveDEs = [];
+        for (let i = 0; i < 4; i++) {
+          const [x0, z0] = corners[i];
+          const [x1, z1] = corners[(i + 1) % 4];
+          const p2d = [
+            [(x0 - xStart) / xSpan, (z0 - zMin) / zSpan, 0],
+            [(x1 - xStart) / xSpan, (z1 - zMin) / zSpan, 0],
+          ];
+          const p3d = [
+            [x0, yPlane, z0],
+            [x1, yPlane, z1],
+          ];
+          bCurveDEs.push(this.addNurbsCurve(false, p2d, [0, 0, 1]));
+          cCurveDEs.push(this.addNurbsCurve(false, p3d, [0, 1, 0]));
+        }
+        const comp2dDE = this.addEntity(102, ['102', '4', ...bCurveDEs.map(String)], {
+          label: 'SL2D', color, subordinate: true,
+        });
+        const comp3dDE = this.addEntity(102, ['102', '4', ...cCurveDEs.map(String)], {
+          label: 'SL3D', color, subordinate: true,
+        });
+        return this.addEntity(142, ['142', '0', String(planeDE), String(comp2dDE), String(comp3dDE), '2'], {
+          label: 'STRIM', color, subordinate: true,
+        });
+      };
+
+      const outer142 = buildRectLoop142(xStart, xEnd, zMin, zMax, true);
+      const inner142s = worldSlots.map(s => buildRectLoop142(s.x0, s.x1, s.z0, s.z1, false));
+
+      return this.addEntity(144, [
+        '144', String(planeDE), '1', String(inner142s.length), String(outer142), ...inner142s.map(String),
+      ], { label, color, subordinate: false });
+    }
+
+    /**
+     * Add ONE complete 3D hollow SHS/RHS steel tube running along X in [xStart, xEnd].
+     * Optional `slots` array ([{ cx, cz, lenX, lenZ }] relative to xStart) cuts watertight
+     * through-wall laser slots on the +Y flat wall (for interlocking castor bracket & gusset tabs!).
+     */
+    addHollowTube(W, D, wall, xStart, xEnd, slots) {
       const wEff = Math.max(10, Number(W) || 80);
       const dEff = Math.max(10, Number(D) || 80);
       const wallEff = Math.max(1, Math.min(Math.min(wEff, dEff) * 0.35, Number(wall) || 4));
@@ -291,12 +371,49 @@
       const outerSegs = buildRoundedRectProfileYZ(wEff, dEff, rOut);
       const innerSegs = buildRoundedRectProfileYZ(wIn, dIn, rIn);
 
-      for (const seg of outerSegs) {
-        this.addExtrudedSegmentSurface(seg, xStart, xEnd, 'TUBE_OUT', 3);
+      // Prepare valid world-space slots on the +Y flat face (segment index 2: y = +wEff/2, z in [-dEff/2+rOut, +dEff/2-rOut])
+      const zFlatMin = -dEff / 2 + rOut;
+      const zFlatMax =  dEff / 2 - rOut;
+      const worldSlots = [];
+      if (Array.isArray(slots) && slots.length > 0) {
+        for (const s of slots) {
+          const sx0 = xStart + s.cx - s.lenX / 2;
+          const sx1 = xStart + s.cx + s.lenX / 2;
+          const sz0 = s.cz - s.lenZ / 2;
+          const sz1 = s.cz + s.lenZ / 2;
+          if (sx0 > xStart + 1 && sx1 < xEnd - 1 && sz0 > zFlatMin + 0.5 && sz1 < zFlatMax - 0.5 && sx1 > sx0 + 0.5 && sz1 > sz0 + 0.5) {
+            worldSlots.push({ x0: sx0, x1: sx1, z0: sz0, z1: sz1 });
+          }
+        }
       }
-      for (const seg of innerSegs) {
-        this.addExtrudedSegmentSurface(seg, xStart, xEnd, 'TUBE_IN', 3);
+
+      for (let idx = 0; idx < outerSegs.length; idx++) {
+        if (idx === 2 && worldSlots.length > 0) {
+          this.addSlottedWallFace(wEff / 2, xStart, xEnd, zFlatMin, zFlatMax, worldSlots, 'TUBE_OUT', 3);
+        } else {
+          this.addExtrudedSegmentSurface(outerSegs[idx], xStart, xEnd, 'TUBE_OUT', 3);
+        }
       }
+      for (let idx = 0; idx < innerSegs.length; idx++) {
+        if (idx === 2 && worldSlots.length > 0) {
+          this.addSlottedWallFace(wIn / 2, xStart, xEnd, zFlatMin, zFlatMax, worldSlots, 'TUBE_IN', 3);
+        } else {
+          this.addExtrudedSegmentSurface(innerSegs[idx], xStart, xEnd, 'TUBE_IN', 3);
+        }
+      }
+
+      // 4 watertight through-wall pocket side faces for each rectangular laser slot
+      if (worldSlots.length > 0) {
+        const yIn = wIn / 2;
+        const yOut = wEff / 2;
+        for (const s of worldSlots) {
+          this.addFlatQuadSurface([s.x0, yIn, s.z0], [s.x0, yOut, s.z0], [s.x0, yIn, s.z1], [s.x0, yOut, s.z1], 'SLOT_W', 3);
+          this.addFlatQuadSurface([s.x1, yIn, s.z0], [s.x1, yOut, s.z0], [s.x1, yIn, s.z1], [s.x1, yOut, s.z1], 'SLOT_W', 3);
+          this.addFlatQuadSurface([s.x0, yIn, s.z0], [s.x1, yIn, s.z0], [s.x0, yOut, s.z0], [s.x1, yOut, s.z0], 'SLOT_W', 3);
+          this.addFlatQuadSurface([s.x0, yIn, s.z1], [s.x1, yIn, s.z1], [s.x0, yOut, s.z1], [s.x1, yOut, s.z1], 'SLOT_W', 3);
+        }
+      }
+
       // Two watertight hollow end-cap faces at xStart and xEnd
       this.addHollowEndCap(xStart, wEff, dEff, outerSegs, innerSegs, 3);
       this.addHollowEndCap(xEnd, wEff, dEff, outerSegs, innerSegs, 3);
@@ -371,13 +488,14 @@
 
   /**
    * Export ONE single cut leg tube as IGES 5.3 (.igs) along X in [0, lengthMm].
-   * Ideal for importing directly into TubesT / CypTube's own auto-nesting or single-part cut.
+   * Optional `slots` cuts matching through-wall tab slots for the combo castor bracket & gussets!
    */
-  function exportSingleTubeIGS(W, D, wall, lengthMm, fileName) {
+  function exportSingleTubeIGS(W, D, wall, lengthMm, fileName, slots) {
     const fn = fileName || `CIJEV_${Math.round(W)}x${Math.round(D)}x${wall}_L${Math.round(lengthMm)}mm.igs`;
     const w = new IgesWriter(`SHS_${Math.round(W)}x${Math.round(D)}x${wall}`, fn, Math.max(1000, lengthMm));
-    w.startLines.push(`PROFILE: SHS/RHS ${W}x${D}x${wall} MM | CUT LENGTH: ${Math.round(lengthMm)} MM`);
-    w.addHollowTube(W, D, wall, 0, lengthMm);
+    const slotNote = (Array.isArray(slots) && slots.length > 0) ? ` | LASER SLOTS: ${slots.length}` : '';
+    w.startLines.push(`PROFILE: SHS/RHS ${W}x${D}x${wall} MM | CUT LENGTH: ${Math.round(lengthMm)} MM${slotNote}`);
+    w.addHollowTube(W, D, wall, 0, lengthMm, slots);
     return w.build();
   }
 
@@ -390,14 +508,15 @@
     const w = new IgesWriter(`BAR${bar.index}_${bar.spec.id}_${Math.round(W)}x${Math.round(D)}x${wall}`, fn, bar.lengthMm);
     const gapMm = bar.pieces.length > 1 ? Math.max(0, Math.round((bar.pieces[1].xStart - bar.pieces[0].xEnd) * 100) / 100) : 0;
     const gapNote = gapMm <= 0.001 ? 'COMMON-LINE CUT (0 MM GAP)' : `INTER-PIECE GAP: ${gapMm} MM`;
+    const totalSlots = bar.pieces.reduce((acc, p) => acc + (Array.isArray(p.slots) ? p.slots.length : 0), 0);
     w.startLines.push(
       `BAR #${bar.index}: ${bar.lengthMm} MM STOCK | USABLE: ${bar.usableLenMm} MM | CHUCK DEAD ZONE: ${bar.deadZoneMm} MM | ${gapNote}`
     );
     w.startLines.push(
-      `PROFILE: ${W}x${D}x${wall} MM | PIECES: ${bar.pieces.length} | UTILIZATION: ${bar.utilizationPct.toFixed(1)}%`
+      `PROFILE: ${W}x${D}x${wall} MM | PIECES: ${bar.pieces.length} | SLOTS: ${totalSlots} | UTILIZATION: ${bar.utilizationPct.toFixed(1)}%`
     );
     for (const p of bar.pieces) {
-      w.addHollowTube(W, D, wall, p.xStart, p.xEnd);
+      w.addHollowTube(W, D, wall, p.xStart, p.xEnd, p.slots);
     }
     return w.build();
   }

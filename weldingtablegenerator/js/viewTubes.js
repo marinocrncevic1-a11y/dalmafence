@@ -158,7 +158,21 @@
             this.svg.appendChild(el('text', {
               x: (px + pw / 2).toFixed(1), y: (y0 + 40).toFixed(1),
               'text-anchor': 'middle', class: 'tn-piece-dim', 'font-size': '11',
-            }, `${Math.round(p.lengthMm)} mm`));
+            }, `${Math.round(p.lengthMm)} mm${p.slots && p.slots.length ? ` • ${p.slots.length} utora` : ''}`));
+          }
+          // Draw laser-cut interlocking slots for combo castor bracket & gussets on corner leg tubes
+          if (Array.isArray(p.slots) && p.slots.length > 0) {
+            const profD = Math.max(20, (tn.profile && tn.profile.d) || 80);
+            for (const sl of p.slots) {
+              const sx = px + (sl.cx - sl.lenX / 2) * pxPerMm;
+              const sw = Math.max(2.2, sl.lenX * pxPerMm);
+              const sh = Math.max(3.0, (sl.lenZ / profD) * barH);
+              const sy = y0 + barH / 2 + (sl.cz / profD) * barH - sh / 2;
+              this.svg.appendChild(el('rect', {
+                x: sx.toFixed(1), y: sy.toFixed(1), width: sw.toFixed(1), height: sh.toFixed(1), rx: 1,
+                fill: '#021413', stroke: '#f3d98b', 'stroke-width': '1.1',
+              }));
+            }
           }
         }
 

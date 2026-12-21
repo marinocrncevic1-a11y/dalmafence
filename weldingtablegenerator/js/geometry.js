@@ -1855,25 +1855,38 @@
         });
 
         // 10 CASTOR BRACKET & 11 CASTOR GUSSET: Separate side-mounted screw-down castor bracket
-        //   welded to the inward face of each leg tube — WITH tab-and-slot interlocking joints
-        //   (just like the rest of the table, with clearance & dog-bone corner reliefs!)
+        //   interlocking directly INTO the corner leg tube wall with laser-cut tabs & slots
+        //   (exact same tab-and-slot + dog-bone joint system as the table plates!)
         if ((cfg.legFootType || 'combo') === 'combo') {
-          const brkLen = 115; // Horizontal outrigger projection from leg tube side face
+          const legTubeWall = Math.max(2, Math.min(10, Number(cfg.legTubeWall) || 4));
+          const tubeTabD = legTubeWall; // Tab depth matches tube wall thickness (flush with inner bore!)
+          const brkLen = 115; // Horizontal outrigger projection from leg tube outer face
           const brkW = legTubeD; // Matches tube side face cleanly
           const hbl = brkLen / 2;
           const hbw = brkW / 2;
           const gW = 90;
           const gH = 85;
           const gTabW = Math.min(34, Math.max(18, Math.round(gW * 0.36)));
+          const gTubeTabH = Math.min(34, Math.max(18, Math.round(gH * 0.36)));
           const gussetEdgePad = Math.max(5, Math.min(8, Math.round(t * 0.75)));
-          const gussetSideOff = Math.max(14, hbw - t / 2 - gussetEdgePad);
+          // Keep both gusset slots strictly inside the flat face of the EN 10219 tube wall (clear of R_out = 2*wall corners!)
+          const tubeFlatHalf = Math.max(10, hbw - 2 * legTubeWall - 2);
+          const maxFlatGussetOff = Math.max(10, tubeFlatHalf - (t + c) / 2);
+          const gussetSideOff = Math.round(Math.min(Math.max(14, hbw - t / 2 - gussetEdgePad), maxFlatGussetOff) * 10) / 10;
+          const brkTubeTabW = Math.min(Math.round(brkW * 0.44), Math.max(18, Math.round(tubeFlatHalf * 1.5)));
+          const hBrkTab = brkTubeTabW / 2;
           const gussetSlotLocalX = -hbl + gW / 2;
 
+          // 10 CASTOR BRACKET outer contour with centered interlocking tab on tube-facing left edge (-hbl -> -hbl - tubeTabD)
           const brkPts = [
-            { x: -hbl, y: -hbw },
-            { x:  hbl, y: -hbw },
-            { x:  hbl, y:  hbw },
-            { x: -hbl, y:  hbw },
+            { x: -hbl,            y: -hbw },
+            { x:  hbl,            y: -hbw },
+            { x:  hbl,            y:  hbw },
+            { x: -hbl,            y:  hbw },
+            { x: -hbl,            y:  hBrkTab },
+            { x: -hbl - tubeTabD, y:  hBrkTab },
+            { x: -hbl - tubeTabD, y: -hBrkTab },
+            { x: -hbl,            y: -hBrkTab },
           ];
           // 2 closed slots with dog-bone reliefs locking the 2 triangular gusset bottom tabs!
           const brkCutouts = [
@@ -1885,34 +1898,47 @@
           parts.push({
             id: 'castor_bracket',
             codeName: '10 CASTOR BRACKET',
-            width: brkLen,
+            width: brkLen + 2 * tubeTabD,
             height: brkW,
+            bodyLen: brkLen,
+            tubeTabD,
+            brkTubeTabW,
             stemOffsetFromTube: 78,
             gussetSideOff,
             qty: 4, // Corner legs ONLY in combo mode (middle legs use leveling feet only!)
-            outer: polygonToPrimitives(brkPts, 0),
+            outer: polygonToPrimitives(brkPts, reliefR),
             cutouts: brkCutouts,
             holes: [{ x: holeLocalX, y: 0, d: 21, kind: 'leg', key: holeKey('castor_bracket', holeLocalX, 0) }],
             engrave: [],
           });
 
-          // 11 CASTOR GUSSET: 2 triangular reinforcement ribs per leg bracket with bottom interlocking tab!
+          // 11 CASTOR GUSSET: 2 triangular reinforcement ribs per corner leg with:
+          //   - Bottom tab protruding down by `t` into 10 CASTOR BRACKET slot
+          //   - Left vertical tab protruding into corner leg tube wall by `tubeTabD` (`legTubeWall`)!
           const hgTab = gTabW / 2;
+          const hGTubeTab = gTubeTabH / 2;
           const gPts = [
-            { x: -gW / 2, y: -gH / 2 },
-            { x: -hgTab,  y: -gH / 2 },
-            { x: -hgTab,  y: -gH / 2 - t },
-            { x:  hgTab,  y: -gH / 2 - t },
-            { x:  hgTab,  y: -gH / 2 },
-            { x:  gW / 2, y: -gH / 2 },
-            { x: -gW / 2, y:  gH / 2 },
+            { x: -gW / 2,            y: -gH / 2 },
+            { x: -hgTab,             y: -gH / 2 },
+            { x: -hgTab,             y: -gH / 2 - t },
+            { x:  hgTab,             y: -gH / 2 - t },
+            { x:  hgTab,             y: -gH / 2 },
+            { x:  gW / 2,            y: -gH / 2 },
+            { x: -gW / 2,            y:  gH / 2 },
+            { x: -gW / 2,            y:  hGTubeTab },
+            { x: -gW / 2 - tubeTabD, y:  hGTubeTab },
+            { x: -gW / 2 - tubeTabD, y: -hGTubeTab },
+            { x: -gW / 2,            y: -hGTubeTab },
           ];
           parts.push({
             id: 'castor_gusset',
             codeName: '11 CASTOR GUSSET',
-            width: gW,
-            height: gH + t,
+            width: gW + 2 * tubeTabD,
+            height: gH + 2 * t,
+            bodyLen: gW,
             bodyH: gH,
+            tubeTabD,
+            gTubeTabH,
             qty: 8, // 2 gussets × 4 corner legs ONLY in combo mode
             outer: polygonToPrimitives(gPts, reliefR),
             cutouts: [],
@@ -2093,16 +2119,47 @@
     const legTubesTotalWeightKg = legTubeUnitWeightKg * totalLegsCount;
     totalWeightKg += legTubesTotalWeightKg;
 
-    // 1D Tube Laser Nesting (3 m / 6 m bars with 300 mm = 30 cm rear chuck dead zone!)
+    // Compute exact matching laser-cut tube wall slots for the 4 CORNER legs in 'combo' mode
+    // (1 horizontal slot for 10 CASTOR BRACKET tab + 2 vertical slots for 11 CASTOR GUSSET tabs!)
+    let cornerLegTubeSlots = [];
+    let castorBracketSlotX = 0;
+    if (enableLegs && legFootType === 'combo' && legTubeCutLength > 0) {
+      const brkPart = parts.find(p => p.id === 'castor_bracket');
+      const gusPart = parts.find(p => p.id === 'castor_gusset');
+      if (brkPart && gusPart) {
+        const gBodyH = gusPart.bodyH || 85;
+        const baseTableY = tableWorkHeight - H;
+        const brkWorldY = Math.min(baseTableY - gBodyH - 12, castorHeight + 25);
+        castorBracketSlotX = Math.max(t + 16, Math.min(legTubeCutLength - gBodyH - 16, Math.round(brkWorldY - (footHardwareH + t))));
+        const brkSlotW = (brkPart.brkTubeTabW || 34) + c;
+        const brkSlotH = t + c;
+        const gSlotH = (gusPart.gTubeTabH || 30) + c;
+        const gSlotW = t + c;
+        const gSideOff = brkPart.gussetSideOff || 24;
+        const gSlotCenterX = castorBracketSlotX + t / 2 + gBodyH / 2;
+
+        cornerLegTubeSlots = [
+          { kind: 'bracket', cx: castorBracketSlotX, cz: 0,         lenX: brkSlotH, lenZ: brkSlotW },
+          { kind: 'gusset',  cx: gSlotCenterX,       cz: -gSideOff, lenX: gSlotH,   lenZ: gSlotW },
+          { kind: 'gusset',  cx: gSlotCenterX,       cz:  gSideOff, lenX: gSlotH,   lenZ: gSlotW },
+        ];
+      }
+    }
+
+    // 1D Tube Laser Nesting (3 m / 6 m bars with 300 mm = 30 cm rear chuck dead zone + 0 mm common-line default!)
     let tubeNesting = null;
     if (global.WTG && global.WTG.TubeNesting) {
       const tubePieces = [];
       if (enableLegs && totalLegsCount > 0 && legTubeCutLength > 0) {
         for (let i = 0; i < totalLegsCount; i++) {
+          const isCorner = i < 4;
+          const hasSlots = isCorner && cornerLegTubeSlots.length > 0;
           tubePieces.push({
             id: `leg_${i + 1}`,
-            label: `NOGA #${i + 1}`,
+            label: hasSlots ? `KUTNA #${i + 1}` : `NOGA #${i + 1}`,
+            isCorner,
             lengthMm: legTubeCutLength,
+            slots: hasSlots ? cornerLegTubeSlots : [],
           });
         }
       }
@@ -2181,6 +2238,7 @@
         legPlateZBot, legPlateZCenter, legBoxH, cornerLegX, cornerLegY,
         activeLegPairs, recommendedLegPairs, maxLegPairs, legWallBlockedHoles,
         enableLegs, legFootType, comboLiftMode, levelingFootHeight, castorHeight, footHardwareH, tableWorkHeight, legTubeWall, legTubeCutLength, totalLegsCount,
+        castorBracketSlotX, cornerLegTubeSlots,
       },
       ribPositions: {
         longRibYs,

@@ -953,18 +953,38 @@
             const dirZ = 0;
             const brkRotY = Math.atan2(-dirZ, dirX); // maps local +X to (dirX, 0, dirZ)!
             const tubeHalfFace = legTubeW / 2;
-            const brkLen = castorBracketPart ? castorBracketPart.width : 115;
+            const brkLen = castorBracketPart ? (castorBracketPart.bodyLen || 115) : 115;
             const stemOff = castorBracketPart ? (castorBracketPart.stemOffsetFromTube || 78) : 78;
 
-            // Bracket welded horizontally on side of leg tube sized automatically for client's castorHeight!
+            // Visually render the 3 matching laser-cut interlocking slots directly on the inward wall of the corner tube!
+            const tubeSlots = Array.isArray(model.dims.cornerLegTubeSlots) ? model.dims.cornerLegTubeSlots : [];
+            if (tubeSlots.length > 0) {
+              const slotMat = new THREE.MeshBasicMaterial({ color: 0x050b0e });
+              for (const sl of tubeSlots) {
+                const slGeo = new THREE.BoxGeometry(legTubeWall + 0.8, sl.lenZ, sl.lenX);
+                const slMesh = new THREE.Mesh(slGeo, slotMat);
+                slMesh.position.set(
+                  dirX * (tubeHalfFace - legTubeWall / 2 + 0.15),
+                  -sl.cz,
+                  -legTubeCutLength / 2 + sl.cx
+                );
+                tubeMesh.add(slMesh);
+                const slEdges = new THREE.LineSegments(new THREE.EdgesGeometry(slGeo, 30), this.edgeHighlightMat);
+                slMesh.add(slEdges);
+              }
+            }
+
+            // Bracket interlocked into corner leg tube wall at exact castorBracketSlotX (matching IGES slots!)
             const castorH = model.dims.castorHeight || 135;
             const gBodyHMax = castorGussetPart ? (castorGussetPart.bodyH || (castorGussetPart.height - t)) : 85;
-            const brkY = Math.min(baseY - gBodyHMax - 12, transportLiftY + castorH + 25);
+            const brkY = (model.dims.castorBracketSlotX > 0)
+              ? (transportLiftY + footHardwareH + t + model.dims.castorBracketSlotX)
+              : Math.min(baseY - gBodyHMax - 12, transportLiftY + castorH + 25);
             const brkCenterDist = tubeHalfFace + brkLen / 2;
             const bx = lx + dirX * brkCenterDist;
             const bz = lz + dirZ * brkCenterDist;
 
-            // 10 CASTOR BRACKET (horizontal outrigger plate)
+            // 10 CASTOR BRACKET (horizontal outrigger plate with tab plugged into corner leg tube wall!)
             if (castorBracketPart) {
               addInstance(
                 castorBracketPart,
@@ -972,13 +992,13 @@
                 -Math.PI / 2,
                 brkRotY,
                 new THREE.Vector3(bx, brkY, bz),
-                new THREE.Vector3(dirX * expScale * 0.25, -expScale * 1.75, dirZ * expScale * 0.25)
+                new THREE.Vector3(dirX * expScale * 0.32, -expScale * 1.75, dirZ * expScale * 0.32)
               );
             }
 
-            // 11 CASTOR GUSSET (2 triangular vertical stiffener ribs locked into 10 CASTOR BRACKET slots!)
+            // 11 CASTOR GUSSET (2 triangular vertical stiffener ribs locked into BOTH 10 CASTOR BRACKET & tube wall slots!)
             if (castorGussetPart) {
-              const gLen = castorGussetPart.width;
+              const gLen = castorGussetPart.bodyLen || 90;
               const gBodyH = castorGussetPart.bodyH || (castorGussetPart.height - t);
               const gDist = tubeHalfFace + gLen / 2;
               const perpX = -dirZ;
@@ -995,7 +1015,7 @@
                   0,
                   brkRotY,
                   new THREE.Vector3(gx, brkY + t / 2 + gBodyH / 2, gz),
-                  new THREE.Vector3(dirX * expScale * 0.25, -expScale * 1.5, dirZ * expScale * 0.25)
+                  new THREE.Vector3(dirX * expScale * 0.32, -expScale * 1.48, dirZ * expScale * 0.32)
                 );
               }
             }
