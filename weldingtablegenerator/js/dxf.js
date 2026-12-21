@@ -609,7 +609,18 @@
       }
     }
 
-    // 4. README_PONUDA.txt
+    // 4. IKEA-style Step-by-Step Assembly & Anti-Warp Welding Guide (standalone printable A4 HTML)
+    let guideFilename = '';
+    if (global.WTG && global.WTG.AssemblyGuide) {
+      guideFilename = `UPUTE_SASTAVLJANJE_I_VARENJE_${quoteId}.html`;
+      const guideHtml = global.WTG.AssemblyGuide.generateStandaloneHtml(model, c, quoteId, model.cfg.lang || 'hr');
+      zipFiles.push({
+        name: guideFilename,
+        content: guideHtml,
+      });
+    }
+
+    // 5. README_PONUDA.txt
     const nst = model.nesting;
     const readmeLines = [
       `DALMAFENCE — NARUDŽBA / PONUDA STOLA ZA ZAVARIVANJE (${quoteId})`,
@@ -644,6 +655,11 @@
       ` - Ponuda za klijenta neto: ${quote.priceNet.toFixed(2)} EUR`,
       ` - PDV (${quote.vatPct}%):               ${quote.vatAmount.toFixed(2)} EUR`,
       ` - UKUPNA PONUDA S PDV-om:  ${quote.priceGross.toFixed(2)} EUR`,
+      ...(guideFilename ? [
+        '',
+        'UPUTE ZA SASTAVLJANJE I VARENJE BEZ UVIJANJA (IKEA STIL):',
+        ` - ${guideFilename} (otvoriti u pregledniku za korak-po-korak sheme i ispis/PDF)`,
+      ] : []),
       '',
       'POPIS DIJELOVA (BOM — svi dijelovi su složeni u NEST_LIM_*_CypCut.dxf):',
       ...bomLines,

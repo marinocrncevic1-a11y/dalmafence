@@ -213,6 +213,11 @@
       viewFront: 'Bokocrt',
       viewBottom: 'Odozdo',
       deleteHoleTitle: 'Ukloni ovu rupu',
+      assemblyBtn: 'Upute za sastavljanje (IKEA)',
+      assemblyModalTitle: 'Upute za sastavljanje i varenje bez uvijanja (IKEA)',
+      assemblyModalSub: 'Korak-po-korak redoslijed od prve do zadnje ploče s anti-warp rasporedom zavarivanja za ovaj stol.',
+      assemblyPrintBtn: 'Ispiši / PDF',
+      assemblyDownloadBtn: 'Preuzmi HTML',
     },
     en: {
       appTitle: 'Welding Table Generator',
@@ -420,6 +425,11 @@
       viewFront: 'Front',
       viewBottom: 'Bottom',
       deleteHoleTitle: 'Remove this hole',
+      assemblyBtn: 'Assembly & Welding Guide (IKEA)',
+      assemblyModalTitle: 'Step-by-Step Assembly & Anti-Warp Welding Guide',
+      assemblyModalSub: 'Tailored plate-by-plate build order with balanced skip-weld choreography to prevent warping.',
+      assemblyPrintBtn: 'Print / PDF',
+      assemblyDownloadBtn: 'Download HTML',
     }
   };
 
