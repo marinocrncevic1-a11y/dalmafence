@@ -501,16 +501,41 @@
   }
 
   /**
-   * Build structured Dalmafence Order Package files:
-   *  - zipFiles: organized folders (DXF_NESTING_CYPCUT/, IGS_NESTING_CIJEVI/, DXF_POJEDINACNI_DIJELOVI/, Excel, README)
-   *  - directNestedFiles: ready-to-cut nested sheet DXFs (CypCut 2-layer: CUT green / ENGRAVE pink)
-   *                       + nested tube IGES (.igs) files for direct email attachment!
+   * Convert client name into a clean, ASCII-safe filename segment (handles HR diacritics čćđšž).
+   */
+  function sanitizeFileSegment(str, fallback) {
+    const map = { 'č': 'c', 'ć': 'c', 'đ': 'd', 'š': 's', 'ž': 'z', 'Č': 'C', 'Ć': 'C', 'Đ': 'D', 'Š': 'S', 'Ž': 'Z' };
+    const clean = String(str || '')
+      .trim()
+      .replace(/[čćđšžČĆĐŠŽ]/g, ch => map[ch] || ch)
+      .replace(/\s+/g, '_')
+      .replace(/[^A-Za-z0-9_\-]/g, '')
+      .replace(/_+/g, '_')
+      .replace(/^_+|_+$/g, '');
+    return clean || (fallback || 'Klijent');
+  }
+
+  /**
+   * Build ZIP archive filename containing Client First & Last Name + Quote ID:
+   * e.g. "Ivan_Horvat_DF-20261221-5083.zip"
+   */
+  function buildOrderZipFilename(clientInfo, quoteId) {
+    const namePart = sanitizeFileSegment(clientInfo && clientInfo.name, 'Klijent');
+    const idPart = sanitizeFileSegment(quoteId, 'PONUDA');
+    return `${namePart}_${idPart}.zip`;
+  }
+
+  /**
+   * Build structured Dalmafence Order Package files (NESTS ONLY — zero individual loose parts!):
+   *  - Trosak_i_Profit_{quoteId}.xlsx
+   *  - DXF_NESTING_CYPCUT/NEST_LIM_1_{w}x{h}_CypCut.dxf, ...
+   *  - IGS_NESTING_CIJEVI/NEST_CIJEV_1_{bar}_{prof}.igs, ...
+   *  - README_PONUDA.txt
    */
   function buildOrderPackageEntries(model, quote, clientInfo, quoteId) {
     const unit = model.cfg.unit || 'mm';
     const c = clientInfo || {};
     const zipFiles = [];
-    const directNestedFiles = [];
 
     // 1. Excel Cost & Profit Workbook (.xlsx)
     if (global.WTG && global.WTG.Excel) {
@@ -521,7 +546,7 @@
       });
     }
 
-    // 2. Ready-to-Cut CypCut Nested Sheet DXFs (2 layers: CUT Green ACI 3 + ENGRAVE Pink ACI 6)
+    // 2. Ready-to-Cut CypCut Nested Sheet DXFs ONLY (2 layers: CUT Green ACI 3 + ENGRAVE Soft Pink ACI 211)
     const nestLines = [];
     if (model.nesting && model.nesting.sheets && model.nesting.sheets.length > 0) {
       for (const sh of model.nesting.sheets) {
@@ -531,36 +556,18 @@
           name: `DXF_NESTING_CYPCUT/${baseName}`,
           content: dxfStr,
         });
-        directNestedFiles.push({
-          name: baseName,
-          content: dxfStr,
-          mime: 'application/dxf',
-          kind: 'dxf',
-        });
         nestLines.push(
           ` - DXF_NESTING_CYPCUT/${baseName.padEnd(32)} | Uspravni lim ${sh.w}×${sh.h} mm | Dijelova: ${sh.instances.length} | Iskorištenost: ${sh.utilizationPct.toFixed(1)}% (otpad ${sh.scrapPct.toFixed(1)}%)`
         );
       }
     }
 
-    // 2b. Full Multi-Sheet Nested Layout DXF (overview of all nested sheets in one file)
-    zipFiles.push({
-      name: `DXF_NESTING_CYPCUT/0_SVI_LIMOVI_${model.dims.L}x${model.dims.W}_CypCut.dxf`,
-      content: exportFullLayoutDXF(model),
-    });
-
-    // 3. Individual Part DXFs (centered at 0,0 for manual re-nesting in CypCut if needed)
+    // BOM reference list for README_PONUDA.txt (parts are already nested inside NEST_LIM_*_CypCut.dxf!)
     const bomLines = [];
     for (const part of model.parts) {
-      const safeName = part.codeName.replace(/\s+/g, '_');
-      const prefix = part.isAccessory ? 'ACC_' : '';
-      const fname = `${prefix}${safeName}_x${part.qty}_CypCut.dxf`;
-      zipFiles.push({
-        name: `DXF_POJEDINACNI_DIJELOVI/${fname}`,
-        content: exportPartDXF(part, unit),
-      });
+      const prefix = part.isAccessory ? '[PRIBOR] ' : '';
       bomLines.push(
-        ` - ${fname.padEnd(34)} | Kom: ${String(part.qty).padEnd(3)} | ${Math.round(part.width)} x ${Math.round(part.height)} mm | ${part.unitWeightKg.toFixed(1)} kg/kom | ${part.holes.length} rupa/kom`
+        ` - ${(prefix + part.codeName).padEnd(34)} | Kom: ${String(part.qty).padEnd(3)} | ${Math.round(part.width)} x ${Math.round(part.height)} mm | ${part.unitWeightKg.toFixed(1)} kg/kom | ${part.holes.length} rupa/kom`
       );
     }
 
@@ -576,7 +583,7 @@
       }
     }
 
-    // 3b. IGES 5.3 (.igs) 3D Tube Laser Files (nested 3m/6m bars with 30cm chuck dead zone + single cut tube!)
+    // 3. Ready-to-Cut Nested Tube Bar IGES 5.3 (.igs) ONLY (3m/6m bars, 0 mm common-line cut, 30 cm chuck dead zone!)
     const tubeLines = [];
     const tn = model.tubeNesting;
     if (model.dims.enableLegs && tn && tn.totalBars > 0 && global.WTG && global.WTG.IGES) {
@@ -584,42 +591,10 @@
       const d = model.dims;
       const cornerSlots = Array.isArray(d.cornerLegTubeSlots) ? d.cornerLegTubeSlots : [];
       const hasCornerSlots = cornerSlots.length > 0;
-      const cornerQty = Math.min(4, d.totalLegsCount);
-      const midQty = Math.max(0, d.totalLegsCount - cornerQty);
-
-      const singleBase = hasCornerSlots
-        ? `CIJEV_KUTNA_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}_L${d.legTubeCutLength}mm_UTORI_x${cornerQty}.igs`
-        : `CIJEV_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}_L${d.legTubeCutLength}mm_x${d.totalLegsCount}.igs`;
-      const singlePath = `IGS_NESTING_CIJEVI/${singleBase}`;
-      const singleIgsStr = IGES.exportSingleTubeIGS(
-        d.legTubeW, d.legTubeD, d.legTubeWall, d.legTubeCutLength, singleBase,
-        hasCornerSlots ? cornerSlots : []
-      );
-      zipFiles.push({
-        name: singlePath,
-        content: singleIgsStr,
-      });
-
-      let midSingleBase = null;
-      let midSingleIgsStr = null;
-      if (hasCornerSlots && midQty > 0) {
-        midSingleBase = `CIJEV_SREDNJA_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}_L${d.legTubeCutLength}mm_x${midQty}.igs`;
-        midSingleIgsStr = IGES.exportSingleTubeIGS(
-          d.legTubeW, d.legTubeD, d.legTubeWall, d.legTubeCutLength, midSingleBase, []
-        );
-        zipFiles.push({
-          name: `IGS_NESTING_CIJEVI/${midSingleBase}`,
-          content: midSingleIgsStr,
-        });
-      }
 
       tubeLines.push('');
       tubeLines.push(`NESTING CIJEVI ZA LASER CIJEVI — IGES 5.3 (.igs) [Profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm]:`);
       tubeLines.push(` - Šipke: ${tn.formatSummary} (${tn.totalStockM.toFixed(1)} m) | Iskorištenost: ${tn.utilizationPct.toFixed(1)}% | Mrtva zona čeljusti: ${tn.deadZoneMm} mm (${(tn.deadZoneMm / 10).toFixed(0)} cm)/šipki | Razmak reza: ${tn.kerfMm} mm${hasCornerSlots ? ' | 3 utora na kutnim cijevima za spoj nosača kotača' : ''}`);
-      tubeLines.push(` - Pojedinačna cijev (za TubesT auto-nesting): ${singlePath}`);
-      if (midSingleBase) {
-        tubeLines.push(` - Pojedinačna srednja cijev (bez utora): IGS_NESTING_CIJEVI/${midSingleBase}`);
-      }
       for (const bar of tn.bars) {
         const barBase = `NEST_CIJEV_${bar.index}_${bar.spec.id}_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}.igs`;
         const barPath = `IGS_NESTING_CIJEVI/${barBase}`;
@@ -628,30 +603,9 @@
           name: barPath,
           content: barIgsStr,
         });
-        directNestedFiles.push({
-          name: barBase,
-          content: barIgsStr,
-          mime: 'application/octet-stream',
-          kind: 'igs',
-        });
         tubeLines.push(
           ` - ${barPath.padEnd(48)} | Šipka ${bar.lengthMm} mm (rez max ${bar.usableLenMm} mm, čeljust ${bar.deadZoneMm} mm) | Kom: ${bar.pieces.length} | Iskor: ${bar.utilizationPct.toFixed(1)}% | Ostatak: ${Math.round(bar.remnantMm)} mm`
         );
-      }
-      // Also attach single cut leg IGES for direct TubesT/TubePro import
-      directNestedFiles.push({
-        name: singleBase,
-        content: singleIgsStr,
-        mime: 'application/octet-stream',
-        kind: 'igs',
-      });
-      if (midSingleBase && midSingleIgsStr) {
-        directNestedFiles.push({
-          name: midSingleBase,
-          content: midSingleIgsStr,
-          mime: 'application/octet-stream',
-          kind: 'igs',
-        });
       }
     }
 
@@ -691,12 +645,12 @@
       ` - PDV (${quote.vatPct}%):               ${quote.vatAmount.toFixed(2)} EUR`,
       ` - UKUPNA PONUDA S PDV-om:  ${quote.priceGross.toFixed(2)} EUR`,
       '',
-      'POPIS POJEDINAČNIH DXF DIJELOVA (u mapi DXF_POJEDINACNI_DIJELOVI/):',
+      'POPIS DIJELOVA (BOM — svi dijelovi su složeni u NEST_LIM_*_CypCut.dxf):',
       ...bomLines,
     ];
 
     zipFiles.push({ name: 'README_PONUDA.txt', content: readmeLines.join('\r\n') });
-    return { zipFiles, directNestedFiles };
+    return { zipFiles, directNestedFiles: [] };
   }
 
   function exportOrderPackageZipBlob(model, quote, clientInfo, quoteId) {
@@ -772,6 +726,7 @@
     exportSingleSheetDXF,
     exportFullLayoutDXF,
     exportPartsZipBlob,
+    buildOrderZipFilename,
     buildOrderPackageEntries,
     exportOrderPackageZipBlob,
     exportOrderPackageZipBlobAsync,

@@ -1,12 +1,11 @@
 /* ============================================================================
- * mailer.js — Sends CypCut 2-Layer Nested DXFs, Tube Laser IGES (.igs),
- *             Excel (.xlsx) Cost & Profit Workbook, and DEFLATE-compressed ZIP
- *             directly to dalmafence@gmail.com
- *
- * Supports:
- *  1. Self-hosted PHP endpoint (`api/send-quote.php`) for standard cPanel/web hosting (DEFAULT)
- *     -> Attaches Excel (.xlsx) + DEFLATE ZIP + direct ready-to-cut NEST_LIM_*_CypCut.dxf & NEST_CIJEV_*.igs!
- *  2. FormSubmit.co fallback (attaches compact DEFLATE ZIP containing all DXF/IGES/Excel files)
+ * mailer.js — Sends a SINGLE DEFLATE-compressed ZIP archive named
+ *             "{Ime_Prezime}_{Broj_Ponude}.zip" containing ONLY:
+ *               - DXF_NESTING_CYPCUT/NEST_LIM_*_CypCut.dxf (2 layers: CUT green / ENGRAVE pink)
+ *               - IGS_NESTING_CIJEVI/NEST_CIJEV_*.igs (0 mm common-line, 30 cm dead zone)
+ *               - Trosak_i_Profit_{quoteId}.xlsx
+ *               - README_PONUDA.txt
+ *             straight to dalmafence@gmail.com (via Cloudflare Worker /api/send-quote or PHP).
  * ========================================================================== */
 (function (global) {
   'use strict';
@@ -14,22 +13,20 @@
   async function sendQuoteByEmail(model, quote, pricingCfg, clientInfo, quoteId) {
     const recipient = (pricingCfg.recipientEmail || 'dalmafence@gmail.com').trim();
 
-    // Build DEFLATE-compressed ZIP (~10x smaller than STORE!) + direct nested DXF & IGES entries
+    // Build SINGLE DEFLATE-compressed ZIP archive (nests + Excel + README only — no loose individual files!)
     let zipBlob;
-    let directNestedFiles = [];
     let totalFilesInZip = 0;
     if (typeof global.WTG.DXF.exportOrderPackageZipBlobAsync === 'function') {
       const pkg = await global.WTG.DXF.exportOrderPackageZipBlobAsync(model, quote, clientInfo, quoteId);
       zipBlob = pkg.zipBlob;
-      directNestedFiles = pkg.directNestedFiles || [];
       totalFilesInZip = pkg.totalFilesInZip || 0;
     } else {
       zipBlob = global.WTG.DXF.exportOrderPackageZipBlob(model, quote, clientInfo, quoteId);
     }
 
-    const zipFilename = `Dalmafence_CypCut_DXF_IGES_${quoteId}_${model.dims.L}x${model.dims.W}.zip`;
-    const xlsxBlob = global.WTG.Excel.generateCostProfitXlsxBlob(model, quote, clientInfo, quoteId);
-    const xlsxFilename = `Trosak_i_Profit_${quoteId}.xlsx`;
+    const zipFilename = typeof global.WTG.DXF.buildOrderZipFilename === 'function'
+      ? global.WTG.DXF.buildOrderZipFilename(clientInfo, quoteId)
+      : `Klijent_${quoteId}.zip`;
 
     const buildLabel = quote.buildOption === 'welded'
       ? 'Gotov zavareni stol'
@@ -43,7 +40,7 @@
     const tn = model.tubeNesting;
     const d = model.dims;
     const tubeNestSummary = (d.enableLegs && tn && tn.totalBars > 0)
-      ? `${tn.formatSummary} (${tn.totalStockM.toFixed(1)} m, profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm, ${d.totalLegsCount}×${d.legTubeCutLength} mm, mrtva zona ${tn.deadZoneMm} mm)`
+      ? `${tn.formatSummary} (${tn.totalStockM.toFixed(1)} m, profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm, ${d.totalLegsCount}×${d.legTubeCutLength} mm, mrtva zona ${tn.deadZoneMm} mm, razmak ${tn.kerfMm} mm)`
       : 'Bez nogu od cijevi';
 
     const accItems = (quote.accessoriesBreakdown || []).filter(a => a.qty > 0);
@@ -52,20 +49,22 @@
         accItems.map(a => `${a.code} ×${a.qty}`).join(', ')
       : 'Bez dodatnih alata';
 
+    const clientLabel = (clientInfo && clientInfo.name ? clientInfo.name.trim() : '') || 'Klijent';
+
     const fd = new FormData();
-    fd.append('_subject', `Nova ponuda stola [${quoteId}] — ${d.L}×${d.W}×${d.H} mm (${quote.priceGross.toFixed(2)} €) + CypCut DXF & IGES`);
+    fd.append('_subject', `Nova ponuda [${quoteId}] — ${clientLabel} — ${d.L}×${d.W}×${d.H} mm (${quote.priceGross.toFixed(2)} €)`);
     fd.append('_template', 'table');
     fd.append('_captcha', 'false');
-    if (clientInfo.email) {
+    if (clientInfo && clientInfo.email) {
       fd.append('_replyto', clientInfo.email);
     }
 
     // Structured fields visible in the email body sent to dalmafence@gmail.com
     fd.append('Broj_Ponude', quoteId);
-    fd.append('Klijent', clientInfo.name || '—');
-    fd.append('Email_Klijenta', clientInfo.email || '—');
-    fd.append('Telefon', clientInfo.phone || '—');
-    fd.append('Napomena', clientInfo.notes || '—');
+    fd.append('Klijent', clientLabel);
+    fd.append('Email_Klijenta', (clientInfo && clientInfo.email) || '—');
+    fd.append('Telefon', (clientInfo && clientInfo.phone) || '—');
+    fd.append('Napomena', (clientInfo && clientInfo.notes) || '—');
     fd.append('Dimenzije_Stola', `${d.L} × ${d.W} × ${d.H} mm (lim ${d.t} mm)`);
     fd.append('Sustav_Rupa', `${model.cfg.fixturePreset} (Ø${model.cfg.holeDiameter} / korak ${model.cfg.pitch} mm / ${model.cfg.holePattern})`);
     fd.append('Izvedba', buildLabel);
@@ -82,32 +81,10 @@
     fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${quote.priceGross.toFixed(2)} €`);
     fd.append('recipient', recipient);
 
+    // Attach ONLY the single ZIP archive ({Ime_Prezime}_{Broj_Ponude}.zip) containing all nests + Excel!
+    fd.append('attachment', zipBlob, zipFilename);
+
     const mode = pricingCfg.mailMode || 'php';
-    const directAttachedNames = [];
-
-    if (mode === 'formsubmit') {
-      // FormSubmit accepts a single attachment field — send the compact DEFLATE-compressed ZIP
-      // containing Excel (.xlsx) + all CypCut DXFs + all IGES (.igs) files!
-      fd.append('attachment', zipBlob, zipFilename);
-    } else {
-      // PHP hosting (`api/send-quote.php`):
-      // Attach Excel (.xlsx) + DEFLATE-compressed ZIP + EVERY direct ready-to-cut nested DXF & IGES file!
-      fd.append('excel_file', xlsxBlob, xlsxFilename);
-      fd.append('attachment', zipBlob, zipFilename);
-
-      let directTotalBytes = 0;
-      const MAX_DIRECT_FILES = 14;
-      const MAX_DIRECT_BYTES = 5 * 1024 * 1024; // 5 MB cap for direct loose files (ALL files are also inside the tiny ZIP!)
-      for (let i = 0; i < directNestedFiles.length && directAttachedNames.length < MAX_DIRECT_FILES; i++) {
-        const nf = directNestedFiles[i];
-        const blob = new Blob([nf.content], { type: nf.mime || 'application/octet-stream' });
-        if (directTotalBytes + blob.size > MAX_DIRECT_BYTES) continue;
-        fd.append('nested_files[]', blob, nf.name);
-        directTotalBytes += blob.size;
-        directAttachedNames.push(nf.name);
-      }
-    }
-
     const isDalmafenceCloudflare = /(^|\.)dalmafence\.com$/i.test(window.location.hostname || '');
     let endpoint = isDalmafenceCloudflare
       ? '/api/send-quote'
@@ -150,12 +127,10 @@
       mode,
       quoteId,
       zipFilename,
-      xlsxFilename,
-      zipSizeKb: Math.round(zipBlob.size / 1024),
-      directAttachedNames,
+      zipSizeKb: Math.max(1, Math.round(zipBlob.size / 1024)),
       totalFilesInZip,
-      attachmentsCount: (payload && payload.attachments_count) || (2 + directAttachedNames.length),
-      attachmentsNames: (payload && payload.attachments_names) || [xlsxFilename, zipFilename, ...directAttachedNames],
+      attachmentsCount: (payload && payload.attachments_count) || 1,
+      attachmentsNames: (payload && payload.attachments_names) || [zipFilename],
       recipient,
       serverMessage: payload && payload.message ? payload.message : '',
     };

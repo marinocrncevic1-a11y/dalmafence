@@ -1526,14 +1526,10 @@
         const activationHint = res.mode === 'formsubmit'
           ? `<div style="margin-top:8px;font-size:11px;opacity:0.85;">Ako je ovo prvo slanje putem FormSubmit.co, provjerite Inbox/Spam na <strong>${res.recipient}</strong> za aktivacijski link.</div>`
           : '';
-        const directListHtml = (res.directAttachedNames && res.directAttachedNames.length > 0)
-          ? `<div style="margin-top:6px;font-size:11.5px;opacity:0.9;">Direktno priloženi CypCut DXF &amp; IGES nesting fajlovi (${res.directAttachedNames.length}): <code>${res.directAttachedNames.join('</code>, <code>')}</code></div>`
-          : '';
         $('mailSuccessDetail').innerHTML = `
           Ponuda <strong>${res.quoteId}</strong> (${Pricing.fmtEur(currentQuote.priceGross, currentQuote.currency)})
-          poslana je na <strong>${res.recipient}</strong> s ukupno <strong>${res.attachmentsCount} privitaka</strong>:
-          Excel (<code>${res.xlsxFilename}</code>) + komprimirani ZIP paket (<code>${res.zipFilename}</code>, ${res.zipSizeKb} KB).
-          ${directListHtml}
+          poslana je na <strong>${res.recipient}</strong> u jednoj ZIP arhivi
+          (<code>${res.zipFilename}</code>, ${res.zipSizeKb} KB — CypCut DXF nestovi + IGES nestovi cijevi + Excel tablica).
           ${srvMsgHtml}
           ${activationHint}
         `;
@@ -1621,18 +1617,18 @@
       btn.disabled = true;
       msgEl.style.display = 'block';
       msgEl.style.color = 'var(--text-muted)';
-      msgEl.textContent = 'Šaljem testni mail (Excel + komprimirani ZIP + CypCut DXF & IGES nesting)...';
+      msgEl.textContent = 'Šaljem testni mail (1 ZIP arhiva: CypCut DXF nestovi + IGES nestovi + Excel)...';
       try {
         const qid = 'TEST-' + Pricing.generateQuoteId();
         const res = await Mailer.sendQuoteByEmail(
           currentModel,
           currentQuote,
           pricingCfg,
-          { name: 'Admin Test', email: pricingCfg.recipientEmail, phone: '-', notes: 'Test slanja s web hostinga (CypCut DXF + IGES)' },
+          { name: 'Admin Test', email: pricingCfg.recipientEmail, phone: '-', notes: 'Test slanja (samo nestovi u 1 ZIP arhivi)' },
           qid
         );
         msgEl.style.color = '#4ade80';
-        msgEl.textContent = `✓ Uspješno poslano na ${res.recipient} (${res.attachmentsCount} privitaka, ZIP ${res.zipSizeKb} KB)! ${res.serverMessage}`;
+        msgEl.textContent = `✓ Poslana 1 ZIP arhiva (${res.zipFilename}, ${res.zipSizeKb} KB) na ${res.recipient}! ${res.serverMessage}`;
       } catch (err) {
         msgEl.style.color = '#f87171';
         msgEl.textContent = `✗ Greška: ${err.message || err}`;
@@ -1667,10 +1663,12 @@
     $('btnAdminDownloadZip').addEventListener('click', async () => {
       if (!currentModel || !currentQuote) return;
       const qid = Pricing.generateQuoteId();
-      const pkg = await DXF.exportOrderPackageZipBlobAsync(currentModel, currentQuote, { name: 'Interni test' }, qid);
-      const kb = Math.round(pkg.zipBlob.size / 1024);
-      DXF.triggerDownload(pkg.zipBlob, `Dalmafence_CypCut_DXF_IGES_${qid}_${state.length}x${state.width}.zip`);
-      showToast(`Komprimirani ZIP paket (${kb} KB — CypCut DXF + IGES + Excel) preuzet!`);
+      const testClient = { name: 'Dalmafence Test' };
+      const pkg = await DXF.exportOrderPackageZipBlobAsync(currentModel, currentQuote, testClient, qid);
+      const kb = Math.max(1, Math.round(pkg.zipBlob.size / 1024));
+      const zipName = DXF.buildOrderZipFilename(testClient, qid);
+      DXF.triggerDownload(pkg.zipBlob, zipName);
+      showToast(`ZIP arhiva (${zipName}, ${kb} KB — samo nestovi + Excel) preuzeta!`);
     });
   }
 
