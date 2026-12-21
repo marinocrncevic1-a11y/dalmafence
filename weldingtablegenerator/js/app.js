@@ -1038,8 +1038,17 @@
         scheduleRebuild();
       });
     }
+    if ($('btnOpenSheetView')) {
+      $('btnOpenSheetView').addEventListener('click', () => {
+        if ($('adminModal')) $('adminModal').style.display = 'none';
+        setViewMode('2d');
+      });
+    }
     if ($('btnOpenTubeView')) {
-      $('btnOpenTubeView').addEventListener('click', () => setViewMode('tubes'));
+      $('btnOpenTubeView').addEventListener('click', () => {
+        if ($('adminModal')) $('adminModal').style.display = 'none';
+        setViewMode('tubes');
+      });
     }
 
     // Clamping Accessories Packages, Inline Table Steppers & Full Table Modal

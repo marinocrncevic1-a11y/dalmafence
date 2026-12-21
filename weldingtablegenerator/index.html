@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D CAD &amp; Laser DXF Konfigurator Stola za Zavarivanje</title>
-  <link rel="stylesheet" href="styles.css?v=20261221k" />
+  <link rel="stylesheet" href="styles.css?v=20261221l" />
 </head>
 <body>
   <div class="app-shell">
@@ -452,54 +452,6 @@
             </div>
           </div>
 
-          <div class="sheet-check admin-only-block" id="sheetNestAdminBox">
-            <div class="sub-label"><span data-i18n="sheetSize">Format lima (uspravno)</span> <span id="sheetUnitTag">(mm)</span></div>
-            <div class="preset-row preset-row-4" id="sheetFormatPresets">
-              <button type="button" class="preset-btn active" data-sheet="auto" data-i18n="nestAuto">Auto</button>
-              <button type="button" class="preset-btn" data-sheet="2x1" title="1000 × 2000 mm">2×1 m</button>
-              <button type="button" class="preset-btn" data-sheet="2.5x1.25" title="1250 × 2500 mm">2.5×1.25</button>
-              <button type="button" class="preset-btn" data-sheet="3x1.5" title="1500 × 3000 mm">3×1.5 m</button>
-            </div>
-            <button type="button" class="preset-btn custom-stock-toggle" id="btnSheetCustomStock" data-sheet="custom" data-i18n="customStockBtn">Moje ploče / Zaliha (ručni unos dimenzija i komada)</button>
-
-            <!-- User-Editable Sheet Stock Inventory -->
-            <div id="customSheetsBox" class="sub-box custom-sheets-box" style="display:none;">
-              <div class="cs-head-row">
-                <span>Širina × Visina (mm)</span>
-                <span>Kom</span>
-              </div>
-              <div id="customSheetsList" class="cs-list"></div>
-              <button type="button" class="btn btn-ghost cs-add-btn" id="btnAddCustomSheet" data-i18n="addSheetRowBtn">+ Dodaj ploču / ostatak</button>
-            </div>
-
-            <div class="nest-gap-row">
-              <span data-i18n="nestGapLabel">Razmak rezanja (mm)</span>
-              <input type="number" id="inpNestGap" step="1" min="2" max="25" value="8" />
-            </div>
-            <div class="nest-summary-box" id="sheetNestSummary">—</div>
-            <div class="sheet-status ok" id="sheetStatus"></div>
-          </div>
-
-          <!-- Tube Laser Nesting (Admin-only — hidden from public clients!) -->
-          <div class="tube-nest-box admin-only-block" id="tubeNestCardBox">
-            <div class="sub-label" style="margin-top:0;" data-i18n="tubeNestTitle">Nesting cijevi za laser (IGES .igs)</div>
-            <div class="preset-row preset-row-3" id="tubeBarPresets">
-              <button type="button" class="preset-btn active" data-bar="auto" data-i18n="nestAuto">Auto</button>
-              <button type="button" class="preset-btn" data-bar="3m" title="3000 mm (max rez 2700 mm)">3 m</button>
-              <button type="button" class="preset-btn" data-bar="6m" title="6000 mm (max rez 5700 mm)">6 m</button>
-            </div>
-            <div class="nest-gap-row">
-              <span data-i18n="tubeDeadZoneLabel">Mrtva zona čeljusti (mm)</span>
-              <input type="number" id="inpTubeDeadZone" step="10" min="0" max="800" value="300" />
-            </div>
-            <div class="nest-gap-row">
-              <span data-i18n="tubeKerfLabel">Razmak reza (0 = zajednički rez)</span>
-              <input type="number" id="inpTubeKerf" step="0.5" min="0" max="20" value="0" />
-            </div>
-            <div class="nest-summary-box" id="tubeNestSummary">—</div>
-            <button type="button" class="btn btn-ghost" id="btnOpenTubeView" style="width:100%;margin-top:6px;" data-i18n="tubeViewBtn">Prikaži nesting cijevi (IGS)</button>
-          </div>
-
           <details class="bom-details admin-only-block" id="bomDetailsBox">
             <summary data-i18n="bomToggle">Popis dijelova (BOM)</summary>
             <table class="bom-table">
@@ -934,6 +886,60 @@
           </label>
         </div>
 
+        <!-- Admin-Only Sheet & Tube Nesting Settings (moved cleanly out of client sidebar!) -->
+        <div class="admin-nesting-section">
+          <div class="admin-nesting-title">Nesting limova (CypCut DXF) &amp; cijevi (IGES .igs) — samo za Admina</div>
+          <div class="admin-nesting-grid">
+            <div class="sheet-check admin-nest-card" id="sheetNestAdminBox">
+              <div class="sub-label" style="margin-top:0;"><span data-i18n="sheetSize">Format lima (uspravno)</span> <span id="sheetUnitTag">(mm)</span></div>
+              <div class="preset-row preset-row-4" id="sheetFormatPresets">
+                <button type="button" class="preset-btn active" data-sheet="auto" data-i18n="nestAuto">Auto</button>
+                <button type="button" class="preset-btn" data-sheet="2x1" title="1000 × 2000 mm">2×1 m</button>
+                <button type="button" class="preset-btn" data-sheet="2.5x1.25" title="1250 × 2500 mm">2.5×1.25</button>
+                <button type="button" class="preset-btn" data-sheet="3x1.5" title="1500 × 3000 mm">3×1.5 m</button>
+              </div>
+              <button type="button" class="preset-btn custom-stock-toggle" id="btnSheetCustomStock" data-sheet="custom" data-i18n="customStockBtn">Moje ploče / Zaliha (ručni unos dimenzija i komada)</button>
+
+              <!-- User-Editable Sheet Stock Inventory -->
+              <div id="customSheetsBox" class="sub-box custom-sheets-box" style="display:none;">
+                <div class="cs-head-row">
+                  <span>Širina × Visina (mm)</span>
+                  <span>Kom</span>
+                </div>
+                <div id="customSheetsList" class="cs-list"></div>
+                <button type="button" class="btn btn-ghost cs-add-btn" id="btnAddCustomSheet" data-i18n="addSheetRowBtn">+ Dodaj ploču / ostatak</button>
+              </div>
+
+              <div class="nest-gap-row">
+                <span data-i18n="nestGapLabel">Razmak rezanja (mm)</span>
+                <input type="number" id="inpNestGap" step="1" min="2" max="25" value="8" />
+              </div>
+              <div class="nest-summary-box" id="sheetNestSummary">—</div>
+              <div class="sheet-status ok" id="sheetStatus"></div>
+              <button type="button" class="btn btn-ghost" id="btnOpenSheetView" style="width:100%;margin-top:6px;">Prikaži 2D nesting limova (DXF)</button>
+            </div>
+
+            <div class="tube-nest-box admin-nest-card" id="tubeNestCardBox" style="margin-top:0;">
+              <div class="sub-label" style="margin-top:0;" data-i18n="tubeNestTitle">Nesting cijevi za laser (IGES .igs)</div>
+              <div class="preset-row preset-row-3" id="tubeBarPresets">
+                <button type="button" class="preset-btn active" data-bar="auto" data-i18n="nestAuto">Auto</button>
+                <button type="button" class="preset-btn" data-bar="3m" title="3000 mm (max rez 2700 mm)">3 m</button>
+                <button type="button" class="preset-btn" data-bar="6m" title="6000 mm (max rez 5700 mm)">6 m</button>
+              </div>
+              <div class="nest-gap-row">
+                <span data-i18n="tubeDeadZoneLabel">Mrtva zona čeljusti (mm)</span>
+                <input type="number" id="inpTubeDeadZone" step="10" min="0" max="800" value="300" />
+              </div>
+              <div class="nest-gap-row">
+                <span data-i18n="tubeKerfLabel">Razmak reza (0 = zajednički rez)</span>
+                <input type="number" id="inpTubeKerf" step="0.5" min="0" max="20" value="0" />
+              </div>
+              <div class="nest-summary-box" id="tubeNestSummary">—</div>
+              <button type="button" class="btn btn-ghost" id="btnOpenTubeView" style="width:100%;margin-top:6px;" data-i18n="tubeViewBtn">Prikaži nesting cijevi (IGS)</button>
+            </div>
+          </div>
+        </div>
+
         <div class="admin-tools-bar">
           <button class="btn btn-ghost" id="btnAdminTestMail">Pošalji testni mail</button>
           <button class="btn btn-secondary" id="btnAdminDownloadIgs">Test: Preuzmi IGS (.igs)</button>
@@ -949,20 +955,20 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261221k"></script>
-  <script src="js/strokeFont.js?v=20261221k"></script>
-  <script src="js/nesting.js?v=20261221k"></script>
-  <script src="js/tubeNesting.js?v=20261221k"></script>
-  <script src="js/iges.js?v=20261221k"></script>
-  <script src="js/accessories.js?v=20261221k"></script>
-  <script src="js/geometry.js?v=20261221k"></script>
-  <script src="js/dxf.js?v=20261221k"></script>
-  <script src="js/pricing.js?v=20261221k"></script>
-  <script src="js/excel.js?v=20261221k"></script>
-  <script src="js/mailer.js?v=20261221k"></script>
-  <script src="js/view2d.js?v=20261221k"></script>
-  <script src="js/viewTubes.js?v=20261221k"></script>
-  <script src="js/view3d.js?v=20261221k"></script>
-  <script src="js/app.js?v=20261221k"></script>
+  <script src="js/i18n.js?v=20261221l"></script>
+  <script src="js/strokeFont.js?v=20261221l"></script>
+  <script src="js/nesting.js?v=20261221l"></script>
+  <script src="js/tubeNesting.js?v=20261221l"></script>
+  <script src="js/iges.js?v=20261221l"></script>
+  <script src="js/accessories.js?v=20261221l"></script>
+  <script src="js/geometry.js?v=20261221l"></script>
+  <script src="js/dxf.js?v=20261221l"></script>
+  <script src="js/pricing.js?v=20261221l"></script>
+  <script src="js/excel.js?v=20261221l"></script>
+  <script src="js/mailer.js?v=20261221l"></script>
+  <script src="js/view2d.js?v=20261221l"></script>
+  <script src="js/viewTubes.js?v=20261221l"></script>
+  <script src="js/view3d.js?v=20261221l"></script>
+  <script src="js/app.js?v=20261221l"></script>
 </body>
 </html>

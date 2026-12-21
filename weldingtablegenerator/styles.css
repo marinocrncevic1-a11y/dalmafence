@@ -2570,6 +2570,38 @@ body:not(.admin-unlocked) .admin-only-flex {
   display: none !important;
 }
 
+.admin-nesting-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.admin-nesting-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--accent-bright);
+  margin-bottom: 9px;
+}
+.admin-nesting-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-items: start;
+}
+.admin-nest-card {
+  margin-top: 0 !important;
+  padding: 10px 11px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+}
+@media (max-width: 720px) {
+  .admin-nesting-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Mobile / narrow screens */
 @media (max-width: 820px) {
   .app-shell {
