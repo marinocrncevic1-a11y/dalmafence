@@ -254,6 +254,8 @@
     renderCustomSheetsList();
     const gapEl = $('inpNestGap');
     if (gapEl) gapEl.value = String(state.nestGap != null ? state.nestGap : 8);
+    const edgeEl = $('inpSheetEdgeMargin');
+    if (edgeEl) edgeEl.value = String(state.sheetEdgeMargin != null ? state.sheetEdgeMargin : 0);
 
     // Tube Laser Nesting controls (3 m / 6 m + 30 cm chuck dead zone)
     const activeBar = state.tubeBarFormat || 'auto';
@@ -1313,6 +1315,15 @@
         const val = parseFloat(e.target.value);
         if (isNaN(val)) return;
         state.nestGap = Math.max(0, Math.min(30, val));
+        scheduleRebuild();
+      });
+    }
+    const sheetEdgeEl = $('inpSheetEdgeMargin');
+    if (sheetEdgeEl) {
+      sheetEdgeEl.addEventListener('input', (e) => {
+        const val = parseFloat(e.target.value);
+        if (isNaN(val)) return;
+        state.sheetEdgeMargin = Math.max(0, Math.min(100, val));
         scheduleRebuild();
       });
     }

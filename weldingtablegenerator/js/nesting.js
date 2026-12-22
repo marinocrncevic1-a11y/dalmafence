@@ -71,11 +71,15 @@
    * Single-bin MaxRects packer
    */
   class MaxRectsBin {
-    constructor(binW, binH, gap) {
+    constructor(binW, binH, gap, edgeMargin) {
+      const m = Math.max(0, Number(edgeMargin) || 0);
       this.binW = binW;
       this.binH = binH;
       this.gap = gap;
-      this.freeRects = [{ x: 0, y: 0, w: binW, h: binH }];
+      this.edgeMargin = m;
+      const uw = Math.max(0, binW - 2 * m);
+      const uh = Math.max(0, binH - 2 * m);
+      this.freeRects = (uw > 0 && uh > 0) ? [{ x: m, y: m, w: uw, h: uh }] : [];
       this.placements = [];
     }
 
@@ -120,13 +124,14 @@
       const node = this.findBestPosition(item.w, item.h, heuristic);
       if (!node) return null;
 
-      // Reserve gap on all 4 sides of placed rect (clamped to bin boundaries)
-      // Guarantees >= gap clearance between EVERY pair of parts while allowing flush sheet-edge fit
+      // Reserve gap on all 4 sides of placed rect (clamped to usable inner sheet bounds)
+      // Guarantees >= gap clearance between EVERY pair of parts AND >= edgeMargin from all 4 outer sheet edges
       const g = this.gap;
-      const ux1 = Math.max(0, node.x - g);
-      const uy1 = Math.max(0, node.y - g);
-      const ux2 = Math.min(this.binW, node.x + node.w + g);
-      const uy2 = Math.min(this.binH, node.y + node.h + g);
+      const m = this.edgeMargin;
+      const ux1 = Math.max(m, node.x - g);
+      const uy1 = Math.max(m, node.y - g);
+      const ux2 = Math.min(this.binW - m, node.x + node.w + g);
+      const uy2 = Math.min(this.binH - m, node.y + node.h + g);
       const used = {
         x: ux1,
         y: uy1,
@@ -185,20 +190,24 @@
     }
   }
 
-  function fitsOnSheet(item, sheet) {
-    return (item.w <= sheet.w + 0.05 && item.h <= sheet.h + 0.05) ||
-           (item.h <= sheet.w + 0.05 && item.w <= sheet.h + 0.05);
+  function fitsOnSheet(item, sheet, edgeMargin) {
+    const m = Math.max(0, Number(edgeMargin) || 0);
+    const uw = sheet.w - 2 * m;
+    const uh = sheet.h - 2 * m;
+    if (uw <= 0 || uh <= 0) return false;
+    return (item.w <= uw + 0.05 && item.h <= uh + 0.05) ||
+           (item.h <= uw + 0.05 && item.w <= uh + 0.05);
   }
 
   /**
    * Pack all items onto sheets of a single chosen format, using best of multiple
    * MaxRects heuristics & sort orders. Optionally downsizes the LAST sheet in auto mode!
    */
-  function packIntoSheetFormat(items, sheetSpec, gap, allowDownsizeTail, catalog) {
+  function packIntoSheetFormat(items, sheetSpec, gap, allowDownsizeTail, catalog, edgeMargin) {
     const fitting = [];
     const oversized = [];
     for (const it of items) {
-      if (fitsOnSheet(it, sheetSpec)) fitting.push(it);
+      if (fitsOnSheet(it, sheetSpec, edgeMargin)) fitting.push(it);
       else oversized.push(it);
     }
 
@@ -224,7 +233,7 @@
             if (placed) break;
           }
           if (!placed) {
-            const newBin = new MaxRectsBin(sheetSpec.w, sheetSpec.h, gap);
+            const newBin = new MaxRectsBin(sheetSpec.w, sheetSpec.h, gap, edgeMargin);
             placed = newBin.place(it, heur);
             if (placed) {
               bins.push(newBin);
@@ -242,8 +251,8 @@
             for (let sIdx = 0; sIdx < sheetResults.length; sIdx++) {
               const sItems = sheetResults[sIdx].placements.map(p => p.item);
               for (const sm of smaller) {
-                if (!sItems.every(it => fitsOnSheet(it, sm))) continue;
-                const testBin = new MaxRectsBin(sm.w, sm.h, gap);
+                if (!sItems.every(it => fitsOnSheet(it, sm, edgeMargin))) continue;
+                const testBin = new MaxRectsBin(sm.w, sm.h, gap, edgeMargin);
                 let allOk = true;
                 for (const it of [...sItems].sort(sortFn)) {
                   if (!testBin.place(it, heur)) {
@@ -292,7 +301,7 @@
    * smallest-fitting-first, and tightest-fit-for-top-plate) across all sort orders & heuristics
    * to maximize fitted parts while minimizing total used sheet area (m²)!
    */
-  function packIntoCustomStock(items, customStock, gap) {
+  function packIntoCustomStock(items, customStock, gap, edgeMargin) {
     const rawPool = [];
     for (const row of (customStock || [])) {
       const w = Math.max(200, Math.min(6000, Math.round(Number(row.w) || 0)));
@@ -345,7 +354,7 @@
               // Pick a sheet from remaining pool that fits `it`
               let pickIdx = -1;
               for (let p = 0; p < pool.length; p++) {
-                if (!fitsOnSheet(it, pool[p])) continue;
+                if (!fitsOnSheet(it, pool[p], edgeMargin)) continue;
                 if (pickIdx < 0) {
                   pickIdx = p;
                 } else if (policy === 'largest') {
@@ -356,7 +365,7 @@
               }
               if (pickIdx >= 0) {
                 const chosen = pool.splice(pickIdx, 1)[0];
-                const newBin = new MaxRectsBin(chosen.w, chosen.h, gap);
+                const newBin = new MaxRectsBin(chosen.w, chosen.h, gap, edgeMargin);
                 placed = newBin.place(it, heur);
                 if (placed) {
                   bins.push({ spec: chosen, bin: newBin });
@@ -379,8 +388,8 @@
               for (let pIdx = 0; pIdx < pool.length; pIdx++) {
                 const candSm = pool[pIdx];
                 if (candSm.areaM2 >= curSpec.areaM2 - 1e-4) break;
-                if (!sItems.every(it => fitsOnSheet(it, candSm))) continue;
-                const testBin = new MaxRectsBin(candSm.w, candSm.h, gap);
+                if (!sItems.every(it => fitsOnSheet(it, candSm, edgeMargin))) continue;
+                const testBin = new MaxRectsBin(candSm.w, candSm.h, gap, edgeMargin);
                 let allOk = true;
                 for (const it of [...sItems].sort(sortFn)) {
                   if (!testBin.place(it, heur)) {
@@ -431,8 +440,9 @@
    * or user-supplied custom stock inventory!
    * sheetChoice: 'auto' | '2x1' | '2.5x1.25' | '3x1.5' | 'custom'
    */
-  function nestParts(parts, sheetChoice, gapMm, customStock) {
-    const gap = Math.max(0, Math.min(30, Number(gapMm) != null ? Number(gapMm) : 8));
+  function nestParts(parts, sheetChoice, gapMm, customStock, edgeMarginMm) {
+    const gap = Math.max(0, Math.min(30, gapMm != null ? Number(gapMm) : 8));
+    const edgeMargin = Math.max(0, Math.min(100, edgeMarginMm != null ? Number(edgeMarginMm) : 0));
     const choice = sheetChoice || 'auto';
 
     // Expand parts into individual instances with exact geometric bboxes
@@ -495,12 +505,12 @@
     let bestOverall = null;
 
     if (choice === 'custom') {
-      bestOverall = packIntoCustomStock(items, customStock, gap);
+      bestOverall = packIntoCustomStock(items, customStock, gap, edgeMargin);
     } else if (choice === 'auto') {
       // STEP 1: First try packing EVERYTHING strictly without 1500×3000 (using only 2×1 m & 2.5×1.25 m)
       let bestNoLarge = null;
       for (const cand of PREFERRED_CATALOG) {
-        const run = packIntoSheetFormat(items, cand, gap, true, PREFERRED_CATALOG);
+        const run = packIntoSheetFormat(items, cand, gap, true, PREFERRED_CATALOG, edgeMargin);
         bestNoLarge = pickBetterRun(bestNoLarge, run, true);
       }
 
@@ -512,15 +522,15 @@
           const topItem = items[topIdx];
           const restItems = items.filter((_, idx) => idx !== topIdx);
           const topFitPref = PREFERRED_CATALOG
-            .filter(s => fitsOnSheet(topItem, s))
+            .filter(s => fitsOnSheet(topItem, s, edgeMargin))
             .sort((a, b) => a.areaM2 - b.areaM2);
           if (topFitPref.length > 0) {
             const tightSheet = topFitPref[0];
-            const topBin = new MaxRectsBin(tightSheet.w, tightSheet.h, gap);
+            const topBin = new MaxRectsBin(tightSheet.w, tightSheet.h, gap, edgeMargin);
             const topPlaced = topBin.place(topItem, 'BSSF');
             if (topPlaced) {
               for (const restCand of PREFERRED_CATALOG) {
-                const restRun = packIntoSheetFormat(restItems, restCand, gap, true, PREFERRED_CATALOG);
+                const restRun = packIntoSheetFormat(restItems, restCand, gap, true, PREFERRED_CATALOG, edgeMargin);
                 if (!restRun) continue;
                 const combined = {
                   sheets: [{ spec: tightSheet, placements: topBin.placements }, ...restRun.sheets],
@@ -545,7 +555,7 @@
 
         // 2a. Full catalog pass (with automatic per-sheet downsizing to 2×1 / 2.5×1.25)
         for (const cand of SHEET_CATALOG) {
-          const run = packIntoSheetFormat(items, cand, gap, true, SHEET_CATALOG);
+          const run = packIntoSheetFormat(items, cand, gap, true, SHEET_CATALOG, edgeMargin);
           bestOverall = pickBetterRun(bestOverall, run, true);
         }
 
@@ -559,8 +569,8 @@
           const canUsePref = [];
           const tooBigEvenForLarge = [];
           for (const it of items) {
-            if (fitsOnSheet(it, maxPref)) canUsePref.push(it);
-            else if (fitsOnSheet(it, LARGE_SPEC)) mustUseLarge.push(it);
+            if (fitsOnSheet(it, maxPref, edgeMargin)) canUsePref.push(it);
+            else if (fitsOnSheet(it, LARGE_SPEC, edgeMargin)) mustUseLarge.push(it);
             else tooBigEvenForLarge.push(it);
           }
 
@@ -579,7 +589,7 @@
                     if (placed) break;
                   }
                   if (!placed) {
-                    const nb = new MaxRectsBin(LARGE_SPEC.w, LARGE_SPEC.h, gap);
+                    const nb = new MaxRectsBin(LARGE_SPEC.w, LARGE_SPEC.h, gap, edgeMargin);
                     if (nb.place(it, heur)) largeBins.push(nb);
                   }
                 }
@@ -609,7 +619,7 @@
                   bestOverall = pickBetterRun(bestOverall, combined, true);
                 } else {
                   for (const restCand of PREFERRED_CATALOG) {
-                    const restRun = packIntoSheetFormat(remainingPref, restCand, gap, true, PREFERRED_CATALOG);
+                    const restRun = packIntoSheetFormat(remainingPref, restCand, gap, true, PREFERRED_CATALOG, edgeMargin);
                     if (!restRun) continue;
                     const combined = {
                       sheets: [...largeSheets, ...restRun.sheets],
@@ -632,15 +642,15 @@
             const topItem = items[topIdx];
             const restItems = items.filter((_, idx) => idx !== topIdx);
             const topFitSheets = SHEET_CATALOG
-              .filter(s => fitsOnSheet(topItem, s))
+              .filter(s => fitsOnSheet(topItem, s, edgeMargin))
               .sort((a, b) => a.areaM2 - b.areaM2);
             if (topFitSheets.length > 0) {
               const tightSheet = topFitSheets[0];
-              const topBin = new MaxRectsBin(tightSheet.w, tightSheet.h, gap);
+              const topBin = new MaxRectsBin(tightSheet.w, tightSheet.h, gap, edgeMargin);
               const topPlaced = topBin.place(topItem, 'BSSF');
               if (topPlaced) {
                 for (const restCand of SHEET_CATALOG) {
-                  const restRun = packIntoSheetFormat(restItems, restCand, gap, true, SHEET_CATALOG);
+                  const restRun = packIntoSheetFormat(restItems, restCand, gap, true, SHEET_CATALOG, edgeMargin);
                   if (!restRun) continue;
                   const combined = {
                     sheets: [{ spec: tightSheet, placements: topBin.placements }, ...restRun.sheets],
@@ -658,7 +668,7 @@
     } else {
       // Explicit manual sheet format selected by Admin ('2x1', '2.5x1.25', or '3x1.5')
       const exact = SHEET_CATALOG.find(s => s.id === choice) || SHEET_CATALOG[2];
-      bestOverall = packIntoSheetFormat(items, exact, gap, false, SHEET_CATALOG);
+      bestOverall = packIntoSheetFormat(items, exact, gap, false, SHEET_CATALOG, edgeMargin);
     }
 
     // Build final sheet layout positioned side-by-side horizontally in the 2D preview canvas
@@ -719,6 +729,7 @@
         h: spec.h,
         utilizationPct: utilPct,
         scrapPct: Math.max(0.1, 100 - utilPct),
+        edgeMarginMm: edgeMargin,
         instances: sheetInstances,
       });
 
@@ -782,6 +793,7 @@
       unplacedCount: bestOverall.oversized.length,
       isCustomStock: choice === 'custom',
       totalSheets: sheets.length,
+      edgeMarginMm: edgeMargin,
       totalSheetAreaM2,
       totalPartsAreaM2,
       utilizationPct: overallUtilPct,

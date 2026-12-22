@@ -116,6 +116,7 @@
     highlightParts3D: true,
     sheetFormat: 'auto', // 'auto' | '2x1' | '2.5x1.25' | '3x1.5' | 'custom'
     nestGap: 8,          // mm laser kerf/web spacing between nested parts
+    sheetEdgeMargin: 0,  // mm border margin inset from all 4 edges of each raw steel sheet (Admin-editable)
     customSheets: [      // User-defined sheet inventory (width mm, height mm, available qty)
       { w: 1000, h: 2000, qty: 2 },
       { w: 1250, h: 2500, qty: 2 },
@@ -2218,7 +2219,8 @@
         parts,
         cfg.sheetFormat || 'auto',
         cfg.nestGap != null ? cfg.nestGap : 8,
-        cfg.customSheets
+        cfg.customSheets,
+        cfg.sheetEdgeMargin != null ? cfg.sheetEdgeMargin : 0
       );
     } else {
       // Fallback vertical stack if nesting module is unavailable

@@ -327,6 +327,21 @@
             class: 'cad-sheet-rect',
           }));
 
+          // Optional inner sheet-edge margin guide (Admin Razmak od ruba lima)
+          const edgeM = Number(sh.edgeMarginMm) || 0;
+          if (edgeM > 0 && sh.w > 2 * edgeM && sh.h > 2 * edgeM) {
+            sg.appendChild(el('rect', {
+              x: (sx + edgeM).toFixed(1),
+              y: (sy + edgeM).toFixed(1),
+              width: (sh.w - 2 * edgeM).toFixed(1),
+              height: (sh.h - 2 * edgeM).toFixed(1),
+              fill: 'none',
+              stroke: 'rgba(212, 175, 55, 0.55)',
+              'stroke-width': '2',
+              'stroke-dasharray': '14 8',
+            }));
+          }
+
           // Sheet origin datum mark (0,0 at bottom-left)
           const originY = -sh.y;
           sg.appendChild(el('circle', {
