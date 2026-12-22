@@ -615,6 +615,17 @@
       });
     }
 
+    // 1b. Material Procurement Order PDF (.pdf) — exact raw steel sheets & tube bars to purchase
+    let procurementPdfName = '';
+    if (global.WTG && global.WTG.ProcurementPDF) {
+      procurementPdfName = `Nabava_Materijala_${quoteId}.pdf`;
+      const pdfBytes = global.WTG.ProcurementPDF.generateProcurementPdfBytes(model, quote, c, quoteId);
+      zipFiles.push({
+        name: procurementPdfName,
+        content: pdfBytes,
+      });
+    }
+
     // 2. Ready-to-Cut CypCut Nested Sheet DXFs ONLY (2 layers: CUT Green ACI 3 + ENGRAVE Soft Pink ACI 211)
     const nestLines = [];
     if (model.nesting && model.nesting.sheets && model.nesting.sheets.length > 0) {
@@ -739,6 +750,11 @@
       ` - Ponuda za klijenta neto: ${quote.priceNet.toFixed(2)} EUR`,
       ` - PDV (${quote.vatPct}%):               ${quote.vatAmount.toFixed(2)} EUR`,
       ` - UKUPNA PONUDA S PDV-om:  ${quote.priceGross.toFixed(2)} EUR`,
+      ...(procurementPdfName ? [
+        '',
+        'NALOG ZA NABAVU MATERIJALA (PDF ZA DOBAVLJAČA):',
+        ` - ${procurementPdfName} (točni formati limova, šipke cijevi 3m/6m, bruto masa i procjena nabave)`,
+      ] : []),
       ...(guideFilename ? [
         '',
         'UPUTE ZA SASTAVLJANJE I ZAVARIVANJE BEZ UVIJANJA:',

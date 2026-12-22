@@ -652,15 +652,16 @@
               <span class="admin-live-pill">ADMIN</span>
             </div>
             <div class="admin-sidebar-tools">
-              <button type="button" class="btn btn-primary" id="btnAdminDownloadZip">Preuzmi ZIP (DXF + IGS + Excel + 3D)</button>
+              <button type="button" class="btn btn-primary" id="btnAdminDownloadZip">Preuzmi ZIP (DXF + IGS + Excel + PDF + 3D)</button>
               <div class="grid-2" style="gap:6px;">
-                <button type="button" class="btn btn-secondary" id="btnAdminLoadJson">Učitaj klijentov .json</button>
+                <button type="button" class="btn btn-secondary" id="btnAdminDownloadProcurementPdf">Nabava PDF (.pdf)</button>
                 <button type="button" class="btn btn-secondary" id="btnAdminDownloadXlsx">Excel (.xlsx)</button>
               </div>
               <div class="grid-2" style="gap:6px;">
                 <button type="button" class="btn btn-secondary" id="btnAdminDownloadIgs">Laser IGS (.igs)</button>
-                <button type="button" class="btn btn-ghost" id="btnAdminTestMail">Testni mail</button>
+                <button type="button" class="btn btn-secondary" id="btnAdminLoadJson">Učitaj klijentov .json</button>
               </div>
+              <button type="button" class="btn btn-ghost" id="btnAdminTestMail" style="width:100%;">Testni mail</button>
               <div class="turnstile-wrap turnstile-wrap-admin">
                 <div id="adminTurnstileWidget"></div>
               </div>
@@ -999,13 +1000,14 @@
   <script src="js/accessories.js?v=20261222b"></script>
   <script src="js/geometry.js?v=20261222b"></script>
   <script src="js/assemblyGuide.js?v=20261221ac"></script>
-  <script src="js/dxf.js?v=20261221ac"></script>
+  <script src="js/procurementPdf.js?v=20261222c"></script>
+  <script src="js/dxf.js?v=20261222c"></script>
   <script src="js/pricing.js?v=20261221y"></script>
   <script src="js/excel.js?v=20261221y"></script>
   <script src="js/mailer.js?v=20261221ad"></script>
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221ab"></script>
-  <script src="js/app.js?v=20261222b"></script>
+  <script src="js/app.js?v=20261222c"></script>
 </body>
 </html>

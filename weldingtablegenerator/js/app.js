@@ -1801,7 +1801,7 @@
         $('mailSuccessDetail').innerHTML = `
           Ponuda <strong>${res.quoteId}</strong> (${Pricing.fmtEur(currentQuote.priceGross, currentQuote.currency)})
           poslana je na <strong>${res.recipient}</strong> u jednoj ZIP arhivi
-          (<code>${res.zipFilename}</code>, ${res.zipSizeKb} KB — CypCut DXF nestovi + IGES nestovi cijevi + Excel tablica + upute za sastavljanje).
+          (<code>${res.zipFilename}</code>, ${res.zipSizeKb} KB — tehnički nacrti i dokumentacija narudžbe).
           ${srvMsgHtml}
           ${activationHint}
         `;
@@ -2014,7 +2014,23 @@
       }
     });
 
-    // Admin-only Test Export Buttons (IGES .igs, Excel .xlsx & Full ZIP)
+    // Admin-only Test Export Buttons (Procurement PDF, IGES .igs, Excel .xlsx & Full ZIP)
+    if ($('btnAdminDownloadProcurementPdf')) {
+      $('btnAdminDownloadProcurementPdf').addEventListener('click', () => {
+        if (!currentModel || !currentQuote || !global.WTG.ProcurementPDF) return;
+        const qid = activeQuoteId || Pricing.generateQuoteId();
+        const clientName = ($('inpClientName') && $('inpClientName').value.trim()) || 'Interni nalog';
+        const blob = global.WTG.ProcurementPDF.generateProcurementPdfBlob(
+          currentModel,
+          currentQuote,
+          { name: clientName },
+          qid
+        );
+        const fname = `Nabava_Materijala_${qid}.pdf`;
+        DXF.triggerDownload(blob, fname);
+        showToast(`PDF za nabavu materijala preuzet (${fname})!`);
+      });
+    }
     if ($('btnAdminDownloadIgs')) {
       $('btnAdminDownloadIgs').addEventListener('click', () => {
         if (!currentModel || !currentModel.tubeNesting || !currentModel.tubeNesting.bars.length || !global.WTG.IGES) {
@@ -2046,7 +2062,7 @@
       const kb = Math.max(1, Math.round(pkg.zipBlob.size / 1024));
       const zipName = DXF.buildOrderZipFilename(testClient, qid);
       DXF.triggerDownload(pkg.zipBlob, zipName);
-      showToast(`ZIP arhiva (${zipName}, ${kb} KB — nestovi + Excel + upute za sastavljanje + 3D projekt) preuzeta!`);
+      showToast(`ZIP arhiva (${zipName}, ${kb} KB — nestovi + Excel + Nabava PDF + upute + 3D projekt) preuzeta!`);
     });
   }
 
