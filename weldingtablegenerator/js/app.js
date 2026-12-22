@@ -1738,9 +1738,11 @@
       }
     });
 
-    // Open Quote / Send Mail Modal (Clients cannot download DXFs directly!)
+    // Open unified Quote / Print / Send Mail Modal (Clients cannot download DXFs directly!)
     $('btnOpenQuoteModal').addEventListener('click', () => openQuoteModal(false));
-    $('btnQuickPrintQuote').addEventListener('click', () => openQuoteModal(true));
+    if ($('btnQuickPrintQuote')) {
+      $('btnQuickPrintQuote').addEventListener('click', () => openQuoteModal(true));
+    }
     $('btnCloseQuoteModal').addEventListener('click', () => { $('quoteModal').style.display = 'none'; });
     $('btnDoneQuoteModal').addEventListener('click', () => { $('quoteModal').style.display = 'none'; });
     $('btnPrintOffer').addEventListener('click', () => window.print());
