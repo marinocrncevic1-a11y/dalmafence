@@ -201,10 +201,19 @@
             <button type="button" class="preset-btn" data-thick="16">16 mm</button>
           </div>
           <div class="admin-only-block admin-inline-box" id="adminThicknessCustomBox">
+            <div class="admin-inline-head">
+              <span>Lim &amp; Zazor spoja</span>
+              <span class="admin-live-pill">ADMIN</span>
+            </div>
             <div class="nest-gap-row" style="margin-top:0;">
-              <span>Prilagođena debljina (mm) <span class="admin-live-pill" style="margin-left:4px;">ADMIN</span></span>
+              <span>Prilagođena debljina (mm)</span>
               <input type="number" id="inpThickness" step="0.5" min="2" max="30" />
             </div>
+            <div class="nest-gap-row" style="margin-top:6px;">
+              <span><span data-i18n="jointClearance">Zazor spoja</span> (zupci/utori) <span class="unit-tag-sm" id="cUnitTag"></span></span>
+              <input type="number" id="inpClearance" step="0.05" min="0" max="2.5" />
+            </div>
+            <div class="mini-note" id="maxClearanceHint" style="text-align:right;margin-top:2px;"></div>
           </div>
 
           <div class="hint-text" style="margin-top:4px;" data-i18n="roundDimsStaticNote">ℹ Unosite okrugle mjere (npr. 100, 200, 300… mm) — neokrugle vrijednosti poput 97 automatski se zaokružuju.</div>
@@ -637,11 +646,6 @@
               <span data-i18n="nestGapLabel">Razmak rezanja (mm)</span>
               <input type="number" id="inpNestGap" step="1" min="2" max="25" value="8" />
             </div>
-            <div class="nest-gap-row" style="margin-top:6px;">
-              <span><span data-i18n="jointClearance">Zazor spoja</span> (zupci/utori) <span class="unit-tag-sm" id="cUnitTag"></span></span>
-              <input type="number" id="inpClearance" step="0.05" min="0" max="2.5" />
-            </div>
-            <div class="mini-note" id="maxClearanceHint" style="text-align:right;margin-top:2px;"></div>
             <div class="nest-summary-box" id="sheetNestSummary">—</div>
             <div class="sheet-status ok" id="sheetStatus"></div>
             <button type="button" class="btn btn-ghost" id="btnOpenSheetView" style="width:100%;margin-top:6px;">Prikaži 2D nesting limova (DXF)</button>
