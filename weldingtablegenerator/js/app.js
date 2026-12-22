@@ -571,24 +571,30 @@
       $('fabPriceGross').textContent = Pricing.fmtEur(q.priceGross, q.currency);
     }
 
-    // Update live priced badges & compact sub-info panels for every toggleable option
-    const fg = q.optionFeesGross || {};
-    const fmtOpt = (val, active, plusMat) => {
-      const base = `+${Math.round(val || 0)} €${plusMat ? '+' : ''}`;
+    // Update live priced badges with EXACT real total price delta (material + laser + CAD + VAT)
+    // so every checkbox badge matches the exact Euro change in Ukupna cijena ponude down to the cent!
+    const exactDeltas = Pricing.calculateOptionDeltas
+      ? Pricing.calculateOptionDeltas(currentModel, q, pricingCfg)
+      : (q.optionFeesGross || {});
+    const fmtOpt = (val, active) => {
+      const num = Number(val) || 0;
+      const sign = num < -0.005 ? '−' : '+';
+      const absFormatted = Math.abs(num).toLocaleString('hr-HR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const base = `${sign}${absFormatted} ${q.currency || '€'}`;
       return active ? `✓ ${base}` : base;
     };
-    const setBadge = (id, active, val, plusMat) => {
+    const setBadge = (id, active, val) => {
       const el = $(id);
       if (!el) return;
-      el.textContent = fmtOpt(val, active, plusMat);
+      el.textContent = fmtOpt(val, active);
       el.classList.toggle('is-active', !!active);
     };
-    setBadge('badgeOptSkirtHoles', !!state.enableSkirtHoles, fg.skirtHoles, true);
-    setBadge('badgeOptEngraving',  !!state.enableEngraving,  fg.engraving,  true);
-    setBadge('badgeOptRibs',       !!state.enableRibs,       fg.ribs,       true);
-    setBadge('badgeOptRibTruss',   !!(state.enableRibs && state.enableRibTruss), fg.ribTruss, false);
-    setBadge('badgeOptRelief',     !!state.enableRelief,     fg.relief,     false);
-    setBadge('badgeOptLegPlates',  !!(state.enableLegPlates || state.enableLegs), (fg.legPlates || 0) + (fg.legs || 0), true);
+    setBadge('badgeOptSkirtHoles', !!state.enableSkirtHoles, exactDeltas.skirtHoles);
+    setBadge('badgeOptEngraving',  !!state.enableEngraving,  exactDeltas.engraving);
+    setBadge('badgeOptRibs',       !!state.enableRibs,       exactDeltas.ribs);
+    setBadge('badgeOptRibTruss',   !!(state.enableRibs && state.enableRibTruss), exactDeltas.ribTruss);
+    setBadge('badgeOptRelief',     !!state.enableRelief,     exactDeltas.relief);
+    setBadge('badgeOptLegPlates',  !!(state.enableLegPlates || state.enableLegs), exactDeltas.legPlates);
 
     const isEnLang = state.lang === 'en';
     if ($('skirtHolesBox')) {

@@ -757,7 +757,8 @@
   /**
    * Generate all parts, 2D layout coordinates, 3D placements, and production estimates
    */
-  function generateModel(rawState) {
+  function generateModel(rawState, opts) {
+    const skipNesting = !!(opts && opts.skipNesting);
     const cfg = Object.assign({}, DEFAULT_STATE, rawState || {});
     // Unified Leg System: bottom leg plates and square tube legs are ALWAYS one coupled option!
     const unifiedLegsOn = !!(cfg.enableLegPlates || cfg.enableLegs);
@@ -2186,7 +2187,7 @@
 
     // 1D Tube Laser Nesting (3 m / 6 m bars with 300 mm = 30 cm rear chuck dead zone + 0 mm common-line default!)
     let tubeNesting = null;
-    if (global.WTG && global.WTG.TubeNesting) {
+    if (!skipNesting && global.WTG && global.WTG.TubeNesting) {
       const tubePieces = [];
       if (enableLegs && totalLegsCount > 0 && legTubeCutLength > 0) {
         for (let i = 0; i < totalLegsCount; i++) {
@@ -2214,7 +2215,20 @@
     // Optimal Portrait Multi-Sheet 2D Laser Nesting (2x1, 2.5x1.25, 3x1.5 m)
     // ========================================================================
     let nesting;
-    if (global.WTG && global.WTG.Nesting) {
+    if (skipNesting) {
+      nesting = {
+        sheets: [],
+        instances2D: [],
+        nonFittingParts: [],
+        totalSheets: 0,
+        totalSheetAreaM2: 0,
+        totalPartsAreaM2: 0,
+        utilizationPct: 0,
+        scrapPct: 0,
+        formatSummary: '—',
+        layoutBounds: { width: 1000, height: 1000, minX: 0, maxX: 1000, minY: 0, maxY: 1000 },
+      };
+    } else if (global.WTG && global.WTG.Nesting) {
       nesting = global.WTG.Nesting.nestParts(
         parts,
         cfg.sheetFormat || 'auto',

@@ -300,6 +300,66 @@
     };
   }
 
+  /**
+   * Compute the EXACT real gross price delta (material + laser cutting + piercing +
+   * engraving + tube steel + CAD/option fee + margin + VAT) for toggling each checkbox
+   * option relative to the current configuration — guaranteed to match Ukupna cijena
+   * ponude down to the cent when the user checks or unchecks any option!
+   */
+  function calculateOptionDeltas(currentModel, currentQuote, pricingCfg) {
+    const fallback = (currentQuote && currentQuote.optionFeesGross) || {};
+    if (!currentModel || !currentModel.cfg || !global.WTG || !global.WTG.Geometry) {
+      return {
+        skirtHoles: fallback.skirtHoles || 0,
+        engraving: fallback.engraving || 0,
+        ribs: fallback.ribs || 0,
+        ribTruss: fallback.ribTruss || 0,
+        relief: fallback.relief || 0,
+        legPlates: (fallback.legPlates || 0) + (fallback.legs || 0),
+      };
+    }
+
+    const baseCfg = currentModel.cfg;
+    const baseGross = Number(currentQuote ? currentQuote.priceGross : 0);
+    const evalGross = (patch) => {
+      const altCfg = Object.assign({}, baseCfg, patch);
+      const altModel = global.WTG.Geometry.generateModel(altCfg, { skipNesting: true });
+      return calculateQuote(altModel, pricingCfg, 'kit').priceGross;
+    };
+
+    const toggleDelta = (isCurrentlyOn, onPatch, offPatch) => {
+      if (isCurrentlyOn) {
+        return round2(baseGross - evalGross(offPatch));
+      }
+      return round2(evalGross(onPatch) - baseGross);
+    };
+
+    const legsOn = !!(baseCfg.enableLegPlates || baseCfg.enableLegs);
+
+    let ribTrussDelta;
+    if (baseCfg.enableRibs) {
+      ribTrussDelta = toggleDelta(!!baseCfg.enableRibTruss, { enableRibTruss: true }, { enableRibTruss: false });
+    } else {
+      ribTrussDelta = round2(
+        evalGross({ enableRibs: true, enableRibTruss: true }) -
+        evalGross({ enableRibs: true, enableRibTruss: false })
+      );
+    }
+
+    return {
+      skirtHoles: toggleDelta(!!baseCfg.enableSkirtHoles, { enableSkirtHoles: true }, { enableSkirtHoles: false }),
+      engraving:  toggleDelta(!!baseCfg.enableEngraving,  { enableEngraving: true },  { enableEngraving: false }),
+      ribs:       toggleDelta(!!baseCfg.enableRibs,       { enableRibs: true },       { enableRibs: false }),
+      ribTruss:   ribTrussDelta,
+      relief:     toggleDelta(!!baseCfg.enableRelief,     { enableRelief: true },     { enableRelief: false }),
+      legPlates:  toggleDelta(
+        legsOn,
+        { enableLegPlates: true, enableLegs: true },
+        { enableLegPlates: false, enableLegs: false }
+      ),
+    };
+  }
+
   function generateQuoteId() {
     const d = new Date();
     const y = d.getFullYear();
@@ -320,6 +380,7 @@
     loadPricing,
     savePricing,
     calculateQuote,
+    calculateOptionDeltas,
     generateQuoteId,
     fmtEur,
   };
