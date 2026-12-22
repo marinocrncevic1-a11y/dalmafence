@@ -308,16 +308,16 @@
           <div class="hint-text" id="tabWeldPrepHint" style="margin-top:7px;color:var(--accent);"></div>
         </section>
 
-        <!-- SECTION 6: BOTTOM LEG PLATES (INTERLOCKED + AUTO OPTIMAL LEGS) -->
+        <!-- SECTION 6: UNIFIED TABLE LEGS (BOTTOM LEG PLATES + TUBE LEGS + FOOT/CASTOR SUPPORT) -->
         <section class="card">
-          <div class="card-title" data-i18n="legPlatesTitle">Donje ploče za noge (učvršćene zupcima)</div>
+          <div class="card-title" data-i18n="legPlatesTitle">Noge stola (Ploče + Cijevi + Oslonac)</div>
 
           <label class="check-row check-card check-priced">
             <span class="check-left">
               <input type="checkbox" id="chkLegPlates" />
-              <span data-i18n="enableLegPlates">Generiraj donje ploče za noge (prorez za cijev)</span>
+              <span data-i18n="enableLegPlates">Uključi noge stola (donje ploče + cijevi + oslonac)</span>
             </span>
-            <span class="opt-price-badge" id="badgeOptLegPlates">+27 €+</span>
+            <span class="opt-price-badge" id="badgeOptLegPlates">+63 €+</span>
           </label>
 
           <div id="legPlatesBox" class="sub-box" style="display:none;">
@@ -343,7 +343,7 @@
             </div>
 
             <label class="field" style="margin-top:8px;">
-              <span><span data-i18n="legPlateSize">Veličina ploče</span> <span class="unit-tag-sm" id="lpsUnitTag"></span></span>
+              <span><span data-i18n="legPlateSize">Veličina donje ploče</span> <span class="unit-tag-sm" id="lpsUnitTag"></span></span>
               <input type="number" id="inpLegPlateSize" step="10" min="80" max="400" />
             </label>
 
@@ -355,65 +355,53 @@
             </div>
 
             <div class="hint-text" id="legCutoutSummaryText" style="margin-top:8px;color:var(--accent);"></div>
-          </div>
 
-          <!-- Square Tube Legs + Feet / Castors / 2-in-1 Leveling Castor (always accessible for IGES tube export!) -->
-          <div class="sub-box" style="margin-top:8px;">
-            <div class="leg-tubes-divider" style="margin-top:0;padding-top:0;border-top:none;">
-              <label class="check-row check-priced" style="margin-top:0;">
-                <span class="check-left">
-                  <input type="checkbox" id="chkEnableLegs" />
-                  <span data-i18n="enableLegsLabel">Uključi noge od cijevi + oslonac</span>
-                </span>
-                <span class="opt-price-badge" id="badgeOptLegs">+36 €+</span>
-              </label>
-
-              <div id="legTubesBox" style="margin-top:8px;display:none;">
-                <div class="slider-field" style="margin-bottom:8px;">
-                  <div class="slider-head">
-                    <span><span data-i18n="workHeightLabel">Radna visina stola</span> <span class="unit-tag-sm" id="whUnitTag">(mm)</span></span>
-                    <div class="slider-val-input-wrap">
-                      <input type="number" class="slider-num-inp" id="inpWorkHeight" min="600" max="1050" step="50" value="850" />
-                      <span class="slider-unit-lbl" data-unit-lbl>mm</span>
-                    </div>
+            <!-- Square Tube Legs + Feet / Castors / 2-in-1 Leveling Castor (always coupled with bottom leg plates!) -->
+            <div class="leg-tubes-divider" id="legTubesBox">
+              <div class="slider-field" style="margin-bottom:8px;">
+                <div class="slider-head">
+                  <span><span data-i18n="workHeightLabel">Radna visina stola</span> <span class="unit-tag-sm" id="whUnitTag">(mm)</span></span>
+                  <div class="slider-val-input-wrap">
+                    <input type="number" class="slider-num-inp" id="inpWorkHeight" min="600" max="1050" step="50" value="850" />
+                    <span class="slider-unit-lbl" data-unit-lbl>mm</span>
                   </div>
-                  <input type="range" id="rngWorkHeight" min="600" max="1050" step="50" value="850" />
-                  <div class="round-dim-note" id="noteWorkHeight"></div>
                 </div>
-
-                <div class="sub-label" style="margin-top:4px;" data-i18n="footTypeLabel">Oslonac nogu (samo za ideju)</div>
-                <div class="segmented segmented-3" id="legFootTypeSwitcher">
-                  <button type="button" class="seg-btn" data-foot="leveling" data-i18n="footLeveling">Podesive stope</button>
-                  <button type="button" class="seg-btn" data-foot="castor" data-i18n="footCastor">Kotači s kočnicom</button>
-                  <button type="button" class="seg-btn active" data-foot="combo" data-i18n="footCombo">Stopa + Bočni kotač</button>
-                </div>
-
-                <!-- Client-editable heights for Leveling Feet & Castors (adjusts exact leg tube cut length!) -->
-                <div class="grid-2" style="margin-top:8px;">
-                  <label class="field" id="fieldLevelingH">
-                    <span><span data-i18n="levelingFootHLabel">Visina stope</span> <span class="unit-tag-sm" id="lfhUnitTag"></span></span>
-                    <input type="number" id="inpLevelingFootH" step="5" min="20" max="200" value="65" />
-                  </label>
-                  <label class="field" id="fieldCastorH">
-                    <span><span data-i18n="castorHLabel">Visina kotača</span> <span class="unit-tag-sm" id="chUnitTag"></span></span>
-                    <input type="number" id="inpCastorH" step="5" min="50" max="260" value="135" />
-                  </label>
-                </div>
-
-                <div class="idea-disclaimer-pill" data-i18n="footIdeaNote">ℹ Kotači i nivelirajuće stope NISU uključeni u cijenu — prikazani su samo kao ideja (čelični čepovi i nosači su uključeni).</div>
-
-                <!-- Interactive 3D Transport Lift Toggle for Separate Foot + Screw-Down Castor -->
-                <div id="comboLiftBox" class="sub-box" style="margin-top:8px;padding:7px 8px;">
-                  <div class="sub-label" style="margin-top:0;" data-i18n="comboModeLabel">Položaj (3D simulacija seljenja)</div>
-                  <div class="segmented" id="comboLiftSwitcher">
-                    <button type="button" class="seg-btn active" data-lift="feet" data-i18n="comboModeFeet">Na stopama (Rad)</button>
-                    <button type="button" class="seg-btn" data-lift="wheels" data-i18n="comboModeWheels">Na kotačima (Seljenje)</button>
-                  </div>
-                  <div class="hint-text" style="margin-top:5px;" data-i18n="comboHint">Stol stoji na M20 stopama; za seljenje zavrnite bočne kotače i stol se podigne za 20 mm.</div>
-                </div>
-
-                <div class="hint-text" id="legCutListText" style="margin-top:7px;"></div>
+                <input type="range" id="rngWorkHeight" min="600" max="1050" step="50" value="850" />
+                <div class="round-dim-note" id="noteWorkHeight"></div>
               </div>
+
+              <div class="sub-label" style="margin-top:4px;" data-i18n="footTypeLabel">Oslonac nogu (samo za ideju)</div>
+              <div class="segmented segmented-3" id="legFootTypeSwitcher">
+                <button type="button" class="seg-btn" data-foot="leveling" data-i18n="footLeveling">Podesive stope</button>
+                <button type="button" class="seg-btn" data-foot="castor" data-i18n="footCastor">Kotači s kočnicom</button>
+                <button type="button" class="seg-btn active" data-foot="combo" data-i18n="footCombo">Stopa + Bočni kotač</button>
+              </div>
+
+              <!-- Client-editable heights for Leveling Feet & Castors (adjusts exact leg tube cut length!) -->
+              <div class="grid-2" style="margin-top:8px;">
+                <label class="field" id="fieldLevelingH">
+                  <span><span data-i18n="levelingFootHLabel">Visina stope</span> <span class="unit-tag-sm" id="lfhUnitTag"></span></span>
+                  <input type="number" id="inpLevelingFootH" step="5" min="20" max="200" value="65" />
+                </label>
+                <label class="field" id="fieldCastorH">
+                  <span><span data-i18n="castorHLabel">Visina kotača</span> <span class="unit-tag-sm" id="chUnitTag"></span></span>
+                  <input type="number" id="inpCastorH" step="5" min="50" max="260" value="135" />
+                </label>
+              </div>
+
+              <div class="idea-disclaimer-pill" data-i18n="footIdeaNote">ℹ Kotači i nivelirajuće stope NISU uključeni u cijenu — prikazani su samo kao ideja (čelični čepovi i nosači su uključeni).</div>
+
+              <!-- Interactive 3D Transport Lift Toggle for Separate Foot + Screw-Down Castor -->
+              <div id="comboLiftBox" class="sub-box" style="margin-top:8px;padding:7px 8px;">
+                <div class="sub-label" style="margin-top:0;" data-i18n="comboModeLabel">Položaj (3D simulacija seljenja)</div>
+                <div class="segmented" id="comboLiftSwitcher">
+                  <button type="button" class="seg-btn active" data-lift="feet" data-i18n="comboModeFeet">Na stopama (Rad)</button>
+                  <button type="button" class="seg-btn" data-lift="wheels" data-i18n="comboModeWheels">Na kotačima (Seljenje)</button>
+                </div>
+                <div class="hint-text" style="margin-top:5px;" data-i18n="comboHint">Stol stoji na M20 stopama; za seljenje zavrnite bočne kotače i stol se podigne za 20 mm.</div>
+              </div>
+
+              <div class="hint-text" id="legCutListText" style="margin-top:7px;"></div>
             </div>
           </div>
         </section>
@@ -1039,13 +1027,13 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261222h"></script>
+  <script src="js/i18n.js?v=20261222k"></script>
   <script src="js/strokeFont.js?v=20261221s"></script>
   <script src="js/nesting.js?v=20261222g"></script>
   <script src="js/tubeNesting.js?v=20261221s"></script>
   <script src="js/iges.js?v=20261221u"></script>
   <script src="js/accessories.js?v=20261222b"></script>
-  <script src="js/geometry.js?v=20261222j"></script>
+  <script src="js/geometry.js?v=20261222k"></script>
   <script src="js/assemblyGuide.js?v=20261221ac"></script>
   <script src="js/procurementPdf.js?v=20261222c"></script>
   <script src="js/dxf.js?v=20261222c"></script>
@@ -1055,6 +1043,6 @@
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221ab"></script>
-  <script src="js/app.js?v=20261222j"></script>
+  <script src="js/app.js?v=20261222k"></script>
 </body>
 </html>

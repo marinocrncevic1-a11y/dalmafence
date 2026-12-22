@@ -191,9 +191,12 @@
     state.enableLegMounts = false;
     state.enableLiftingHoles = false;
 
-    // Bottom Leg Plates (with tube cutout + tolerance)
-    $('chkLegPlates').checked = state.enableLegPlates !== false;
-    $('legPlatesBox').style.display = state.enableLegPlates !== false ? 'block' : 'none';
+    // Unified Leg System (Bottom Leg Plates + Square Tube Legs + Feet/Castors always coupled!)
+    const legsUnifiedOn = !!(state.enableLegPlates || state.enableLegs);
+    state.enableLegPlates = legsUnifiedOn;
+    state.enableLegs = legsUnifiedOn;
+    $('chkLegPlates').checked = legsUnifiedOn;
+    $('legPlatesBox').style.display = legsUnifiedOn ? 'block' : 'none';
     // Lock leg tube to allowed presets (60x60, 80x80, 100x100); cutout tolerance default 0.2 mm/side (+0.4 mm total), editable in Admin
     const presetDimMap = { '60x60': 60, '80x80': 80, '100x100': 100 };
     if (!presetDimMap[state.legTubePreset]) state.legTubePreset = '80x80';
@@ -210,9 +213,8 @@
     });
     setNum('inpLegPlateSize', state.legPlateSize || 160, isIn ? 2 : 0, 10, 0.5);
 
-    // Square Leg Tubes + Feet / Castors / 2-in-1 Combo
-    $('chkEnableLegs').checked = !!state.enableLegs;
-    $('legTubesBox').style.display = state.enableLegs ? 'block' : 'none';
+    // Tube Legs height, Admin wall/radius & Foot/Castor/Combo controls (inside #legPlatesBox)
+    if ($('chkEnableLegs')) $('chkEnableLegs').checked = legsUnifiedOn;
     $('rngWorkHeight').value = state.tableWorkHeight || 850;
     setNum('inpWorkHeight', state.tableWorkHeight || 850, d0, 50, 1);
     if ($('selTubeWall')) $('selTubeWall').value = String(state.legTubeWall != null ? state.legTubeWall : 4);
@@ -584,8 +586,7 @@
     setBadge('badgeOptRibs',       !!state.enableRibs,       fg.ribs,       true);
     setBadge('badgeOptRibTruss',   !!(state.enableRibs && state.enableRibTruss), fg.ribTruss, false);
     setBadge('badgeOptRelief',     !!state.enableRelief,     fg.relief,     false);
-    setBadge('badgeOptLegPlates',  !!state.enableLegPlates,  fg.legPlates,  true);
-    setBadge('badgeOptLegs',       !!state.enableLegs,       fg.legs,       true);
+    setBadge('badgeOptLegPlates',  !!(state.enableLegPlates || state.enableLegs), (fg.legPlates || 0) + (fg.legs || 0), true);
 
     const isEnLang = state.lang === 'en';
     if ($('skirtHolesBox')) {
@@ -1512,12 +1513,14 @@
     bindCheck('chkRelief', 'enableRelief', (on) => {
       $('reliefBox').style.display = on ? 'block' : 'none';
     });
-    bindCheck('chkLegPlates', 'enableLegPlates', (on) => {
+    // Unified Leg System toggle (enables/disables BOTH bottom leg plates AND square tube legs together!)
+    $('chkLegPlates').addEventListener('change', (e) => {
+      const on = e.target.checked;
+      state.enableLegPlates = on;
+      state.enableLegs = on;
       $('legPlatesBox').style.display = on ? 'block' : 'none';
-    });
-    bindCheck('chkEnableLegs', 'enableLegs', (on) => {
-      $('legTubesBox').style.display = on ? 'block' : 'none';
-      if (state.viewMode === '3d') view3d.resetCamera('iso');
+      scheduleRebuild(true);
+      if (on && state.viewMode === '3d') view3d.resetCamera('iso');
     });
 
     // Admin Tube Wall Thickness & Outer Corner Radius R (mm) + Foot/Wheel type switcher

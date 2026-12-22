@@ -67,8 +67,8 @@
       fromBottom: 'Od dna',
       legMountHint: (n, m, minSp, u) => `${n} rupa po kutu na krajevima svake bočnice. Min. razmak za M${m}: ${minSp} ${u}.`,
       liftingHoles: 'Otvori za podizanje (bočnice)',
-      legPlatesTitle: 'Donje ploče za noge (učvršćene zupcima)',
-      enableLegPlates: 'Generiraj donje ploče za noge (prorez za cijev)',
+      legPlatesTitle: 'Noge stola (Ploče + Cijevi + Oslonac)',
+      enableLegPlates: 'Uključi noge stola (donje ploče + cijevi + oslonac)',
       legCountLabel: 'Broj nogu',
       legAutoBtn: 'Auto (optimalno)',
       legSpanHint: (n, rec, maxSpan, u) => n < rec
@@ -278,8 +278,8 @@
       fromBottom: 'From bottom',
       legMountHint: (n, m, minSp, u) => `${n} holes per corner, both ends of every skirt. Min spacing for M${m}: ${minSp} ${u}.`,
       liftingHoles: 'Lifting Holes',
-      legPlatesTitle: 'Bottom Leg Plates (Tab-Locked)',
-      enableLegPlates: 'Generate bottom leg plates (tube slot)',
+      legPlatesTitle: 'Table Legs (Bottom Plates + Tubes + Feet)',
+      enableLegPlates: 'Include table legs (bottom plates + tubes + feet)',
       legCountLabel: 'Leg Count',
       legAutoBtn: 'Auto (optimal)',
       legSpanHint: (n, rec, maxSpan, u) => n < rec

@@ -758,6 +758,10 @@
    */
   function generateModel(rawState) {
     const cfg = Object.assign({}, DEFAULT_STATE, rawState || {});
+    // Unified Leg System: bottom leg plates and square tube legs are ALWAYS one coupled option!
+    const unifiedLegsOn = !!(cfg.enableLegPlates || cfg.enableLegs);
+    cfg.enableLegPlates = unifiedLegsOn;
+    cfg.enableLegs = unifiedLegsOn;
     const L = Math.max(300, Math.min(6000, Number(cfg.length) || 2000));
     const W = Math.max(300, Math.min(6000, Number(cfg.width) || 1000));
     const H = Math.max(40, Math.min(600, Number(cfg.skirtHeight) || 200));
