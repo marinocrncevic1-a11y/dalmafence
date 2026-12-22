@@ -573,6 +573,10 @@ html, body {
   gap: 3px;
 }
 
+.segmented.segmented-1 {
+  grid-template-columns: 1fr;
+}
+
 .segmented.segmented-3 {
   grid-template-columns: repeat(3, 1fr);
 }
