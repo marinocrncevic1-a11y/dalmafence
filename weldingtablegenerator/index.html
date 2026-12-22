@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Konfigurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261222e" />
+  <link rel="stylesheet" href="styles.css?v=20261222f" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
@@ -62,26 +62,56 @@
         <section class="card">
           <div class="card-title" data-i18n="fixtureSystem">Sustav Rupa (po standardima)</div>
 
-          <div class="preset-row preset-row-4" id="fixturePresets">
-            <button class="preset-btn active" data-preset="S16" title="Ø16 / 50mm / rub 25mm">Sys 16</button>
-            <button class="preset-btn" data-preset="S22" title="Ø22 / 100mm / rub 50mm">Sys 22</button>
-            <button class="preset-btn" data-preset="S28" title="Ø28 / 100mm / rub 50mm">Sys 28</button>
-            <button class="preset-btn" data-preset="Custom" data-i18n="custom">Prilagođeno</button>
+          <div class="preset-row" id="fixturePresets">
+            <button type="button" class="preset-btn active" data-preset="S16" title="Ø16 / 50mm / rub 25mm">Sys 16</button>
+            <button type="button" class="preset-btn" data-preset="S22" title="Ø22 / 100mm / rub 50mm">Sys 22</button>
+            <button type="button" class="preset-btn" data-preset="S28" title="Ø28 / 100mm / rub 50mm">Sys 28</button>
           </div>
 
-          <div class="grid-3">
-            <label class="field">
-              <span data-i18n="holeDia">Rupa Ø</span>
-              <input type="number" id="inpHoleDia" step="1" min="2" max="80" />
-            </label>
-            <label class="field">
-              <span data-i18n="pitch">Korak</span>
-              <input type="number" id="inpPitch" step="5" min="15" max="300" />
-            </label>
-            <label class="field">
-              <span data-i18n="margin">Rub (½ koraka)</span>
-              <input type="number" id="inpMargin" step="5" min="15" max="300" />
-            </label>
+          <div class="sub-label" style="margin-top:0;"><span data-i18n="holeDia">Rupa Ø</span> (mm)</div>
+          <div class="preset-row" id="holeDiaPresets" style="margin-bottom:8px;">
+            <button type="button" class="preset-btn active" data-dia="16">Ø16</button>
+            <button type="button" class="preset-btn" data-dia="22">Ø22</button>
+            <button type="button" class="preset-btn" data-dia="28">Ø28</button>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:4px;">
+            <div>
+              <div class="sub-label" style="margin-top:0;"><span data-i18n="pitch">Korak</span> (mm)</div>
+              <div class="preset-row preset-row-2" id="pitchPresets" style="margin-bottom:0;">
+                <button type="button" class="preset-btn active" data-pitch="50">50</button>
+                <button type="button" class="preset-btn" data-pitch="100">100</button>
+              </div>
+            </div>
+            <div>
+              <div class="sub-label" style="margin-top:0;"><span data-i18n="margin">Rub</span> (mm)</div>
+              <div class="preset-row preset-row-2" id="marginPresets" style="margin-bottom:0;">
+                <button type="button" class="preset-btn active" data-margin="25">25</button>
+                <button type="button" class="preset-btn" data-margin="50">50</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Admin-only custom hole diameter / pitch / margin override -->
+          <div class="admin-only-block admin-inline-box" id="adminFixtureCustomBox">
+            <div class="admin-inline-head">
+              <span>Slobodan unos rupa</span>
+              <span class="admin-live-pill">ADMIN</span>
+            </div>
+            <div class="grid-3">
+              <label class="field">
+                <span data-i18n="holeDia">Rupa Ø</span>
+                <input type="number" id="inpHoleDia" step="1" min="2" max="80" />
+              </label>
+              <label class="field">
+                <span data-i18n="pitch">Korak</span>
+                <input type="number" id="inpPitch" step="5" min="15" max="300" />
+              </label>
+              <label class="field">
+                <span data-i18n="margin">Rub</span>
+                <input type="number" id="inpMargin" step="5" min="10" max="300" />
+              </label>
+            </div>
           </div>
           <div class="hint-text" id="gridSummaryText"></div>
 
@@ -160,6 +190,23 @@
             <input type="range" id="rngHeight" min="100" max="500" step="50" value="200" />
             <div class="round-dim-note" id="noteHeight"></div>
           </div>
+
+          <!-- Sheet Metal Thickness (Public: 4/6/8/10/16 mm presets; Admin: any custom mm!) -->
+          <div class="sub-label" style="margin-top:10px;"><span data-i18n="metalThickness">Debljina lima</span> <span class="unit-tag-sm" id="tUnitTag"></span></div>
+          <div class="preset-row preset-row-5" id="thicknessPresets" style="margin-bottom:6px;">
+            <button type="button" class="preset-btn" data-thick="4">4 mm</button>
+            <button type="button" class="preset-btn" data-thick="6">6 mm</button>
+            <button type="button" class="preset-btn active" data-thick="8">8 mm</button>
+            <button type="button" class="preset-btn" data-thick="10">10 mm</button>
+            <button type="button" class="preset-btn" data-thick="16">16 mm</button>
+          </div>
+          <div class="admin-only-block admin-inline-box" id="adminThicknessCustomBox">
+            <div class="nest-gap-row" style="margin-top:0;">
+              <span>Prilagođena debljina (mm) <span class="admin-live-pill" style="margin-left:4px;">ADMIN</span></span>
+              <input type="number" id="inpThickness" step="0.5" min="2" max="30" />
+            </div>
+          </div>
+
           <div class="hint-text" style="margin-top:4px;" data-i18n="roundDimsStaticNote">ℹ Unosite okrugle mjere (npr. 100, 200, 300… mm) — neokrugle vrijednosti poput 97 automatski se zaokružuju.</div>
         </section>
 
@@ -232,16 +279,10 @@
         <section class="card">
           <div class="card-title" data-i18n="tabsSlots">Zupci i prorezi (Spojevi)</div>
 
-          <div class="grid-2">
-            <label class="field">
-              <span><span data-i18n="metalThickness">Debljina lima</span> <span class="unit-tag-sm" id="tUnitTag"></span></span>
-              <input type="number" id="inpThickness" step="1" min="2" max="30" />
-            </label>
-            <label class="field">
-              <span><span data-i18n="tabWidth">Širina zupca</span> <span class="unit-tag-sm" id="twUnitTag"></span></span>
-              <input type="number" id="inpTabWidth" step="5" min="15" max="150" />
-            </label>
-          </div>
+          <label class="field">
+            <span><span data-i18n="tabWidth">Širina zupca</span> <span class="unit-tag-sm" id="twUnitTag"></span></span>
+            <input type="number" id="inpTabWidth" step="5" min="15" max="150" />
+          </label>
 
           <label class="check-row check-priced" style="margin-top:10px;">
             <span class="check-left">
@@ -993,7 +1034,7 @@
   <script src="js/tubeNesting.js?v=20261221s"></script>
   <script src="js/iges.js?v=20261221u"></script>
   <script src="js/accessories.js?v=20261222b"></script>
-  <script src="js/geometry.js?v=20261222b"></script>
+  <script src="js/geometry.js?v=20261222f"></script>
   <script src="js/assemblyGuide.js?v=20261221ac"></script>
   <script src="js/procurementPdf.js?v=20261222c"></script>
   <script src="js/dxf.js?v=20261222c"></script>
@@ -1003,6 +1044,6 @@
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221ab"></script>
-  <script src="js/app.js?v=20261222e"></script>
+  <script src="js/app.js?v=20261222f"></script>
 </body>
 </html>

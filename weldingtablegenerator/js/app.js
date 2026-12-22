@@ -112,7 +112,21 @@
       b.classList.toggle('active', b.dataset.preset === state.fixturePreset);
     });
 
-    // Fixture numeric inputs
+    // Public fixed hole Ø (16/22/28), pitch (50/100), margin (25/50) & thickness (4/6/8/10/16) buttons
+    document.querySelectorAll('#holeDiaPresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.dia) - Number(state.holeDiameter)) < 0.01);
+    });
+    document.querySelectorAll('#pitchPresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.pitch) - Number(state.pitch)) < 0.01);
+    });
+    document.querySelectorAll('#marginPresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.margin) - Number(state.margin)) < 0.01);
+    });
+    document.querySelectorAll('#thicknessPresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.dataset.thick) - Number(state.metalThickness)) < 0.01);
+    });
+
+    // Admin free numeric inputs (hidden from public visitors)
     const setNum = (id, mmVal, dec, stepMm, stepIn) => {
       const inp = $(id);
       if (!inp) return;
@@ -159,8 +173,8 @@
     $('rngRibSpacing').value = state.ribSpacing;
     setNum('inpRibSpacing', state.ribSpacing, d0, 50, 1);
 
-    // Tabs & Slots
-    setNum('inpThickness', state.metalThickness, isIn ? 3 : 1, 1, 0.01);
+    // Tabs & Slots (Thickness custom input lives in Admin inline box under Dimensions)
+    setNum('inpThickness', state.metalThickness, isIn ? 3 : 1, 0.5, 0.01);
     setNum('inpTabWidth', state.tabWidth, isIn ? 2 : 0, 5, 0.25);
     setNum('inpClearance', state.jointClearance, isIn ? 3 : 2, 0.05, 0.002);
     $('maxClearanceHint').textContent = t('maxClearance', I18N.fmtNum(2.5, u, isIn ? 3 : 1), uLbl);
@@ -1095,7 +1109,22 @@
       btn.addEventListener('click', () => setViewMode(btn.dataset.mode));
     });
 
-    // Siegmund System Presets (S16, S22, S28, Custom)
+    const syncFixturePresetFromValues = () => {
+      let matched = 'Custom';
+      for (const code of ['S16', 'S22', 'S28']) {
+        const sp = Geometry.SIEGMUND_PRESETS[code];
+        if (sp &&
+            Math.abs(Number(state.holeDiameter) - sp.holeDiameter) < 0.01 &&
+            Math.abs(Number(state.pitch) - sp.pitch) < 0.01 &&
+            Math.abs(Number(state.margin) - sp.margin) < 0.01) {
+          matched = code;
+          break;
+        }
+      }
+      state.fixturePreset = matched;
+    };
+
+    // Standard System Presets (S16, S22, S28)
     document.querySelectorAll('#fixturePresets .preset-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         const p = btn.dataset.preset;
@@ -1113,7 +1142,40 @@
       });
     });
 
-    // Standard Siegmund Table Size Quick-Presets
+    // Public fixed Hole Diameter (16 / 22 / 28 mm), Pitch (50 / 100 mm), Margin (25 / 50 mm) & Sheet Thickness (4 / 6 / 8 / 10 / 16 mm)
+    document.querySelectorAll('#holeDiaPresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.holeDiameter = parseFloat(btn.dataset.dia);
+        syncFixturePresetFromValues();
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+    document.querySelectorAll('#pitchPresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.pitch = parseFloat(btn.dataset.pitch);
+        syncFixturePresetFromValues();
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+    document.querySelectorAll('#marginPresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.margin = parseFloat(btn.dataset.margin);
+        syncFixturePresetFromValues();
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+    document.querySelectorAll('#thicknessPresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.metalThickness = parseFloat(btn.dataset.thick);
+        syncControlsFromState();
+        scheduleRebuild(true);
+      });
+    });
+
+    // Standard Table Size Quick-Presets
     document.querySelectorAll('#tableSizePresets .size-pill').forEach(btn => {
       btn.addEventListener('click', () => {
         state.length = parseInt(btn.dataset.l, 10);
@@ -1124,16 +1186,32 @@
     });
 
     const bindUnitNumber = (id, key, minMm, maxMm, markCustom) => {
-      $(id).addEventListener('input', (e) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
         const raw = parseFloat(e.target.value);
         if (isNaN(raw)) return;
         let mm = I18N.unitToMm(raw, state.unit);
         mm = Math.max(minMm, Math.min(maxMm, mm));
         state[key] = mm;
         if (markCustom) {
-          state.fixturePreset = 'Custom';
+          syncFixturePresetFromValues();
           document.querySelectorAll('#fixturePresets .preset-btn').forEach(b => {
-            b.classList.toggle('active', b.dataset.preset === 'Custom');
+            b.classList.toggle('active', b.dataset.preset === state.fixturePreset);
+          });
+          document.querySelectorAll('#holeDiaPresets .preset-btn').forEach(b => {
+            b.classList.toggle('active', Math.abs(Number(b.dataset.dia) - Number(state.holeDiameter)) < 0.01);
+          });
+          document.querySelectorAll('#pitchPresets .preset-btn').forEach(b => {
+            b.classList.toggle('active', Math.abs(Number(b.dataset.pitch) - Number(state.pitch)) < 0.01);
+          });
+          document.querySelectorAll('#marginPresets .preset-btn').forEach(b => {
+            b.classList.toggle('active', Math.abs(Number(b.dataset.margin) - Number(state.margin)) < 0.01);
+          });
+        }
+        if (key === 'metalThickness') {
+          document.querySelectorAll('#thicknessPresets .preset-btn').forEach(b => {
+            b.classList.toggle('active', Math.abs(Number(b.dataset.thick) - Number(state.metalThickness)) < 0.01);
           });
         }
         updateDynamicReadouts();

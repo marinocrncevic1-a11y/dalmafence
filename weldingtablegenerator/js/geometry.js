@@ -48,7 +48,7 @@
       pitch: 100,
       margin: 50,       // pitch / 2 -> seamless 100 mm grid when joining two tables
       skirtHeight: 200,
-      metalThickness: 12,
+      metalThickness: 16,
       holePattern: 'diagonal', // Default diagonal 50 mm grid for Sys 28
       skirtPattern: 'diagonal50',
       skirtPitchX: 100,

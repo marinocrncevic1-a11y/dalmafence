@@ -423,12 +423,43 @@ html, body {
   margin-bottom: 10px;
 }
 
+.preset-row.preset-row-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
 .preset-row.preset-row-4 {
   grid-template-columns: repeat(4, 1fr);
 }
 .preset-row.preset-row-4 .preset-btn {
   padding: 6px 3px;
   font-size: 11px;
+}
+.preset-row.preset-row-5 {
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+.preset-row.preset-row-5 .preset-btn {
+  padding: 6px 2px;
+  font-size: 10.5px;
+}
+
+.admin-inline-box {
+  margin-top: 8px;
+  margin-bottom: 6px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.07);
+  border: 1px dashed rgba(212, 175, 55, 0.42);
+}
+.admin-inline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-bright);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .leg-count-bar {
