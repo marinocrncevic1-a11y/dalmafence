@@ -5,8 +5,10 @@
  *   - 1000 × 2000 mm (2 × 1 m uspravno)
  *   - 1250 × 2500 mm (2.5 × 1.25 m uspravno)
  *   - 1500 × 3000 mm (3 × 1.5 m uspravno)
- *   - 'auto': automatically optimizes across all 3 portrait formats (including
- *             downsizing the final sheet!) to minimize total sheet area & scrap %.
+ *   - 'auto': automatically optimizes across portrait formats while AVOIDING
+ *             1500 × 3000 mm (3 × 1.5 m) whenever all parts fit on 2×1 m or
+ *             2.5×1.25 m sheets; uses 3×1.5 m ONLY when physically required
+ *             (and minimizes the count of 3×1.5 m sheets even then).
  *
  * Features:
  *   - True 0° and 90° part rotation for maximum packing density
@@ -455,11 +457,28 @@
       }
     }
 
-    const pickBetterRun = (cur, candRun) => {
+    const countLargeSheets = (run) => {
+      if (!run || !run.sheets) return 0;
+      let cnt = 0;
+      for (const sr of run.sheets) {
+        if (sr.spec && sr.spec.id === '3x1.5') cnt++;
+      }
+      return cnt;
+    };
+
+    const pickBetterRun = (cur, candRun, preferAvoidLarge) => {
       if (!candRun) return cur;
       if (!cur) return candRun;
       if (candRun.oversized.length !== cur.oversized.length) {
         return candRun.oversized.length < cur.oversized.length ? candRun : cur;
+      }
+      // In Auto mode, strictly avoid 1500×3000 (3×1.5 m) sheets whenever possible!
+      if (preferAvoidLarge) {
+        const candLarge = countLargeSheets(candRun);
+        const curLarge = countLargeSheets(cur);
+        if (candLarge !== curLarge) {
+          return candLarge < curLarge ? candRun : cur;
+        }
       }
       if (Math.abs(candRun.totalAreaM2 - cur.totalAreaM2) > 1e-4) {
         return candRun.totalAreaM2 < cur.totalAreaM2 ? candRun : cur;
@@ -470,42 +489,38 @@
       return (candRun.lastUsedY || 0) < (cur.lastUsedY || 0) ? candRun : cur;
     };
 
+    const PREFERRED_CATALOG = SHEET_CATALOG.filter(s => s.id !== '3x1.5'); // [2x1, 2.5x1.25]
+    const LARGE_SPEC = SHEET_CATALOG.find(s => s.id === '3x1.5');
+
     let bestOverall = null;
 
     if (choice === 'custom') {
       bestOverall = packIntoCustomStock(items, customStock, gap);
-    } else {
-      // Choose candidate base sheets
-      let candidates;
-      if (choice === 'auto') {
-        candidates = SHEET_CATALOG;
-      } else {
-        const exact = SHEET_CATALOG.find(s => s.id === choice) || SHEET_CATALOG[2];
-        candidates = [exact];
+    } else if (choice === 'auto') {
+      // STEP 1: First try packing EVERYTHING strictly without 1500×3000 (using only 2×1 m & 2.5×1.25 m)
+      let bestNoLarge = null;
+      for (const cand of PREFERRED_CATALOG) {
+        const run = packIntoSheetFormat(items, cand, gap, true, PREFERRED_CATALOG);
+        bestNoLarge = pickBetterRun(bestNoLarge, run, true);
       }
 
-      for (const cand of candidates) {
-        const run = packIntoSheetFormat(items, cand, gap, choice === 'auto', SHEET_CATALOG);
-        bestOverall = pickBetterRun(bestOverall, run);
-      }
-
-      // In 'auto' mode, ALSO test extracting the Top Plate onto its tightest exact portrait sheet
-      // and independently optimizing all remaining parts across all 3 portrait formats!
-      if (choice === 'auto' && items.length > 1) {
+      // Also test extracting Top Plate onto its tightest preferred sheet (2×1 or 2.5×1.25)
+      // and packing remaining parts strictly on preferred sheets!
+      if (items.length > 1) {
         const topIdx = items.findIndex(it => it.part.id === 'top');
         if (topIdx >= 0) {
           const topItem = items[topIdx];
           const restItems = items.filter((_, idx) => idx !== topIdx);
-          const topFitSheets = SHEET_CATALOG
+          const topFitPref = PREFERRED_CATALOG
             .filter(s => fitsOnSheet(topItem, s))
             .sort((a, b) => a.areaM2 - b.areaM2);
-          if (topFitSheets.length > 0) {
-            const tightSheet = topFitSheets[0];
+          if (topFitPref.length > 0) {
+            const tightSheet = topFitPref[0];
             const topBin = new MaxRectsBin(tightSheet.w, tightSheet.h, gap);
             const topPlaced = topBin.place(topItem, 'BSSF');
             if (topPlaced) {
-              for (const restCand of SHEET_CATALOG) {
-                const restRun = packIntoSheetFormat(restItems, restCand, gap, true, SHEET_CATALOG);
+              for (const restCand of PREFERRED_CATALOG) {
+                const restRun = packIntoSheetFormat(restItems, restCand, gap, true, PREFERRED_CATALOG);
                 if (!restRun) continue;
                 const combined = {
                   sheets: [{ spec: tightSheet, placements: topBin.placements }, ...restRun.sheets],
@@ -513,12 +528,137 @@
                   totalAreaM2: tightSheet.areaM2 + restRun.totalAreaM2,
                   lastUsedY: restRun.lastUsedY,
                 };
-                bestOverall = pickBetterRun(bestOverall, combined);
+                bestNoLarge = pickBetterRun(bestNoLarge, combined, true);
               }
             }
           }
         }
       }
+
+      if (bestNoLarge && bestNoLarge.oversized.length === 0) {
+        // Every single part fits on 2×1 m / 2.5×1.25 m -> ZERO 1500×3000 sheets needed!
+        bestOverall = bestNoLarge;
+      } else {
+        // STEP 2: At least one part physically requires 1500×3000 (e.g. >2500 mm or >1250 mm).
+        // Still minimize the count of 1500×3000 sheets!
+        bestOverall = bestNoLarge;
+
+        // 2a. Full catalog pass (with automatic per-sheet downsizing to 2×1 / 2.5×1.25)
+        for (const cand of SHEET_CATALOG) {
+          const run = packIntoSheetFormat(items, cand, gap, true, SHEET_CATALOG);
+          bestOverall = pickBetterRun(bestOverall, run, true);
+        }
+
+        // 2b. Hybrid pass: pack ONLY items that cannot fit on 2.5×1.25 onto the minimum
+        //     number of 1500×3000 sheets, fill leftover space on those ALREADY-OPEN 3×1.5
+        //     sheets with remaining parts, then pack all leftover parts strictly onto
+        //     2×1 / 2.5×1.25 so we NEVER open an extra 3×1.5 sheet unnecessarily!
+        if (LARGE_SPEC) {
+          const maxPref = PREFERRED_CATALOG[PREFERRED_CATALOG.length - 1];
+          const mustUseLarge = [];
+          const canUsePref = [];
+          const tooBigEvenForLarge = [];
+          for (const it of items) {
+            if (fitsOnSheet(it, maxPref)) canUsePref.push(it);
+            else if (fitsOnSheet(it, LARGE_SPEC)) mustUseLarge.push(it);
+            else tooBigEvenForLarge.push(it);
+          }
+
+          if (mustUseLarge.length > 0) {
+            const sorters = [
+              (a, b) => Math.max(b.w, b.h) - Math.max(a.w, a.h) || (b.w * b.h - a.w * a.h),
+              (a, b) => (b.w * b.h) - (a.w * a.h),
+            ];
+            for (const sortFn of sorters) {
+              for (const heur of ['BSSF', 'BAF']) {
+                const largeBins = [];
+                for (const it of [...mustUseLarge].sort(sortFn)) {
+                  let placed = null;
+                  for (const lb of largeBins) {
+                    placed = lb.place(it, heur);
+                    if (placed) break;
+                  }
+                  if (!placed) {
+                    const nb = new MaxRectsBin(LARGE_SPEC.w, LARGE_SPEC.h, gap);
+                    if (nb.place(it, heur)) largeBins.push(nb);
+                  }
+                }
+                // Fill free space on already-required 3×1.5 sheets first
+                const remainingPref = [];
+                for (const it of [...canUsePref].sort(sortFn)) {
+                  let placed = null;
+                  for (const lb of largeBins) {
+                    placed = lb.place(it, heur);
+                    if (placed) break;
+                  }
+                  if (!placed) remainingPref.push(it);
+                }
+
+                const largeSheets = largeBins.map(b => ({ spec: LARGE_SPEC, placements: b.placements }));
+                const largeArea = largeSheets.length * LARGE_SPEC.areaM2;
+
+                if (remainingPref.length === 0) {
+                  const combined = {
+                    sheets: largeSheets,
+                    oversized: tooBigEvenForLarge,
+                    totalAreaM2: largeArea,
+                    lastUsedY: largeSheets.length > 0
+                      ? Math.max(...largeSheets[largeSheets.length - 1].placements.map(p => p.y + p.h))
+                      : 0,
+                  };
+                  bestOverall = pickBetterRun(bestOverall, combined, true);
+                } else {
+                  for (const restCand of PREFERRED_CATALOG) {
+                    const restRun = packIntoSheetFormat(remainingPref, restCand, gap, true, PREFERRED_CATALOG);
+                    if (!restRun) continue;
+                    const combined = {
+                      sheets: [...largeSheets, ...restRun.sheets],
+                      oversized: [...tooBigEvenForLarge, ...restRun.oversized],
+                      totalAreaM2: largeArea + restRun.totalAreaM2,
+                      lastUsedY: restRun.lastUsedY,
+                    };
+                    bestOverall = pickBetterRun(bestOverall, combined, true);
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // 2c. Top-plate extraction fallback across full catalog (with preferred sheets for rest)
+        if (items.length > 1) {
+          const topIdx = items.findIndex(it => it.part.id === 'top');
+          if (topIdx >= 0) {
+            const topItem = items[topIdx];
+            const restItems = items.filter((_, idx) => idx !== topIdx);
+            const topFitSheets = SHEET_CATALOG
+              .filter(s => fitsOnSheet(topItem, s))
+              .sort((a, b) => a.areaM2 - b.areaM2);
+            if (topFitSheets.length > 0) {
+              const tightSheet = topFitSheets[0];
+              const topBin = new MaxRectsBin(tightSheet.w, tightSheet.h, gap);
+              const topPlaced = topBin.place(topItem, 'BSSF');
+              if (topPlaced) {
+                for (const restCand of SHEET_CATALOG) {
+                  const restRun = packIntoSheetFormat(restItems, restCand, gap, true, SHEET_CATALOG);
+                  if (!restRun) continue;
+                  const combined = {
+                    sheets: [{ spec: tightSheet, placements: topBin.placements }, ...restRun.sheets],
+                    oversized: restRun.oversized,
+                    totalAreaM2: tightSheet.areaM2 + restRun.totalAreaM2,
+                    lastUsedY: restRun.lastUsedY,
+                  };
+                  bestOverall = pickBetterRun(bestOverall, combined, true);
+                }
+              }
+            }
+          }
+        }
+      }
+    } else {
+      // Explicit manual sheet format selected by Admin ('2x1', '2.5x1.25', or '3x1.5')
+      const exact = SHEET_CATALOG.find(s => s.id === choice) || SHEET_CATALOG[2];
+      bestOverall = packIntoSheetFormat(items, exact, gap, false, SHEET_CATALOG);
     }
 
     // Build final sheet layout positioned side-by-side horizontally in the 2D preview canvas
