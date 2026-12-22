@@ -220,14 +220,38 @@
   function getAccessoryParams(cfg) {
     const t = Math.max(2, Math.min(30, Number(cfg.metalThickness) || 8));
     const c = Math.max(0, Math.min(2.5, Number(cfg.jointClearance) || 0.2));
-    const reliefR = cfg.enableRelief ? Math.max(0.5, (Number(cfg.reliefDiameter) || 2) / 2) : 0;
+    const reliefR = Math.max(0.5, (Number(cfg.reliefDiameter) || 2) / 2);
     const holeDia = Math.max(6, Math.min(40, Number(cfg.holeDiameter) || 16));
     const pitch = Math.max(25, Math.min(200, Number(cfg.pitch) || 50));
     const stripW = Math.max(50, Math.ceil((holeDia + 28) / 5) * 5);
     const sqSmallW = Math.max(60, stripW + 10);
     const sqLargeW = Math.max(70, stripW + 15);
     const slotW = +(holeDia + 0.5).toFixed(2);
-    return { t, c, reliefR, holeDia, pitch, stripW, sqSmallW, sqLargeW, slotW };
+    const tabRecess = Math.round(Math.max(0.8, Math.min(4.0, t * 0.25)) * 10) / 10;
+    const tabProtrusion = Math.round(Math.max(t * 0.55, t - tabRecess) * 10) / 10;
+    const tabChamfer = Math.round(Math.max(0.6, Math.min(3.5, t * 0.20, tabProtrusion * 0.42)) * 10) / 10;
+    return { t, c, reliefR, holeDia, pitch, stripW, sqSmallW, sqLargeW, slotW, tabRecess, tabProtrusion, tabChamfer };
+  }
+
+  function pushAccChamferedTab(pts, ax, ay, bx, by, depth, chamfer) {
+    const len = Math.hypot(bx - ax, by - ay);
+    if (len < 0.2 || depth <= 0.1) return;
+    const tx = (bx - ax) / len;
+    const ty = (by - ay) / len;
+    const nx = ty;
+    const ny = -tx;
+    const ch = Math.max(0, Math.min(Number(chamfer) || 0, depth * 0.45, len * 0.28));
+    pts.push({ x: ax, y: ay });
+    if (ch > 0.15) {
+      pts.push({ x: ax + nx * (depth - ch), y: ay + ny * (depth - ch) });
+      pts.push({ x: ax + tx * ch + nx * depth, y: ay + ty * ch + ny * depth });
+      pts.push({ x: bx - tx * ch + nx * depth, y: by - ty * ch + ny * depth });
+      pts.push({ x: bx + nx * (depth - ch), y: by + ny * (depth - ch) });
+    } else {
+      pts.push({ x: ax + nx * depth, y: ay + ny * depth });
+      pts.push({ x: bx + nx * depth, y: by + ny * depth });
+    }
+    pts.push({ x: bx, y: by });
   }
 
   // Exact curved circular arc-slot cutout (4 native CCW/CW circular ARCs — 100% watertight!)
@@ -288,7 +312,7 @@
    */
   function buildBPBoxSquare(opts, p, helpers) {
     const { idPref, prefix, L, H, W, tabCount, openApex } = opts;
-    const { t, c, reliefR, holeDia, pitch, slotW } = p;
+    const { t, c, reliefR, holeDia, pitch, slotW, tabProtrusion, tabChamfer } = p;
     const { polygonToPrimitives, buildRectSlotPrimitives, buildPillSlotPrimitives } = helpers;
 
     const subParts = [];
@@ -381,20 +405,19 @@
     const bLen = bEnd - bStart;
     const bMidX = (bStart + bEnd) / 2;
     const yIn = W / 2 - t;
-    const yOut = W / 2;
     const bPts = [{ x: -bLen / 2, y: -yIn }];
-    // Bottom (-Y) edge tabs protruding to -W/2
+    // Bottom (-Y) edge recessed chamfered tabs protruding by tabProtrusion
     for (const bx of botTabXs) {
       const lx = bx - bMidX;
       if (lx - halfT <= -bLen / 2 + 2 || lx + halfT >= bLen / 2 - 2) continue;
-      bPts.push({ x: lx - halfT, y: -yIn }, { x: lx - halfT, y: -yOut }, { x: lx + halfT, y: -yOut }, { x: lx + halfT, y: -yIn });
+      pushAccChamferedTab(bPts, lx - halfT, -yIn, lx + halfT, -yIn, tabProtrusion, tabChamfer);
     }
     bPts.push({ x: bLen / 2, y: -yIn }, { x: bLen / 2, y: yIn });
-    // Top (+Y) edge tabs protruding to +W/2 (reversed)
+    // Top (+Y) edge recessed chamfered tabs protruding by tabProtrusion (reversed)
     for (const bx of [...botTabXs].reverse()) {
       const lx = bx - bMidX;
       if (lx - halfT <= -bLen / 2 + 2 || lx + halfT >= bLen / 2 - 2) continue;
-      bPts.push({ x: lx + halfT, y: yIn }, { x: lx + halfT, y: yOut }, { x: lx - halfT, y: yOut }, { x: lx - halfT, y: yIn });
+      pushAccChamferedTab(bPts, lx + halfT, yIn, lx - halfT, yIn, tabProtrusion, tabChamfer);
     }
     // Left heel corner notch if closed apex (interlocks cleanly with Vertical Wall)
     if (apexCut === 0) {
@@ -449,33 +472,27 @@
     const wH = wEndZ - wStartZ;
     const wMidZ = (wStartZ + wEndZ) / 2;
     const xInW = W / 2 - t;
-    const xOutW = W / 2;
     const wPts = [];
-    // Bottom edge with centered corner tab dropping into Base heel notch (if closed apex)
+    // Bottom edge with centered recessed chamfered corner tab dropping into Base heel notch (if closed apex)
     if (apexCut === 0) {
-      wPts.push(
-        { x: -xInW, y: -wH / 2 + t },
-        { x: -cornerTabW / 2, y: -wH / 2 + t },
-        { x: -cornerTabW / 2, y: -wH / 2 },
-        { x:  cornerTabW / 2, y: -wH / 2 },
-        { x:  cornerTabW / 2, y: -wH / 2 + t },
-        { x:  xInW, y: -wH / 2 + t }
-      );
+      wPts.push({ x: -xInW, y: -wH / 2 + t });
+      pushAccChamferedTab(wPts, -cornerTabW / 2, -wH / 2 + t, cornerTabW / 2, -wH / 2 + t, tabProtrusion, tabChamfer);
+      wPts.push({ x: xInW, y: -wH / 2 + t });
     } else {
       wPts.push({ x: -xInW, y: -wH / 2 }, { x: xInW, y: -wH / 2 });
     }
-    // Right (+Y) edge tabs protruding to +W/2
+    // Right (+X) edge recessed chamfered tabs protruding by tabProtrusion
     for (const wz of wallTabZs) {
       const ly = wz - wMidZ;
       if (ly - halfT <= -wH / 2 + t + 1 || ly + halfT >= wH / 2 - 2) continue;
-      wPts.push({ x: xInW, y: ly - halfT }, { x: xOutW, y: ly - halfT }, { x: xOutW, y: ly + halfT }, { x: xInW, y: ly + halfT });
+      pushAccChamferedTab(wPts, xInW, ly - halfT, xInW, ly + halfT, tabProtrusion, tabChamfer);
     }
     wPts.push({ x: xInW, y: wH / 2 }, { x: -xInW, y: wH / 2 });
-    // Left (-Y) edge tabs protruding to -W/2 (reversed)
+    // Left (-X) edge recessed chamfered tabs protruding by tabProtrusion (reversed)
     for (const wz of [...wallTabZs].reverse()) {
       const ly = wz - wMidZ;
       if (ly - halfT <= -wH / 2 + t + 1 || ly + halfT >= wH / 2 - 2) continue;
-      wPts.push({ x: -xInW, y: ly + halfT }, { x: -xOutW, y: ly + halfT }, { x: -xOutW, y: ly - halfT }, { x: -xInW, y: ly - halfT });
+      pushAccChamferedTab(wPts, -xInW, ly + halfT, -xInW, ly - halfT, tabProtrusion, tabChamfer);
     }
 
     // Dense Siegmund hole grid on vertical working face
@@ -776,22 +793,22 @@
         outer: polygonToPrimitives(tPts, reliefR), cutouts: topCutouts, holes: topHoles, engrave: [],
       });
 
-      // 2) LONG SIDE (×2)
-      const yB = -RH / 2, ySh = RH / 2 - t, yT = RH / 2;
-      const xIn = RL / 2 - t, xOut = RL / 2;
+      // 2) LONG SIDE (×2) — recessed chamfered tabs for weld pocket & easy flush-grinding
+      const yB = -RH / 2, ySh = RH / 2 - t;
+      const xIn = RL / 2 - t;
       const lsPts = [{ x: -xIn, y: yB }, { x: xIn, y: yB }];
       for (const cz of cornerZs) {
         const ly = yB + cz;
-        lsPts.push({ x: xIn, y: ly - cHalfT }, { x: xOut, y: ly - cHalfT }, { x: xOut, y: ly + cHalfT }, { x: xIn, y: ly + cHalfT });
+        pushAccChamferedTab(lsPts, xIn, ly - cHalfT, xIn, ly + cHalfT, p.tabProtrusion, p.tabChamfer);
       }
       lsPts.push({ x: xIn, y: ySh });
       for (const tx of [...longTabXs].reverse()) {
-        lsPts.push({ x: tx + halfT, y: ySh }, { x: tx + halfT, y: yT }, { x: tx - halfT, y: yT }, { x: tx - halfT, y: ySh });
+        pushAccChamferedTab(lsPts, tx + halfT, ySh, tx - halfT, ySh, p.tabProtrusion, p.tabChamfer);
       }
       lsPts.push({ x: -xIn, y: ySh });
       for (const cz of [...cornerZs].reverse()) {
         const ly = yB + cz;
-        lsPts.push({ x: -xIn, y: ly + cHalfT }, { x: -xOut, y: ly + cHalfT }, { x: -xOut, y: ly - cHalfT }, { x: -xIn, y: ly - cHalfT });
+        pushAccChamferedTab(lsPts, -xIn, ly + cHalfT, -xIn, ly - cHalfT, p.tabProtrusion, p.tabChamfer);
       }
       const lsHoles = [];
       const rowYs = isVice ? [-25, 25] : [0];
@@ -811,7 +828,7 @@
       }
       ssPts.push({ x: sxOut, y: ySh });
       for (const ty of [...shortTabYs].reverse()) {
-        ssPts.push({ x: ty + halfT, y: ySh }, { x: ty + halfT, y: yT }, { x: ty - halfT, y: yT }, { x: ty - halfT, y: ySh });
+        pushAccChamferedTab(ssPts, ty + halfT, ySh, ty - halfT, ySh, p.tabProtrusion, p.tabChamfer);
       }
       ssPts.push({ x: -sxOut, y: ySh });
       for (const cz of [...cornerZs].reverse()) {

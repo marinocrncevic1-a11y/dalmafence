@@ -279,6 +279,23 @@
       patNote.style.display = 'none';
     }
 
+    // Live thickness-scaled tab recess & 45° weld chamfer readout
+    if ($('tabWeldPrepHint')) {
+      const tVal = Math.max(2, Math.min(30, Number(state.metalThickness) || 8));
+      const rec = Math.round(Math.max(0.8, Math.min(4.0, tVal * 0.25)) * 10) / 10;
+      const prot = Math.round(Math.max(tVal * 0.55, tVal - rec) * 10) / 10;
+      const ch = Math.round(Math.max(0.6, Math.min(3.5, tVal * 0.20, prot * 0.42)) * 10) / 10;
+      const dW = u === 'inch' ? 3 : 1;
+      $('tabWeldPrepHint').textContent = t(
+        'tabWeldPrepSummary',
+        I18N.fmtNum(tVal, u, dec),
+        I18N.fmtNum(rec, u, dW),
+        I18N.fmtNum(prot, u, dW),
+        I18N.fmtNum(ch, u, dW),
+        uLbl
+      );
+    }
+
     // Leg plate tube cutout live summary + optimal leg span readout (fixed 0.2 mm per side = +0.4 mm total)
     const tw = Number(state.legTubeW) || 80;
     const td = Number(state.legTubeD) || 80;

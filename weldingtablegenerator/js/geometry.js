@@ -684,10 +684,39 @@
   }
 
   /**
+   * Append a protruding tab with 45° weld chamfers on both outer tip corners.
+   * Walks in CCW order from root start (ax, ay) to root end (bx, by),
+   * protruding outward along the CCW right-hand normal (ty, -tx) by `depth`.
+   * Inner root corners remain crisp 90° concave corners so dog-bone ARCs still apply cleanly.
+   */
+  function pushChamferedTab(pts, ax, ay, bx, by, depth, chamfer) {
+    const len = distPt(ax, ay, bx, by);
+    if (len < 0.2 || depth <= 0.1) return;
+    const tx = (bx - ax) / len;
+    const ty = (by - ay) / len;
+    const nx = ty;
+    const ny = -tx;
+    const ch = Math.max(0, Math.min(Number(chamfer) || 0, depth * 0.45, len * 0.28));
+
+    pts.push({ x: ax, y: ay });
+    if (ch > 0.15) {
+      pts.push({ x: ax + nx * (depth - ch), y: ay + ny * (depth - ch) });
+      pts.push({ x: ax + tx * ch + nx * depth, y: ay + ty * ch + ny * depth });
+      pts.push({ x: bx - tx * ch + nx * depth, y: by - ty * ch + ny * depth });
+      pts.push({ x: bx + nx * (depth - ch), y: by + ny * (depth - ch) });
+    } else {
+      pts.push({ x: ax + nx * depth, y: ay + ny * depth });
+      pts.push({ x: bx + nx * depth, y: by + ny * depth });
+    }
+    pts.push({ x: bx, y: by });
+  }
+
+  /**
    * Build stepped edge points along a horizontal or vertical side with notches or tabs.
    * Direction is along the edge from start to end; outNx, outNy is unit outward normal.
+   * When featureDepth > 0 and tipChamfer > 0, adds 45° weld chamfers on both outer tab tip corners.
    */
-  function appendNotchedEdge(pts, x1, y1, x2, y2, features, baseOffset, featureDepth) {
+  function appendNotchedEdge(pts, x1, y1, x2, y2, features, baseOffset, featureDepth, tipChamfer) {
     // features: sorted array of { lo, hi } measured as distance along segment from (x1,y1) to (x2,y2)
     const len = distPt(x1, y1, x2, y2);
     const tx = (x2 - x1) / len;
@@ -705,9 +734,20 @@
     for (let i = 0; i < features.length; i++) {
       const f = features[i];
       if (f.lo <= 0.1 || f.hi >= len - 0.1 || f.hi <= f.lo + 0.1) continue;
+      const featW = f.hi - f.lo;
+      const ch = (featureDepth > 0 && tipChamfer > 0.15)
+        ? Math.min(tipChamfer, featureDepth * 0.45, featW * 0.28)
+        : 0;
       pts.push(pt(f.lo, baseOffset));
-      pts.push(pt(f.lo, baseOffset + featureDepth));
-      pts.push(pt(f.hi, baseOffset + featureDepth));
+      if (ch > 0.15) {
+        pts.push(pt(f.lo, baseOffset + featureDepth - ch));
+        pts.push(pt(f.lo + ch, baseOffset + featureDepth));
+        pts.push(pt(f.hi - ch, baseOffset + featureDepth));
+        pts.push(pt(f.hi, baseOffset + featureDepth - ch));
+      } else {
+        pts.push(pt(f.lo, baseOffset + featureDepth));
+        pts.push(pt(f.hi, baseOffset + featureDepth));
+      }
       pts.push(pt(f.hi, baseOffset));
     }
     pts.push(pt(len, baseOffset));
@@ -724,6 +764,12 @@
     const t = Math.max(2, Math.min(30, Number(cfg.metalThickness) || 8));
     const c = Math.max(0, Math.min(2.5, Number(cfg.jointClearance) || 0));
     const tabW = Math.max(15, Math.min(150, Number(cfg.tabWidth) || 50));
+    // Thickness-scaled tab weld-prep geometry:
+    //  - tabRecess: tabs stop short of the outer surface (25% of t, clamped 0.8..4.0 mm) so welds fill flush & grind easily!
+    //  - tabChamfer: 45° bevel on both outer tip corners (20% of t, clamped 0.6..3.5 mm) for weld bite & self-guiding assembly!
+    const tabRecess = Math.round(Math.max(0.8, Math.min(4.0, t * 0.25)) * 10) / 10;
+    const tabProtrusion = Math.round(Math.max(t * 0.55, t - tabRecess) * 10) / 10;
+    const tabChamfer = Math.round(Math.max(0.6, Math.min(3.5, t * 0.20, tabProtrusion * 0.42)) * 10) / 10;
     const reliefR = Math.max(0.25, Math.min(5, Number(cfg.reliefDiameter) || 2)) / 2;
     const holeDia = Math.max(2, Math.min(80, Number(cfg.holeDiameter) || 16));
     const pitch = Math.max(holeDia + 4, Number(cfg.pitch) || 50);
@@ -1323,7 +1369,7 @@
         appendNotchedEdge(
           pts, span / 2, yBot, span / 2, yShoulder,
           cornerTabZs.map(z => ({ lo: z - cHalfTab, hi: z + cHalfTab })),
-          -t, +t
+          -t, +tabProtrusion, tabChamfer
         );
       } else {
         appendNotchedEdge(
@@ -1333,7 +1379,7 @@
         );
       }
 
-      // Top edge: going LEFT from +span/2 to -span/2 at yShoulder with tabs protruding UP by t
+      // Top edge: going LEFT from +span/2 to -span/2 at yShoulder with recessed chamfered weld tabs protruding UP by tabProtrusion
       // Note: start/end at x = ±(span/2 - baseEndInset)
       const topFeatures = [...topTabPos].reverse().map(p => ({
         lo: span / 2 - p - halfTab,
@@ -1348,10 +1394,7 @@
         const fx1 = span / 2 - f.lo; // larger X
         const fx2 = span / 2 - f.hi; // smaller X
         if (fx1 >= topRightX - 1 || fx2 <= topLeftX + 1) continue;
-        pts.push({ x: fx1, y: yShoulder });
-        pts.push({ x: fx1, y: yShoulder + t });
-        pts.push({ x: fx2, y: yShoulder + t });
-        pts.push({ x: fx2, y: yShoulder });
+        pushChamferedTab(pts, fx1, yShoulder, fx2, yShoulder, tabProtrusion, tabChamfer);
       }
       pts.push({ x: topLeftX, y: yShoulder });
 
@@ -1360,7 +1403,7 @@
         appendNotchedEdge(
           pts, -span / 2, yShoulder, -span / 2, yBot,
           [...cornerTabZs].reverse().map(z => ({ lo: skirtWebH - z - cHalfTab, hi: skirtWebH - z + cHalfTab })),
-          -t, +t
+          -t, +tabProtrusion, tabChamfer
         );
       } else {
         appendNotchedEdge(
@@ -1562,15 +1605,12 @@
         pts.push({ x: xBody, y: yBot });
       }
 
-      // Right end with centered end tab protruding to +span/2
-      pts.push({ x: xBody, y: endTabMidY - halfEndTab });
-      pts.push({ x: span / 2, y: endTabMidY - halfEndTab });
-      pts.push({ x: span / 2, y: endTabMidY + halfEndTab });
-      pts.push({ x: xBody, y: endTabMidY + halfEndTab });
+      // Right end with centered recessed chamfered end tab protruding outward by tabProtrusion
+      pushChamferedTab(pts, xBody, endTabMidY - halfEndTab, xBody, endTabMidY + halfEndTab, tabProtrusion, tabChamfer);
       pts.push({ x: xBody, y: yShoulder });
 
       // Top edge: (+xBody, yShoulder) -> (-xBody, yShoulder)
-      // Contains top tabs protruding UP (+t) AND (if !slotsFromBottom) half-lap slots going DOWN to yMid - c/2
+      // Contains recessed chamfered top tabs protruding UP (+tabProtrusion) AND (if !slotsFromBottom) half-lap slots
       const topEvents = [];
       for (const tx of topTabPos) {
         topEvents.push({ type: 'tab', lo: tx - halfTopTab, hi: tx + halfTopTab });
@@ -1586,10 +1626,7 @@
       for (const ev of topEvents) {
         if (ev.hi >= xBody - 1 || ev.lo <= -xBody + 1) continue;
         if (ev.type === 'tab') {
-          pts.push({ x: ev.hi, y: yShoulder });
-          pts.push({ x: ev.hi, y: yShoulder + t });
-          pts.push({ x: ev.lo, y: yShoulder + t });
-          pts.push({ x: ev.lo, y: yShoulder });
+          pushChamferedTab(pts, ev.hi, yShoulder, ev.lo, yShoulder, tabProtrusion, tabChamfer);
         } else {
           pts.push({ x: ev.hi, y: yShoulder });
           pts.push({ x: ev.hi, y: yMid - c / 2 });
@@ -1599,11 +1636,8 @@
       }
       pts.push({ x: -xBody, y: yShoulder });
 
-      // Left end with centered end tab protruding to -span/2
-      pts.push({ x: -xBody, y: endTabMidY + halfEndTab });
-      pts.push({ x: -span / 2, y: endTabMidY + halfEndTab });
-      pts.push({ x: -span / 2, y: endTabMidY - halfEndTab });
-      pts.push({ x: -xBody, y: endTabMidY - halfEndTab });
+      // Left end with centered recessed chamfered end tab protruding outward by tabProtrusion
+      pushChamferedTab(pts, -xBody, endTabMidY + halfEndTab, -xBody, endTabMidY - halfEndTab, tabProtrusion, tabChamfer);
 
       const outer = polygonToPrimitives(pts, reliefR);
 
@@ -1692,18 +1726,20 @@
       const hbh = legBoxH / 2;
       const lpCutout = buildRectSlotPrimitives(0, 0, cutoutW, cutoutD, reliefR);
 
-      // 6 LEG PLATE: flush at bottom z in [0, t], 1 centered tab on ALL 4 edges
+      // 6 LEG PLATE: flush at bottom z in [0, t], 1 recessed chamfered tab on ALL 4 edges
       //   + 4 corner clean-out / debris drain holes so welding spatter & dust drop right out!
-      const pPts = [
-        // Bottom edge (-Y) going +X
-        { x: -hp, y: -hp }, { x: -hlt, y: -hp }, { x: -hlt, y: -hp - t }, { x: hlt, y: -hp - t }, { x: hlt, y: -hp }, { x: hp, y: -hp },
-        // Right edge (+X) going +Y
-        { x: hp, y: -hlt }, { x: hp + t, y: -hlt }, { x: hp + t, y: hlt }, { x: hp, y: hlt }, { x: hp, y: hp },
-        // Top edge (+Y) going -X
-        { x: hlt, y: hp }, { x: hlt, y: hp + t }, { x: -hlt, y: hp + t }, { x: -hlt, y: hp }, { x: -hp, y: hp },
-        // Left edge (-X) going -Y
-        { x: -hp, y: hlt }, { x: -hp - t, y: hlt }, { x: -hp - t, y: -hlt }, { x: -hp, y: -hlt },
-      ];
+      const pPts = [{ x: -hp, y: -hp }];
+      // Bottom edge (-Y) going +X
+      pushChamferedTab(pPts, -hlt, -hp, hlt, -hp, tabProtrusion, tabChamfer);
+      pPts.push({ x: hp, y: -hp });
+      // Right edge (+X) going +Y
+      pushChamferedTab(pPts, hp, -hlt, hp, hlt, tabProtrusion, tabChamfer);
+      pPts.push({ x: hp, y: hp });
+      // Top edge (+Y) going -X
+      pushChamferedTab(pPts, hlt, hp, -hlt, hp, tabProtrusion, tabChamfer);
+      pPts.push({ x: -hp, y: hp });
+      // Left edge (-X) going -Y
+      pushChamferedTab(pPts, -hp, hlt, -hp, -hlt, tabProtrusion, tabChamfer);
       const legPlateHoles = [];
       const cornerBand = (legPlateSize - Math.max(cutoutW, cutoutD)) / 2;
       if (cornerBand >= 28) {
@@ -1756,8 +1792,9 @@
       const cornerStepX = hsb - t - c * 0.5;
       const cornerStepY = -hbh + legDropTabH + c * 0.5;
 
+      const sideTabCh = Math.min(tabChamfer, tabProtrusion * 0.45, legDropTabH * 0.28);
       const sidePts = [
-        { x: -hsb - t, y: -hbh },
+        { x: -hsb - tabProtrusion + sideTabCh, y: -hbh },
         { x: -t / 2 - plateHalfNotch, y: -hbh },
         { x: -t / 2 - plateHalfNotch, y: -hbh + plateNotchH },
         { x: -t / 2 + plateHalfNotch, y: -hbh + plateNotchH },
@@ -1768,7 +1805,9 @@
         { x: hsb, y: hbh },
         { x: -hsb, y: hbh },
         { x: -hsb, y: -hbh + legDropTabH },
-        { x: -hsb - t, y: -hbh + legDropTabH },
+        { x: -hsb - tabProtrusion + sideTabCh, y: -hbh + legDropTabH },
+        { x: -hsb - tabProtrusion, y: -hbh + legDropTabH - sideTabCh },
+        { x: -hsb - tabProtrusion, y: -hbh + sideTabCh },
       ];
       const sideCutouts = hasAccessWindow
         ? [buildRoundedRectSlotPrimitives(-t / 2, winCenterY, winW, winH, winCornerR)]
@@ -1791,18 +1830,22 @@
       //   - Bottom center (x = 0, z in [0, t]): open bottom notch over Leg Plate inner tab
       //   - Center stadium clean-out access window (x = 0)
       const bridgePts = [
-        { x: -hp - t, y: -hbh },
+        { x: -hp - tabProtrusion + sideTabCh, y: -hbh },
         { x: -plateHalfNotch, y: -hbh },
         { x: -plateHalfNotch, y: -hbh + plateNotchH },
         { x: plateHalfNotch, y: -hbh + plateNotchH },
         { x: plateHalfNotch, y: -hbh },
-        { x: hp + t, y: -hbh },
-        { x: hp + t, y: -hbh + legDropTabH },
+        { x: hp + tabProtrusion - sideTabCh, y: -hbh },
+        { x: hp + tabProtrusion, y: -hbh + sideTabCh },
+        { x: hp + tabProtrusion, y: -hbh + legDropTabH - sideTabCh },
+        { x: hp + tabProtrusion - sideTabCh, y: -hbh + legDropTabH },
         { x: hp, y: -hbh + legDropTabH },
         { x: hp, y: hbh },
         { x: -hp, y: hbh },
         { x: -hp, y: -hbh + legDropTabH },
-        { x: -hp - t, y: -hbh + legDropTabH },
+        { x: -hp - tabProtrusion + sideTabCh, y: -hbh + legDropTabH },
+        { x: -hp - tabProtrusion, y: -hbh + legDropTabH - sideTabCh },
+        { x: -hp - tabProtrusion, y: -hbh + sideTabCh },
       ];
       const bridgeCutouts = hasAccessWindow
         ? [buildRoundedRectSlotPrimitives(0, winCenterY, winW, winH, winCornerR)]
@@ -1875,17 +1918,15 @@
           const hBrkTab = brkTubeTabW / 2;
           const gussetSlotLocalX = -hbl + gW / 2;
 
-          // 10 CASTOR BRACKET outer contour with centered interlocking tab on tube-facing left edge (-hbl -> -hbl - tubeTabD)
+          // 10 CASTOR BRACKET outer contour with centered chamfered interlocking tab on tube-facing left edge
+          const tubeTabCh = Math.round(Math.min(tabChamfer, tubeTabD * 0.38) * 10) / 10;
           const brkPts = [
-            { x: -hbl,            y: -hbw },
-            { x:  hbl,            y: -hbw },
-            { x:  hbl,            y:  hbw },
-            { x: -hbl,            y:  hbw },
-            { x: -hbl,            y:  hBrkTab },
-            { x: -hbl - tubeTabD, y:  hBrkTab },
-            { x: -hbl - tubeTabD, y: -hBrkTab },
-            { x: -hbl,            y: -hBrkTab },
+            { x: -hbl, y: -hbw },
+            { x:  hbl, y: -hbw },
+            { x:  hbl, y:  hbw },
+            { x: -hbl, y:  hbw },
           ];
+          pushChamferedTab(brkPts, -hbl, hBrkTab, -hbl, -hBrkTab, tubeTabD, tubeTabCh);
           // 2 closed slots with dog-bone reliefs locking the 2 triangular gusset bottom tabs!
           const brkCutouts = [
             buildRectSlotPrimitives(gussetSlotLocalX, -gussetSideOff, gTabW + c, t + c, reliefR),
@@ -1911,23 +1952,14 @@
           });
 
           // 11 CASTOR GUSSET: 2 triangular reinforcement ribs per corner leg with:
-          //   - Bottom tab protruding down by `t` into 10 CASTOR BRACKET slot
-          //   - Left vertical tab protruding into corner leg tube wall by `tubeTabD` (`legTubeWall`)!
+          //   - Bottom recessed chamfered tab protruding down by `tabProtrusion` into 10 CASTOR BRACKET slot
+          //   - Left vertical chamfered tab protruding into corner leg tube wall by `tubeTabD` (`legTubeWall`)!
           const hgTab = gTabW / 2;
           const hGTubeTab = gTubeTabH / 2;
-          const gPts = [
-            { x: -gW / 2,            y: -gH / 2 },
-            { x: -hgTab,             y: -gH / 2 },
-            { x: -hgTab,             y: -gH / 2 - t },
-            { x:  hgTab,             y: -gH / 2 - t },
-            { x:  hgTab,             y: -gH / 2 },
-            { x:  gW / 2,            y: -gH / 2 },
-            { x: -gW / 2,            y:  gH / 2 },
-            { x: -gW / 2,            y:  hGTubeTab },
-            { x: -gW / 2 - tubeTabD, y:  hGTubeTab },
-            { x: -gW / 2 - tubeTabD, y: -hGTubeTab },
-            { x: -gW / 2,            y: -hGTubeTab },
-          ];
+          const gPts = [{ x: -gW / 2, y: -gH / 2 }];
+          pushChamferedTab(gPts, -hgTab, -gH / 2, hgTab, -gH / 2, tabProtrusion, tabChamfer);
+          gPts.push({ x: gW / 2, y: -gH / 2 }, { x: -gW / 2, y: gH / 2 });
+          pushChamferedTab(gPts, -gW / 2, hGTubeTab, -gW / 2, -hGTubeTab, tubeTabD, tubeTabCh);
           parts.push({
             id: 'castor_gusset',
             codeName: '11 CASTOR GUSSET',
@@ -2232,7 +2264,7 @@
     return {
       cfg,
       dims: {
-        L, W, H, t, c, ribTotalH, ribWebH,
+        L, W, H, t, c, tabRecess, tabProtrusion, tabChamfer, ribTotalH, ribWebH,
         legPlateSize, reqLegPlateSize, legTubeW, legTubeD, legTubeTol, cutoutW, cutoutD,
         legPlateZBot, legPlateZCenter, legBoxH, cornerLegX, cornerLegY,
         activeLegPairs, recommendedLegPairs, maxLegPairs, legWallBlockedHoles,
