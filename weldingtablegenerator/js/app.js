@@ -179,11 +179,10 @@
     setNum('inpClearance', state.jointClearance, isIn ? 3 : 2, 0.05, 0.002);
     $('maxClearanceHint').textContent = t('maxClearance', I18N.fmtNum(2.5, u, isIn ? 3 : 1), uLbl);
 
-    // Dog-bone reliefs are ALWAYS enabled & locked checked
-    state.enableRelief = true;
-    $('chkRelief').checked = true;
-    $('chkRelief').disabled = true;
-    $('reliefBox').style.display = 'block';
+    // Dog-bone reliefs (checked by default like ribs, freely toggleable & billed when checked)
+    $('chkRelief').checked = !!state.enableRelief;
+    $('chkRelief').disabled = false;
+    $('reliefBox').style.display = state.enableRelief ? 'block' : 'none';
     $('rngReliefDia').value = state.reliefDiameter;
     setNum('inpReliefDia', state.reliefDiameter, d1, 0.5, 0.02);
 
@@ -579,10 +578,7 @@
     setBadge('badgeOptEngraving',  !!state.enableEngraving,  fg.engraving,  true);
     setBadge('badgeOptRibs',       !!state.enableRibs,       fg.ribs,       true);
     setBadge('badgeOptRibTruss',   !!(state.enableRibs && state.enableRibTruss), fg.ribTruss, false);
-    if ($('badgeOptRelief')) {
-      $('badgeOptRelief').textContent = state.lang === 'en' ? '✓ Included' : '✓ Uključeno';
-      $('badgeOptRelief').classList.add('is-active');
-    }
+    setBadge('badgeOptRelief',     !!state.enableRelief,     fg.relief,     false);
     setBadge('badgeOptLegPlates',  !!state.enableLegPlates,  fg.legPlates,  true);
     setBadge('badgeOptLegs',       !!state.enableLegs,       fg.legs,       true);
 
@@ -1027,7 +1023,6 @@
 
     state = Object.assign({}, Geometry.DEFAULT_STATE, incomingState);
     state.buildOption = 'kit';
-    state.enableRelief = true;
 
     // Restore client metadata if loaded from an order project JSON
     if (parsed.client && typeof parsed.client === 'object') {
@@ -1490,10 +1485,9 @@
         if ($('ribTrussBox')) $('ribTrussBox').style.display = (on && state.enableRibs) ? 'block' : 'none';
       });
     }
-    // Dog-bone reliefs are always enabled
-    $('chkRelief').checked = true;
-    $('chkRelief').disabled = true;
-    $('reliefBox').style.display = 'block';
+    bindCheck('chkRelief', 'enableRelief', (on) => {
+      $('reliefBox').style.display = on ? 'block' : 'none';
+    });
     bindCheck('chkLegPlates', 'enableLegPlates', (on) => {
       $('legPlatesBox').style.display = on ? 'block' : 'none';
     });
