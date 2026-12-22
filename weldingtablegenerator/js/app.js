@@ -194,12 +194,17 @@
     // Bottom Leg Plates (with tube cutout + tolerance)
     $('chkLegPlates').checked = state.enableLegPlates !== false;
     $('legPlatesBox').style.display = state.enableLegPlates !== false ? 'block' : 'none';
-    // Lock leg tube to allowed presets (60x60, 80x80, 100x100) and fixed 0.2 mm/side (+0.4 mm total) tolerance
+    // Lock leg tube to allowed presets (60x60, 80x80, 100x100); cutout tolerance default 0.2 mm/side (+0.4 mm total), editable in Admin
     const presetDimMap = { '60x60': 60, '80x80': 80, '100x100': 100 };
     if (!presetDimMap[state.legTubePreset]) state.legTubePreset = '80x80';
     state.legTubeW = presetDimMap[state.legTubePreset];
     state.legTubeD = presetDimMap[state.legTubePreset];
-    state.legTubeTolerance = 0.4;
+    if (state.legTubeTolerance == null || isNaN(Number(state.legTubeTolerance))) {
+      state.legTubeTolerance = 0.4;
+    }
+    const tolPerSideVal = Math.round((Number(state.legTubeTolerance) / 2) * 100) / 100;
+    if ($('inpLegTubeTolPerSide')) $('inpLegTubeTolPerSide').value = String(tolPerSideVal);
+    if ($('admLegTubeTolPerSide')) $('admLegTubeTolPerSide').value = String(tolPerSideVal);
     document.querySelectorAll('#legTubePresets .preset-btn').forEach(b => {
       b.classList.toggle('active', b.dataset.tube === state.legTubePreset);
     });
@@ -309,12 +314,12 @@
       );
     }
 
-    // Leg plate tube cutout live summary + optimal leg span readout (fixed 0.2 mm per side = +0.4 mm total)
+    // Leg plate tube cutout live summary + optimal leg span readout (default 0.2 mm/side, Admin-configurable)
     const tw = Number(state.legTubeW) || 80;
     const td = Number(state.legTubeD) || 80;
-    const tolPerSide = 0.2;
-    const tol = tolPerSide * 2;
-    const dTol = u === 'inch' ? 3 : 1;
+    const tol = Math.max(0, Math.min(10, state.legTubeTolerance != null ? Number(state.legTubeTolerance) : 0.4));
+    const tolPerSide = Math.round((tol / 2) * 100) / 100;
+    const dTol = u === 'inch' ? 3 : 2;
     const effPl = currentModel && currentModel.dims ? currentModel.dims.legPlateSize : (Number(state.legPlateSize) || 160);
     $('legCutoutSummaryText').textContent = t(
       'legCutoutSummary',
@@ -1220,6 +1225,25 @@
     bindUnitNumber('inpThickness', 'metalThickness', 2, 30, false);
     bindUnitNumber('inpTabWidth', 'tabWidth', 15, 150, false);
     bindUnitNumber('inpClearance', 'jointClearance', 0, 2.5, false);
+
+    // Admin-only leg plate tube cutout tolerance (per side in mm -> total = 2 × perSide)
+    const bindLegTubeTolInput = (srcId, twinId) => {
+      const el = $(srcId);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
+        const raw = parseFloat(e.target.value);
+        if (isNaN(raw)) return;
+        const perSide = Math.round(Math.max(0, Math.min(5, raw)) * 100) / 100;
+        state.legTubeTolerance = Math.round(perSide * 2 * 100) / 100;
+        if ($(twinId) && document.activeElement !== $(twinId)) {
+          $(twinId).value = String(perSide);
+        }
+        updateDynamicReadouts();
+        scheduleRebuild();
+      });
+    };
+    bindLegTubeTolInput('inpLegTubeTolPerSide', 'admLegTubeTolPerSide');
+    bindLegTubeTolInput('admLegTubeTolPerSide', 'inpLegTubeTolPerSide');
 
     // Portrait Sheet Nesting Format Switcher, Custom Stock Inventory & Cutting Gap
     document.querySelectorAll('#sheetFormatPresets .preset-btn').forEach(btn => {

@@ -837,8 +837,10 @@
       || ([60, 80, 100].includes(Number(cfg.legTubeW)) ? Number(cfg.legTubeW) : 80);
     const legTubeW = tubeDim;
     const legTubeD = tubeDim;
-    const legTubeTolPerSide = 0.2;
-    const legTubeTol = Math.round(legTubeTolPerSide * 2 * 100) / 100; // 0.4 mm total (0.2 mm on each side)
+    const rawTolTotal = (cfg.legTubeTolerance != null && !isNaN(Number(cfg.legTubeTolerance)))
+      ? Number(cfg.legTubeTolerance)
+      : 0.4;
+    const legTubeTol = Math.round(Math.max(0, Math.min(10, rawTolTotal)) * 100) / 100; // total mm (2 × per-side; default 0.2 mm/side = 0.4 mm total)
     const cutoutW = Math.round((legTubeW + legTubeTol) * 100) / 100;
     const cutoutD = Math.round((legTubeD + legTubeTol) * 100) / 100;
     const minPlateSize = Math.max(cutoutW, cutoutD) + 30;

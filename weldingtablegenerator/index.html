@@ -347,6 +347,13 @@
               <input type="number" id="inpLegPlateSize" step="10" min="80" max="400" />
             </label>
 
+            <div class="admin-only-block admin-inline-box" id="adminLegTubeTolBox">
+              <div class="nest-gap-row" style="margin-top:0;">
+                <span>Tolerancija otvora / strani (mm) <span class="admin-live-pill" style="margin-left:4px;">ADMIN</span></span>
+                <input type="number" id="inpLegTubeTolPerSide" step="0.05" min="0" max="5" value="0.2" />
+              </div>
+            </div>
+
             <div class="hint-text" id="legCutoutSummaryText" style="margin-top:8px;color:var(--accent);"></div>
           </div>
 
@@ -670,6 +677,10 @@
             <div class="nest-gap-row">
               <span data-i18n="tubeOuterRadiusLabel">Vanjski radijus cijevi R (mm)</span>
               <input type="number" id="inpTubeOuterRadius" step="0.5" min="0.5" max="30" value="8" />
+            </div>
+            <div class="nest-gap-row">
+              <span>Tolerancija otvora ploče / strani (mm)</span>
+              <input type="number" id="admLegTubeTolPerSide" step="0.05" min="0" max="5" value="0.2" />
             </div>
             <div class="nest-gap-row">
               <span data-i18n="tubeDeadZoneLabel">Mrtva zona čeljusti (mm)</span>
@@ -1034,7 +1045,7 @@
   <script src="js/tubeNesting.js?v=20261221s"></script>
   <script src="js/iges.js?v=20261221u"></script>
   <script src="js/accessories.js?v=20261222b"></script>
-  <script src="js/geometry.js?v=20261222f"></script>
+  <script src="js/geometry.js?v=20261222j"></script>
   <script src="js/assemblyGuide.js?v=20261221ac"></script>
   <script src="js/procurementPdf.js?v=20261222c"></script>
   <script src="js/dxf.js?v=20261222c"></script>
@@ -1044,6 +1055,6 @@
   <script src="js/view2d.js?v=20261221s"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261221ab"></script>
-  <script src="js/app.js?v=20261222i"></script>
+  <script src="js/app.js?v=20261222j"></script>
 </body>
 </html>
