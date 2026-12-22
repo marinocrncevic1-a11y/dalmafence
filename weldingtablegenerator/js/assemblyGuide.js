@@ -1,12 +1,15 @@
 /* ============================================================================
- * assemblyGuide.js — Dynamic Step-by-Step Technical Assembly & Anti-Warp
- *                    Welding Manual Generator (tailored to EACH configured table!)
+ * assemblyGuide.js — Multilingual Monochrome Technical Assembly & Anti-Warp
+ *                    Welding Manual Generator (Scandinavian Line-Art Style)
  *
  * Included exclusively inside the order ZIP archive sent by email:
- *  - Dynamic step sequence from first plate to final grind & leveling
- *  - Anti-warp welding choreography (upside-down build, center-outward
- *    tacking, diagonal alternating skip-weld heat-balance diagram, drop-in leg boxes)
- *  - Crisp monochrome technical vector SVG diagrams per step + complete BOM table
+ *  - Page 1: Minimalist pure B&W isometric cover page (custom table size & legs)
+ *  - Page 2: 12-language safety & anti-warp welding warning page (3-col + pictograms)
+ *  - Page 3: Pure B&W visual pre-assembly pictograms (tools, 2-person lift, flat base, anti-warp)
+ *  - Page 4: Dashed-border Kit Parts Inventory with B&W part drawings & quantities (2x, 4x...)
+ *  - Pages 5+: Giant-numbered step-by-step isometric line-art illustrations with
+ *              circular zoom callouts, recessed-tab weld pockets, balanced skip-weld
+ *              sequence, and concise 4-language technical cues (HR / EN / DE / IT)
  * ========================================================================== */
 (function (global) {
   'use strict';
@@ -20,698 +23,1271 @@
   }
 
   // ==========================================================================
-  // Technical Vector SVG Diagrams (Crisp Monochrome Line-Art + Accent Callouts)
+  // 12-Language Safety & Anti-Warp Warning Blocks (Page 2)
   // ==========================================================================
-  function svgStep1TopPlate(L, W, t) {
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <marker id="arrG1" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
-        </marker>
-      </defs>
-      <!-- Level workbench supports -->
-      <rect x="38" y="144" width="284" height="10" rx="2" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"/>
-      <rect x="64" y="128" width="24" height="16" fill="#cbd5e1" stroke="#334155" stroke-width="1.4"/>
-      <rect x="168" y="128" width="24" height="16" fill="#cbd5e1" stroke="#334155" stroke-width="1.4"/>
-      <rect x="272" y="128" width="24" height="16" fill="#cbd5e1" stroke="#334155" stroke-width="1.4"/>
-      <!-- Upside-down Top Plate (isometric slab) -->
-      <polygon points="56,92 262,72 308,108 102,128" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
-      <polygon points="56,92 102,128 102,135 56,99" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.6"/>
-      <polygon points="102,128 308,108 308,115 102,135" fill="#94a3b8" stroke="#0f172a" stroke-width="1.6"/>
-      <!-- Slot cutouts visible on underside -->
-      <line x1="115" y1="98" x2="255" y2="84" stroke="#475569" stroke-width="1.4" stroke-dasharray="10 8"/>
-      <line x1="138" y1="114" x2="278" y2="100" stroke="#475569" stroke-width="1.4" stroke-dasharray="10 8"/>
-      <!-- Flip arrow & Spirit level icon -->
-      <path d="M214 38 C196 38, 190 54, 200 66" fill="none" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG1)"/>
-      <rect x="242" y="16" width="84" height="18" rx="4" fill="#fef3c7" stroke="#b45309" stroke-width="1.4"/>
-      <circle cx="284" cy="25" r="4" fill="#16a34a"/>
-      <text x="284" y="47" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f172a">LIBELA ≤ 0.5 mm</text>
-      <!-- Labels -->
-      <circle cx="26" cy="26" r="11" fill="#042826"/>
-      <text x="26" y="30" font-size="10.5" font-weight="800" text-anchor="middle" fill="#f3d98b">1</text>
-      <text x="42" y="30" font-size="9.5" font-weight="700" fill="#0f172a">TOP PLATE (${L}×${W}×${t})</text>
-      <text x="180" y="174" font-size="9.2" font-weight="700" text-anchor="middle" fill="#475569">GORNJA PLOČA OKRENUTA NAOPAKO (LICEM PREMA DOLJE)</text>
+  const WARNING_LANGS = [
+    {
+      lang: 'Hrvatski',
+      head: 'UPOZORENJE',
+      lead: 'Teški čelični dijelovi mogu uzrokovati ozbiljne ozljede pri rukovanju. Nepravilno zavarivanje može trajno iskriviti radnu ploču.',
+      must: 'UVIJEK sastavljajte stol s najmanje 2 osobe i nosite punu zaštitnu opremu za zavarivanje (maska, rukavice, zaštitna obuća).',
+      sub: 'Za sprječavanje ozljeda i uvijanja stola:',
+      b1: 'Gornju ploču položite naopako na potpuno ravnu podlogu (≤ 0,5 mm).',
+      b2: 'NIKADA ne varite duge neprekidne varove odjednom — prvo točkasto heftajte simetrično i provjerite dijagonale (D1 = D2).',
+      b3: 'Zavarujte naizmjenično kratkim varovima (30–40 mm) sa suprotnih strana uz hlađenje.',
+    },
+    {
+      lang: 'English',
+      head: 'WARNING',
+      lead: 'Heavy steel plates can cause serious crushing injuries. Improper continuous welding can permanently warp the tabletop.',
+      must: 'ALWAYS assemble with at least 2 persons and wear full welding PPE (helmet, gloves, safety boots).',
+      sub: 'To prevent injury and tabletop warping:',
+      b1: 'Lay the Top Plate face-down on a dead-flat reference surface (≤ 0.5 mm).',
+      b2: 'NEVER weld long continuous seams first — tack-weld symmetrically and verify diagonals (D1 = D2).',
+      b3: 'Use alternating 30–40 mm skip welds on opposite sides, letting the steel cool between passes.',
+    },
+    {
+      lang: 'Deutsch',
+      head: 'ACHTUNG',
+      lead: 'Schwere Stahlplatten können schwere Quetschverletzungen verursachen. Falsches Durchschweißen verzieht die Tischplatte dauerhaft.',
+      must: 'IMMER mit mindestens 2 Personen montieren und vollständige Schweißschutzausrüstung (Helm, Handschuhe, Sicherheitsschuhe) tragen.',
+      sub: 'Zur Vermeidung von Verletzungen und Verzug:',
+      b1: 'Deckplatte kopfüber auf eine absolut ebene Unterlage (≤ 0,5 mm) legen.',
+      b2: 'NIEMALS sofort durchschweißen — zuerst symmetrisch heften und Diagonalen prüfen (D1 = D2).',
+      b3: 'Im Pilgerschritt mit 30–40 mm kurzen Nähten gegenüberliegend schweißen und abkühlen lassen.',
+    },
+    {
+      lang: 'Italiano',
+      head: 'AVVERTENZA',
+      lead: 'Le piastre in acciaio pesanti possono causare gravi lesioni. Una saldatura continua errata può deformare il piano.',
+      must: 'Assemblare SEMPRE in almeno 2 persone indossando DPI completi per saldatura (maschera, guanti, scarpe antinfortunistiche).',
+      sub: 'Per evitare lesioni e deformazioni del tavolo:',
+      b1: 'Posizionare la piastra superiore capovolta su una superficie perfettamente piana (≤ 0,5 mm).',
+      b2: 'MAI eseguire cordoni continui subito — puntare simmetricamente e verificare le diagonali (D1 = D2).',
+      b3: 'Saldare a tratti alternati di 30–40 mm sui lati opposti lasciando raffreddare.',
+    },
+    {
+      lang: 'Slovenščina',
+      head: 'OPOZORILO',
+      lead: 'Težke jeklene plošče lahko povzročijo hude poškodbe. Napačno neprekinjeno varjenje lahko trajno ukrivi delovno ploščo.',
+      must: 'VEDNO sestavljajte v najmanj 2 osebah in nosite popolno zaščitno opremo za varjenje.',
+      sub: 'Za preprečevanje poškodb in krivljenja mize:',
+      b1: 'Zgornjo ploščo položite obrnjeno navzdol na popolnoma ravno podlago (≤ 0,5 mm).',
+      b2: 'NIKOLI ne varite dolgih zvarov naenkrat — najprej simetrično pripnite in preverite diagonali (D1 = D2).',
+      b3: 'Varite izmenično s kratkimi zvari (30–40 mm) na nasprotnih straneh.',
+    },
+    {
+      lang: 'Srpski',
+      head: 'UPOZORENJE',
+      lead: 'Teške čelične ploče mogu izazvati ozbiljne povrede. Nepravilno neprekidno zavarivanje može trajno iskriviti ploču stola.',
+      must: 'UVEK sastavljajte sa najmanje 2 osobe uz punu zaštitnu opremu za zavarivanje (maska, rukavice, zaštitna obuća).',
+      sub: 'Za sprečavanje povreda i uvijanja stola:',
+      b1: 'Gornju ploču položite licem nadole na potpuno ravnu podlogu (≤ 0,5 mm).',
+      b2: 'NIKADA ne varite pune šavove odmah — prvo simetrično heftajte i proverite dijagonale (D1 = D2).',
+      b3: 'Zavarujte naizmenično kratkim varovima (30–40 mm) sa suprotnih strana.',
+    },
+    {
+      lang: 'Français',
+      head: 'ATTENTION',
+      lead: 'Les plaques d’acier lourdes peuvent causer des blessures graves. Une soudure continue peut déformer le plateau.',
+      must: 'TOUJOURS assembler à 2 personnes minimum avec équipement complet de soudage (masque, gants, chaussures de sécurité).',
+      sub: 'Pour éviter blessures et déformation :',
+      b1: 'Poser le plateau face vers le bas sur un support parfaitement plan (≤ 0,5 mm).',
+      b2: 'NE JAMAIS souder en continu d’emblée — pointer symétriquement et contrôler les diagonales (D1 = D2).',
+      b3: 'Souder par cordons alternés de 30–40 mm sur côtés opposés en laissant refroidir.',
+    },
+    {
+      lang: 'Español',
+      head: 'ADVERTENCIA',
+      lead: 'Las placas de acero pesadas pueden provocar lesiones graves. La soldadura continua incorrecta puede deformar la mesa.',
+      must: 'Montar SIEMPRE entre al menos 2 personas usando EPI completo de soldadura (careta, guantes, calzado de seguridad).',
+      sub: 'Para evitar lesiones y deformaciones:',
+      b1: 'Colocar la placa superior boca abajo sobre una superficie totalmente plana (≤ 0,5 mm).',
+      b2: 'NUNCA soldar cordones continuos al principio — puntear simétricamente y medir diagonales (D1 = D2).',
+      b3: 'Soldar en tramos alternos de 30–40 mm en lados opuestos dejando enfriar.',
+    },
+    {
+      lang: 'Polski',
+      head: 'OSTRZEŻENIE',
+      lead: 'Ciężkie płyty stalowe mogą spowodować poważne obrażenia. Ciągłe spawanie może trwale odkształcić blat.',
+      must: 'ZAWSZE montować w co najmniej 2 osoby w pełnej odzieży spawalniczej (przyłbica, rękawice, obuwie ochronne).',
+      sub: 'Aby uniknąć obrażeń i odkształceń:',
+      b1: 'Położyć płytę górną spodem do góry na idealnie płaskim podłożu (≤ 0,5 mm).',
+      b2: 'NIGDY nie spawać długich spoin od razu — najpierw sczepić symetrycznie i sprawdzić przekątne (D1 = D2).',
+      b3: 'Spawać naprzemiennie krótkimi odcinkami 30–40 mm po przeciwnych stronach.',
+    },
+    {
+      lang: 'Česky',
+      head: 'UPOZORNĚNÍ',
+      lead: 'Těžké ocelové desky mohou způsobit vážná zranění. Nesprávné souvislé svařování může trvale zkroutit desku stolu.',
+      must: 'VŽDY sestavujte alespoň ve 2 osobách s kompletními ochrannými pomůckami pro svařování.',
+      sub: 'Pro zabránění zranění a deformaci:',
+      b1: 'Horní desku položte lícem dolů na dokonale rovnou podložku (≤ 0,5 mm).',
+      b2: 'NIKDY nesvařujte dlouhé svary najednou — nejprve symetricky nabodujte a zkontrolujte úhlopříčky (D1 = D2).',
+      b3: 'Svařujte střídavě krátkými svary 30–40 mm na protilehlých stranách.',
+    },
+    {
+      lang: 'Magyar',
+      head: 'FIGYELEM',
+      lead: 'A nehéz acéllemezek súlyos sérülést okozhatnak. A helytelen folyamatos hegesztés elvetemítheti az asztallapot.',
+      must: 'MINDIG legalább 2 fővel szerelje össze, teljes hegesztő védőfelszerelésben (pajzs, kesztyű, munkavédelmi cipő).',
+      sub: 'A sérülések és vetemedés elkerülésére:',
+      b1: 'Helyezze a felső lapot fejjel lefelé teljesen sík felületre (≤ 0,5 mm).',
+      b2: 'SOHA ne hegesszen hosszú folyamatos varratot elsőre — először szimmetrikusan fűzze össze és mérje az átlókat (D1 = D2).',
+      b3: 'Felváltva, 30–40 mm-es szakaszos varratokkal hegesszen az ellentétes oldalakon.',
+    },
+    {
+      lang: 'Nederlands',
+      head: 'WAARSCHUWING',
+      lead: 'Zware stalen platen kunnen ernstig letsel veroorzaken. Onjuist doorlassen kan het tafelblad blijvend kromtrekken.',
+      must: 'ALTIJD met minimaal 2 personen monteren en volledige lasbescherming dragen (lashelm, handschoenen, veiligheidsschoenen).',
+      sub: 'Om letsel en kromtrekken te voorkomen:',
+      b1: 'Leg het bovenblad ondersteboven op een volledig vlakke ondergrond (≤ 0,5 mm).',
+      b2: 'NOOIT direct volledig doorlassen — eerst symmetrisch hechten en diagonalen meten (D1 = D2).',
+      b3: 'Las afwisselend korte rupsen van 30–40 mm aan tegenoverliggende zijden.',
+    },
+  ];
+
+  // ==========================================================================
+  // Pure Monochrome B&W Vector Line-Art SVG Illustrations
+  // ==========================================================================
+
+  /** Page 1 Cover Hero Isometric Welding Table (scales cleanly for legs/no-legs & middle legs) */
+  function svgCoverTable(d, cfg) {
+    const hasLegs = !!d.enableLegs;
+    const legPairs = d.activeLegPairs || 2;
+    const hasMidLegs = hasLegs && legPairs >= 3;
+
+    // Top plate isometric diamond/parallelogram
+    // Back-left (70, 145), Back-right (400, 92), Front-right (525, 140), Front-left (195, 193)
+    // Skirt depth dy = 38
+    let holeDots = '';
+    const cols = 10;
+    const rows = 5;
+    for (let r = 0; r < rows; r++) {
+      const v = (r + 0.65) / (rows + 0.3);
+      for (let c = 0; c < cols; c++) {
+        const u = (c + 0.55) / (cols + 0.1);
+        const x = 70 + u * (400 - 70) + v * (195 - 70);
+        const y = 145 + u * (92 - 145) + v * (193 - 145);
+        holeDots += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="3.4" ry="1.8" fill="#fff" stroke="#000" stroke-width="1"/>`;
+      }
+    }
+    // Side skirt holes (front-long & front-short)
+    let skirtDots = '';
+    if (cfg.enableSkirtHoles) {
+      for (let c = 0; c < cols; c++) {
+        const u = (c + 0.55) / (cols + 0.1);
+        const x = 195 + u * (525 - 195);
+        const y = 193 + u * (140 - 193);
+        skirtDots += `<ellipse cx="${x.toFixed(1)}" cy="${(y + 13).toFixed(1)}" rx="2.3" ry="2.6" fill="#fff" stroke="#000" stroke-width="0.9"/>`;
+        skirtDots += `<ellipse cx="${x.toFixed(1)}" cy="${(y + 26).toFixed(1)}" rx="2.3" ry="2.6" fill="#fff" stroke="#000" stroke-width="0.9"/>`;
+      }
+      for (let r = 0; r < 4; r++) {
+        const v = (r + 0.6) / 4.2;
+        const x = 70 + v * (195 - 70);
+        const y = 145 + v * (193 - 145);
+        skirtDots += `<ellipse cx="${x.toFixed(1)}" cy="${(y + 13).toFixed(1)}" rx="2.1" ry="2.6" fill="#fff" stroke="#000" stroke-width="0.9"/>`;
+        skirtDots += `<ellipse cx="${x.toFixed(1)}" cy="${(y + 26).toFixed(1)}" rx="2.1" ry="2.6" fill="#fff" stroke="#000" stroke-width="0.9"/>`;
+      }
+    }
+
+    // Legs in crisp monochrome line art
+    const drawLeg = (x, yTop, h) => {
+      const yBot = yTop + h;
+      const w = 13;
+      return `
+        <polygon points="${x - w / 2},${yTop} ${x},${yTop + 4} ${x},${yBot + 4} ${x - w / 2},${yBot}" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+        <polygon points="${x},${yTop + 4} ${x + w / 2},${yTop} ${x + w / 2},${yBot} ${x},${yBot + 4}" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+        <ellipse cx="${x}" cy="${yBot + 10}" rx="10" ry="4" fill="#fff" stroke="#000" stroke-width="1.4"/>
+        <line x1="${x}" y1="${yBot + 4}" x2="${x}" y2="${yBot + 10}" stroke="#000" stroke-width="2"/>
+      `;
+    };
+
+    let legsSvg = '';
+    if (hasLegs) {
+      // Back-left, Back-right (behind skirt), optional Mid-back, Mid-front, Front-left, Front-right
+      legsSvg += drawLeg(92, 192, 118);
+      legsSvg += drawLeg(398, 160, 96);
+      if (hasMidLegs) {
+        legsSvg += drawLeg(358, 200, 124);
+      }
+      legsSvg += drawLeg(204, 224, 134);
+      legsSvg += drawLeg(506, 176, 126);
+    }
+
+    return `<svg viewBox="0 0 600 390" class="cover-svg" xmlns="http://www.w3.org/2000/svg">
+      ${legsSvg}
+      <!-- Left short skirt -->
+      <polygon points="70,145 195,193 195,233 70,185" fill="#fff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
+      <!-- Front long skirt -->
+      <polygon points="195,193 525,140 525,180 195,233" fill="#fff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
+      <!-- Top plate face -->
+      <polygon points="70,145 400,92 525,140 195,193" fill="#fff" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
+      <!-- Inner top edge thickness seam -->
+      <polyline points="70,151 195,199 525,146" fill="none" stroke="#000" stroke-width="1"/>
+      ${holeDots}
+      ${skirtDots}
     </svg>`;
   }
 
-  function svgStep2RibGrid(nLong, nShort) {
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <marker id="arrG2" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
-        </marker>
-      </defs>
-      <!-- Base upside-down top plate -->
-      <polygon points="44,124 256,102 316,144 104,166" fill="#f1f5f9" stroke="#334155" stroke-width="1.6"/>
-      <!-- Egg-crate rib assembly hovering & dropping down -->
-      <g transform="translate(0,-24)">
-        <!-- Long ribs -->
-        <polygon points="72,96 244,78 244,104 72,122" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.8"/>
-        <polygon points="104,118 276,100 276,126 104,144" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.8"/>
-        <!-- Short ribs interlocking -->
-        <polygon points="106,92 146,120 146,144 106,116" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
-        <polygon points="164,86 204,114 204,138 164,110" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
-        <polygon points="222,80 262,108 262,132 222,104" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
-        <!-- Center-outward tack weld stars (orange) -->
-        <circle cx="182" cy="100" r="5" fill="#ea580c" stroke="#fff" stroke-width="1.2"/>
-        <circle cx="124" cy="106" r="4.5" fill="#ea580c" stroke="#fff" stroke-width="1.2"/>
-        <circle cx="240" cy="94" r="4.5" fill="#ea580c" stroke="#fff" stroke-width="1.2"/>
-        <text x="182" y="103" font-size="8" font-weight="800" text-anchor="middle" fill="#fff">1</text>
-        <text x="124" y="109" font-size="7.5" font-weight="800" text-anchor="middle" fill="#fff">2</text>
-        <text x="240" y="97" font-size="7.5" font-weight="800" text-anchor="middle" fill="#fff">3</text>
+  /** Page 2 Top Safety Pictograms (4 crisp icons like Reference Page 2) */
+  function svgWarningPictograms() {
+    return `<div class="warn-icons-row">
+      <!-- 1. Warning Triangle -->
+      <svg viewBox="0 0 90 80" class="warn-ico"><polygon points="45,8 84,72 6,72" fill="#fff" stroke="#000" stroke-width="3.5" stroke-linejoin="round"/><rect x="42.5" y="29" width="5" height="23" rx="2" fill="#000"/><circle cx="45" cy="61" r="3.4" fill="#000"/></svg>
+      <!-- 2. Heavy Steel 2-Person Lift -->
+      <svg viewBox="0 0 110 80" class="warn-ico">
+        <rect x="6" y="6" width="98" height="68" fill="#fff" stroke="#000" stroke-width="2"/>
+        <circle cx="28" cy="24" r="7" fill="#fff" stroke="#000" stroke-width="2.2"/>
+        <path d="M18,64 L18,41 Q18,34 28,34 L38,38 L38,44 L31,42 L31,64" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+        <circle cx="82" cy="24" r="7" fill="#fff" stroke="#000" stroke-width="2.2"/>
+        <path d="M92,64 L92,41 Q92,34 82,34 L72,38 L72,44 L79,42 L79,64" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+        <rect x="35" y="40" width="40" height="8" fill="#fff" stroke="#000" stroke-width="2.2"/>
+        <text x="55" y="28" font-size="11" font-weight="900" text-anchor="middle" fill="#000">kg</text>
+      </svg>
+      <!-- 3. Welding Helmet & PPE -->
+      <svg viewBox="0 0 90 80" class="warn-ico">
+        <rect x="6" y="6" width="78" height="68" fill="#fff" stroke="#000" stroke-width="2"/>
+        <path d="M25,22 Q45,10 65,22 L68,54 Q45,68 22,54 Z" fill="#fff" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
+        <rect x="30" y="28" width="30" height="14" rx="2" fill="#000"/>
+        <line x1="34" y1="35" x2="56" y2="35" stroke="#fff" stroke-width="1.5"/>
+        <path d="M28,58 L62,58" stroke="#000" stroke-width="2"/>
+      </svg>
+      <!-- 4. Anti-Warp No Continuous Weld -->
+      <svg viewBox="0 0 90 80" class="warn-ico">
+        <circle cx="45" cy="40" r="32" fill="#fff" stroke="#000" stroke-width="3.2"/>
+        <path d="M22,45 Q45,28 68,45" fill="none" stroke="#000" stroke-width="3.2"/>
+        <path d="M22,51 Q45,34 68,51" fill="none" stroke="#000" stroke-width="1.8"/>
+        <line x1="22" y1="18" x2="68" y2="62" stroke="#000" stroke-width="3.4"/>
+      </svg>
+    </div>`;
+  }
+
+  /** Page 3 Visual Pre-Assembly Pictogram Panels (exact Reference Pages 5–6 look!) */
+  function svgPreAssemblyPage(d) {
+    return `
+      <!-- Panel 1: Required Workshop Tools -->
+      <div class="picto-box">
+        <svg viewBox="0 0 640 165" class="picto-svg" xmlns="http://www.w3.org/2000/svg">
+          <!-- Friendly technician silhouette on left pointing to tool bubble -->
+          <g transform="translate(18,22)">
+            <path d="M28,28 C28,12 52,12 52,28 L52,38 L78,48 L74,58 L54,52 L54,116 L18,116 L18,52 L6,40 L16,32 L26,40 Z" fill="#fff" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
+            <circle cx="38" cy="24" r="1.8" fill="#000"/>
+            <circle cx="45" cy="24" r="1.8" fill="#000"/>
+            <path d="M37,31 Q42,35 47,30" fill="none" stroke="#000" stroke-width="1.8"/>
+          </g>
+          <!-- Speech bubble frame around tools -->
+          <path d="M128,14 L622,14 Q632,14 632,24 L632,142 Q632,152 622,152 L128,152 Q118,152 118,142 L118,74 L98,64 L118,54 L118,24 Q118,14 128,14 Z" fill="#fff" stroke="#000" stroke-width="2"/>
+
+          <!-- Tool 1: MIG/TIG Welder -->
+          <g transform="translate(142,34)">
+            <rect x="0" y="14" width="58" height="44" rx="4" fill="#fff" stroke="#000" stroke-width="2"/>
+            <rect x="8" y="22" width="22" height="12" fill="#fff" stroke="#000" stroke-width="1.5"/>
+            <circle cx="44" cy="28" r="5" fill="#fff" stroke="#000" stroke-width="1.5"/>
+            <circle cx="44" cy="44" r="5" fill="#fff" stroke="#000" stroke-width="1.5"/>
+            <path d="M58,46 C72,46 72,22 82,22 L92,32" fill="none" stroke="#000" stroke-width="2"/>
+            <line x1="88" y1="36" x2="96" y2="42" stroke="#000" stroke-width="1.6"/>
+            <text x="34" y="84" font-size="11" font-weight="800" text-anchor="middle">MIG / TIG</text>
+          </g>
+
+          <!-- Tool 2: Rubber Mallet -->
+          <g transform="translate(262,28)">
+            <rect x="0" y="6" width="38" height="20" rx="3" fill="#000"/>
+            <rect x="15" y="26" width="8" height="48" rx="2" fill="#fff" stroke="#000" stroke-width="2"/>
+            <text x="19" y="92" font-size="11" font-weight="800" text-anchor="middle">MALLET</text>
+          </g>
+
+          <!-- Tool 3: 90° Square + Spirit Level -->
+          <g transform="translate(328,28)">
+            <path d="M6,6 L6,72 L58,72 L58,60 L18,60 L18,6 Z" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+            <text x="38" y="45" font-size="12" font-weight="900">90°</text>
+            <text x="32" y="92" font-size="11" font-weight="800" text-anchor="middle">90° / LEVEL</text>
+          </g>
+
+          <!-- Tool 4: F-Clamp (4x) -->
+          <g transform="translate(412,26)">
+            <rect x="14" y="8" width="6" height="66" fill="#fff" stroke="#000" stroke-width="2"/>
+            <rect x="14" y="8" width="32" height="8" fill="#fff" stroke="#000" stroke-width="2"/>
+            <rect x="14" y="42" width="28" height="8" fill="#fff" stroke="#000" stroke-width="2"/>
+            <line x1="38" y1="30" x2="38" y2="66" stroke="#000" stroke-width="2"/>
+            <rect x="33" y="62" width="10" height="14" rx="2" fill="#000"/>
+            <text x="26" y="94" font-size="11" font-weight="800" text-anchor="middle">4× CLAMP</text>
+          </g>
+
+          <!-- Tool 5: Angle Grinder -->
+          <g transform="translate(486,34)">
+            <rect x="12" y="18" width="54" height="18" rx="4" fill="#fff" stroke="#000" stroke-width="2"/>
+            <rect x="4" y="14" width="16" height="24" rx="2" fill="#fff" stroke="#000" stroke-width="2"/>
+            <ellipse cx="12" cy="48" rx="20" ry="7" fill="#fff" stroke="#000" stroke-width="2"/>
+            <ellipse cx="12" cy="48" rx="6" ry="2.2" fill="#000"/>
+            <text x="34" y="84" font-size="11" font-weight="800" text-anchor="middle">GRINDER</text>
+          </g>
+
+          <!-- Tool 6: Tape Measure (D1=D2) -->
+          <g transform="translate(566,34)">
+            <rect x="4" y="14" width="38" height="34" rx="6" fill="#fff" stroke="#000" stroke-width="2"/>
+            <circle cx="23" cy="31" r="9" fill="#fff" stroke="#000" stroke-width="1.6"/>
+            <line x1="42" y1="42" x2="56" y2="42" stroke="#000" stroke-width="2.4"/>
+            <text x="26" y="84" font-size="11" font-weight="800" text-anchor="middle">D1 = D2</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Panel 2: 2-Person Handling + Flat Reference Surface -->
+      <div class="picto-box">
+        <svg viewBox="0 0 640 160" class="picto-svg" xmlns="http://www.w3.org/2000/svg">
+          <!-- LEFT: BAD (1 person alone / crooked floor) -->
+          <g transform="translate(30,16)">
+            <circle cx="72" cy="24" r="11" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <circle cx="68" cy="22" r="1.5" fill="#000"/><circle cx="75" cy="22" r="1.5" fill="#000"/>
+            <path d="M67,29 Q72,26 77,29" fill="none" stroke="#000" stroke-width="1.6"/>
+            <path d="M58,38 L86,38 L92,98 L54,98 Z" fill="#fff" stroke="#000" stroke-width="2.2" stroke-linejoin="round"/>
+            <!-- Heavy plate on uneven pebbles -->
+            <polygon points="18,98 184,82 204,96 38,112" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <polygon points="32,118 42,112 46,120" fill="#fff" stroke="#000" stroke-width="1.5"/>
+            <polygon points="145,108 158,100 162,110" fill="#fff" stroke="#000" stroke-width="1.5"/>
+            <!-- Big Cross Out -->
+            <line x1="20" y1="18" x2="195" y2="122" stroke="#000" stroke-width="4.5"/>
+            <line x1="195" y1="18" x2="20" y2="122" stroke="#000" stroke-width="4.5"/>
+          </g>
+
+          <!-- RIGHT: GOOD (2 persons + dead-flat supports + level) -->
+          <g transform="translate(335,16)">
+            <!-- Person A -->
+            <circle cx="42" cy="24" r="11" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <circle cx="40" cy="22" r="1.5" fill="#000"/><circle cx="46" cy="22" r="1.5" fill="#000"/>
+            <path d="M39,28 Q43,32 47,28" fill="none" stroke="#000" stroke-width="1.6"/>
+            <path d="M28,38 L56,38 L60,96 L24,96 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <!-- Person B -->
+            <circle cx="222" cy="24" r="11" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <circle cx="218" cy="22" r="1.5" fill="#000"/><circle cx="224" cy="22" r="1.5" fill="#000"/>
+            <path d="M217,28 Q221,32 225,28" fill="none" stroke="#000" stroke-width="1.6"/>
+            <path d="M208,38 L236,38 L240,96 L204,96 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <!-- Dead-flat steel beam supports + Top Plate -->
+            <rect x="64" y="96" width="136" height="10" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <rect x="74" y="106" width="16" height="22" fill="#fff" stroke="#000" stroke-width="2"/>
+            <rect x="174" y="106" width="16" height="22" fill="#fff" stroke="#000" stroke-width="2"/>
+            <!-- Spirit level on top -->
+            <rect x="106" y="84" width="52" height="11" rx="2" fill="#fff" stroke="#000" stroke-width="1.8"/>
+            <circle cx="132" cy="89.5" r="3" fill="#000"/>
+            <text x="132" y="75" font-size="11" font-weight="900" text-anchor="middle">≤ 0.5 mm</text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- Panel 3: Anti-Warp Welding Rule + Contact Dalmafence Support -->
+      <div class="picto-box">
+        <svg viewBox="0 0 640 160" class="picto-svg" xmlns="http://www.w3.org/2000/svg">
+          <!-- LEFT: NO continuous weld (warped plate!) -->
+          <g transform="translate(26,18)">
+            <path d="M12,78 Q92,48 172,78 L172,92 Q92,62 12,92 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <path d="M24,70 Q92,46 160,70" fill="none" stroke="#000" stroke-width="4"/>
+            <line x1="20" y1="20" x2="165" y2="112" stroke="#000" stroke-width="4.5"/>
+            <line x1="165" y1="20" x2="20" y2="112" stroke="#000" stroke-width="4.5"/>
+            <text x="92" y="128" font-size="10.5" font-weight="800" text-anchor="middle">NO FULL SEAM</text>
+          </g>
+
+          <!-- MIDDLE: YES balanced 30-40mm skip welds -->
+          <g transform="translate(226,18)">
+            <rect x="10" y="66" width="170" height="16" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <line x1="22" y1="62" x2="48" y2="62" stroke="#000" stroke-width="4"/>
+            <line x1="82" y1="62" x2="108" y2="62" stroke="#000" stroke-width="4"/>
+            <line x1="142" y1="62" x2="168" y2="62" stroke="#000" stroke-width="4"/>
+            <text x="35" y="54" font-size="10.5" font-weight="900" text-anchor="middle">2</text>
+            <text x="95" y="54" font-size="10.5" font-weight="900" text-anchor="middle">1</text>
+            <text x="155" y="54" font-size="10.5" font-weight="900" text-anchor="middle">3</text>
+            <text x="95" y="106" font-size="10.5" font-weight="800" text-anchor="middle">30–40 mm SKIP WELD</text>
+            <text x="95" y="124" font-size="9.5" font-weight="700" text-anchor="middle">1 → 2 → 3 (COOL)</text>
+          </g>
+
+          <!-- Vertical divider -->
+          <line x1="428" y1="16" x2="428" y2="144" stroke="#000" stroke-width="1.2" stroke-dasharray="5 4"/>
+
+          <!-- RIGHT: Need Help? Contact Dalmafence -->
+          <g transform="translate(448,22)">
+            <circle cx="34" cy="24" r="11" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <path d="M22,38 L46,38 L48,96 L20,96 Z" fill="#fff" stroke="#000" stroke-width="2.2"/>
+            <circle cx="62" cy="18" r="12" fill="#fff" stroke="#000" stroke-width="2"/>
+            <text x="62" y="23" font-size="15" font-weight="900" text-anchor="middle">?</text>
+            <rect x="88" y="24" width="90" height="32" fill="#000"/>
+            <text x="133" y="44" font-size="12" font-weight="900" text-anchor="middle" fill="#fff" letter-spacing="1">DALMAFENCE</text>
+            <text x="133" y="74" font-size="9.5" font-weight="700" text-anchor="middle">dalmafence@gmail.com</text>
+            <text x="133" y="90" font-size="9.5" font-weight="700" text-anchor="middle">dalmafence.com</text>
+          </g>
+        </svg>
+      </div>
+    `;
+  }
+
+  /** Crisp monochrome SVG thumbnail for Page 4 Dashed Kit Inventory */
+  function svgPartThumb(part) {
+    const id = part.id || '';
+    if (id === 'top') {
+      return `<svg viewBox="0 0 110 70" class="part-thumb"><polygon points="10,24 72,10 100,44 38,58" fill="#fff" stroke="#000" stroke-width="1.8"/><circle cx="38" cy="30" r="2" fill="#000"/><circle cx="54" cy="26" r="2" fill="#000"/><circle cx="70" cy="22" r="2" fill="#000"/><circle cx="48" cy="42" r="2" fill="#000"/><circle cx="64" cy="38" r="2" fill="#000"/><circle cx="80" cy="34" r="2" fill="#000"/></svg>`;
+    }
+    if (id === 'long' || id === 'short') {
+      return `<svg viewBox="0 0 110 70" class="part-thumb"><rect x="10" y="22" width="90" height="26" fill="#fff" stroke="#000" stroke-width="1.8"/><rect x="24" y="17" width="12" height="5" fill="#fff" stroke="#000" stroke-width="1.4"/><rect x="74" y="17" width="12" height="5" fill="#fff" stroke="#000" stroke-width="1.4"/><circle cx="28" cy="35" r="2.2" fill="#fff" stroke="#000" stroke-width="1.2"/><circle cx="55" cy="35" r="2.2" fill="#fff" stroke="#000" stroke-width="1.2"/><circle cx="82" cy="35" r="2.2" fill="#fff" stroke="#000" stroke-width="1.2"/></svg>`;
+    }
+    if (id === 'long_rib' || id === 'short_rib') {
+      return `<svg viewBox="0 0 110 70" class="part-thumb"><path d="M10,24 L36,24 L36,38 L42,38 L42,24 L68,24 L68,38 L74,38 L74,24 L100,24 L100,50 L10,50 Z" fill="#fff" stroke="#000" stroke-width="1.8"/></svg>`;
+    }
+    if (id === 'leg_plate') {
+      return `<svg viewBox="0 0 110 70" class="part-thumb"><rect x="28" y="10" width="54" height="50" fill="#fff" stroke="#000" stroke-width="1.8"/><rect x="42" y="22" width="26" height="26" rx="2" fill="#fff" stroke="#000" stroke-width="1.6" stroke-dasharray="4 2"/></svg>`;
+    }
+    if (id === 'leg_box_side' || id === 'leg_box_bridge') {
+      return `<svg viewBox="0 0 110 70" class="part-thumb"><rect x="22" y="14" width="66" height="42" fill="#fff" stroke="#000" stroke-width="1.8"/><rect x="36" y="24" width="38" height="22" rx="6" fill="#fff" stroke="#000" stroke-width="1.4"/></svg>`;
+    }
+    if (id === 'leg_foot_plate') {
+      return `<svg viewBox="0 0 110 70" class="part-thumb"><rect x="33" y="13" width="44" height="44" rx="5" fill="#fff" stroke="#000" stroke-width="1.8"/><circle cx="55" cy="35" r="9" fill="#fff" stroke="#000" stroke-width="1.6"/></svg>`;
+    }
+    if (id === 'castor_bracket' || id === 'castor_gusset') {
+      return `<svg viewBox="0 0 110 70" class="part-thumb"><polygon points="22,54 22,16 88,54" fill="#fff" stroke="#000" stroke-width="1.8"/><circle cx="42" cy="42" r="5" fill="#fff" stroke="#000" stroke-width="1.4"/></svg>`;
+    }
+    return `<svg viewBox="0 0 110 70" class="part-thumb"><rect x="22" y="16" width="66" height="38" fill="#fff" stroke="#000" stroke-width="1.8"/><circle cx="40" cy="35" r="3" fill="#fff" stroke="#000" stroke-width="1.3"/><circle cx="70" cy="35" r="3" fill="#fff" stroke="#000" stroke-width="1.3"/></svg>`;
+  }
+
+  // ---- Step Illustrations (Pure Black & White Isometric + Circular Zoom Callouts) ----
+
+  function svgStep1UpsideDown(d) {
+    return `<svg viewBox="0 0 560 240" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Flat reference sawhorses / beam supports -->
+      <polygon points="54,194 468,144 504,166 90,216" fill="#fff" stroke="#000" stroke-width="1.4" stroke-dasharray="6 4"/>
+      <rect x="86" y="182" width="28" height="24" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="256" y="162" width="28" height="24" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="424" y="142" width="28" height="24" fill="#fff" stroke="#000" stroke-width="1.8"/>
+
+      <!-- Upside-down Top Plate -->
+      <polygon points="62,130 398,86 496,134 160,178" fill="#fff" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="62,130 160,178 160,188 62,140" fill="#fff" stroke="#000" stroke-width="2"/>
+      <polygon points="160,178 496,134 496,144 160,188" fill="#fff" stroke="#000" stroke-width="2"/>
+      <!-- Underside slot grid dashed -->
+      <line x1="144" y1="138" x2="412" y2="103" stroke="#000" stroke-width="1.1" stroke-dasharray="10 8"/>
+      <line x1="194" y1="158" x2="462" y2="123" stroke="#000" stroke-width="1.1" stroke-dasharray="10 8"/>
+
+      <!-- Heavy Flip Arrow -->
+      <path d="M168,54 C142,54 134,76 146,96" fill="none" stroke="#000" stroke-width="6"/>
+      <polygon points="134,94 156,106 154,82" fill="#000"/>
+      <text x="184" y="64" font-size="13" font-weight="900">180°</text>
+
+      <!-- Circular Zoom Callout: Spirit Level <= 0.5 mm -->
+      <path d="M358,108 L402,68" fill="none" stroke="#000" stroke-width="1.5"/>
+      <circle cx="456" cy="54" r="46" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="420" y="42" width="72" height="16" rx="2" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="448" y="42" width="16" height="16" fill="#fff" stroke="#000" stroke-width="1.4"/>
+      <circle cx="456" cy="50" r="3.5" fill="#000"/>
+      <text x="456" y="77" font-size="11" font-weight="900" text-anchor="middle">≤ 0.5 mm</text>
+
+      <!-- Part tag box -->
+      <rect x="22" y="20" width="108" height="24" fill="#fff" stroke="#000" stroke-width="1.6"/>
+      <text x="76" y="36" font-size="11" font-weight="900" text-anchor="middle">1 TOP PLATE</text>
+      <text x="76" y="58" font-size="10.5" font-weight="700" text-anchor="middle">${d.L} × ${d.W} × ${d.t} mm</text>
+    </svg>`;
+  }
+
+  function svgStep2RibGrid(d, nLong, nShort) {
+    return `<svg viewBox="0 0 560 250" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Base upside-down Top Plate -->
+      <polygon points="48,176 376,132 486,184 158,228" fill="#fff" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+      <!-- Hovering egg-crate ribs dropping down -->
+      <g transform="translate(0,-34)">
+        <polygon points="104,132 346,100 346,134 104,166" fill="#fff" stroke="#000" stroke-width="2"/>
+        <polygon points="154,158 396,126 396,160 154,192" fill="#fff" stroke="#000" stroke-width="2"/>
+        <polygon points="152,126 208,154 208,186 152,158" fill="#fff" stroke="#000" stroke-width="2"/>
+        <polygon points="234,115 290,143 290,175 234,147" fill="#fff" stroke="#000" stroke-width="2"/>
+        <polygon points="316,104 372,132 372,164 316,136" fill="#fff" stroke="#000" stroke-width="2"/>
+        <!-- Center-outward tack dots 1, 2, 3 -->
+        <circle cx="262" cy="144" r="9" fill="#000"/><text x="262" y="148" font-size="10.5" font-weight="900" text-anchor="middle" fill="#fff">1</text>
+        <circle cx="180" cy="155" r="8.5" fill="#000"/><text x="180" y="159" font-size="10" font-weight="900" text-anchor="middle" fill="#fff">2</text>
+        <circle cx="344" cy="133" r="8.5" fill="#000"/><text x="344" y="137" font-size="10" font-weight="900" text-anchor="middle" fill="#fff">3</text>
       </g>
-      <!-- Drop-in arrows -->
-      <line x1="115" y1="114" x2="115" y2="136" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG2)"/>
-      <line x1="235" y1="102" x2="235" y2="124" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG2)"/>
-      <!-- Callouts -->
-      <circle cx="48" cy="30" r="11" fill="#042826"/><text x="48" y="34" font-size="10.5" font-weight="800" text-anchor="middle" fill="#f3d98b">4</text>
-      <text x="64" y="34" font-size="10" font-weight="700" fill="#0f172a">DUGA REBRA ×${nLong}</text>
-      <circle cx="194" cy="30" r="11" fill="#042826"/><text x="194" y="34" font-size="10.5" font-weight="800" text-anchor="middle" fill="#f3d98b">5</text>
-      <text x="210" y="34" font-size="10" font-weight="700" fill="#0f172a">KRATKA REBRA ×${nShort}</text>
-      <text x="180" y="180" font-size="10" font-weight="700" text-anchor="middle" fill="#c2410c">SAMO HEFTATI (TOČKASTO) OD SREDINE PREMA RUBOVIMA!</text>
+      <!-- Heavy Black Insertion Arrows -->
+      <path d="M168,144 L168,170" stroke="#000" stroke-width="6"/><polygon points="156,166 180,166 168,184" fill="#000"/>
+      <path d="M342,120 L342,146" stroke="#000" stroke-width="6"/><polygon points="330,142 354,142 342,160" fill="#000"/>
+
+      <!-- Circular Zoom Callout: Recessed Tab + 45° Weld Chamfer -->
+      <path d="M388,128 L422,88" fill="none" stroke="#000" stroke-width="1.5"/>
+      <circle cx="476" cy="64" r="54" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <!-- Slot wall + chamfered recessed tab -->
+      <rect x="434" y="68" width="24" height="24" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="494" y="68" width="24" height="24" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <!-- Recessed tab with 45° bevels sitting -tabRecess below top surface -->
+      <polygon points="459,92 459,78 465,73 487,73 493,78 493,92" fill="#fff" stroke="#000" stroke-width="2"/>
+      <!-- Dashed flush plane line -->
+      <line x1="434" y1="68" x2="518" y2="68" stroke="#000" stroke-width="1.1" stroke-dasharray="4 3"/>
+      <text x="476" y="34" font-size="9.5" font-weight="900" text-anchor="middle">-${d.tabRecess || 2} mm</text>
+      <text x="476" y="48" font-size="9" font-weight="800" text-anchor="middle">45° CHAMFER</text>
+      <text x="476" y="106" font-size="9" font-weight="900" text-anchor="middle">WELD POCKET</text>
+
+      <!-- Qty Tags -->
+      <rect x="20" y="16" width="96" height="22" fill="#fff" stroke="#000" stroke-width="1.5"/>
+      <text x="68" y="31" font-size="10.5" font-weight="900" text-anchor="middle">4 RIB L • ${nLong}x</text>
+      <rect x="124" y="16" width="96" height="22" fill="#fff" stroke="#000" stroke-width="1.5"/>
+      <text x="172" y="31" font-size="10.5" font-weight="900" text-anchor="middle">5 RIB W • ${nShort}x</text>
     </svg>`;
   }
 
   function svgStep3Skirts() {
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <marker id="arrG3" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
-        </marker>
-      </defs>
-      <!-- Table outline top-down (upside down view) -->
-      <rect x="64" y="42" width="232" height="106" fill="#f8fafc" stroke="#0f172a" stroke-width="2.2"/>
-      <!-- Internal ribs dashed -->
-      <line x1="64" y1="95" x2="296" y2="95" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-      <line x1="122" y1="42" x2="122" y2="148" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-      <line x1="180" y1="42" x2="180" y2="148" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-      <line x1="238" y1="42" x2="238" y2="148" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 4"/>
-      <!-- Diagonal squareness measurement lines D1 = D2 -->
-      <line x1="68" y1="46" x2="292" y2="144" stroke="#0284c7" stroke-width="1.6" stroke-dasharray="5 3"/>
-      <line x1="68" y1="144" x2="292" y2="46" stroke="#0284c7" stroke-width="1.6" stroke-dasharray="5 3"/>
-      <rect x="138" y="84" width="84" height="22" rx="4" fill="#e0f2fe" stroke="#0284c7" stroke-width="1.3"/>
-      <text x="180" y="99" font-size="11" font-weight="800" text-anchor="middle" fill="#0369a1">D1 = D2 (±1mm)</text>
-      <!-- Outer skirt push arrows -->
-      <line x1="180" y1="18" x2="180" y2="38" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG3)"/>
-      <line x1="180" y1="172" x2="180" y2="152" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG3)"/>
-      <line x1="30" y1="95" x2="58" y2="95" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG3)"/>
-      <line x1="330" y1="95" x2="302" y2="95" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG3)"/>
+    return `<svg viewBox="0 0 560 250" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Upside-down table perimeter plan + diagonal check D1 = D2 -->
+      <rect x="92" y="58" width="276" height="134" fill="#fff" stroke="#000" stroke-width="2.4"/>
+      <line x1="92" y1="125" x2="368" y2="125" stroke="#000" stroke-width="1" stroke-dasharray="6 5"/>
+      <line x1="161" y1="58" x2="161" y2="192" stroke="#000" stroke-width="1" stroke-dasharray="6 5"/>
+      <line x1="230" y1="58" x2="230" y2="192" stroke="#000" stroke-width="1" stroke-dasharray="6 5"/>
+      <line x1="299" y1="58" x2="299" y2="192" stroke="#000" stroke-width="1" stroke-dasharray="6 5"/>
+
+      <!-- Diagonals D1 = D2 -->
+      <line x1="96" y1="62" x2="364" y2="188" stroke="#000" stroke-width="1.5" stroke-dasharray="7 4"/>
+      <line x1="96" y1="188" x2="364" y2="62" stroke="#000" stroke-width="1.5" stroke-dasharray="7 4"/>
+      <rect x="172" y="111" width="116" height="28" fill="#fff" stroke="#000" stroke-width="2"/>
+      <text x="230" y="129" font-size="12.5" font-weight="900" text-anchor="middle">D1 = D2 (±1 mm)</text>
+
+      <!-- 4 Thick Insertion Arrows pushing skirts inward -->
+      <path d="M230,18 L230,42" stroke="#000" stroke-width="6"/><polygon points="218,38 242,38 230,54" fill="#000"/>
+      <path d="M230,232 L230,208" stroke="#000" stroke-width="6"/><polygon points="218,212 242,212 230,196" fill="#000"/>
+      <path d="M44,125 L74,125" stroke="#000" stroke-width="6"/><polygon points="70,113 70,137 88,125" fill="#000"/>
+      <path d="M416,125 L386,125" stroke="#000" stroke-width="6"/><polygon points="390,113 390,137 372,125" fill="#000"/>
+
       <!-- Corner tack dots -->
-      <circle cx="64" cy="42" r="5" fill="#ea580c"/><circle cx="296" cy="42" r="5" fill="#ea580c"/>
-      <circle cx="64" cy="148" r="5" fill="#ea580c"/><circle cx="296" cy="148" r="5" fill="#ea580c"/>
-      <text x="148" y="27" font-size="10" font-weight="700" text-anchor="end" fill="#0f172a">② LONG SKIRT ×2</text>
-      <text x="354" y="76" font-size="9.5" font-weight="700" text-anchor="end" fill="#0f172a">③ SHORT</text>
-      <text x="354" y="88" font-size="9.5" font-weight="700" text-anchor="end" fill="#0f172a">SKIRT ×2</text>
+      <circle cx="92" cy="58" r="6" fill="#000"/><circle cx="368" cy="58" r="6" fill="#000"/>
+      <circle cx="92" cy="192" r="6" fill="#000"/><circle cx="368" cy="192" r="6" fill="#000"/>
+
+      <!-- Circular Zoom: Corner Finger-Joint Interlock + 90° -->
+      <path d="M368,62 L416,58" fill="none" stroke="#000" stroke-width="1.5"/>
+      <circle cx="476" cy="70" r="52" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <!-- Interlocking corner finger tabs -->
+      <path d="M444,38 L474,38 L474,52 L488,52 L488,68 L474,68 L474,84 L488,84 L488,98 L444,98 Z" fill="#fff" stroke="#000" stroke-width="2"/>
+      <path d="M488,38 L508,38 L508,98 L488,98" fill="none" stroke="#000" stroke-width="2"/>
+      <text x="476" y="114" font-size="10" font-weight="900" text-anchor="middle">90° LOCK</text>
+
+      <!-- Part labels -->
+      <rect x="424" y="148" width="118" height="22" fill="#fff" stroke="#000" stroke-width="1.5"/>
+      <text x="483" y="163" font-size="10.5" font-weight="900" text-anchor="middle">2 LONG SKIRT • 2x</text>
+      <rect x="424" y="178" width="118" height="22" fill="#fff" stroke="#000" stroke-width="1.5"/>
+      <text x="483" y="193" font-size="10.5" font-weight="900" text-anchor="middle">3 SHORT SKIRT • 2x</text>
     </svg>`;
   }
 
-  function svgStep4AntiWarpMap() {
-    // Authentic alternating diagonal skip-weld heat-balance map (1->2->3->4->5->6->7->8)
+  function svgStep4LegBoxes(d) {
+    return `<svg viewBox="0 0 560 245" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Corner of inverted table frame -->
+      <polygon points="62,148 258,108 358,154 162,194" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <polygon points="62,148 162,194 162,226 62,180" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <polygon points="162,194 358,154 358,186 162,226" fill="#fff" stroke="#000" stroke-width="2.2"/>
+
+      <!-- Pre-assembled Leg Box dropping in from open bottom (hovering above corner) -->
+      <g transform="translate(0,-34)">
+        <polygon points="104,104 176,88 232,114 160,130" fill="#fff" stroke="#000" stroke-width="2.2"/>
+        <!-- Tube cutout in leg plate -->
+        <polygon points="140,104 172,97 196,108 164,115" fill="#fff" stroke="#000" stroke-width="1.8" stroke-dasharray="4 2"/>
+        <polygon points="104,104 160,130 160,160 104,134" fill="#fff" stroke="#000" stroke-width="2"/>
+        <polygon points="160,130 232,114 232,144 160,160" fill="#fff" stroke="#000" stroke-width="2"/>
+        <!-- Cleanout arch in leg box wall -->
+        <rect x="184" y="128" width="26" height="16" rx="5" fill="#fff" stroke="#000" stroke-width="1.5"/>
+      </g>
+
+      <!-- Heavy Drop-in Arrow -->
+      <path d="M168,126 L168,154" stroke="#000" stroke-width="6"/><polygon points="156,150 180,150 168,168" fill="#000"/>
+
+      <!-- Circular Zoom Callout: Exact Tube Cutout -->
+      <path d="M188,78 L398,74" fill="none" stroke="#000" stroke-width="1.5"/>
+      <circle cx="462" cy="86" r="56" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="424" y="50" width="76" height="72" fill="#fff" stroke="#000" stroke-width="2"/>
+      <rect x="442" y="68" width="40" height="36" rx="2" fill="#fff" stroke="#000" stroke-width="1.8" stroke-dasharray="5 3"/>
+      <text x="462" y="90" font-size="9.5" font-weight="900" text-anchor="middle">${d.cutoutW}×${d.cutoutD}</text>
+      <text x="462" y="136" font-size="9.5" font-weight="800" text-anchor="middle">6 + 7 + 8 • ${d.totalLegsCount || 4}x</text>
+
+      <rect x="380" y="170" width="162" height="24" fill="#fff" stroke="#000" stroke-width="1.6"/>
+      <text x="461" y="186" font-size="10.5" font-weight="900" text-anchor="middle">DROP-IN LAST • ${d.totalLegsCount || 4}x</text>
+    </svg>`;
+  }
+
+  function svgStep5AntiWarpWeld(d) {
     const pts = [
-      { n: 1, x: 145, y: 78 },
-      { n: 2, x: 215, y: 112 },
-      { n: 3, x: 215, y: 78 },
-      { n: 4, x: 145, y: 112 },
-      { n: 5, x: 82,  y: 44 },
-      { n: 6, x: 278, y: 146 },
-      { n: 7, x: 278, y: 44 },
-      { n: 8, x: 82,  y: 146 },
+      { n: 1, x: 224, y: 118 },
+      { n: 2, x: 224, y: 158 },
+      { n: 3, x: 146, y: 84 },
+      { n: 4, x: 302, y: 192 },
+      { n: 5, x: 302, y: 84 },
+      { n: 6, x: 146, y: 192 },
+      { n: 7, x: 78,  y: 138 },
+      { n: 8, x: 370, y: 138 },
     ];
-    const badges = pts.map(p =>
-      `<circle cx="${p.x}" cy="${p.y}" r="10" fill="#dc2626" stroke="#ffffff" stroke-width="1.6"/>` +
-      `<text x="${p.x}" y="${p.y + 3.5}" font-size="10" font-weight="800" text-anchor="middle" fill="#ffffff">${p.n}</text>`
-    ).join('');
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <!-- Table frame -->
-      <rect x="64" y="34" width="232" height="122" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
-      <!-- Rib grid -->
-      <line x1="64" y1="78" x2="296" y2="78" stroke="#64748b" stroke-width="1.6"/>
-      <line x1="64" y1="112" x2="296" y2="112" stroke="#64748b" stroke-width="1.6"/>
-      <line x1="145" y1="34" x2="145" y2="156" stroke="#64748b" stroke-width="1.6"/>
-      <line x1="215" y1="34" x2="215" y2="156" stroke="#64748b" stroke-width="1.6"/>
-      <!-- Diagonal jump lines -->
-      <line x1="145" y1="78" x2="215" y2="112" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="4 3"/>
-      <line x1="215" y1="78" x2="145" y2="112" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="4 3"/>
-      <line x1="82" y1="44" x2="278" y2="146" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.65"/>
-      <line x1="278" y1="44" x2="82" y2="146" stroke="#ef4444" stroke-width="1.2" stroke-dasharray="4 4" opacity="0.65"/>
-      ${badges}
-      <text x="180" y="20" font-size="9.5" font-weight="800" text-anchor="middle" fill="#991b1b">DIJAGONALNI RASPORED VARENJA (1 → 2 → 3 → 4 → 5 → 6 → 7 → 8)</text>
-      <text x="180" y="177" font-size="8.8" font-weight="700" text-anchor="middle" fill="#0f172a">VAR 25–35 mm • PRESKOK 120 mm • SUPROTNE STRANE (T &lt; 80°C)</text>
+    let markers = '';
+    for (const p of pts) {
+      markers += `<line x1="${p.x - 16}" y1="${p.y}" x2="${p.x + 16}" y2="${p.y}" stroke="#000" stroke-width="4.5"/>`;
+      markers += `<circle cx="${p.x}" cy="${p.y}" r="11" fill="#000"/><text x="${p.x}" y="${p.y + 4}" font-size="11" font-weight="900" text-anchor="middle" fill="#fff">${p.n}</text>`;
+    }
+    return `<svg viewBox="0 0 560 250" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Balanced Star-Order Stitch Weld Plan -->
+      <rect x="66" y="64" width="316" height="148" fill="#fff" stroke="#000" stroke-width="2.4"/>
+      <line x1="66" y1="138" x2="382" y2="138" stroke="#000" stroke-width="1.2" stroke-dasharray="6 5"/>
+      <line x1="146" y1="64" x2="146" y2="212" stroke="#000" stroke-width="1.2" stroke-dasharray="6 5"/>
+      <line x1="224" y1="64" x2="224" y2="212" stroke="#000" stroke-width="1.2" stroke-dasharray="6 5"/>
+      <line x1="302" y1="64" x2="302" y2="212" stroke="#000" stroke-width="1.2" stroke-dasharray="6 5"/>
+      <!-- Cross balance guide lines -->
+      <line x1="146" y1="84" x2="302" y2="192" stroke="#000" stroke-width="1" stroke-dasharray="3 3"/>
+      <line x1="302" y1="84" x2="146" y2="192" stroke="#000" stroke-width="1" stroke-dasharray="3 3"/>
+      ${markers}
+
+      <!-- Circular Zoom: Stitch Weld Spec -->
+      <circle cx="472" cy="96" r="56" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <line x1="428" y1="96" x2="516" y2="96" stroke="#000" stroke-width="1.4" stroke-dasharray="4 3"/>
+      <rect x="444" y="88" width="56" height="16" rx="8" fill="#000"/>
+      <text x="472" y="72" font-size="12" font-weight="900" text-anchor="middle">30–40 mm</text>
+      <text x="472" y="124" font-size="9.5" font-weight="900" text-anchor="middle">1 → 2 → 3 → 4</text>
+      <text x="472" y="138" font-size="9" font-weight="700" text-anchor="middle">5 → 6 → 7 → 8</text>
+
+      <rect x="404" y="176" width="136" height="32" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <text x="472" y="191" font-size="10" font-weight="900" text-anchor="middle">TOP RECESS -${d.tabRecess || 2} mm</text>
+      <text x="472" y="203" font-size="9.5" font-weight="700" text-anchor="middle">COOL BETWEEN PASSES</text>
     </svg>`;
   }
 
-  function svgStep5LegBoxes(totalLegs) {
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <marker id="arrG5" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
-        </marker>
-      </defs>
-      <!-- Left: Sub-assembly on workbench (6 + 7 + 8) -->
-      <rect x="18" y="22" width="132" height="146" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
-      <text x="84" y="40" font-size="10" font-weight="800" text-anchor="middle" fill="#042826">A) SKLOPITI NA STOLU</text>
-      <!-- 6 LEG PLATE with center cutout -->
-      <polygon points="44,126 112,116 130,134 62,144" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
-      <polygon points="72,126 96,123 102,130 78,133" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/>
-      <!-- 7 & 8 vertical walls with clean-out window -->
-      <polygon points="44,72 112,62 112,116 44,126" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.8"/>
-      <rect x="66" y="82" width="24" height="22" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.2"/>
-      <polygon points="112,62 130,80 130,134 112,116" fill="#94a3b8" stroke="#0f172a" stroke-width="1.8"/>
-      <text x="84" y="159" font-size="9.5" font-weight="700" text-anchor="middle" fill="#475569">⑥ + ⑦ + ⑧ (×${totalLegs} kutija)</text>
+  function svgStep6TubeLegs(d) {
+    return `<svg viewBox="0 0 560 250" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Upside down table box -->
+      <polygon points="56,164 316,134 396,174 136,204" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <polygon points="56,164 136,204 136,228 56,188" fill="#fff" stroke="#000" stroke-width="2"/>
+      <polygon points="136,204 396,174 396,198 136,228" fill="#fff" stroke="#000" stroke-width="2"/>
+      <!-- 4 Square Tube Legs inserting straight down into inverted leg plates -->
+      <rect x="130" y="64" width="22" height="114" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <rect x="330" y="46" width="22" height="114" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <rect x="84" y="76" width="18" height="86" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="282" y="56" width="18" height="86" fill="#fff" stroke="#000" stroke-width="1.8"/>
 
-      <!-- Arrow A -> B -->
-      <line x1="156" y1="95" x2="184" y2="95" stroke="#d4af37" stroke-width="2.6" marker-end="url(#arrG5)"/>
+      <!-- Downward insertion arrows -->
+      <path d="M141,24 L141,50" stroke="#000" stroke-width="6"/><polygon points="129,46 153,46 141,62" fill="#000"/>
+      <path d="M341,10 L341,34" stroke="#000" stroke-width="6"/><polygon points="329,30 353,30 341,46" fill="#000"/>
 
-      <!-- Right: Drop-in from open bottom into welded table corner -->
-      <rect x="192" y="22" width="150" height="146" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.3"/>
-      <text x="267" y="40" font-size="10" font-weight="800" text-anchor="middle" fill="#042826">B) UBACITI ZADNJE ODOZDO</text>
-      <!-- Welded table corner upside down -->
-      <polygon points="210,122 324,104 324,148 210,162" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.8"/>
-      <!-- Open notches on skirt -->
-      <rect x="236" y="114" width="14" height="12" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
-      <rect x="278" y="108" width="14" height="12" fill="#ffffff" stroke="#0f172a" stroke-width="1.4"/>
-      <!-- Leg box dropping in -->
-      <rect x="236" y="54" width="56" height="36" rx="2" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
-      <text x="264" y="76" font-size="9.5" font-weight="800" text-anchor="middle" fill="#92400e">KUTIJA</text>
-      <line x1="264" y1="92" x2="264" y2="114" stroke="#d4af37" stroke-width="2.6" marker-end="url(#arrG5)"/>
+      <!-- Circular Zoom: 90° Square Check & Weld Around Tube -->
+      <path d="M352,148 L412,118" fill="none" stroke="#000" stroke-width="1.5"/>
+      <circle cx="472" cy="96" r="56" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <rect x="430" y="108" width="84" height="12" fill="#fff" stroke="#000" stroke-width="2"/>
+      <rect x="458" y="50" width="28" height="58" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <!-- 90° Try Square -->
+      <path d="M436,72 L436,106 L456,106" fill="none" stroke="#000" stroke-width="2.2"/>
+      <text x="444" y="96" font-size="11" font-weight="900">90°</text>
+
+      <rect x="400" y="176" width="144" height="34" fill="#fff" stroke="#000" stroke-width="1.6"/>
+      <text x="472" y="191" font-size="10.5" font-weight="900" text-anchor="middle">${d.totalLegsCount}x • ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall}</text>
+      <text x="472" y="205" font-size="10" font-weight="700" text-anchor="middle">L = ${d.legTubeCutLength} mm</text>
     </svg>`;
   }
 
-  function svgStep6LegsAndCastorSlots(tubeProf, isCombo) {
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <marker id="arrG6" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-          <path d="M0 1 L8 5 L0 9 Z" fill="#d4af37"/>
-        </marker>
-      </defs>
-      <!-- Left: Square tube dropping vertically + 90° square check -->
-      <rect x="46" y="28" width="38" height="122" fill="#cbd5e1" stroke="#0f172a" stroke-width="2"/>
-      <rect x="26" y="142" width="78" height="16" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.8"/>
-      <!-- 90° square icon -->
-      <path d="M84 142 L116 142 L116 112" fill="none" stroke="#0284c7" stroke-width="2.2"/>
-      <rect x="84" y="130" width="12" height="12" fill="none" stroke="#0284c7" stroke-width="1.4"/>
-      <text x="116" y="106" font-size="10.5" font-weight="800" text-anchor="middle" fill="#0369a1">90°</text>
-      <!-- End cap 9 at top (since upside down) -->
-      <rect x="46" y="18" width="38" height="8" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
-      <text x="65" y="14" font-size="9.5" font-weight="800" text-anchor="middle" fill="#92400e">⑨ ČEP (M20)</text>
-      <text x="65" y="175" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f172a">${esc(tubeProf)}</text>
+  function svgStep7EndCapsAndCastors(d) {
+    const isCombo = d.legFootType === 'combo';
+    return `<svg viewBox="0 0 560 240" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Square tube end view -->
+      <rect x="110" y="96" width="76" height="114" fill="#fff" stroke="#000" stroke-width="2.4"/>
+      <line x1="122" y1="96" x2="122" y2="210" stroke="#000" stroke-width="1" stroke-dasharray="5 4"/>
+      <line x1="174" y1="96" x2="174" y2="210" stroke="#000" stroke-width="1" stroke-dasharray="5 4"/>
+      <!-- End cap dropping onto top of upside-down tube -->
+      <rect x="110" y="54" width="76" height="12" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <!-- M20 weld nut -->
+      <rect x="136" y="34" width="24" height="14" rx="2" fill="#fff" stroke="#000" stroke-width="2"/>
+      <text x="148" y="45" font-size="9" font-weight="900" text-anchor="middle">M20</text>
+      <path d="M148,70 L148,86" stroke="#000" stroke-width="5"/><polygon points="139,83 157,83 148,94" fill="#000"/>
+
+      <rect x="20" y="44" width="74" height="36" fill="#fff" stroke="#000" stroke-width="1.6"/>
+      <text x="57" y="59" font-size="10" font-weight="900" text-anchor="middle">9 CAP</text>
+      <text x="57" y="73" font-size="10.5" font-weight="900" text-anchor="middle">${d.totalLegsCount}x</text>
 
       ${isCombo ? `
-      <!-- Right: Zoomed Tab-and-Slot Interlock of 10 CASTOR BRACKET & 11 GUSSETS into Tube Wall Slots! -->
-      <rect x="148" y="16" width="196" height="156" rx="8" fill="#f8fafc" stroke="#d4af37" stroke-width="1.6"/>
-      <text x="246" y="34" font-size="10" font-weight="800" text-anchor="middle" fill="#042826">SPOJ NA ZUPCE U KUTNU CIJEV</text>
-      <!-- Tube wall with 3 laser-cut slots -->
-      <rect x="166" y="44" width="34" height="114" fill="#94a3b8" stroke="#0f172a" stroke-width="1.8"/>
-      <!-- 2 vertical gusset slots + 1 horizontal bracket slot -->
-      <rect x="190" y="58" width="6" height="24" fill="#0f172a" stroke="#f3d98b" stroke-width="1"/>
-      <rect x="174" y="58" width="6" height="24" fill="#0f172a" stroke="#f3d98b" stroke-width="1"/>
-      <rect x="174" y="102" width="22" height="7" fill="#0f172a" stroke="#f3d98b" stroke-width="1"/>
-      <!-- 10 CASTOR BRACKET with protruding left tab -->
-      <path d="M232 102 L242 102 L242 96 L322 96 L322 114 L242 114 L242 109 L232 109 Z" fill="#fef3c7" stroke="#0f172a" stroke-width="1.7"/>
-      <circle cx="294" cy="105" r="5" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/>
-      <!-- 11 CASTOR GUSSET triangle with left & bottom tabs -->
-      <path d="M236 62 L244 62 L244 48 L302 90 L282 90 L282 96 L266 96 L266 90 L244 90 L244 82 L236 82 Z" fill="#e2e8f0" stroke="#0f172a" stroke-width="1.7"/>
-      <!-- Insertion arrows -->
-      <line x1="230" y1="105" x2="206" y2="105" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG6)"/>
-      <line x1="232" y1="72" x2="206" y2="72" stroke="#d4af37" stroke-width="2.4" marker-end="url(#arrG6)"/>
-      <text x="282" y="132" font-size="9.5" font-weight="700" text-anchor="middle" fill="#0f172a">⑩ NOSAČ + ⑪ TROKUTI ×2</text>
-      <text x="282" y="145" font-size="9" font-weight="600" text-anchor="middle" fill="#c2410c">Ubaciti u 3 utora → heftati → variti</text>
+        <!-- Side Castor Bracket + 2 Gussets locking into 3 tube slots (4 corner legs only) -->
+        <g transform="translate(260,16)">
+          <rect x="20" y="40" width="68" height="156" fill="#fff" stroke="#000" stroke-width="2.2"/>
+          <!-- 3 laser slots in corner tube -->
+          <rect x="46" y="92" width="18" height="7" fill="#000"/>
+          <rect x="36" y="108" width="7" height="24" fill="#000"/>
+          <rect x="65" y="108" width="7" height="24" fill="#000"/>
+          <!-- Bracket + gussets sliding in -->
+          <polygon points="122,92 184,92 184,102 122,102" fill="#fff" stroke="#000" stroke-width="2"/>
+          <polygon points="122,102 178,102 122,148" fill="#fff" stroke="#000" stroke-width="2"/>
+          <path d="M114,112 L96,112" stroke="#000" stroke-width="5.5"/><polygon points="99,102 99,122 86,112" fill="#000"/>
+          <rect x="122" y="162" width="136" height="34" fill="#fff" stroke="#000" stroke-width="1.6"/>
+          <text x="190" y="177" font-size="10" font-weight="900" text-anchor="middle">10 + 11 • 4x CORNERS</text>
+          <text x="190" y="190" font-size="9.5" font-weight="700" text-anchor="middle">3-SLOT TAB LOCK</text>
+        </g>
       ` : `
-      <!-- Right: 4-side alternating weld order around leg tube -->
-      <rect x="164" y="28" width="170" height="134" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4"/>
-      <text x="249" y="48" font-size="10" font-weight="800" text-anchor="middle" fill="#042826">REDOSLIJED VARENJA CIJEVI</text>
-      <rect x="219" y="68" width="60" height="60" rx="6" fill="#cbd5e1" stroke="#0f172a" stroke-width="2"/>
-      <circle cx="249" cy="65" r="9" fill="#dc2626"/><text x="249" y="68.5" font-size="9.5" font-weight="800" text-anchor="middle" fill="#fff">1</text>
-      <circle cx="249" cy="131" r="9" fill="#dc2626"/><text x="249" y="134.5" font-size="9.5" font-weight="800" text-anchor="middle" fill="#fff">2</text>
-      <circle cx="216" cy="98" r="9" fill="#dc2626"/><text x="216" y="101.5" font-size="9.5" font-weight="800" text-anchor="middle" fill="#fff">3</text>
-      <circle cx="282" cy="98" r="9" fill="#dc2626"/><text x="282" y="101.5" font-size="9.5" font-weight="800" text-anchor="middle" fill="#fff">4</text>
-      <text x="249" y="154" font-size="9" font-weight="700" text-anchor="middle" fill="#475569">Uvijek suprotne strane: 1→2 pa 3→4</text>
+        <g transform="translate(270,56)">
+          <circle cx="110" cy="64" r="56" fill="#fff" stroke="#000" stroke-width="1.8"/>
+          <rect x="74" y="64" width="72" height="10" fill="#fff" stroke="#000" stroke-width="2"/>
+          <rect x="96" y="48" width="28" height="16" fill="#fff" stroke="#000" stroke-width="2"/>
+          <text x="110" y="60" font-size="9.5" font-weight="900" text-anchor="middle">M20</text>
+          <text x="110" y="96" font-size="10" font-weight="900" text-anchor="middle">WELD FLUSH</text>
+        </g>
       `}
     </svg>`;
   }
 
-  function svgStep7FlipAndFinish(weightKg) {
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <!-- Upright completed welding table -->
-      <polygon points="58,64 256,48 308,74 110,90" fill="#e2e8f0" stroke="#0f172a" stroke-width="2"/>
-      <polygon points="58,64 110,90 110,108 58,82" fill="#cbd5e1" stroke="#0f172a" stroke-width="1.8"/>
-      <polygon points="110,90 308,74 308,92 110,108" fill="#94a3b8" stroke="#0f172a" stroke-width="1.8"/>
-      <!-- 4 legs -->
-      <rect x="66" y="86" width="12" height="62" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
-      <rect x="114" y="108" width="12" height="62" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
-      <rect x="290" y="92" width="12" height="62" fill="#475569" stroke="#0f172a" stroke-width="1.5"/>
-      <!-- Leveling feet pads -->
-      <ellipse cx="72" cy="152" rx="11" ry="4" fill="#0f172a"/>
-      <ellipse cx="120" cy="174" rx="11" ry="4" fill="#0f172a"/>
-      <ellipse cx="296" cy="158" rx="11" ry="4" fill="#0f172a"/>
-      <!-- Spirit level & check badge on top -->
-      <rect x="150" y="54" width="66" height="14" rx="3" fill="#fef3c7" stroke="#b45309" stroke-width="1.3"/>
-      <circle cx="183" cy="61" r="3.5" fill="#16a34a"/>
-      <!-- Weight warning pill -->
-      <rect x="18" y="16" width="154" height="24" rx="6" fill="#fef2f2" stroke="#dc2626" stroke-width="1.4"/>
-      <text x="95" y="32" font-size="10" font-weight="800" text-anchor="middle" fill="#991b1b">⚠ MASA STOLA: ~${weightKg} kg</text>
-      <rect x="184" y="16" width="160" height="24" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.4"/>
-      <text x="264" y="32" font-size="10" font-weight="800" text-anchor="middle" fill="#166534">✓ BRUŠENJE + NIVELIRANJE</text>
-    </svg>`;
-  }
+  function svgStep8FlipAndLevel(d) {
+    return `<svg viewBox="0 0 560 245" class="step-svg" xmlns="http://www.w3.org/2000/svg">
+      <!-- Upright Finished Table -->
+      <polygon points="56,114 316,74 416,112 156,152" fill="#fff" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
+      <polygon points="56,114 156,152 156,184 56,146" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      <polygon points="156,152 416,112 416,144 156,184" fill="#fff" stroke="#000" stroke-width="2.2"/>
+      ${d.enableLegs ? `
+        <rect x="68" y="150" width="12" height="66" fill="#fff" stroke="#000" stroke-width="1.8"/>
+        <rect x="160" y="182" width="12" height="54" fill="#fff" stroke="#000" stroke-width="1.8"/>
+        <rect x="396" y="146" width="12" height="62" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      ` : ''}
 
-  function svgStep8Accessories(count) {
-    return `<svg viewBox="0 0 360 190" class="df-manual-svg" xmlns="http://www.w3.org/2000/svg">
-      <!-- 3D Box Square + V-Block interlocking diagram -->
-      <rect x="34" y="36" width="126" height="114" rx="8" fill="#f8fafc" stroke="#d4af37" stroke-width="1.5"/>
-      <polygon points="56,126 112,126 112,62 86,62 86,102 56,102" fill="#fef3c7" stroke="#0f172a" stroke-width="1.8"/>
-      <polygon points="112,62 134,50 134,114 112,126" fill="#e5c870" stroke="#0f172a" stroke-width="1.8"/>
-      <circle cx="99" cy="82" r="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/>
-      <circle cx="99" cy="112" r="4" fill="#ffffff" stroke="#0f172a" stroke-width="1.3"/>
-      <text x="97" y="142" font-size="9.5" font-weight="800" text-anchor="middle" fill="#042826">3D KUTNICI &amp; V-BLOKOVI</text>
+      <!-- Spirit Level sitting on Top Plate (like Reference Step 21!) -->
+      <polygon points="184,96 294,79 310,87 200,104" fill="#fff" stroke="#000" stroke-width="2"/>
+      <circle cx="247" cy="91" r="4" fill="#000"/>
 
-      <rect x="180" y="36" width="150" height="114" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.4"/>
-      <text x="255" y="60" font-size="10.5" font-weight="800" text-anchor="middle" fill="#042826">PRIBOR U PAKETU: ${count} kom</text>
-      <text x="255" y="82" font-size="9.5" text-anchor="middle" fill="#334155">1. Složiti na zupce &amp; 90° provjera</text>
-      <text x="255" y="100" font-size="9.5" text-anchor="middle" fill="#334155">2. Heftati dijagonalno (bez uvijanja)</text>
-      <text x="255" y="118" font-size="9.5" text-anchor="middle" fill="#334155">3. Kratki varovi + brušenje u ravnini</text>
-      <text x="255" y="136" font-size="9.5" font-weight="700" text-anchor="middle" fill="#166534">✓ Radne plohe moraju biti ravne!</text>
+      <!-- Flip Arrow icon top-left -->
+      <path d="M90,46 C62,46 56,74 70,90" fill="none" stroke="#000" stroke-width="5.5"/>
+      <polygon points="58,90 80,98 76,76" fill="#000"/>
+      <text x="104" y="56" font-size="12" font-weight="900">2+ PERS.</text>
+
+      <!-- Circular Zoom: Flush Grinding of Recessed Tab Weld -->
+      <path d="M294,126 L418,118" fill="none" stroke="#000" stroke-width="1.5"/>
+      <circle cx="476" cy="116" r="56" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <line x1="428" y1="126" x2="524" y2="126" stroke="#000" stroke-width="2.4"/>
+      <ellipse cx="476" cy="110" rx="34" ry="8" fill="#fff" stroke="#000" stroke-width="2"/>
+      <rect x="470" y="84" width="12" height="22" fill="#fff" stroke="#000" stroke-width="1.8"/>
+      <text x="476" y="146" font-size="10" font-weight="900" text-anchor="middle">FLUSH GRIND</text>
+      <text x="476" y="160" font-size="9" font-weight="700" text-anchor="middle">≤ 0.5 mm FLAT</text>
     </svg>`;
   }
 
   // ==========================================================================
-  // Build Dynamic Step Array Tailored to the Exact Configured Table Model
+  // Dynamic Multilingual Step Builder
   // ==========================================================================
-  function buildAssemblySteps(model, lang) {
-    const isEn = lang === 'en';
+  function buildAssemblySteps(model) {
     const d = model.dims;
-    const rp = model.ribPositions || { longRibYs: [], shortRibXs: [] };
-    const nLong = rp.longRibYs ? rp.longRibYs.length : 0;
-    const nShort = rp.shortRibXs ? rp.shortRibXs.length : 0;
-    const hasRibs = !!(model.cfg.enableRibs && (nLong > 0 || nShort > 0));
-    const hasLegPlates = !!model.cfg.enableLegPlates;
-    const hasLegs = !!d.enableLegs;
-    const isCombo = hasLegs && d.legFootType === 'combo';
-    const totalLegs = d.totalLegsCount || 0;
-    const midLegs = Math.max(0, totalLegs - 4);
-    const weightKg = (model.metrics && model.metrics.totalWeightKg ? model.metrics.totalWeightKg : 0).toFixed(1);
-    const accList = (model.accessories && model.accessories.catalogDetails || []).filter(a => a.qty > 0);
-    const accCount = accList.reduce((s, a) => s + a.qty, 0);
+    const cfg = model.cfg;
+    const longRibPart = model.parts.find(p => p.id === 'long_rib');
+    const shortRibPart = model.parts.find(p => p.id === 'short_rib');
+    const nLongRibs = longRibPart ? longRibPart.qty : 0;
+    const nShortRibs = shortRibPart ? shortRibPart.qty : 0;
+    const hasRibs = cfg.enableRibs && (nLongRibs > 0 || nShortRibs > 0);
+    const hasLegPlates = !!(cfg.enableLegPlates || d.enableLegs);
+    const hasLegs = !!d.enableLegs && d.totalLegsCount > 0;
+    const legsCount = d.totalLegsCount || 4;
+    const rec = d.tabRecess || 2;
+    const ch = d.tabChamfer || 1.6;
 
     const steps = [];
-    let stepNum = 1;
+    let num = 1;
 
-    // STEP 1: Upside-down Top Plate & Flat Preparation
+    // STEP 1: Top Plate face-down on dead-flat surface
     steps.push({
-      num: stepNum++,
-      badge: isEn ? 'PREPARATION & BASE' : 'PRIPREMA I BAZA',
-      title: isEn
-        ? 'Lay the Top Plate UPSIDE-DOWN on a dead-flat surface'
-        : 'Položite gornju ploču NAOPAKO na ravnu podlogu',
-      parts: [
-        `1× 1 TOP PLATE (${d.L} × ${d.W} × ${d.t} mm)`,
-      ],
-      svg: svgStep1TopPlate(d.L, d.W, d.t),
-      instructions: isEn ? [
-        'Clean any laser dross or oxide film from all tabs and slots with a wire brush or light flap disc so every joint seats cleanly by hand.',
-        `Place 1 TOP PLATE (${d.L}×${d.W}×${d.t} mm) FACE-DOWN on level trestles, shims, or a verified flat floor (check flatness with a straightedge & spirit level ≤ 0.5 mm).`,
-        'Build the ENTIRE table upside-down first — gravity keeps the working surface flat while the internal frame locks it rigid.',
-      ] : [
-        'Očistite lagani rub od lasera (srha/oksid) na svim zupcima i utorima čeličnom četkom ili lamelnom šajbom kako bi svaki spoj lagano sjeo rukom.',
-        `Položite gornju ploču 1 TOP PLATE (${d.L}×${d.W}×${d.t} mm) RADNOM PLOHOM PREMA DOLJE na ravne nosače/štafle iznivelirane libelom (odstupanje ≤ 0,5 mm).`,
-        'Cijeli stol sastavljajte i varite NAOPAKO — vlastita težina drži radnu ploču savršeno ravnom dok je unutarnja rešetka zaključava u krutu konstrukciju.',
-      ],
-      antiWarpTip: isEn
-        ? 'GOLDEN ANTI-WARP RULE: NEVER run long continuous welds! First assemble and TACK-WELD everything, then stitch-weld (25–35 mm) in opposite diagonal quadrants while keeping steel below 80 °C.'
-        : 'ZLATNO PRAVILO PROTIV UVIJANJA: NIKAD ne povlačite duge neprekidne varove odjednom! Prvo sve složite i samo HEFTAJTE (točkasto), a zatim varite kratkim varovima (25–35 mm) naizmjenično na suprotnim dijagonalama da lim ostane ispod 80 °C.',
+      num: num++,
+      svg: svgStep1UpsideDown(d),
+      captions: {
+        hr: `Položite gornju ploču (${d.L}×${d.W}×${d.t} mm) licem prema dolje na ravnu podlogu i provjerite libelom (≤ 0,5 mm).`,
+        en: `Place Top Plate (${d.L}×${d.W}×${d.t} mm) face-down on a dead-flat support and check with spirit level (≤ 0.5 mm).`,
+        de: `Deckplatte (${d.L}×${d.W}×${d.t} mm) kopfüber auf eine ebene Unterlage legen und mit Wasserwaage prüfen (≤ 0,5 mm).`,
+        it: `Posizionare la piastra superiore (${d.L}×${d.W}×${d.t} mm) capovolta su base piana e verificare con livella (≤ 0,5 mm).`,
+      },
     });
 
-    // STEP 2: Internal Egg-Crate Rib Grid (if enabled)
+    // STEP 2: Internal Rib Grid
     if (hasRibs) {
-      const ribParts = [];
-      if (nLong > 0) ribParts.push(`${nLong}× 4 LONG RIB (${d.L} × ${d.ribTotalH} × ${d.t} mm)`);
-      if (nShort > 0) ribParts.push(`${nShort}× 5 SHORT RIB (${d.W} × ${d.ribTotalH} × ${d.t} mm)`);
       steps.push({
-        num: stepNum++,
-        badge: isEn ? 'INTERNAL FRAME' : 'UNUTARNJA REŠETKA',
-        title: isEn
-          ? `Assemble internal rib grid (${nLong} long × ${nShort} short) and drop into Top Plate`
-          : `Složite rešetku rebara (${nLong} duga × ${nShort} kratka) i ubacite u gornju ploču`,
-        parts: ribParts,
-        svg: svgStep2RibGrid(nLong, nShort),
-        instructions: isEn ? [
-          `Interlock the ${nLong} Long Ribs and ${nShort} Short Ribs through their half-lap slots into a rigid egg-crate grid.`,
-          'Drop the assembled grid straight down into the internal slots of the upside-down 1 TOP PLATE — verify every tab seats flush with the top surface.',
-          'TACK-WELD ONLY (5–8 mm tacks): tack rib-to-rib intersections starting from the CENTER outward (1 → 2 → 3), then tack rib tabs to 1 TOP PLATE alternating left & right sides.',
-        ] : [
-          `Međusobno uklopite ${nLong} dugih rebara (4 LONG RIB) i ${nShort} kratkih rebara (5 SHORT RIB) kroz njihove križne utore u jedinstvenu rešetku.`,
-          'Spustite cijelu rešetku odozgo u otvorene utore na gornjoj ploči 1 TOP PLATE i provjerite da je svaki zubac sjeo do kraja (u ravnini).',
-          'SAMO HEFTANJE (točkice 5–8 mm): prvo heftajte križanja rebara OD SREDINE PREMA VAN (1 → 2 → 3), a zatim heftajte zupce rebara za gornju ploču naizmjenično lijevo i desno.',
-        ],
-        antiWarpTip: isEn
-          ? 'Keep each rib square (90°) to the top plate when tacking. Tacking from the center outward lets thermal shrinkage equalize symmetrically instead of bowing the plate.'
-          : 'Provjerite kutnikom (90°) da rebra stoje okomito. Heftanje od sredine prema rubovima ravnomjerno raspoređuje stezanje i sprječava „trbuh” u sredini ploče.',
+        num: num++,
+        svg: svgStep2RibGrid(d, nLongRibs, nShortRibs),
+        captions: {
+          hr: `Složite mrežu rebara (${nLongRibs}× duga + ${nShortRibs}× kratka), ubacite u utore gornje ploče (zupci −${rec} mm, 45° ${ch} mm) i SAMO točkasto heftajte od sredine prema rubovima (1→2→3).`,
+          en: `Interlock internal ribs (${nLongRibs}× long + ${nShortRibs}× short), seat into Top Plate slots (tabs −${rec} mm, 45° ${ch} mm), and tack-weld ONLY from center outward (1→2→3).`,
+          de: `Innenrippen (${nLongRibs}× lang + ${nShortRibs}× kurz) stecken, in die Deckplatte einsetzen (Zapfen −${rec} mm, 45° ${ch} mm) und NUR von der Mitte nach außen heften (1→2→3).`,
+          it: `Incastrare le nervature (${nLongRibs}× lunghe + ${nShortRibs}× corte), inserire nella piastra (denti −${rec} mm, 45° ${ch} mm) e puntare SOLO dal centro verso i bordi (1→2→3).`,
+        },
       });
     }
 
-    // STEP 3: Outer Perimeter Skirts & Diagonal Squareness Check
+    // STEP 3: Outer Perimeter Skirts + Diagonal Check D1 = D2
     steps.push({
-      num: stepNum++,
-      badge: isEn ? 'OUTER BOX' : 'VANJSKI OKVIR (BOČNICE)',
-      title: isEn
-        ? 'Mount all 4 side skirts & verify exact diagonals (D1 = D2)'
-        : 'Postavite sve 4 bočne stranice i provjerite dijagonale (D1 = D2)',
-      parts: [
-        `2× 2 LONG SKIRT (${d.L} × ${d.H} × ${d.t} mm)`,
-        `2× 3 SHORT SKIRT (${d.W} × ${d.H} × ${d.t} mm)`,
-      ],
+      num: num++,
       svg: svgStep3Skirts(),
-      instructions: isEn ? [
-        'Fit both 2 LONG SKIRT and both 3 SHORT SKIRT onto the outer perimeter notches of 1 TOP PLATE, locking all 4 corner finger-joints and internal rib end-tabs.',
-        'Pull the box snug with ratchet straps or F-clamps so zero gaps remain at any corner or top tab.',
-        'CRITICAL CHECK: Measure both diagonals (D1 and D2) corner-to-corner with a tape measure — adjust until |D1 − D2| ≤ 1 mm!',
-        'TACK-WELD ONLY: tack all 4 corners first, then tack every 2nd top tab alternating opposite sides (North → South → East → West).',
-      ] : [
-        'Nataknite 2 duge bočnice (2 LONG SKIRT) i 2 kratke bočnice (3 SHORT SKIRT) u vanjske zupce gornje ploče te uklopite sve 4 kutne zupce i bočne zupce unutarnjih rebara.',
-        'Stegnite okvir gurtnom ili stegama da svi rubovi i zupci legnu bez zazora.',
-        'KLJUČNA PROVJERA: Metrom izmjerite obje dijagonale (D1 i D2) iz kuta u kut — poravnajte dok razlika ne bude |D1 − D2| ≤ 1 mm!',
-        'SAMO HEFTANJE: prvo heftajte sva 4 vanjska kuta, a zatim svaki drugi gornji zubac naizmjenično na suprotnim stranicama (Sjever → Jug → Istok → Zapad).',
-      ],
-      antiWarpTip: isEn
-        ? 'Double-check flatness along the underside before full welding — if a corner lifted 1 mm, clamp it flat against the support now while only tacked!'
-        : 'Prije punog varenja još jednom provjerite ravnost stola — dok je sve samo heftano lako možete stegnuti i ispraviti eventualni pomak od 1 mm.',
+      captions: {
+        hr: `Postavite 2× duge i 2× kratke bočnice, stegnite stegama, provjerite pravokutnost po dijagonalama D1 = D2 (±1 mm) i točkasto heftajte kutove.`,
+        en: `Fit 2× long and 2× short skirts, clamp tight, verify squareness across diagonals D1 = D2 (±1 mm), and tack-weld all corners.`,
+        de: `2× lange und 2× kurze Seitenwangen ansetzen, spannen, Diagonalen D1 = D2 (±1 mm) prüfen und Ecken heften.`,
+        it: `Montare 2× sponde lunghe e 2× corte, serrare con morsetti, verificare le diagonali D1 = D2 (±1 mm) e puntare gli angoli.`,
+      },
     });
 
-    // STEP 4: Anti-Warp Diagonal Skip-Weld Sequence (The Heart of Flatness!)
-    steps.push({
-      num: stepNum++,
-      badge: isEn ? 'ANTI-WARP WELDING' : 'ZAVARIVANJE BEZ UVIJANJA',
-      title: isEn
-        ? 'Execute the Diagonal Alternating Skip-Weld Sequence (1 → 8)'
-        : 'Zavarite okvir po dijagonalnom „Skip-Weld” rasporedu (1 → 8)',
-      parts: [
-        isEn ? 'Welded core box (Top + Ribs + 4 Skirts)' : 'Heftani korpus stola (Ploča + Rebra + 4 Bočnice)',
-      ],
-      svg: svgStep4AntiWarpMap(),
-      instructions: isEn ? [
-        'STAGE A — Internal Rib Intersections (Points 1 → 2 → 3 → 4): Weld vertical rib-to-rib joints first, alternating opposite quadrants and balancing left/right fillets on each joint.',
-        'STAGE B — Rib & Skirt Underside Stitches: Lay short 25–35 mm fillet welds every 120–150 mm on the UNDERSIDE, always jumping to the diagonally opposite quadrant after each weld!',
-        'STAGE C — Outer Corner Finger-Joints (Points 5 → 6 → 7 → 8): Weld exterior corner tabs alternating opposite corners (Corner 5 → Corner 6 → Corner 7 → Corner 8).',
-        'COOLING PAUSES: After every 4–6 stitch welds, pause 2–3 minutes so heat dissipates evenly. Never let any area glow or exceed ~80 °C.',
-      ] : [
-        'FAZA A — Križanja rebara (Točke 1 → 2 → 3 → 4): Prvo zavarite spojeve rebara iznutra, skačući na dijagonalno suprotno križanje i vareći simetrično s obje strane rebra.',
-        'FAZA B — Unutarnji varovi rebara i bočnica: Vucite kratke varove duljine 25–35 mm s razmakom 120–150 mm s DONJE strane ploče — nakon svakog vara skočite na dijagonalno suprotnu stranu stola!',
-        'FAZA C — Vanjski kutovi bočnica (Točke 5 → 6 → 7 → 8): Zavarite vanjske kutne zupce naizmjenično po dijagonali (Kut 5 → Kut 6 → Kut 7 → Kut 8).',
-        'PAUZE ZA HLAĐENJE: Nakon svaka 4–6 kratka vara napravite pauzu 2–3 minute da se toplina izjednači — ploča se ne smije pregrijati (> 80 °C).',
-      ],
-      antiWarpTip: isEn
-        ? 'Why this works: Welding Point 1 creates slight pull; immediately welding opposite Point 2 cancels that pull before the steel locks in a bend. Full continuous welds along a welding table top will ALWAYS warp it!'
-        : 'Zašto stol ostaje ravan: toplinsko stezanje u točki 1 odmah se poništava varom u suprotnoj točki 2 prije nego se čelik „zaključa”. Dugi neprekidni varovi po cijeloj dužini ploče UVIJEK iskrive stol!',
-    });
-
-    // STEP 5: Drop-In Leg Pocket Boxes (Assembled LAST from Open Bottom!)
+    // STEP 4: Drop-In Leg Boxes (inserted LAST from open bottom!)
     if (hasLegPlates) {
-      const boxParts = [
-        `${totalLegs}× 6 LEG PLATE (${d.legPlateSize} × ${d.legPlateSize} × ${d.t} mm)`,
-        `${4 + midLegs * 2}× 7 LEG BOX SIDE`,
-        `${totalLegs}× 8 LEG BOX BRIDGE`,
-      ];
       steps.push({
-        num: stepNum++,
-        badge: isEn ? 'DROP-IN LEG BOXES' : 'KUTIJE NOGU (ZADNJE ODOZDO)',
-        title: isEn
-          ? `Pre-assemble ${totalLegs} Leg Boxes on the bench, then drop in from bottom`
-          : `Sastavite ${totalLegs} kutije nogu na stolu i ubacite ih ZADNJE odozdo`,
-        parts: boxParts,
-        svg: svgStep5LegBoxes(totalLegs),
-        instructions: isEn ? [
-          `On the workbench, interlock each leg pocket sub-assembly (6 LEG PLATE + 7 LEG BOX SIDE + 8 LEG BOX BRIDGE) — total ${totalLegs} boxes${midLegs > 0 ? ` (4 corner + ${midLegs} middle)` : ' (4 corners)'}.`,
-          'Verify 90° squareness of each box, tack-weld its corners, and weld short balanced stitches inside the clean-out window edges.',
-          'Drop each pre-assembled box straight into the open bottom-entry notches of the already-welded upside-down table skirts!',
-          'Tack all boxes first, then stitch-weld symmetrically around the skirt notches (opposite corners first: FL → RR → FR → RL).',
-        ] : [
-          `Na radnom stolu zasebno složite svaku kutiju noge (6 LEG PLATE + 7 LEG BOX SIDE + 8 LEG BOX BRIDGE) — ukupno ${totalLegs} kutija${midLegs > 0 ? ` (4 kutne + ${midLegs} srednje)` : ' (4 kutne)'}.`,
-          'Provjerite pravi kut (90°) svake kutije, heftajte spojeve i povucite kratke simetrične varove iznutra.',
-          'Gotove kutije ubacite ZADNJE odozgo (u otvorene donje utore bočnica na naopako okrenutom stolu) — ulaze bez rastavljanja okvira!',
-          'Prvo heftajte sve kutije, a zatim ih zavarite kratkim varovima naizmjenično na suprotnim kutovima stola.',
-        ],
-        antiWarpTip: isEn
-          ? 'Because the main table frame is ALREADY welded & rigid in Step 4, dropping the leg boxes in last adds zero twist to the top working surface!'
-          : 'Budući da je glavni okvir već zavaren i krut u Koraku 4, naknadno ubacivanje kutija nogu ne može više iskriviti radnu plohu stola!',
+        num: num++,
+        svg: svgStep4LegBoxes(d),
+        captions: {
+          hr: `Sastavite ${legsCount}× kutije nogu (6+7+8), ubacite ih ZADNJE odozdo u utore bočnica (otvor ${d.cutoutW}×${d.cutoutD} mm) i točkasto heftajte sva 4 spoja.`,
+          en: `Pre-assemble ${legsCount}× leg boxes (6+7+8), drop them in LAST from the open bottom into skirt slots (cutout ${d.cutoutW}×${d.cutoutD} mm), and tack all 4 sides.`,
+          de: `${legsCount}× Fußkästen (6+7+8) vormontieren, ZULETZT von unten in die Wangen-Schlitze einsetzen (Öffnung ${d.cutoutW}×${d.cutoutD} mm) und 4-seitig heften.`,
+          it: `Preassemblare ${legsCount}× scatole gambe (6+7+8), inserirle PER ULTIME dal basso (foro ${d.cutoutW}×${d.cutoutD} mm) e puntare sui 4 lati.`,
+        },
       });
     }
 
-    // STEP 6: Square Tube Legs, End Caps & Tab-and-Slot Castor Brackets/Gussets
-    if (hasLegs) {
-      const tubeProf = `${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm, L=${d.legTubeCutLength} mm`;
-      const legParts = [
-        `${totalLegs}× CIJEV ${tubeProf}`,
-        `${totalLegs}× 9 LEG END CAP (Ø21 / M20)`,
-      ];
-      if (isCombo) {
-        legParts.push(`4× 10 CASTOR BRACKET (s zupcem za cijev)`);
-        legParts.push(`8× 11 CASTOR GUSSET (s 2 zupca: cijev + nosač)`);
-      }
-      const nogeWordHr = (totalLegs % 10 >= 2 && totalLegs % 10 <= 4 && (totalLegs % 100 < 10 || totalLegs % 100 >= 20)) ? 'noge' : 'nogu';
-      steps.push({
-        num: stepNum++,
-        badge: isEn ? 'LEGS & CASTOR JOINTS' : 'NOGE OD CIJEVI I NOSAČI',
-        title: isEn
-          ? `Insert ${totalLegs} leg tubes, square at 90°, weld end-caps${isCombo ? ' & interlock castor brackets' : ''}`
-          : `Ugradite ${totalLegs} ${nogeWordHr} od cijevi (90°), čepove${isCombo ? ' i bočne nosače kotača na zupce' : ''}`,
-        parts: legParts,
-        svg: svgStep6LegsAndCastorSlots(tubeProf, isCombo),
-        instructions: isEn ? [
-          `Slide each leg tube (${tubeProf}) straight through its leg pocket until flush against the underside of 1 TOP PLATE${isCombo ? ' (make sure the 4 slotted corner tubes face INWARD toward the table center!)' : ''}.`,
-          'Check 90° plumbness on BOTH X and Y axes with a framing square. Tack 4 opposite faces (1 → 2 → 3 → 4), re-check 90°, then weld opposite faces alternately.',
-          'Center an M20 weld nut inside each 9 LEG END CAP (Ø21 hole), place flush on the open bottom end of every tube, and stitch-weld all 4 edges.',
-          ...(isCombo ? [
-            'TAB-AND-SLOT CASTOR BRACKETS (4 Corner Legs ONLY): Plug the tab of 10 CASTOR BRACKET into the lower horizontal laser slot of the corner tube, then lock the 2× 11 CASTOR GUSSET tabs into BOTH the bracket slots and the 2 upper vertical tube slots! Tack all 3 joints first, then stitch-weld symmetrically left & right.',
-          ] : []),
-        ] : [
-          `Ubacite svaku cijev noge (${tubeProf}) kroz otvor ploče noge dok ne nasjedne ravno na donju stranu gornje ploče${isCombo ? ' (PAZITE: 4 kutne cijevi s 3 laserska utora okrenite tako da utori gledaju PREMA UNUTRA!)' : ''}.`,
-          'Provjerite okomitost kutnikom (90°) u OBA smjera (X i Y). Prvo heftajte suprotne strane (1 → 2, pa 3 → 4), ponovno provjerite 90° i zavarite naizmjenično suprotne stranice cijevi.',
-          'Zavarite M20 maticu u sredinu (Ø21 mm) svakog čepa 9 LEG END CAP, postavite čep na dno svake cijevi i zavarite ravnomjerno po obodu.',
-          ...(isCombo ? [
-            'BOČNI NOSAČI KOTAČA NA ZUPCE (samo na 4 kutne noge): Ubacite zubac ploče 10 CASTOR BRACKET u donji horizontalni utor kutne cijevi, a zatim uklopite 2 trokuta 11 CASTOR GUSSET istovremeno u utore nosača i u 2 gornja vertikalna utora na cijevi! Prvo sve heftajte, zatim simetrično zavarite lijevo/desno.',
-          ] : []),
-        ],
-        antiWarpTip: isEn
-          ? 'Always weld opposite faces of a square leg tube (North → South, then East → West). Welding 2 adjacent sides first pulls the leg out of plumb!'
-          : 'Na cijevi noge UVIJEK varite suprotne stranice (1 → 2, zatim 3 → 4). Ako zavarite dvije susjedne stranice zaredom, noga će se nagnuti iz vaser-vage!',
-      });
-    }
-
-    // STEP 7: Flip Upright, Cool Flush-Grind & Leveling
+    // STEP 5: Balanced Anti-Warp Skip-Weld Sequence
     steps.push({
-      num: stepNum++,
-      badge: isEn ? 'FINISHING & LEVELING' : 'OKRETANJE, BRUŠENJE I NIVELIRANJE',
-      title: isEn
-        ? 'Flip table upright safely, flush-grind top tabs & level on floor'
-        : 'Okrenite stol uspravno, obrusite gornje zupce u ravnini i iznivelirajte',
-      parts: [
-        isEn ? `Complete table (~${weightKg} kg) + M20 leveling feet${isCombo ? ' & 4 corner castors' : ''}` : `Kompletan stol (~${weightKg} kg) + M20 stope${isCombo ? ' i 4 kutna kotača' : ''}`,
-      ],
-      svg: svgStep7FlipAndFinish(weightKg),
-      instructions: isEn ? [
-        `Let the entire welded frame cool completely to room temperature BEFORE flipping! Use a hoist/crane or at least 2–4 people (total mass ~${weightKg} kg).`,
-        'LIGHT TOP WELD & FLUSH GRIND: If desired, put small 15 mm seal tacks on top protruding tabs ONLY (alternating diagonally), then grind flush with a 60–80 grit flap disc keeping the plate cool (never blue-heat the steel!).',
-        'Chamfer/deburr any sharp edges, screw in the M20 leveling feet (and 4 corner screw-down castors if combo), and level the table top with a precision spirit level.',
-        'Coat the finished table surface with anti-spatter spray or light machine oil to prevent rust.',
-      ] : [
-        `Pustite da se cijeli stol POTPUNO ohladi na sobnu temperaturu prije okretanja! Koristite dizalicu/gurtnu ili 2–4 osobe (ukupna masa ~${weightKg} kg).`,
-        'BRUŠENJE GORNJE PLOHE: Po potrebi povucite male brtvene varove (15 mm) na gornjim zupcima (opet dijagonalno naizmjenično!) pa ih lagano obrusite lamelnom šajbom (P60–P80) u ravnini ploče — bez pregrijavanja čelika (lim ne smije poplaviti!).',
-        'Lagano skinite oštre rubove, zavrnite M20 nivelirajuće stope (i 4 kutna kotača na navoj ako je kombinacija) te iznivelirajte stol libelom.',
-        'Premažite radnu ploču zaštitnim uljem ili sprejom protiv prskanja zavarivanja.',
-      ],
-      antiWarpTip: isEn
-        ? 'Aggressive grinding generates just as much localized heat as welding! Move across the plate lightly and keep the steel cool to touch.'
-        : 'Agresivno brušenje na jednom mjestu grije lim gotovo kao i zavarivanje! Brusite laganim prolazima i šetajte po ploči da ostane hladna.',
+      num: num++,
+      svg: svgStep5AntiWarpWeld(d),
+      captions: {
+        hr: `Zavarujte u križnom redoslijedu 1→2→3→4→5→6→7→8 kratkim varovima 30–40 mm sa suprotnih strana (hladite između prolaza). Zupci su uvučeni −${rec} mm za lagano punjenje.`,
+        en: `Weld in balanced cross-order 1→2→3→4→5→6→7→8 using 30–40 mm alternating skip welds on opposite sides (cool between passes). Tabs sit −${rec} mm recessed for clean weld fill.`,
+        de: `Im Pilgerschritt 1→2→3→4→5→6→7→8 mit 30–40 mm Nähten gegenüberliegend schweißen (zwischen Durchgängen abkühlen). Zapfen sind −${rec} mm zurückgesetzt.`,
+        it: `Saldare in sequenza alternata 1→2→3→4→5→6→7→8 con cordoni da 30–40 mm sui lati opposti (raffreddare tra i passaggi). Denti arretrati di −${rec} mm.`,
+      },
     });
 
-    // STEP 8: Optional Clamping Tools Assembly (if user picked accessories!)
-    if (accCount > 0) {
+    // STEP 6 & 7: Square Tube Legs + End Caps & Corner Castor Brackets
+    if (hasLegs) {
       steps.push({
-        num: stepNum++,
-        badge: isEn ? 'CLAMPING TOOLS' : 'SASTAVLJANJE ALATA (PRIBORA)',
-        title: isEn
-          ? `Assemble your ${accCount} interlocking clamping tool(s)`
-          : `Sastavite odabrane alate za pričvršćivanje (${accCount} kom)`,
-        parts: accList.map(a => `${a.qty}× [${a.code}] ${isEn ? a.nameEn : a.nameHr} (${a.dimsText})`),
-        svg: svgStep8Accessories(accCount),
-        instructions: isEn ? [
-          'Use the newly finished flat welding table itself as your precision assembly fixture! Pin the tool parts directly onto the table grid holes with fixture pins.',
-          'Interlock all tab-and-slot tool plates (V-Blocks, 3D Box Squares, Risers, Vice Mounts), check 90° squareness, and apply small opposing corner tacks first.',
-          'Weld short balanced 15–20 mm stitches on inside seams first so external working faces stay dead-square, then grind outer tabs flush.',
-        ] : [
-          'Iskoristite upravo dovršeni ravni stol za zavarivanje kao šablonu! Učvrstite dijelove alata klinovima direktno u rupe stola.',
-          'Uklopite sve 3D alate na zupce i utore (V-blokove, 3D kutnike, podloške, nosače škripca), provjerite kut 90° i prvo napravite male suprotne heftove.',
-          'Zavarite kratke simetrične varove (15–20 mm) prvenstveno s unutarnjih strana, a vanjske zupce na radnim plohama obrusite potpuno u ravnini.',
-        ],
-        antiWarpTip: isEn
-          ? 'Clamp 3D squares firmly against a reference angle on your table while welding — small parts heat up fast, so keep welds short and balanced.'
-          : 'Manji dijelovi alata brzo primaju toplinu — stegnite ih uz stol dok varite i koristite kratke naizmjenične varove da zadrže savršen kut od 90°.',
+        num: num++,
+        svg: svgStep6TubeLegs(d),
+        captions: {
+          hr: `Umetnite ${legsCount}× cijevi ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm (rez ${d.legTubeCutLength} mm), poravnajte kutnikom 90° u oba smjera, heftajte 4 strane pa zavarite uokolo.`,
+          en: `Insert ${legsCount}× square tubes ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm (length ${d.legTubeCutLength} mm), check 90° square in X & Y, tack 4 sides, then weld around.`,
+          de: `${legsCount}× Vierkantrohre ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm (Länge ${d.legTubeCutLength} mm) einsetzen, 90° in X & Y ausrichten, 4-seitig heften und verschweißen.`,
+          it: `Inserire ${legsCount}× tubi ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm (taglio ${d.legTubeCutLength} mm), mettere in squadra a 90° in X e Y, puntare e saldare.`,
+        },
+      });
+
+      const comboNoteHr = d.legFootType === 'combo'
+        ? ` Na 4 kutne noge utaknite nosače kotača (10+11) u 3 utora cijevi i zavarite.`
+        : '';
+      const comboNoteEn = d.legFootType === 'combo'
+        ? ` On the 4 corner legs, lock side castor brackets (10+11) into the 3 tube slots and weld.`
+        : '';
+      const comboNoteDe = d.legFootType === 'combo'
+        ? ` An den 4 Eckbeinen seitliche Rollenhalter (10+11) in die 3 Rohrschlitze stecken und verschweißen.`
+        : '';
+      const comboNoteIt = d.legFootType === 'combo'
+        ? ` Sui 4 angoli incastrare le staffe ruote (10+11) nelle 3 asole del tubo e saldare.`
+        : '';
+
+      steps.push({
+        num: num++,
+        svg: svgStep7EndCapsAndCastors(d),
+        captions: {
+          hr: `Zavarite ${legsCount}× čepove cijevi (9) sa zavarivačkom maticom M20 u sredini.${comboNoteHr}`,
+          en: `Weld ${legsCount}× tube end caps (9) with centered M20 weld nuts.${comboNoteEn}`,
+          de: `${legsCount}× Rohrendkappen (9) mit zentrierter M20-Schweißmutter verschweißen.${comboNoteDe}`,
+          it: `Saldare ${legsCount}× tappi tubo (9) con dado a saldare M20 centrato.${comboNoteIt}`,
+        },
       });
     }
+
+    // FINAL STEP: Flip Upright, Flush Grind Recessed Tabs & Level Check
+    steps.push({
+      num: num++,
+      svg: svgStep8FlipAndLevel(d),
+      captions: {
+        hr: `Okrenite stol u radni položaj (2+ osobe), pobrusite uvučene varove na gornjoj ploči u ravninu bez oštećenja površine i provjerite ravnost libelom (≤ 0,5 mm).`,
+        en: `Flip table upright (2+ persons), grind recessed top-plate tab welds dead flush without gouging the working face, and verify flatness with a spirit level (≤ 0.5 mm).`,
+        de: `Tisch aufrichten (mind. 2 Personen), zurückgesetzte Deckplatten-Nähte plan schleifen und Ebenheit mit Wasserwaage prüfen (≤ 0,5 mm).`,
+        it: `Capovolgere il tavolo in posizione di lavoro (2+ persone), molare a filo le saldature sui denti arretrati e verificare la planarità con livella (≤ 0,5 mm).`,
+      },
+    });
 
     return steps;
   }
 
   // ==========================================================================
-  // Render Interactive Manual Cards inside Modal
+  // Render Full Multi-Page Printable A4 Manual
   // ==========================================================================
-  function renderManualHtml(model, lang) {
-    const isEn = lang === 'en';
+  function renderManualHtml(model, clientInfo, quoteId) {
     const d = model.dims;
-    const steps = buildAssemblySteps(model, lang);
+    const cfg = model.cfg;
+    const qid = esc(quoteId || 'DF-MANUAL');
+    const steps = buildAssemblySteps(model);
 
-    const patMapHr = { square: 'Kvadratna', diagonal: 'Dijagonalna', staggered: 'Pomaknuta' };
-    const patLabel = isEn ? model.cfg.holePattern : (patMapHr[model.cfg.holePattern] || model.cfg.holePattern);
-    const partsRowsHtml = (model.parts || []).map((p, idx) => `
-      <tr>
-        <td class="c-idx">${String(idx + 1).padStart(2, '0')}</td>
-        <td class="c-code">${esc(p.codeName)}</td>
-        <td class="c-dim">${Math.round(p.width)} × ${Math.round(p.height)} × ${d.t} mm</td>
-        <td class="c-qty">×${p.qty}</td>
-      </tr>
+    // Build Kit Parts Inventory Tiles (Page 4 — Dashed Hardware/Parts Frame)
+    const partTilesHtml = model.parts.map(p => `
+      <div class="kit-tile">
+        ${svgPartThumb(p)}
+        <div class="kit-qty">${p.qty}x</div>
+        <div class="kit-code">${esc(p.codeName)}</div>
+        <div class="kit-dim">${Math.round(p.width)}×${Math.round(p.height)} mm • ${p.unitWeightKg.toFixed(1)} kg</div>
+      </div>
     `).join('');
 
-    const summaryBar = `
-      <div class="df-meta-strip">
-        <div class="df-meta-item"><span>${isEn ? 'Table Size' : 'Dimenzije stola'}</span><strong>${d.L} × ${d.W} × ${d.H} mm (t=${d.t} mm)</strong></div>
-        <div class="df-meta-item"><span>${isEn ? 'Hole System' : 'Sustav rupa'}</span><strong>Ø${model.cfg.holeDiameter} / ${model.cfg.pitch} mm (${patLabel})</strong></div>
-        <div class="df-meta-item"><span>${isEn ? 'Estimated Mass' : 'Okvirna masa'}</span><strong>${model.metrics.totalWeightKg.toFixed(1)} kg</strong></div>
-        <div class="df-meta-item"><span>${isEn ? 'Total Steps' : 'Ukupno koraka'}</span><strong>${steps.length} ${isEn ? 'steps' : 'koraka'}</strong></div>
+    const tubeTileHtml = (d.enableLegs && d.totalLegsCount > 0) ? `
+      <div class="kit-tile">
+        <svg viewBox="0 0 110 70" class="part-thumb"><rect x="14" y="24" width="82" height="22" rx="3" fill="#fff" stroke="#000" stroke-width="1.8"/><line x1="22" y1="24" x2="22" y2="46" stroke="#000" stroke-width="1" stroke-dasharray="3 2"/></svg>
+        <div class="kit-qty">${d.totalLegsCount}x</div>
+        <div class="kit-code">LEG TUBE ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall}</div>
+        <div class="kit-dim">L = ${d.legTubeCutLength} mm • ${(model.metrics.legTubeUnitWeightKg || 0).toFixed(1)} kg</div>
       </div>
-      <div class="df-bom-card">
-        <div class="df-bom-title">${isEn ? 'PARTS CHECKLIST (VERIFY BEFORE WELDING)' : 'POPIS DIJELOVA ZA SASTAVLJANJE (PROVJERITI PRIJE VARENJA)'}</div>
-        <table class="df-bom-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>${isEn ? 'Part Code' : 'Oznaka dijela'}</th>
-              <th>${isEn ? 'Dimensions' : 'Dimenzije'}</th>
-              <th>${isEn ? 'Qty' : 'Kom'}</th>
-            </tr>
-          </thead>
-          <tbody>${partsRowsHtml}</tbody>
-        </table>
+    ` : '';
+
+    // 12-Language Warning Page (Page 2)
+    const warnBlocksHtml = WARNING_LANGS.map(w => `
+      <div class="warn-col-item">
+        <div class="w-lang">${esc(w.lang)}</div>
+        <div class="w-head">${esc(w.head)}</div>
+        <p class="w-lead"><strong>${esc(w.lead)}</strong></p>
+        <p class="w-must"><strong>${esc(w.must)}</strong></p>
+        <p class="w-sub"><strong>${esc(w.sub)}</strong></p>
+        <ul class="w-list">
+          <li>${esc(w.b1)}</li>
+          <li>${esc(w.b2)}</li>
+          <li>${esc(w.b3)}</li>
+        </ul>
       </div>
-      <div class="df-golden-rule">
-        <strong>${isEn ? 'ANTI-WARP WELDING PROTOCOL (READ BEFORE STARTING)' : 'PROTOKOL PROTIV UVIJANJA STOLA (PROČITATI PRIJE VARENJA)'}</strong>
-        <p>${isEn
-          ? '1) Always build UPSIDE-DOWN on a level surface. 2) Assemble & TACK-WELD everything before laying full welds. 3) Weld ONLY 25–35 mm stitches jumping to diagonally opposite quadrants (keep plate < 80 °C). 4) Drop pre-assembled leg boxes in LAST from the open bottom!'
-          : '1) Uvijek sastavljajte NAOPAKO na ravnoj podlozi u vaser-vagi. 2) Prvo sve složite i samo HEFTAJTE (točkasto). 3) Varite isključivo kratkim varovima 25–35 mm skačući na dijagonalno suprotnu stranu (lim < 80 °C). 4) Kutije nogu ubacujte ZADNJE odozdo kad je okvir već krut!'
-        }</p>
-      </div>
+    `).join('');
+
+    // Group Steps 2-per-A4-page (just like Reference Pages 11–20!)
+    let stepPagesHtml = '';
+    let pageNum = 5;
+    for (let i = 0; i < steps.length; i += 2) {
+      const pair = steps.slice(i, i + 2);
+      const isEvenPage = (pageNum % 2 === 0);
+      const stepCards = pair.map(st => `
+        <div class="step-block">
+          <div class="step-row">
+            <div class="step-big-num">${st.num}</div>
+            <div class="step-visual">${st.svg}</div>
+          </div>
+          <div class="step-multilang">
+            <div><b>HR</b> ${esc(st.captions.hr)}</div>
+            <div><b>EN</b> ${esc(st.captions.en)}</div>
+            <div><b>DE</b> ${esc(st.captions.de)}</div>
+            <div><b>IT</b> ${esc(st.captions.it)}</div>
+          </div>
+        </div>
+      `).join('<hr class="step-sep"/>');
+
+      stepPagesHtml += `
+        <section class="a4-page">
+          <div class="steps-stack">${stepCards}</div>
+          <footer class="a4-footer ${isEvenPage ? 'even' : 'odd'}">
+            ${isEvenPage ? `<span>${pageNum}</span><span>${qid}</span>` : `<span>${qid}</span><span>${pageNum}</span>`}
+          </footer>
+        </section>
+      `;
+      pageNum++;
+    }
+
+    return `
+      <!-- PAGE 1: MINIMALIST COVER PAGE -->
+      <section class="a4-page cover-page">
+        <div class="cover-top">
+          <h1 class="cover-title">WELDPRO ${d.L}×${d.W}</h1>
+          <div class="cover-sub">
+            t=${d.t} mm &nbsp;•&nbsp; Sys ${esc(cfg.fixturePreset)} (Ø${cfg.holeDiameter} / ${cfg.pitch} mm) &nbsp;•&nbsp; H=${d.H} mm${d.enableLegs ? ` &nbsp;•&nbsp; ${d.totalLegsCount}× ${d.legTubeW}×${d.legTubeD} mm` : ''}
+          </div>
+        </div>
+        <div class="cover-hero">
+          ${svgCoverTable(d, cfg)}
+        </div>
+        <div class="cover-bottom">
+          <div class="cover-client-meta">
+            ${clientInfo && clientInfo.name ? `<div>${esc(clientInfo.name)}</div>` : ''}
+            <div>${qid} &nbsp;•&nbsp; ${new Date().toLocaleDateString('hr-HR')}</div>
+          </div>
+          <div class="df-mono-stamp">
+            <div class="df-mono-pill">DALMAFENCE</div>
+            <div class="df-mono-tag">Precision Steel &amp; Welding Tables</div>
+            <div class="df-mono-tag">dalmafence.com</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PAGE 2: 12-LANGUAGE SAFETY & ANTI-WARP WARNING -->
+      <section class="a4-page warn-page">
+        ${svgWarningPictograms()}
+        <div class="warn-3col">
+          ${warnBlocksHtml}
+        </div>
+        <footer class="a4-footer even">
+          <span>2</span><span>${qid}</span>
+        </footer>
+      </section>
+
+      <!-- PAGE 3: VISUAL PICTOGRAM PRE-ASSEMBLY GUIDE -->
+      <section class="a4-page picto-page">
+        <div class="picto-stack">
+          ${svgPreAssemblyPage(d)}
+        </div>
+        <footer class="a4-footer odd">
+          <span>${qid}</span><span>3</span>
+        </footer>
+      </section>
+
+      <!-- PAGE 4: DASHED-BORDER KIT PARTS INVENTORY -->
+      <section class="a4-page kit-page">
+        <div class="kit-bag-frame">
+          <div class="kit-bag-num">1</div>
+          <div class="kit-bag-sub">LASER CUT STEEL KIT &nbsp;•&nbsp; t = ${d.t} mm &nbsp;•&nbsp; ${model.metrics.totalWeightKg.toFixed(1)} kg</div>
+          <div class="kit-grid">
+            ${partTilesHtml}
+            ${tubeTileHtml}
+          </div>
+        </div>
+        <footer class="a4-footer even">
+          <span>4</span><span>${qid}</span>
+        </footer>
+      </section>
+
+      <!-- PAGES 5+: STEP-BY-STEP ASSEMBLY & ANTI-WARP WELDING -->
+      ${stepPagesHtml}
     `;
-
-    const cardsHtml = steps.map((st) => `
-      <article class="df-step-card">
-        <div class="df-step-head">
-          <div class="df-step-num">${String(st.num).padStart(2, '0')}</div>
-          <div>
-            <div class="df-step-badge">${esc(st.badge)}</div>
-            <h3 class="df-step-title">${esc(st.title)}</h3>
-          </div>
-        </div>
-        <div class="df-step-grid">
-          <div class="df-step-diagram">
-            ${st.svg}
-            <div class="df-parts-box">
-              <div class="df-parts-hdr">${isEn ? 'Parts for this step:' : 'Dijelovi za ovaj korak:'}</div>
-              <ul>${st.parts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
-            </div>
-          </div>
-          <div class="df-step-body">
-            <ol class="df-step-list">
-              ${st.instructions.map(line => `<li>${esc(line)}</li>`).join('')}
-            </ol>
-            <div class="df-warp-tip">
-              <strong>⚠ ${isEn ? 'Anti-Warp Tip:' : 'Savjet protiv uvijanja:'}</strong> ${esc(st.antiWarpTip)}
-            </div>
-          </div>
-        </div>
-      </article>
-    `).join('');
-
-    return summaryBar + `<div class="df-steps-list">${cardsHtml}</div>`;
   }
 
-  // ==========================================================================
-  // Generate Standalone Offline Printable A4 HTML Manual (ZIP-only!)
-  // ==========================================================================
   function generateStandaloneHtml(model, clientInfo, quoteId, lang) {
-    const isEn = lang === 'en';
     const d = model.dims;
-    const clientName = (clientInfo && clientInfo.name) ? clientInfo.name : 'Klijent';
-    const bodyHtml = renderManualHtml(model, lang || 'hr');
+    const bodyHtml = renderManualHtml(model, clientInfo, quoteId, lang);
 
     return `<!DOCTYPE html>
-<html lang="${isEn ? 'en' : 'hr'}">
+<html lang="hr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DALMAFENCE — Tehničke upute za sastavljanje i zavarivanje (${esc(quoteId || 'STOL')})</title>
+  <title>DALMAFENCE — WELDPRO ${d.L}×${d.W} Assembly Manual (${esc(quoteId)})</title>
   <style>
+    @page { size: A4 portrait; margin: 0; }
     * { box-sizing: border-box; }
-    body { margin: 0; padding: 28px; font-family: 'Segoe UI', -apple-system, Arial, sans-serif; background: #f3f4f6; color: #111827; }
-    .sheet { max-width: 940px; margin: 0 auto; background: #ffffff; border: 1px solid #d1d5db; border-radius: 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.06); }
-    .doc-header { background: #111827; color: #ffffff; padding: 24px 30px; border-bottom: 3px solid #d4af37; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-    .doc-brand { font-size: 11px; letter-spacing: 2.6px; color: #e5c870; font-weight: 800; text-transform: uppercase; }
-    .doc-header h1 { margin: 5px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
-    .doc-sub { font-size: 12px; color: #9ca3af; margin-top: 5px; }
-    .print-btn { padding: 9px 16px; border-radius: 5px; border: 1px solid #d4af37; background: #d4af37; color: #111827; font-weight: 800; cursor: pointer; font-size: 12.5px; }
-    .doc-content { padding: 24px 28px 32px; }
-    .df-meta-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
-    .df-meta-item { background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 4px; padding: 9px 12px; }
-    .df-meta-item span { display: block; font-size: 10px; color: #6b7280; text-transform: uppercase; font-weight: 700; letter-spacing: 0.6px; }
-    .df-meta-item strong { display: block; font-size: 13px; color: #111827; margin-top: 3px; }
-    .df-bom-card { border: 1px solid #d1d5db; border-radius: 4px; margin-bottom: 16px; overflow: hidden; page-break-inside: avoid; }
-    .df-bom-title { background: #f3f4f6; padding: 8px 12px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.8px; color: #111827; border-bottom: 1px solid #d1d5db; }
-    .df-bom-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    .df-bom-table th { text-align: left; padding: 6px 12px; background: #f9fafb; color: #4b5563; font-size: 10.5px; text-transform: uppercase; border-bottom: 1px solid #e5e7eb; }
-    .df-bom-table td { padding: 5px 12px; border-bottom: 1px solid #f3f4f6; color: #1f2937; }
-    .df-bom-table .c-idx { width: 42px; font-weight: 700; color: #6b7280; font-family: Consolas, monospace; }
-    .df-bom-table .c-code { font-weight: 700; }
-    .df-bom-table .c-dim { font-family: Consolas, monospace; color: #374151; }
-    .df-bom-table .c-qty { font-weight: 800; text-align: right; font-family: Consolas, monospace; }
-    .df-golden-rule { background: #fffbeb; border-left: 4px solid #d97706; border-top: 1px solid #fde68a; border-right: 1px solid #fde68a; border-bottom: 1px solid #fde68a; border-radius: 4px; padding: 12px 15px; margin-bottom: 20px; color: #78350f; }
-    .df-golden-rule strong { display: block; font-size: 12px; letter-spacing: 0.5px; margin-bottom: 4px; }
-    .df-golden-rule p { margin: 0; font-size: 12.5px; line-height: 1.5; }
-    .df-steps-list { display: flex; flex-direction: column; gap: 18px; }
-    .df-step-card { border: 1px solid #d1d5db; border-radius: 4px; overflow: hidden; page-break-inside: avoid; background: #ffffff; }
-    .df-step-head { display: flex; align-items: center; gap: 14px; padding: 11px 16px; background: #f9fafb; border-bottom: 1px solid #e5e7eb; }
-    .df-step-num { width: 40px; height: 40px; border-radius: 4px; background: #111827; color: #e5c870; font-size: 18px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-family: Consolas, monospace; }
-    .df-step-badge { font-size: 10px; font-weight: 800; letter-spacing: 1px; color: #6b7280; text-transform: uppercase; }
-    .df-step-title { margin: 2px 0 0; font-size: 15px; color: #111827; font-weight: 700; }
-    .df-step-grid { display: grid; grid-template-columns: 360px 1fr; gap: 18px; padding: 14px 16px; align-items: start; }
-    .df-manual-svg { width: 100%; height: auto; display: block; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 4px; }
-    .df-parts-box { margin-top: 8px; padding: 8px 10px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 4px; font-size: 11.5px; }
-    .df-parts-hdr { font-weight: 800; color: #111827; margin-bottom: 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.4px; }
-    .df-parts-box ul { margin: 0; padding-left: 16px; color: #374151; font-family: Consolas, monospace; font-size: 11px; }
-    .df-step-list { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #1f2937; display: flex; flex-direction: column; gap: 7px; }
-    .df-warp-tip { margin-top: 12px; padding: 9px 12px; border-radius: 4px; background: #fff7ed; border-left: 3px solid #ea580c; border-top: 1px solid #fed7aa; border-right: 1px solid #fed7aa; border-bottom: 1px solid #fed7aa; color: #9a3412; font-size: 12px; line-height: 1.45; }
-    @media print {
-      body { background: #ffffff; padding: 0; }
-      .sheet { box-shadow: none; border: none; max-width: none; }
-      .print-btn { display: none !important; }
+    body {
+      margin: 0;
+      padding: 20px 12px 40px;
+      background: #e5e7eb;
+      color: #000;
+      font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
-    @media (max-width: 780px) {
-      .df-meta-strip { grid-template-columns: repeat(2, 1fr); }
-      .df-step-grid { grid-template-columns: 1fr; }
+    .print-bar {
+      max-width: 210mm;
+      margin: 0 auto 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: #111;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 12.5px;
+    }
+    .print-btn {
+      background: #fff;
+      color: #000;
+      border: none;
+      border-radius: 6px;
+      padding: 7px 14px;
+      font-weight: 800;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .print-btn:hover { background: #e5e7eb; }
+
+    /* Authentic A4 White Sheet */
+    .a4-page {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto 16px;
+      padding: 14mm 14mm 16mm;
+      background: #fff;
+      box-shadow: 0 8px 28px rgba(0,0,0,0.16);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      page-break-after: always;
+      break-after: page;
+    }
+    .a4-page:last-of-type { page-break-after: auto; break-after: auto; }
+
+    .a4-footer {
+      margin-top: auto;
+      padding-top: 8px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #000;
+      letter-spacing: 0.03em;
+    }
+
+    /* PAGE 1: COVER */
+    .cover-page { justify-content: space-between; }
+    .cover-title {
+      margin: 8mm 0 4px;
+      font-size: 46px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      line-height: 1;
+      color: #000;
+    }
+    .cover-sub {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #222;
+      margin-top: 6px;
+    }
+    .cover-hero {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10mm 0;
+    }
+    .cover-svg { width: 100%; max-width: 175mm; height: auto; }
+    .cover-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding-bottom: 4mm;
+    }
+    .cover-client-meta { font-size: 10px; font-weight: 600; color: #333; line-height: 1.5; }
+    .df-mono-stamp { text-align: right; }
+    .df-mono-pill {
+      display: inline-block;
+      background: #000;
+      color: #fff;
+      font-size: 18px;
+      font-weight: 900;
+      letter-spacing: 0.14em;
+      padding: 6px 14px;
+      border-radius: 3px;
+      margin-bottom: 5px;
+    }
+    .df-mono-tag { font-size: 9.5px; font-weight: 600; color: #111; line-height: 1.35; }
+
+    /* PAGE 2: 12-LANGUAGE WARNINGS */
+    .warn-icons-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+      padding-bottom: 8px;
+      border-bottom: 1.5px solid #000;
+    }
+    .warn-ico { height: 52px; width: auto; }
+    .warn-3col {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px 12px;
+      flex: 1;
+    }
+    .warn-col-item { font-size: 7.4px; line-height: 1.28; color: #000; }
+    .w-lang { font-style: italic; font-weight: 700; font-size: 7.2px; margin-bottom: 1px; }
+    .w-head { font-size: 11px; font-weight: 900; letter-spacing: 0.02em; margin-bottom: 3px; }
+    .w-lead, .w-must, .w-sub { margin: 0 0 3px; }
+    .w-list { margin: 0; padding-left: 11px; }
+    .w-list li { margin-bottom: 1.5px; }
+
+    /* PAGE 3: PICTOGRAM PANELS */
+    .picto-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12mm;
+      flex: 1;
+      justify-content: center;
+    }
+    .picto-box {
+      border: 1.8px solid #000;
+      border-radius: 14px;
+      padding: 8px 10px;
+      background: #fff;
+    }
+    .picto-svg { width: 100%; height: auto; display: block; }
+
+    /* PAGE 4: DASHED KIT PARTS INVENTORY */
+    .kit-bag-frame {
+      flex: 1;
+      border: 2px dashed #000;
+      border-radius: 6px;
+      padding: 12px 14px 16px;
+      position: relative;
+    }
+    .kit-bag-num {
+      font-size: 38px;
+      font-weight: 900;
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+    .kit-bag-sub {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      border-bottom: 1.5px solid #000;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+    .kit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px 12px;
+    }
+    .kit-tile {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 6px 4px;
+    }
+    .part-thumb { width: 104px; height: 64px; margin-bottom: 4px; }
+    .kit-qty { font-size: 18px; font-weight: 900; line-height: 1.1; }
+    .kit-code { font-size: 9px; font-weight: 800; margin-top: 2px; letter-spacing: 0.03em; }
+    .kit-dim { font-size: 8.2px; color: #222; margin-top: 1px; }
+
+    /* PAGES 5+: STEP-BY-STEP */
+    .steps-stack {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      justify-content: space-between;
+      gap: 6mm;
+    }
+    .step-block { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+    .step-row { display: flex; align-items: flex-start; gap: 8px; }
+    .step-big-num {
+      font-size: 40px;
+      font-weight: 900;
+      line-height: 0.9;
+      min-width: 34px;
+      color: #000;
+    }
+    .step-visual { flex: 1; }
+    .step-svg { width: 100%; max-height: 92mm; height: auto; display: block; }
+    .step-multilang {
+      margin-top: 6px;
+      padding-top: 5px;
+      border-top: 1px solid #000;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 3px 12px;
+      font-size: 8px;
+      line-height: 1.3;
+      color: #000;
+    }
+    .step-multilang b {
+      display: inline-block;
+      background: #000;
+      color: #fff;
+      font-size: 7px;
+      padding: 0 3.5px;
+      border-radius: 2px;
+      margin-right: 3px;
+    }
+    .step-sep {
+      border: none;
+      border-top: 1px dashed #999;
+      margin: 2mm 0;
+    }
+
+    @media print {
+      body { background: #fff; padding: 0; }
+      .print-bar { display: none !important; }
+      .a4-page { margin: 0; box-shadow: none; width: 210mm; height: 297mm; }
     }
   </style>
 </head>
 <body>
-  <div class="sheet">
-    <header class="doc-header">
-      <div>
-        <div class="doc-brand">DALMAFENCE — TECHNICAL ASSEMBLY MANUAL</div>
-        <h1>Tehničke upute za sastavljanje i zavarivanje (${d.L}×${d.W}×${d.H} mm)</h1>
-        <div class="doc-sub">Ponuda: <strong>${esc(quoteId || '—')}</strong> &nbsp;|&nbsp; Klijent: <strong>${esc(clientName)}</strong> &nbsp;|&nbsp; Datum: ${new Date().toLocaleDateString('hr-HR')}</div>
-      </div>
-      <button class="print-btn" onclick="window.print()">Ispiši / Spremi PDF</button>
-    </header>
-    <div class="doc-content">
-      ${bodyHtml}
-    </div>
+  <div class="print-bar">
+    <span><strong>DALMAFENCE — WELDPRO ${d.L}×${d.W}</strong> &nbsp;•&nbsp; Multilingual Assembly &amp; Anti-Warp Manual (${esc(quoteId)})</span>
+    <button class="print-btn" onclick="window.print()">Ispiši / Spremi kao PDF (A4)</button>
   </div>
+  ${bodyHtml}
 </body>
 </html>`;
   }
