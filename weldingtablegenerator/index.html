@@ -243,14 +243,6 @@
             </label>
           </div>
 
-          <label class="field" style="margin-top:8px;">
-            <div class="field-label-row">
-              <span><span data-i18n="jointClearance">Zazor spoja</span> <span class="unit-tag-sm" id="cUnitTag"></span></span>
-              <span class="mini-note" id="maxClearanceHint"></span>
-            </div>
-            <input type="number" id="inpClearance" step="0.05" min="0" max="2.5" />
-          </label>
-
           <label class="check-row check-priced" style="margin-top:10px;">
             <span class="check-left">
               <input type="checkbox" id="chkRelief" checked disabled />
@@ -609,6 +601,11 @@
               <span data-i18n="nestGapLabel">Razmak rezanja (mm)</span>
               <input type="number" id="inpNestGap" step="1" min="2" max="25" value="8" />
             </div>
+            <div class="nest-gap-row" style="margin-top:6px;">
+              <span><span data-i18n="jointClearance">Zazor spoja</span> (zupci/utori) <span class="unit-tag-sm" id="cUnitTag"></span></span>
+              <input type="number" id="inpClearance" step="0.05" min="0" max="2.5" />
+            </div>
+            <div class="mini-note" id="maxClearanceHint" style="text-align:right;margin-top:2px;"></div>
             <div class="nest-summary-box" id="sheetNestSummary">—</div>
             <div class="sheet-status ok" id="sheetStatus"></div>
             <button type="button" class="btn btn-ghost" id="btnOpenSheetView" style="width:100%;margin-top:6px;">Prikaži 2D nesting limova (DXF)</button>
