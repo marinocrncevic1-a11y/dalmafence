@@ -83,7 +83,7 @@
     metalThickness: 8,
     tabWidth: 50,
     jointClearance: 0.2,
-    enableRelief: false,
+    enableRelief: true,
     reliefDiameter: 2,
     enableLegMounts: false,
     boltSize: 16,
@@ -724,7 +724,7 @@
     const t = Math.max(2, Math.min(30, Number(cfg.metalThickness) || 8));
     const c = Math.max(0, Math.min(2.5, Number(cfg.jointClearance) || 0));
     const tabW = Math.max(15, Math.min(150, Number(cfg.tabWidth) || 50));
-    const reliefR = cfg.enableRelief ? Math.max(0.25, Math.min(5, Number(cfg.reliefDiameter) || 2)) / 2 : 0;
+    const reliefR = Math.max(0.25, Math.min(5, Number(cfg.reliefDiameter) || 2)) / 2;
     const holeDia = Math.max(2, Math.min(80, Number(cfg.holeDiameter) || 16));
     const pitch = Math.max(holeDia + 4, Number(cfg.pitch) || 50);
     // Allow authentic Siegmund pitch/2 edge margin (e.g. 25 mm on S16 with 8-12 mm plate!)
