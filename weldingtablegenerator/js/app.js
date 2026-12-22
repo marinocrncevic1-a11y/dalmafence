@@ -2132,7 +2132,22 @@
       }
     });
 
-    // Admin-only Test Export Buttons (Procurement PDF, IGES .igs, Excel .xlsx & Full ZIP)
+    // Admin-only Test Export Buttons (Assembly HLR PDF, Procurement PDF, IGES .igs, Excel .xlsx & Full ZIP)
+    if ($('btnAdminDownloadAssemblyPdf')) {
+      $('btnAdminDownloadAssemblyPdf').addEventListener('click', () => {
+        if (!currentModel || !global.WTG.AssemblyGuide || !global.WTG.AssemblyGuide.generateAssemblyPdfBlob) return;
+        const qid = activeQuoteId || Pricing.generateQuoteId();
+        const clientName = ($('inpClientName') && $('inpClientName').value.trim()) || 'Interni nalog';
+        const blob = global.WTG.AssemblyGuide.generateAssemblyPdfBlob(
+          currentModel,
+          { name: clientName },
+          qid
+        );
+        const fname = `UPUTE_SASTAVLJANJE_I_VARENJE_${qid}.pdf`;
+        DXF.triggerDownload(blob, fname);
+        showToast(`SolidWorks HLR Upute za sastavljanje preuzete (${fname})!`);
+      });
+    }
     if ($('btnAdminDownloadProcurementPdf')) {
       $('btnAdminDownloadProcurementPdf').addEventListener('click', () => {
         if (!currentModel || !currentQuote || !global.WTG.ProcurementPDF) return;

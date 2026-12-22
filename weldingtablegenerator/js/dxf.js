@@ -690,14 +690,14 @@
       }
     }
 
-    // 4. Step-by-Step Technical Assembly & Anti-Warp Welding Guide (standalone printable A4 HTML, ZIP-only!)
+    // 4. Step-by-Step SolidWorks HLR Multilingual Assembly & Anti-Warp Welding Manual (native A4 PDF, ZIP-only!)
     let guideFilename = '';
-    if (global.WTG && global.WTG.AssemblyGuide) {
-      guideFilename = `UPUTE_SASTAVLJANJE_I_VARENJE_${quoteId}.html`;
-      const guideHtml = global.WTG.AssemblyGuide.generateStandaloneHtml(model, c, quoteId, model.cfg.lang || 'hr');
+    if (global.WTG && global.WTG.AssemblyGuide && typeof global.WTG.AssemblyGuide.generateAssemblyPdfBytes === 'function') {
+      guideFilename = `UPUTE_SASTAVLJANJE_I_VARENJE_${quoteId}.pdf`;
+      const guidePdfBytes = global.WTG.AssemblyGuide.generateAssemblyPdfBytes(model, c, quoteId);
       zipFiles.push({
         name: guideFilename,
-        content: guideHtml,
+        content: guidePdfBytes,
       });
     }
 
@@ -757,8 +757,8 @@
       ] : []),
       ...(guideFilename ? [
         '',
-        'UPUTE ZA SASTAVLJANJE I ZAVARIVANJE BEZ UVIJANJA:',
-        ` - ${guideFilename} (otvoriti u pregledniku za korak-po-korak tehničke sheme i ispis/PDF)`,
+        'UPUTE ZA SASTAVLJANJE I ZAVARIVANJE BEZ UVIJANJA (SOLIDWORKS HLR PDF):',
+        ` - ${guideFilename} (višenamjenski A4 PDF s HLR 3D crtežima ovog stola, mjerama svih komada i uputama na više jezika)`,
       ] : []),
       '',
       'DATOTEKA 3D KONFIGURATORA (ZA NAKNADNE IZMJENE KLIJENTOVIH I ADMIN PARAMETARA):',
