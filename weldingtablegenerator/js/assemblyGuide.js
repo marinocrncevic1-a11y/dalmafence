@@ -301,7 +301,7 @@
       allDisposables.push(g, eg);
     }
 
-    // Hollow Square Tube Geometry (exact W×D×wall + outer corner radius R)
+    // Hollow Square Tube Geometry (exact W×D×wall + crisp SolidWorks HLR vertical corner lines!)
     let tubeGeo = null, tubeEdgeGeo = null;
     if (enableLegs && legTubeCutLength > 0) {
       const tShape = new THREE.Shape();
@@ -315,26 +315,29 @@
         buildRoundedRectPath(hPath, inW / 2, inD / 2, Math.max(0.4, rOut - legTubeWall), true);
         tShape.holes.push(hPath);
       }
-      tubeGeo = new THREE.ExtrudeGeometry(tShape, { depth: legTubeCutLength, bevelEnabled: false, curveSegments: 6 });
+      // curveSegments: 2 gives crisp 45° chamfered corner tangent edges (> 14° threshold) so ALL vertical tube edges render razor-sharp black in HLR!
+      tubeGeo = new THREE.ExtrudeGeometry(tShape, { depth: legTubeCutLength, bevelEnabled: false, curveSegments: 2 });
       tubeGeo.translate(0, 0, -legTubeCutLength / 2);
-      tubeEdgeGeo = new THREE.EdgesGeometry(tubeGeo, 24);
+      tubeEdgeGeo = new THREE.EdgesGeometry(tubeGeo, 14);
       allDisposables.push(tubeGeo, tubeEdgeGeo);
     }
 
-    // Simplified clean HLR Foot & Wheel geometries for finished upright views
-    const cylFootPadGeo = new THREE.CylinderGeometry(34, 38, 12, 16);
-    const cylFootPadEdge = new THREE.EdgesGeometry(cylFootPadGeo, 24);
-    const cylStemGeo = new THREE.CylinderGeometry(10, 10, Math.max(20, (footHardwareH || 65) - 10), 12);
-    const cylStemEdge = new THREE.EdgesGeometry(cylStemGeo, 24);
+    // Crisp SolidWorks HLR Foot, Threaded Stem & Wheel geometries (octagonal/10-sided with 14° edge threshold so vertical silhouette edges are ALWAYS visible!)
+    const cylFootPadGeo = new THREE.CylinderGeometry(34, 38, 12, 12);
+    const cylFootPadEdge = new THREE.EdgesGeometry(cylFootPadGeo, 14);
+    const cylStemGeo = new THREE.CylinderGeometry(11, 11, Math.max(20, (footHardwareH || 65) - 10), 8);
+    const cylStemEdge = new THREE.EdgesGeometry(cylStemGeo, 14);
     const wheelR = Math.max(24, Math.min(55, ((d.castorHeight || 135) - 35) / 2));
-    const cylWheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, Math.round(wheelR * 0.72), 18);
+    const cylWheelGeo = new THREE.CylinderGeometry(wheelR, wheelR, Math.round(wheelR * 0.72), 14);
     cylWheelGeo.rotateZ(Math.PI / 2);
-    const cylWheelEdge = new THREE.EdgesGeometry(cylWheelGeo, 24);
-    allDisposables.push(cylFootPadGeo, cylFootPadEdge, cylStemGeo, cylStemEdge, cylWheelGeo, cylWheelEdge);
+    const cylWheelEdge = new THREE.EdgesGeometry(cylWheelGeo, 14);
+    // Inverted-hull black silhouette material for smooth cylindrical parts (guarantees bold black outer profile at any angle!)
+    const matSilBlack = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide });
+    allDisposables.push(cylFootPadGeo, cylFootPadEdge, cylStemGeo, cylStemEdge, cylWheelGeo, cylWheelEdge, matSilBlack);
 
     // Precompute every part instance in exact world coordinates (identical to view3d.js!)
     const instances = []; // { group, mesh, edges, role, basePos: Vector3, dirOut: Vector3 }
-    const pushMesh = (geo, edgeGeo, role, rx, ry, pos, dirOut) => {
+    const pushMesh = (geo, edgeGeo, role, rx, ry, pos, dirOut, addSilhouette) => {
       if (!geo || !edgeGeo) return;
       const mesh = new THREE.Mesh(geo, matWhiteOcc);
       mesh.rotation.order = 'YXZ';
@@ -342,6 +345,12 @@
       mesh.position.copy(pos);
       const edges = new THREE.LineSegments(edgeGeo, matEdgeNormal);
       mesh.add(edges);
+      if (addSilhouette) {
+        const sil = new THREE.Mesh(geo, matSilBlack);
+        if (Array.isArray(addSilhouette)) sil.scale.set(addSilhouette[0], addSilhouette[1], addSilhouette[2]);
+        else sil.scale.set(1.06, 1.02, 1.06);
+        mesh.add(sil);
+      }
       rootGroup.add(mesh);
       instances.push({ obj: mesh, mesh, edges, role, basePos: pos.clone(), dirOut: (dirOut || new THREE.Vector3(0, -1, 0)).clone() });
     };
@@ -419,19 +428,19 @@
       for (let legIdx = 0; legIdx < allLegCenters.length; legIdx++) {
         const [lx, lz] = allLegCenters[legIdx];
         const isCorner = legIdx < 4;
-        pushMesh(tubeGeo, tubeEdgeGeo, 'leg_tube', -Math.PI / 2, 0, new THREE.Vector3(lx, tubeCenterY, lz), new THREE.Vector3(0, -1, 0));
+        pushMesh(tubeGeo, tubeEdgeGeo, 'leg_tube', -Math.PI / 2, 0, new THREE.Vector3(lx, tubeCenterY, lz), new THREE.Vector3(0, -1, 0), false);
 
         if (geoMap.leg_foot_plate) {
           pushMesh(geoMap.leg_foot_plate, edgeGeoMap.leg_foot_plate, 'leg_cap', -Math.PI / 2, 0, new THREE.Vector3(lx, footPlateY, lz), new THREE.Vector3(0, -1, 0));
         }
 
-        // Clean HLR Leveling Foot / Castor on upright views
+        // Clean HLR Leveling Foot / Castor on upright views (with axis-matched crisp black outer silhouette)
         if (legFootType === 'castor') {
-          pushMesh(cylWheelGeo, cylWheelEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, wheelR, lz), new THREE.Vector3(0, -1, 0));
-          pushMesh(cylStemGeo, cylStemEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, wheelR * 2 + 10, lz), new THREE.Vector3(0, -1, 0));
+          pushMesh(cylWheelGeo, cylWheelEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, wheelR, lz), new THREE.Vector3(0, -1, 0), [1.02, 1.06, 1.06]);
+          pushMesh(cylStemGeo, cylStemEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, wheelR * 2 + 10, lz), new THREE.Vector3(0, -1, 0), [1.08, 1.01, 1.08]);
         } else {
-          pushMesh(cylFootPadGeo, cylFootPadEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, 6, lz), new THREE.Vector3(0, -1, 0));
-          pushMesh(cylStemGeo, cylStemEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, 12 + Math.max(20, footHardwareH - 10) / 2, lz), new THREE.Vector3(0, -1, 0));
+          pushMesh(cylFootPadGeo, cylFootPadEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, 6, lz), new THREE.Vector3(0, -1, 0), [1.05, 1.04, 1.05]);
+          pushMesh(cylStemGeo, cylStemEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx, 12 + Math.max(20, footHardwareH - 10) / 2, lz), new THREE.Vector3(0, -1, 0), [1.08, 1.01, 1.08]);
         }
 
         // Corner Side Castor Brackets & Gussets (combo mode)
@@ -459,7 +468,7 @@
             }
           }
           // Side castor wheel on upright cover/final views
-          pushMesh(cylWheelGeo, cylWheelEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx + dirX * (tubeHalfFace + stemOff), wheelR + 20, lz), new THREE.Vector3(0, -1, 0));
+          pushMesh(cylWheelGeo, cylWheelEdge, 'foot_hw', 0, 0, new THREE.Vector3(lx + dirX * (tubeHalfFace + stemOff), wheelR + 20, lz), new THREE.Vector3(0, -1, 0), [1.02, 1.06, 1.06]);
         }
       }
     }
@@ -597,6 +606,119 @@
       return { canvas: outCanvas, projectLocal, projectedArrows };
     }
 
+    /**
+     * Render a single selected Clamping Tool / Accessory in crisp SolidWorks HLR 3D
+     * (assembled or partially exploded so the client sees exactly how its pieces lock together!)
+     */
+    function renderAccessoryToolShot(toolEntry, explodeFactor, w, h) {
+      const tw = w || 420;
+      const th = h || 340;
+      renderer.setSize(tw, th, false);
+
+      const toolScene = new THREE.Scene();
+      toolScene.background = new THREE.Color(0xffffff);
+      const toolGroup = new THREE.Group();
+      toolScene.add(toolGroup);
+
+      const localDisposables = [];
+      const subGeoCache = {};
+      const subEdgeCache = {};
+      for (const sp of (toolEntry.subParts || [])) {
+        const g = buildHlrPartGeo(sp, t);
+        const eg = new THREE.EdgesGeometry(g, 20);
+        subGeoCache[sp.subId] = g;
+        subEdgeCache[sp.subId] = eg;
+        localDisposables.push(g, eg);
+      }
+
+      const expF = Number(explodeFactor) || 0;
+      for (const piece of (toolEntry.assembly3D || [])) {
+        const g = subGeoCache[piece.subId];
+        const eg = subEdgeCache[piece.subId];
+        if (!g || !eg) continue;
+        const m = new THREE.Mesh(g, expF > 0.01 ? matActiveOcc : matWhiteOcc);
+        m.rotation.order = 'YXZ';
+        if (piece.orient === 'flat') {
+          m.rotation.set(-Math.PI / 2, 0, 0);
+        } else if (piece.orient === 'wallYZ') {
+          m.rotation.set(0, Math.PI / 2, 0);
+        } else {
+          m.rotation.set(0, 0, 0);
+        }
+        const ex = piece.explode || [0, 0, 0];
+        m.position.set(
+          (piece.pos[0] || 0) + ex[0] * expF,
+          (piece.pos[2] || 0) + ex[2] * expF,
+          -(piece.pos[1] || 0) - ex[1] * expF
+        );
+        m.add(new THREE.LineSegments(eg, matEdgeActive));
+        toolGroup.add(m);
+      }
+
+      toolGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(toolGroup);
+      if (box.isEmpty()) {
+        box.set(new THREE.Vector3(-80, 0, -80), new THREE.Vector3(80, 120, 80));
+      }
+      const center = new THREE.Vector3();
+      box.getCenter(center);
+
+      const diag = Math.max(80, box.min.distanceTo(box.max));
+      const camDir = new THREE.Vector3(0.84, 0.56, 0.94).normalize();
+      const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, diag * 20);
+      cam.position.copy(center).addScaledVector(camDir, diag * 4);
+      cam.up.set(0, 1, 0);
+      cam.lookAt(center);
+      cam.updateMatrixWorld(true);
+
+      const corners = [
+        new THREE.Vector3(box.min.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.min.x, box.max.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.min.y, box.max.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.min.z),
+        new THREE.Vector3(box.max.x, box.max.y, box.max.z),
+      ];
+      const invCam = new THREE.Matrix4().copy(cam.matrixWorld).invert();
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (const pt of corners) {
+        const cp = pt.clone().applyMatrix4(invCam);
+        if (cp.x < minX) minX = cp.x;
+        if (cp.x > maxX) maxX = cp.x;
+        if (cp.y < minY) minY = cp.y;
+        if (cp.y > maxY) maxY = cp.y;
+      }
+      let spanX = Math.max(40, (maxX - minX) * 1.24);
+      let spanY = Math.max(40, (maxY - minY) * 1.24);
+      const aspect = tw / th;
+      if (spanX / spanY > aspect) spanY = spanX / aspect;
+      else spanX = spanY * aspect;
+      const midX = (minX + maxX) / 2;
+      const midY = (minY + maxY) / 2;
+      cam.left = midX - spanX / 2;
+      cam.right = midX + spanX / 2;
+      cam.top = midY + spanY / 2;
+      cam.bottom = midY - spanY / 2;
+      cam.updateProjectionMatrix();
+
+      renderer.render(toolScene, cam);
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = tw;
+      outCanvas.height = th;
+      const ctx = outCanvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, tw, th);
+      ctx.drawImage(renderer.domElement, 0, 0);
+
+      for (const ld of localDisposables) {
+        if (ld && typeof ld.dispose === 'function') ld.dispose();
+      }
+      return outCanvas;
+    }
+
     function dispose() {
       for (const item of allDisposables) {
         if (item && typeof item.dispose === 'function') item.dispose();
@@ -608,7 +730,7 @@
       renderer.dispose();
     }
 
-    return { renderShot, dispose, baseY };
+    return { renderShot, renderAccessoryToolShot, dispose, baseY };
   }
 
   // ==========================================================================
@@ -832,7 +954,7 @@
         visibleRoles: roles,
         activeRoles: [],
         upsideDown: false,
-        camDir: new THREE.Vector3(0.84, 0.44, 0.96),
+        camDir: d.enableLegs ? new THREE.Vector3(0.86, 0.30, 0.96) : new THREE.Vector3(0.84, 0.44, 0.96),
         padFactor: 1.18,
       });
       ctx.drawImage(shot.canvas, (PAGE_PX_W - COVER_HLR_W) / 2, 410);
@@ -849,7 +971,9 @@
     }
     ctx.fillText(`${quoteId || 'DF-MANUAL'}   •   ${new Date().toLocaleDateString('hr-HR')}`, 88, by);
     ctx.font = '600 21px "Segoe UI", Arial, sans-serif';
-    ctx.fillText(`Neto čelik: ${model.metrics.totalWeightKg.toFixed(1)} kg   •   Rupa: ${model.metrics.totalHolesCount} kom`, 88, by + 32);
+    const accCnt = (model.accessories && model.accessories.totalToolCount) ? model.accessories.totalToolCount : 0;
+    const accStr = accCnt > 0 ? `   •   Pribor / Alati: ${accCnt} kom` : '';
+    ctx.fillText(`Neto čelik: ${model.metrics.totalWeightKg.toFixed(1)} kg   •   Rupa: ${model.metrics.totalHolesCount} kom${accStr}`, 88, by + 32);
 
     // Bottom Right: Monochrome DALMAFENCE Brand Stamp
     const bx = PAGE_PX_W - 410;
@@ -1475,7 +1599,7 @@
         activeRoles: [],
         activeOffsetMm: 0,
         upsideDown: false,
-        camDir: new THREE.Vector3(0.84, 0.44, 0.96),
+        camDir: hasLegs ? new THREE.Vector3(0.86, 0.30, 0.96) : new THREE.Vector3(0.84, 0.44, 0.96),
       },
       overlay: 'step_final_grind',
       captions: {
@@ -1852,6 +1976,197 @@
   }
 
   // ==========================================================================
+  // Selected Clamping Tools / Accessories Assembly Pages (ONLY when selected!)
+  // Shows quantity, assembled HLR 3D view, exploded HLR 3D view & 2D laser parts
+  // ==========================================================================
+  function getSelectedAccessoryEntries(model) {
+    const acc = model.accessories;
+    if (!acc || !acc.totalToolCount || !Array.isArray(acc.catalogDetails)) return [];
+    const byId3D = {};
+    for (const t3 of (acc.active3DTools || [])) {
+      if (!byId3D[t3.toolId]) byId3D[t3.toolId] = t3;
+    }
+    const list = [];
+    for (const cd of acc.catalogDetails) {
+      if (!cd || !(cd.qty > 0)) continue;
+      const t3 = byId3D[cd.id] || {};
+      list.push({
+        toolId: cd.id,
+        code: cd.code,
+        kind: cd.kind,
+        nameHr: cd.nameHr,
+        nameEn: cd.nameEn,
+        funcHr: cd.funcHr,
+        funcEn: cd.funcEn,
+        dimsText: cd.dimsText,
+        qty: cd.qty,
+        subPartsPerTool: cd.subPartsPerTool || 1,
+        unitWeightKg: cd.unitWeightKg || 0,
+        subParts: t3.subParts || cd.subParts || [],
+        assembly3D: t3.assembly3D || [],
+      });
+    }
+    return list;
+  }
+
+  function composeAccessoriesPage(toolsSlice, pageNum, quoteId, model, studio, isFirstAccPage, totalSelectedTools) {
+    const { canvas, ctx } = makeBlankA4Canvas();
+    const d = model.dims;
+
+    // Header Bar
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(86, 70, 56, 56);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 34px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('A', 114, 110);
+
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'left';
+    ctx.font = '900 36px "Segoe UI", Arial, sans-serif';
+    ctx.fillText('ALATI ZA PRIČVRŠĆIVANJE  /  CLAMPING TOOLS', 162, 102);
+    ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = '#222222';
+    ctx.fillText(
+      `t = ${d.t} mm   •   Sys ${model.cfg.fixturePreset} (Ø${model.cfg.holeDiameter}/${model.cfg.pitch} mm)   •   Ukupno odabranih alata: ${totalSelectedTools} kom`,
+      162, 130
+    );
+
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(86, 150); ctx.lineTo(PAGE_PX_W - 86, 150); ctx.stroke();
+
+    // Up to 2 Tools per A4 Page (large, super clear HLR 3D Assembled + 3D Exploded + 2D Sub-Parts!)
+    toolsSlice.forEach((tool, idx) => {
+      const topY = 178 + idx * 858;
+      const boxH = 816;
+
+      // Dashed-accent outer card frame per tool
+      ctx.save();
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2.8;
+      ctx.strokeRect(86, topY, PAGE_PX_W - 172, boxH);
+      ctx.restore();
+
+      // Top Header Row inside card: Giant Bold Quantity (2x, 4x...) + Code + Name + Specs
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(86, topY, 126, 86);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 46px "Segoe UI", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${tool.qty}x`, 149, topY + 60);
+
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'left';
+      ctx.font = '900 28px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`[${tool.code}]  ${tool.nameHr}`, 232, topY + 38);
+      ctx.font = '700 20px "Segoe UI", Arial, sans-serif';
+      ctx.fillStyle = '#222222';
+      ctx.fillText(
+        `${tool.nameEn}   •   ${tool.dimsText}   •   ${tool.subPartsPerTool} dij./kom   •   ${tool.unitWeightKg.toFixed(1)} kg/kom`,
+        232, topY + 70
+      );
+
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(86, topY + 86); ctx.lineTo(PAGE_PX_W - 86, topY + 86); ctx.stroke();
+
+      // 3-Column Visual Assembly Area:
+      //  Col 1 (Left):   Real SolidWorks HLR 3D ASSEMBLED view
+      //  Col 2 (Center): Real SolidWorks HLR 3D EXPLODED view (shows tab-slot assembly!)
+      //  Col 3 (Right):  Real 2D CAD sub-parts with exact W × H mm & qty per tool
+      const bodyY = topY + 104;
+      const visualH = 490;
+      const isMultiPart = tool.subPartsPerTool > 1 && tool.assembly3D.length > 1;
+
+      if (studio) {
+        if (isMultiPart) {
+          // Left: Assembled HLR 3D
+          const cAssy = studio.renderAccessoryToolShot(tool, 0, 400, 420);
+          ctx.drawImage(cAssy, 102, bodyY + 34, 386, 406);
+          ctx.fillStyle = '#000'; ctx.font = '900 18px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('SKLOPLJENO / ASSEMBLED', 295, bodyY + 24);
+
+          // Bold Arrow between Exploded and Assembled
+          ctx.save();
+          ctx.strokeStyle = '#cccccc'; ctx.lineWidth = 1.5; ctx.setLineDash([8, 6]);
+          ctx.beginPath(); ctx.moveTo(498, bodyY + 8); ctx.lineTo(498, bodyY + visualH - 10); ctx.stroke();
+          ctx.restore();
+
+          // Center: Exploded HLR 3D (tab-slot assembly view!)
+          const cExp = studio.renderAccessoryToolShot(tool, 0.72, 400, 420);
+          ctx.drawImage(cExp, 508, bodyY + 34, 386, 406);
+          ctx.fillStyle = '#000'; ctx.font = '900 18px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('SASTAVLJANJE / EXPLODED', 701, bodyY + 24);
+        } else {
+          // Single-piece flat tool: big centered HLR 3D view across left+center
+          const cAssy = studio.renderAccessoryToolShot(tool, 0, 740, 420);
+          ctx.drawImage(cAssy, 120, bodyY + 34, 740, 420);
+          ctx.fillStyle = '#000'; ctx.font = '900 18px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('3D PRIKAZ / 1-KOMADNI ALAT', 490, bodyY + 24);
+        }
+      }
+
+      // Vertical divider before Right 2D Parts List
+      ctx.save();
+      ctx.strokeStyle = '#000000'; ctx.lineWidth = 1.8; ctx.setLineDash([8, 6]);
+      ctx.beginPath(); ctx.moveTo(906, bodyY + 4); ctx.lineTo(906, bodyY + visualH + 6); ctx.stroke();
+      ctx.restore();
+
+      // Right Column: Actual 2D CAD outlines of every laser-cut sub-part in this tool!
+      ctx.fillStyle = '#000'; ctx.font = '900 18px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('DIJELOVI ZA 1 KOM / PARTS', 1116, bodyY + 24);
+
+      const sps = tool.subParts || [];
+      const maxShown = Math.min(4, sps.length);
+      const spRowH = maxShown > 0 ? Math.min(114, (visualH - 36) / maxShown) : 110;
+      for (let si = 0; si < maxShown; si++) {
+        const sp = sps[si];
+        const sy = bodyY + 36 + si * spRowH;
+        drawRealPartOrtho2D(ctx, sp, 920, sy, 146, spRowH - 8);
+        ctx.fillStyle = '#000'; ctx.textAlign = 'left';
+        ctx.font = '900 22px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(`${sp.perToolQty}x`, 1076, sy + 32);
+        ctx.font = '700 16px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(`${Math.round(sp.width)} × ${Math.round(sp.height)} mm`, 1076, sy + 56);
+        ctx.font = '600 14.5px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = '#333';
+        ctx.fillText(`Ukupno: ${sp.perToolQty * tool.qty} kom`, 1076, sy + 78);
+      }
+
+      // Bottom Multilingual Assembly Note for this Tool
+      const footY = topY + boxH - 178;
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(86, footY); ctx.lineTo(PAGE_PX_W - 86, footY); ctx.stroke();
+
+      const noteHr = isMultiPart
+        ? `Uklopite ${tool.subPartsPerTool} laserska dijela (zupci u utore), poravnajte na 90° na ploči stola, točkasto heftajte pa naizmjenično zavarite uvučene zupce (−${d.tabRecess || 2} mm) i pobrusite u ravninu. (${tool.funcHr})`
+        : `Jednodijelni laserski rezan alat (${tool.dimsText}, t=${d.t} mm) — spreman za direktnu upotrebu na rupama Ø${model.cfg.holeDiameter}. (${tool.funcHr})`;
+      const noteEn = isMultiPart
+        ? `Interlock all ${tool.subPartsPerTool} laser-cut parts (tab-and-slot), square to 90° on the table surface, tack-weld, then fill recessed tabs (−${d.tabRecess || 2} mm) and grind flush. (${tool.funcEn})`
+        : `Single-piece laser-cut fixture (${tool.dimsText}, t=${d.t} mm) — ready for immediate use on Ø${model.cfg.holeDiameter} holes. (${tool.funcEn})`;
+
+      const colW = (PAGE_PX_W - 216 - 32) / 2;
+      [
+        { code: 'HR', text: noteHr, x: 108 },
+        { code: 'EN', text: noteEn, x: 108 + colW + 32 },
+      ].forEach(col => {
+        ctx.fillStyle = '#000'; ctx.fillRect(col.x, footY + 20, 38, 24);
+        ctx.fillStyle = '#fff'; ctx.font = '900 15px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(col.code, col.x + 19, footY + 37);
+        ctx.fillStyle = '#000'; ctx.font = '600 17.5px "Segoe UI", Arial, sans-serif'; ctx.textAlign = 'left';
+        const lines = wrapLines(ctx, col.text, colW - 48);
+        for (let li = 0; li < Math.min(5, lines.length); li++) {
+          ctx.fillText(lines[li], col.x + 48, footY + 37 + li * 23);
+        }
+      });
+    });
+
+    drawPageFooter(ctx, pageNum, quoteId);
+    return canvas;
+  }
+
+  // ==========================================================================
   // Public API: Generate Complete Native Multi-Page HLR Assembly Manual PDF
   // ==========================================================================
   function generateAssemblyPages(model, clientInfo, quoteId) {
@@ -1872,6 +2187,22 @@
       let pageNum = 5;
       for (let i = 0; i < steps.length; i += 2) {
         pages.push(composeStepPairPage(steps.slice(i, i + 2), pageNum++, qid, model, studio));
+      }
+      // Optional Selected Accessories / Clamping Tools Pages (ONLY when client selected tools!)
+      const selectedTools = getSelectedAccessoryEntries(model);
+      if (selectedTools.length > 0) {
+        const totalSelectedTools = selectedTools.reduce((s, t) => s + t.qty, 0);
+        for (let i = 0; i < selectedTools.length; i += 2) {
+          pages.push(composeAccessoriesPage(
+            selectedTools.slice(i, i + 2),
+            pageNum++,
+            qid,
+            model,
+            studio,
+            i === 0,
+            totalSelectedTools
+          ));
+        }
       }
     } finally {
       if (studio) studio.dispose();
