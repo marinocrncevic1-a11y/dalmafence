@@ -661,7 +661,9 @@
         if (!g || !eg) continue;
         const m = new THREE.Mesh(g, expF > 0.01 ? matActiveOcc : matWhiteOcc);
         m.rotation.order = 'YXZ';
-        if (piece.orient === 'flat') {
+        if (typeof piece.rotY === 'number') {
+          m.rotation.set(0, piece.rotY, 0);
+        } else if (piece.orient === 'flat') {
           m.rotation.set(-Math.PI / 2, 0, 0);
         } else if (piece.orient === 'wallYZ') {
           m.rotation.set(0, Math.PI / 2, 0);

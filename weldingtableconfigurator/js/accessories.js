@@ -23,9 +23,9 @@
   const STEEL_DENSITY_KG_PER_MM3 = 7.85e-6;
 
   // ==========================================================================
-  // 7-Tool Modular Interlocking Fixturing Catalog (No bulky blocks;
-  // EVERY flat 2D tool auto-upgrades to a 45 mm tall 3D tab-and-slot
-  // assembly whenever sheet thickness t < 10 mm so tubes never ride over!)
+  // 10-Tool Modular Pro Fixturing Arsenal (Siegmund / Fireball / BP Tables)
+  // Zero bulky blocks/cubes; EVERY 2D flat tool auto-upgrades to an interlocked
+  // 3D assembly whenever sheet thickness t < 10 mm so tubes never ride over!
   // ==========================================================================
   const CATALOG = [
     {
@@ -34,8 +34,8 @@
       kind: '3d',
       nameHr: 'BP 3D V-Blok Prizma 100×100',
       nameEn: 'BP 3D V-Block Cradle 100×100',
-      funcHr: '5-dijelni 3D box spoj sa zupcima i 131° V-utorom za cijevi Ø16–150 mm + 5 rupa u bazi',
-      funcEn: '5-part interlocking box with 131° self-centering pipe V-notch & 5-hole base',
+      funcHr: '5-dijelni 3D box spoj sa skošenim zupcima i 131° V-utorom za cijevi Ø16–150 mm + 5 rupa u bazi',
+      funcEn: '5-part interlocking box with chamfered tabs, 131° pipe V-notch & 5-hole base',
       subPartsCount: 5,
       dimsLabel: () => '100 × 100 × 90 mm',
     },
@@ -45,8 +45,8 @@
       kind: '3d',
       nameHr: 'BP 3D Kutnik 200×200 (Box)',
       nameEn: 'BP 3D Box Square 200×200',
-      funcHr: '4-dijelni BP box spoj s prolaznim utorima, otvoren za stege i prorezima na licu',
-      funcEn: '4-part BP through-slot box square, open hypotenuse for clamps, holes + slots',
+      funcHr: '4-dijelni BP box spoj otvoren za stege + vertikalna longo rupa na zidu za stezanje na svakoj visini',
+      funcEn: '4-part BP box square with open clamp window + vertical longo slot on upright wall for any-height clamping',
       subPartsCount: 4,
       dimsLabel: (d) => `200 × 200 × ${d.sqSmallW} mm`,
     },
@@ -56,8 +56,8 @@
       kind: '3d',
       nameHr: 'BP 3D Veliki Kutnik 300×300',
       nameEn: 'BP 3D Monster Box Square 300×300',
-      funcHr: '4-dijelni teški BP 300×300 box kutnik s 3 zupca po rubu, mrežom rupa i 4 proreza',
-      funcEn: '4-part heavy-duty 300×300 BP box square with 3 tabs/edge, hole grid & 4 slots',
+      funcHr: '4-dijelni teški BP 300×300 box kutnik s 4 proreza u bazi i vertikalnim longo prorezima na licu',
+      funcEn: '4-part heavy-duty 300×300 BP box square with 4 base slots & vertical longo slots on upright wall',
       subPartsCount: 4,
       dimsLabel: () => '300 × 300 × 100 mm',
     },
@@ -67,8 +67,8 @@
       kind: '3d',
       nameHr: 'Mutant 3D Otvoreni Kutnik 250',
       nameEn: 'Mutant Open-Corner 3D Square 250',
-      funcHr: 'Fireball pristup: izrezani 90° vrh (55×55) za zavarivanje svih 4 strana kuta bez skidanja!',
-      funcEn: 'Fireball-style open 90° apex (55×55 cutout) — weld all 4 sides of corner in place!',
+      funcHr: 'Fireball pristup: izrezani 90° vrh (55×55) za zavarivanje svih 4 strana kuta bez skidanja + vertikalna longo rupa',
+      funcEn: 'Fireball-style open 90° apex (55×55 cutout) — weld all 4 sides in place + vertical wall longo slot',
       subPartsCount: 4,
       dimsLabel: (d) => `250 × 250 × ${d.sqLargeW} mm`,
     },
@@ -84,49 +84,79 @@
       dimsLabel: () => '220 × 220 × 48 mm (2 krila)',
     },
     {
-      id: 'fb_step_stop',
+      id: 'fb_miter_45',
       code: 'A6',
       kind: 'flat',
-      nameHr: 'Klizni Graničnik 200 mm',
-      nameEn: 'Slotted Fence Stop 200 mm',
+      nameHr: '45° / 135° Kosi Kutnik za Gerunge',
+      nameEn: '45° / 135° Miter Jig Square',
       funcHr: (d) => d.auto3D
-        ? '2-dijelni 3D L-graničnik s 45 mm okomitim zidom sa zupcima (t < 10 mm) da cijev ne prelazi preko njega'
+        ? '4-dijelni 3D kosi kutnik sa 0°, 90° i 45° okomitim zidovima s longo rupama (t < 10 mm) za precizne okvire i rukohvate'
+        : 'Masivni plošni 45°/135° kutnik s rupama i longo prorezom za brze gerunge okvira i ograda',
+      funcEn: (d) => d.auto3D
+        ? '4-part 3D miter jig with 0°, 90° & 45° slotted upright walls (t < 10 mm) for dead-accurate frames & handrails'
+        : 'Heavy flat 45°/135° miter square with fixture holes & longo slot for fast mitered frames',
+      subPartsCount: 1,
+      dimsLabel: (d) => d.auto3D ? `200 × 160 × ${d.wall3DH} mm (3D, 4 dij.)` : `200 × 160 × ${d.t} mm`,
+    },
+    {
+      id: 'fb_step_stop',
+      code: 'A7',
+      kind: 'flat',
+      nameHr: 'Univerzalni Klizni Graničnik 200 mm',
+      nameEn: 'Universal Slotted Fence Stop 200 mm',
+      funcHr: (d) => d.auto3D
+        ? `2-dijelni 3D L-graničnik s ${d.wall3DH} mm okomitim zidom i 110 mm longo prorezom na zidu i bazi (t < 10 mm) — može i na bok stola`
         : 'Ravni masivni graničnik 200 mm s dugim kliznim prorezom i 2 rupe za serijsko pozicioniranje',
       funcEn: (d) => d.auto3D
-        ? '2-part 3D L-fence stop with 45 mm interlocked upright wall (t < 10 mm) so tubes never ride over'
+        ? `2-part 3D L-fence stop with ${d.wall3DH} mm upright wall & 110 mm longo slot on both wall & base (t < 10 mm) — also mounts to table side`
         : '200 mm flat heavy fence stop with long adjustment slot & 2 fixture holes',
       subPartsCount: 1,
-      dimsLabel: (d) => d.auto3D ? `200 × ${Math.max(d.stripW + d.t + 8, 62)} × 45 mm (3D)` : `200 × ${d.stripW} × ${d.t} mm`,
+      dimsLabel: (d) => d.auto3D ? `200 × ${Math.max(d.stripW + d.t + 8, 62)} × ${d.wall3DH} mm (3D)` : `200 × ${d.stripW} × ${d.t} mm`,
+    },
+    {
+      id: 'fb_eccentric_cam',
+      code: 'A8',
+      kind: 'flat',
+      nameHr: 'Ekscentrični Brzi Stezač (Spiral Cam)',
+      nameEn: 'Eccentric Quick Cam Clamp (Spiral)',
+      funcHr: (d) => d.auto3D
+        ? '4-dijelni 3D dvokatni spiralni ekscentar visine 36 mm (t < 10 mm) — 1 pin + okret rukom trenutno pritišće cijev (24 mm hoda)'
+        : 'Brzi spiralni ekscentrični stezač s integriranom ručkom — 1 pin + okret rukom odmah pritišće profil uz graničnik',
+      funcEn: (d) => d.auto3D
+        ? '4-part 3D twin-deck 36 mm tall spiral cam clamp (t < 10 mm) — drop 1 pin & twist by hand for instant 24 mm wedging'
+        : 'One-pin spiral eccentric cam clamp with lever handle — twist by hand to wedge tubes tight against stops',
+      subPartsCount: 1,
+      dimsLabel: (d) => d.auto3D ? '115 × 96 × 36 mm (3D, 4 dij.)' : `115 × 96 × ${d.t} mm`,
     },
     {
       id: 'bp_flat_lsq',
-      code: 'A7',
+      code: 'A9',
       kind: 'flat',
       nameHr: 'L-Kutnik 300×200 (Vanjski + Unutarnji 90°)',
       nameEn: '90° L-Square 300×200 (Outer + Inner 90°)',
       funcHr: (d) => d.auto3D
-        ? '5-dijelni 3D L-kutnik s 45 mm okomitim zidovima na vanjskom I unutarnjem 90° kutu (t < 10 mm)'
+        ? `5-dijelni 3D L-kutnik s ${d.wall3DH} mm okomitim zidovima na vanjskom I unutarnjem 90° kutu (t < 10 mm)`
         : 'Plošni masivni 90° L-kutnik s rupama i kliznim prorezom za vanjski i unutarnji pravi kut',
       funcEn: (d) => d.auto3D
-        ? '5-part 3D 90° L-square with 45 mm tall walls on BOTH outer and inner 90° corners (t < 10 mm)'
+        ? `5-part 3D 90° L-square with ${d.wall3DH} mm tall walls on BOTH outer and inner 90° corners (t < 10 mm)`
         : 'Flat heavy 90° L-square with fixture holes & adjustment slot for outer & inner 90° corners',
       subPartsCount: 1,
-      dimsLabel: (d) => d.auto3D ? `300 × 200 × 45 mm (3D, 5 dij.)` : `300 × 200 × ${d.t} mm`,
+      dimsLabel: (d) => d.auto3D ? `300 × 200 × ${d.wall3DH} mm (3D, 5 dij.)` : `300 × 200 × ${d.t} mm`,
     },
     {
       id: 'bp_flat_lsq_small',
-      code: 'A8',
+      code: 'A10',
       kind: 'flat',
       nameHr: 'Mali L-Kutnik 180×180 (Vanjski + Unutarnji 90°)',
       nameEn: 'Compact 90° L-Square 180×180 (Outer + Inner 90°)',
       funcHr: (d) => d.auto3D
-        ? 'Kompaktni 5-dijelni 3D L-kutnik 180×180 s 45 mm zidovima na vanjskom i unutarnjem 90° kutu (t < 10 mm)'
+        ? `Kompaktni 5-dijelni 3D L-kutnik 180×180 s ${d.wall3DH} mm zidovima na vanjskom i unutarnjem 90° kutu (t < 10 mm)`
         : 'Kompaktni plošni 90° L-kutnik 180×180 s rupama i longo prorezom za uske prostore i manje okvire',
       funcEn: (d) => d.auto3D
-        ? 'Compact 5-part 3D 90° L-square 180×180 with 45 mm tall outer & inner walls (t < 10 mm)'
+        ? `Compact 5-part 3D 90° L-square 180×180 with ${d.wall3DH} mm tall outer & inner walls (t < 10 mm)`
         : 'Compact flat 90° L-square 180×180 with fixture holes & longo slot for tight spaces',
       subPartsCount: 1,
-      dimsLabel: (d) => d.auto3D ? `180 × 180 × 45 mm (3D, 5 dij.)` : `180 × 180 × ${d.t} mm`,
+      dimsLabel: (d) => d.auto3D ? `180 × 180 × ${d.wall3DH} mm (3D, 5 dij.)` : `180 × 180 × ${d.t} mm`,
     },
   ];
 
@@ -148,6 +178,7 @@
         bp_vblock_100: 2,
         bp_sq3d_200: 2,
         fb_step_stop: 2,
+        fb_eccentric_cam: 2,
         bp_flat_lsq: 2,
         bp_flat_lsq_small: 2,
       },
@@ -162,7 +193,9 @@
         bp_sq3d_300: 2,
         fb_mutant_250: 2,
         fb_magic_angle: 1,
+        fb_miter_45: 2,
         fb_step_stop: 3,
+        fb_eccentric_cam: 2,
         bp_flat_lsq_small: 2,
       },
     },
@@ -176,7 +209,9 @@
         bp_sq3d_300: 4,
         fb_mutant_250: 2,
         fb_magic_angle: 2,
+        fb_miter_45: 2,
         fb_step_stop: 4,
+        fb_eccentric_cam: 2,
         bp_flat_lsq: 2,
         bp_flat_lsq_small: 2,
       },
@@ -220,8 +255,8 @@
     const tabRecess = Math.round(Math.max(0.8, Math.min(4.0, t * 0.25)) * 10) / 10;
     const tabProtrusion = Math.round(Math.max(t * 0.55, t - tabRecess) * 10) / 10;
     const tabChamfer = Math.round(Math.max(0.6, Math.min(3.5, t * 0.20, tabProtrusion * 0.42)) * 10) / 10;
-    const auto3D = t < 10; // Below 10 mm plate, EVERY 2D flat tool auto-converts to a 45 mm tall 3D tab-and-slot assembly!
-    const wall3DH = 45;
+    const auto3D = t < 10; // Below 10 mm plate, EVERY 2D flat tool auto-converts to an interlocked 3D assembly!
+    const wall3DH = Math.max(45, Math.ceil((t + slotW + 12) / 5) * 5);
     return { t, c, reliefR, holeDia, pitch, stripW, sqSmallW, sqLargeW, slotW, tabRecess, tabProtrusion, tabChamfer, auto3D, wall3DH };
   }
 
@@ -529,14 +564,42 @@
       pushAccChamferedTab(wPts, -xInW, ly + halfT, -xInW, ly - halfT, tabProtrusion, tabChamfer);
     }
 
-    // Dense Siegmund hole grid on vertical working face
+    // Vertical working face: pin registration hole(s) + continuous VERTICAL LONGO SLOT(s)
+    // so the welder can clamp pipes & profiles at ANY vertical height (not just every 50 mm)!
     const wallHoles = [];
-    const hStep = Math.min(pitch, 50);
-    const colXs = innerW >= holeDia * 2 + 24 ? [-Math.min(25, innerW * 0.27), Math.min(25, innerW * 0.27)] : [0];
-    for (let z = wStartZ + Math.max(25, t + holeDia * 0.9); z <= wEndZ - Math.max(22, holeDia * 0.8); z += hStep) {
-      const ly = z - wMidZ;
+    const wallCutouts = [];
+    const twoCols = innerW >= slotW * 2 + 18;
+    const colOff = innerW >= 50 + slotW + 10 ? 25 : Math.min(25, (innerW - slotW - 10) / 2);
+    const colXs = twoCols ? [-colOff, colOff] : [0];
+    const yMinWall = -wH / 2 + (apexCut === 0 ? t : 0) + 16;
+    const yMaxWall = wH / 2 - 16;
+    const availWallH = yMaxWall - yMinWall;
+
+    if (availWallH >= 195 && wH >= 240) {
+      // Tall 300 mm square: bottom pin hole + continuous 124 mm vertical longo slot + top pin hole!
+      const yBot = yMinWall + holeDia / 2;
+      const yTop = yMaxWall - holeDia / 2;
+      const sH = Math.min(124, (yTop - yBot) - holeDia - 24);
+      const sMid = (yBot + yTop) / 2;
       for (const hx of colXs) {
-        wallHoles.push({ x: hx, y: ly, d: holeDia, kind: 'fixture' });
+        wallHoles.push({ x: hx, y: yBot, d: holeDia, kind: 'fixture' });
+        wallHoles.push({ x: hx, y: yTop, d: holeDia, kind: 'fixture' });
+        if (sH >= slotW + 12) wallCutouts.push(buildVertPillSlotPrimitives(hx, sMid, slotW, sH));
+      }
+    } else if (availWallH >= holeDia + slotW + 24) {
+      // 200 mm & Mutant 250 mm squares: bottom pin hole + continuous upper vertical longo slot!
+      const yBot = yMinWall + holeDia / 2;
+      const sBot = yBot + holeDia / 2 + 12;
+      const sH = Math.min(104, yMaxWall - sBot);
+      const sMid = (sBot + yMaxWall) / 2;
+      for (const hx of colXs) {
+        wallHoles.push({ x: hx, y: yBot, d: holeDia, kind: 'fixture' });
+        if (sH >= slotW + 8) wallCutouts.push(buildVertPillSlotPrimitives(hx, sMid, slotW, sH));
+      }
+    } else {
+      const sH = Math.max(slotW + 8, availWallH - 6);
+      for (const hx of colXs) {
+        wallCutouts.push(buildVertPillSlotPrimitives(hx, (yMinWall + yMaxWall) / 2, slotW, sH));
       }
     }
 
@@ -547,7 +610,7 @@
       height: wH,
       perToolQty: 1,
       outer: polygonToPrimitives(wPts, reliefR),
-      cutouts: [],
+      cutouts: wallCutouts,
       holes: wallHoles,
       engrave: [],
     });
@@ -592,13 +655,15 @@
       const bIn = S / 2 - t;
       const bOut = S / 2;
 
-      // 1) BASE PLATE (×1) with 4 perimeter tabs + 5 Siegmund holes
-      const bPts = [
-        { x: -bIn, y: -bIn }, { x: -hbt, y: -bIn }, { x: -hbt, y: -bOut }, { x: hbt, y: -bOut }, { x: hbt, y: -bIn }, { x: bIn, y: -bIn },
-        { x: bIn, y: -hbt }, { x: bOut, y: -hbt }, { x: bOut, y: hbt }, { x: bIn, y: hbt }, { x: bIn, y: bIn },
-        { x: hbt, y: bIn }, { x: hbt, y: bOut }, { x: -hbt, y: bOut }, { x: -hbt, y: bIn }, { x: -bIn, y: bIn },
-        { x: -bIn, y: hbt }, { x: -bOut, y: hbt }, { x: -bOut, y: -hbt }, { x: -bIn, y: -hbt },
-      ];
+      // 1) BASE PLATE (×1) with 4 recessed chamfered perimeter tabs + 5 standard fixture holes
+      const bPts = [{ x: -bIn, y: -bIn }];
+      pushAccChamferedTab(bPts, -hbt, -bIn, hbt, -bIn, p.tabProtrusion, p.tabChamfer);
+      bPts.push({ x: bIn, y: -bIn });
+      pushAccChamferedTab(bPts, bIn, -hbt, bIn, hbt, p.tabProtrusion, p.tabChamfer);
+      bPts.push({ x: bIn, y: bIn });
+      pushAccChamferedTab(bPts, hbt, bIn, -hbt, bIn, p.tabProtrusion, p.tabChamfer);
+      bPts.push({ x: -bIn, y: bIn });
+      pushAccChamferedTab(bPts, -bIn, hbt, -bIn, -hbt, p.tabProtrusion, p.tabChamfer);
       const bHoles = [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }];
       if (bIn >= 25 + holeDia / 2 + 2) {
         for (const sx of [-25, 25]) {
@@ -610,21 +675,21 @@
         outer: polygonToPrimitives(bPts, reliefR), cutouts: [], holes: bHoles, engrave: [],
       });
 
-      // 2) V-NOTCH WALLS (×2): 131° V-notch on top, bottom center notch for base tab, stepped corner finger tabs
+      // 2) V-NOTCH WALLS (×2): 131° V-notch on top, bottom center notch for base tab, chamfered corner finger tabs
       const vDrop = Math.round((S / 2 - 12) / Math.tan((131 / 2) * Math.PI / 180)); // exact 131° V-angle (~18 mm drop)
       const cTabZLo = -H / 2 + 22, cTabZHi = -H / 2 + 48;
       const vPts = [
         { x: -bIn, y: -H / 2 }, { x: -hbn, y: -H / 2 }, { x: -hbn, y: -H / 2 + t + c * 0.5 },
         { x:  hbn, y: -H / 2 + t + c * 0.5 }, { x: hbn, y: -H / 2 }, { x: bIn, y: -H / 2 },
-        // Right stepped corner finger tab
-        { x: bIn, y: cTabZLo }, { x: bOut, y: cTabZLo }, { x: bOut, y: cTabZHi }, { x: bIn, y: cTabZHi },
+      ];
+      pushAccChamferedTab(vPts, bIn, cTabZLo, bIn, cTabZHi, p.tabProtrusion, p.tabChamfer);
+      vPts.push(
         { x: bIn, y: H / 2 },
         // 131° self-centering V-notch across top edge
         { x:  bIn - 4, y: H / 2 }, { x: 0, y: H / 2 - vDrop }, { x: -bIn + 4, y: H / 2 },
-        { x: -bIn, y: H / 2 },
-        // Left stepped corner finger tab
-        { x: -bIn, y: cTabZHi }, { x: -bOut, y: cTabZHi }, { x: -bOut, y: cTabZLo }, { x: -bIn, y: cTabZLo },
-      ];
+        { x: -bIn, y: H / 2 }
+      );
+      pushAccChamferedTab(vPts, -bIn, cTabZHi, -bIn, cTabZLo, p.tabProtrusion, p.tabChamfer);
       subParts.push({
         subId: 'acc_vb_vwall', codeName: 'A1 V-BLK CRADLE', width: S, height: H, perToolQty: 2,
         outer: polygonToPrimitives(vPts, reliefR), cutouts: [], holes: [{ x: 0, y: -6, d: holeDia, kind: 'fixture' }], engrave: [],
@@ -871,11 +936,148 @@
       assembly3D.push({ subId: 'acc_adj_b_wall', orient: 'wallYZ', pos: [sx + armXLeft + t / 2, sy + wallBMidY, H / 2], explode: [-10,  24, 38] });
       assembly3D.push({ subId: 'acc_adj_b_cap',  orient: 'wallXZ', pos: [sx + wingBCapMidX, sy + armReach - t / 2, H / 2], explode: [ 10,  42, 38] });
       assembly3D.push({ subId: 'acc_adj_disc',   orient: 'flat',   pos: [sx, sy, t * 1.52],                             explode: [  0,   0, 62] });
+    } else if (toolId === 'fb_miter_45') {
+      // ======================================================================
+      // A6: 45° / 135° MITER JIG SQUARE (200 × 160 mm)
+      //   - t >= 10 mm: Heavy 1-part flat 45°/135° miter plate with grid holes + longo slot
+      //   - t <  10 mm: 4-part 3D Miter Fence (Base with clean OPEN edge notches +
+      //                 0° bottom slotted wall + 90° left slotted wall +
+      //                 45° upright slotted bevel wall via rotY = -PI/4!)
+      // ======================================================================
+      const auto3D = p.auto3D;
+      const wallH = p.wall3DH;
+      const L = 200, H = 160;
+      const xL = -L / 2, xR = L / 2;
+      const yB = -H / 2, yT = H / 2;
+      // Right-trapezoid with exact 45.000° working face: (+100, -62) -> (-42, +80)
+      // Equation of 45° bevel line: x + y = 38; blunt noses 18 mm right & 58 mm top.
+      const p2 = { x: xR, y: -62 };
+      const p3 = { x: -42, y: yT };
+      const len45 = Math.hypot(p3.x - p2.x, p3.y - p2.y); // 142 * sqrt(2) = 200.818 mm
+      const notchD = auto3D ? (t + c * 0.5) : 0;
+
+      // Grid-aligned fixture holes + horizontal longo slot safely clear of 45° bevel wall!
+      const hx0 = -62, hy0 = -42;
+      const mStep = pitch <= 100 ? pitch : 50;
+      const mHoles = [{ x: hx0, y: hy0, d: holeDia, kind: 'fixture' }];
+      for (let k = 1; k <= 2; k++) {
+        const ny = hy0 + k * mStep;
+        const dist45 = (38 - (hx0 + ny)) * Math.SQRT1_2;
+        if (ny <= yT - holeDia / 2 - 8 && dist45 >= notchD + holeDia / 2 + 6) {
+          mHoles.push({ x: hx0, y: ny, d: holeDia, kind: 'fixture' });
+        }
+      }
+      const mCutouts = [];
+      const cxMin = Math.max(-22, hx0 + holeDia / 2 + 12 + slotW / 2);
+      const cxMax = 38 - hy0 - Math.SQRT2 * (notchD + slotW / 2 + 7);
+      if (cxMax > cxMin + 8) {
+        const sLen = (cxMax - cxMin) + slotW;
+        mCutouts.push(buildPillSlotPrimitives((cxMin + cxMax) / 2, hy0, sLen, slotW));
+      }
+      anchorHole = [hx0, hy0];
+
+      if (auto3D) {
+        const tabW = 24;
+        const hNotch = (tabW + c) / 2;
+        const yBody = -wallH / 2 + t;
+        const cornerZLo = yBody + 8, cornerZHi = Math.min(wallH / 2 - 6, yBody + 26);
+        const wallSlotY = (yBody + wallH / 2) / 2;
+
+        const botTabXs = [-46, 46];
+        const leftTabYs = [-36, 36];
+        const sOff45 = len45 * 0.22; // symmetric ±44.18 mm from midpoint of 45° edge!
+
+        // Base plate CCW contour with clean OPEN edge notches on ALL 3 working faces (0°, 45°, 90°)
+        const mPts = [];
+        appendOpenNotchedEdgePts(
+          mPts, xL, yB, xR, yB,
+          botTabXs.map(tx => ({ lo: tx - xL - hNotch, hi: tx - xL + hNotch })),
+          notchD
+        );
+        appendOpenNotchedEdgePts(
+          mPts, p2.x, p2.y, p3.x, p3.y,
+          [
+            { lo: len45 / 2 - sOff45 - hNotch, hi: len45 / 2 - sOff45 + hNotch },
+            { lo: len45 / 2 + sOff45 - hNotch, hi: len45 / 2 + sOff45 + hNotch },
+          ],
+          notchD
+        );
+        appendOpenNotchedEdgePts(
+          mPts, xL, yT, xL, yB,
+          [...leftTabYs].reverse().map(ty => ({ lo: yT - ty - hNotch, hi: yT - ty + hNotch })),
+          notchD
+        );
+
+        // 1) Bottom 0° upright wall (spans x in [xL + t .. xR])
+        const bwPts = [{ x: xL + t, y: yBody }];
+        for (const tx of botTabXs) {
+          pushAccChamferedTab(bwPts, tx - tabW / 2, yBody, tx + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        }
+        bwPts.push({ x: xR, y: yBody }, { x: xR, y: wallH / 2 }, { x: xL + t, y: wallH / 2 });
+        pushAccChamferedTab(bwPts, xL + t, cornerZHi, xL + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
+        const bwCutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(6, wallSlotY, 102, slotW)] : [];
+
+        // 2) Left 90° upright wall (spans y in [yB .. yT])
+        const lwPts = [{ x: yB, y: yBody }];
+        for (const ty of leftTabYs) {
+          pushAccChamferedTab(lwPts, ty - tabW / 2, yBody, ty + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        }
+        lwPts.push(
+          { x: yT, y: yBody }, { x: yT, y: wallH / 2 }, { x: yB, y: wallH / 2 },
+          { x: yB, y: cornerZHi + c / 2 },
+          { x: yB + notchD, y: cornerZHi + c / 2 },
+          { x: yB + notchD, y: cornerZLo - c / 2 },
+          { x: yB, y: cornerZLo - c / 2 }
+        );
+        const lwCutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(8, wallSlotY, 82, slotW)] : [];
+
+        // 3) 45° Diagonal Bevel Wall (rotY = -PI/4; length cleanly inside blunt noses, symmetric tabs at ±sOff45!)
+        const w45Len = Math.round(len45 - 2 * t - 4);
+        const d45Pts = [{ x: -w45Len / 2, y: yBody }];
+        pushAccChamferedTab(d45Pts, -sOff45 - tabW / 2, yBody, -sOff45 + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        pushAccChamferedTab(d45Pts,  sOff45 - tabW / 2, yBody,  sOff45 + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        d45Pts.push({ x: w45Len / 2, y: yBody }, { x: w45Len / 2, y: wallH / 2 }, { x: -w45Len / 2, y: wallH / 2 });
+        const d45Cutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, 102, slotW)] : [];
+
+        subParts.push({
+          subId: 'acc_miter45_base', codeName: 'A6 MITER BASE', width: L, height: H, perToolQty: 1, areaFactor: 0.68,
+          outer: polygonToPrimitives(mPts, reliefR), cutouts: mCutouts, holes: mHoles, engrave: [],
+        });
+        subParts.push({
+          subId: 'acc_miter45_w0', codeName: 'A6 WALL 0°', width: L, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(bwPts, reliefR), cutouts: bwCutouts, holes: [], engrave: [],
+        });
+        subParts.push({
+          subId: 'acc_miter45_w90', codeName: 'A6 WALL 90°', width: H, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(lwPts, reliefR), cutouts: lwCutouts, holes: [], engrave: [],
+        });
+        subParts.push({
+          subId: 'acc_miter45_w45', codeName: 'A6 WALL 45°', width: w45Len, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(d45Pts, reliefR), cutouts: d45Cutouts, holes: [], engrave: [],
+        });
+
+        const mid45X = (p2.x + p3.x) / 2 - (t / 2) * Math.SQRT1_2;
+        const mid45Y = (p2.y + p3.y) / 2 - (t / 2) * Math.SQRT1_2;
+        assembly3D.push({ subId: 'acc_miter45_base', orient: 'flat',   pos: [0, 0, t / 2],              explode: [  0,   0, 10] });
+        assembly3D.push({ subId: 'acc_miter45_w0',   orient: 'wallXZ', pos: [0, yB + t / 2, wallH / 2], explode: [  0, -24, 34] });
+        assembly3D.push({ subId: 'acc_miter45_w90',  orient: 'wallYZ', pos: [xL + t / 2, 0, wallH / 2], explode: [-24,   0, 34] });
+        assembly3D.push({ subId: 'acc_miter45_w45',  orient: 'wallXZ', rotY: -Math.PI / 4, pos: [mid45X, mid45Y, wallH / 2], explode: [22, 22, 38] });
+      } else {
+        const mFlatPts = [
+          { x: xL, y: yB }, { x: xR, y: yB }, p2, p3, { x: xL, y: yT },
+        ];
+        subParts.push({
+          subId: 'acc_miter45_base', codeName: 'A6 MITER 45°', width: L, height: H, perToolQty: 1, areaFactor: 0.68,
+          outer: polygonToPrimitives(mFlatPts, 0), cutouts: mCutouts, holes: mHoles, engrave: [],
+        });
+        assembly3D.push({ subId: 'acc_miter45_base', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
+      }
     } else if (toolId === 'fb_step_stop') {
       // ======================================================================
-      // A6: SLOTTED FENCE STOP 200 mm
+      // A7: UNIVERSAL SLOTTED FENCE STOP 200 mm
       //   - t >= 10 mm: 1-part heavy flat slotted stop (200×stripW×t)
-      //   - t <  10 mm: 2-part 3D L-Stop (Base with clean OPEN edge notches + 45 mm upright wall!)
+      //   - t <  10 mm: 2-part 3D L-Stop (Base with clean OPEN edge notches +
+      //                 tall upright wall WITH 110 mm horizontal longo slot!)
       // ======================================================================
       const auto3D = p.auto3D;
       const wallH = p.wall3DH;
@@ -896,7 +1098,6 @@
         const hNotch = (tabW + c) / 2;
         const notchD = t + c * 0.5;
         const tabXs = [-54, 54];
-        // Build Base outer contour with clean OPEN perimeter edge notches along top (+Y) edge!
         const fbPts = [
           { x: -L / 2, y: -W / 2 },
           { x:  L / 2, y: -W / 2 },
@@ -912,35 +1113,116 @@
           pushAccChamferedTab(wPts, tx - tabW / 2, yBody, tx + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
         }
         wPts.push({ x: L / 2, y: yBody }, { x: L / 2, y: wallH / 2 }, { x: -L / 2, y: wallH / 2 });
+        const wallSlotY = (yBody + wallH / 2) / 2;
+        const fenceWallCutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, 110, slotW)] : [];
 
         subParts.push({
-          subId: 'acc_fence_200', codeName: 'A6 FENCE BASE', width: L, height: W, perToolQty: 1,
+          subId: 'acc_fence_200', codeName: 'A7 FENCE BASE', width: L, height: W, perToolQty: 1,
           outer: polygonToPrimitives(fbPts, reliefR), cutouts: baseCutouts, holes: baseHoles, engrave: [],
         });
         subParts.push({
-          subId: 'acc_fence_wall', codeName: 'A6 FENCE WALL', width: L, height: wallH, perToolQty: 1,
-          outer: polygonToPrimitives(wPts, reliefR), cutouts: [], holes: [], engrave: [],
+          subId: 'acc_fence_wall', codeName: 'A7 FENCE WALL', width: L, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(wPts, reliefR), cutouts: fenceWallCutouts, holes: [], engrave: [],
         });
-        assembly3D.push({ subId: 'acc_fence_200',  orient: 'flat',   pos: [0, 0, t / 2],              explode: [0, 0, 10] });
+        assembly3D.push({ subId: 'acc_fence_200',  orient: 'flat',   pos: [0, 0, t / 2],               explode: [0, 0, 10] });
         assembly3D.push({ subId: 'acc_fence_wall', orient: 'wallXZ', pos: [0, W / 2 - t / 2, wallH / 2], explode: [0, 22, 34] });
       } else {
         subParts.push({
-          subId: 'acc_fence_200', codeName: 'A6 FENCE 200', width: L, height: W, perToolQty: 1,
+          subId: 'acc_fence_200', codeName: 'A7 FENCE 200', width: L, height: W, perToolQty: 1,
           outer: polygonToPrimitives(rectPoly(L, W), 0), cutouts: baseCutouts, holes: baseHoles, engrave: [],
         });
         assembly3D.push({ subId: 'acc_fence_200', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 16] });
       }
+    } else if (toolId === 'fb_eccentric_cam') {
+      // ======================================================================
+      // A8: ECCENTRIC QUICK CAM CLAMP — ARCHIMEDEAN SPIRAL + LEVER HANDLE
+      //   Drop 1 pin at (0,0) and twist by hand for 24 mm instant wedging force!
+      //   - t >= 10 mm: 1-part heavy solid spiral cam
+      //   - t <  10 mm: 4-part 3D Twin-Deck Spiral Cam (H = 36 mm: 2× concentric
+      //                 spiral cam plates interlocked by 2× internal vertical ribs!)
+      // ======================================================================
+      const auto3D = p.auto3D;
+      const rMin = Math.max(24, Math.ceil(holeDia / 2 + 14));
+      const rMax = rMin + 24;
+      const camPts = [];
+      const aSweepEnd = (262 * Math.PI) / 180;
+      const spiralSteps = 34;
+      for (let i = 0; i <= spiralSteps; i++) {
+        const u = i / spiralSteps;
+        const ang = u * aSweepEnd;
+        const r = rMin + (rMax - rMin) * u;
+        camPts.push({ x: r * Math.cos(ang), y: r * Math.sin(ang) });
+      }
+      // Smooth ergonomic lever handle extending along 298° with rounded tip (R=10.5 mm)
+      const hAng = (298 * Math.PI) / 180;
+      const hTipR = rMax + 15;
+      const hCx = hTipR * Math.cos(hAng), hCy = hTipR * Math.sin(hAng);
+      const hRad = 10.5;
+      const tipSteps = 8;
+      for (let i = 0; i <= tipSteps; i++) {
+        const a = (hAng - Math.PI * 0.48) + (Math.PI * 0.96) * (i / tipSteps);
+        camPts.push({ x: hCx + hRad * Math.cos(a), y: hCy + hRad * Math.sin(a) });
+      }
+      // Smooth return into start of spiral at (rMin, 0)
+      const aRet = (344 * Math.PI) / 180;
+      camPts.push({ x: (rMin + 2) * Math.cos(aRet), y: (rMin + 2) * Math.sin(aRet) });
+
+      const camW = Math.round(rMax + hTipR + hRad);
+      const camH = Math.round(rMax * 2 + 14);
+      const camHoles = [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }];
+      anchorHole = [0, 0];
+
+      if (auto3D) {
+        const Hcam = 36;
+        const slotLen = 14;
+        const slot1X = -(holeDia / 2 + 13); // strictly inside 180° meat (>=6 mm from pivot, >=10 mm from edge!)
+        const slot2Y = -(holeDia / 2 + 15); // strictly inside 270° meat (>=8 mm from pivot, >=16 mm from edge!)
+        const camCutouts = [
+          buildRectSlotPrimitives(slot1X, 0, slotLen + c, t + c, reliefR),
+          buildRectSlotPrimitives(0, slot2Y, t + c, slotLen + c, reliefR),
+        ];
+
+        // Vertical internal spacer rib (×2): spans between bottom & top decks with chamfered tabs on BOTH ends!
+        const ribW = 20;
+        const yBotBody = -Hcam / 2 + t;
+        const yTopBody =  Hcam / 2 - t;
+        const rPts = [{ x: -ribW / 2, y: yBotBody }];
+        pushAccChamferedTab(rPts, -slotLen / 2, yBotBody, slotLen / 2, yBotBody, p.tabProtrusion, p.tabChamfer);
+        rPts.push({ x: ribW / 2, y: yBotBody }, { x: ribW / 2, y: yTopBody });
+        pushAccChamferedTab(rPts, slotLen / 2, yTopBody, -slotLen / 2, yTopBody, p.tabProtrusion, p.tabChamfer);
+        rPts.push({ x: -ribW / 2, y: yTopBody });
+
+        subParts.push({
+          subId: 'acc_cam_deck', codeName: 'A8 CAM DECK', width: camW, height: camH, perToolQty: 2, areaFactor: 0.62,
+          outer: polygonToPrimitives(camPts, 0), cutouts: camCutouts, holes: camHoles, engrave: [],
+        });
+        subParts.push({
+          subId: 'acc_cam_rib', codeName: 'A8 CAM RIB', width: ribW, height: Hcam, perToolQty: 2,
+          outer: polygonToPrimitives(rPts, reliefR), cutouts: [], holes: [], engrave: [],
+        });
+
+        assembly3D.push({ subId: 'acc_cam_deck', orient: 'flat',   pos: [0, 0, t / 2],         explode: [  0,   0,  8] });
+        assembly3D.push({ subId: 'acc_cam_rib',  orient: 'wallXZ', pos: [slot1X, 0, Hcam / 2], explode: [-16,   0, 26] });
+        assembly3D.push({ subId: 'acc_cam_rib',  orient: 'wallYZ', pos: [0, slot2Y, Hcam / 2], explode: [  0, -16, 26] });
+        assembly3D.push({ subId: 'acc_cam_deck', orient: 'flat',   pos: [0, 0, Hcam - t / 2],  explode: [  0,   0, 48] });
+      } else {
+        subParts.push({
+          subId: 'acc_cam_deck', codeName: 'A8 SPIRAL CAM', width: camW, height: camH, perToolQty: 1, areaFactor: 0.62,
+          outer: polygonToPrimitives(camPts, 0), cutouts: [], holes: camHoles, engrave: [],
+        });
+        assembly3D.push({ subId: 'acc_cam_deck', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
+      }
     } else if (toolId === 'bp_flat_lsq' || toolId === 'bp_flat_lsq_small') {
       // ======================================================================
-      // A7: 90° L-SQUARE 300×200 (OUTER + INNER 90° CORNER SUPPORT!)
-      // A8: COMPACT 90° L-SQUARE 180×180 (OUTER + INNER 90° CORNER SUPPORT!)
+      // A9:  90° L-SQUARE 300×200 (OUTER + INNER 90° CORNER SUPPORT!)
+      // A10: COMPACT 90° L-SQUARE 180×180 (OUTER + INNER 90° CORNER SUPPORT!)
       //   - t >= 10 mm: 1-part heavy flat L-square (L×H×t)
       //   - t <  10 mm: 5-part 3D L-Channel Square (L-Base with clean OPEN edge
-      //                 notches + 2 OUTER 45 mm walls + 2 INNER 45 mm walls!)
+      //                 notches + 2 OUTER walls + 2 INNER walls!)
       // ======================================================================
       const isSmall = toolId === 'bp_flat_lsq_small';
       const idPref = isSmall ? 'acc_flsq180' : 'acc_flsq';
-      const codePref = isSmall ? 'A8' : 'A7';
+      const codePref = isSmall ? 'A10' : 'A9';
       const auto3D = p.auto3D;
       const wallH = p.wall3DH;
       const L = isSmall ? 180 : 300;
@@ -1233,8 +1515,10 @@
           });
         }
 
-        // Display up to 1–2 assembled 3D showcase copies of each tool cleanly on tabletop!
-        const showCount = Math.min(qty, meta.id === 'bp_vblock_100' ? 2 : 1);
+        // Display up to 1–2 assembled 3D showcase copies of each tool cleanly on tabletop
+        // (1 copy per tool when >= 9 unique tools are active so all 10 fit cleanly in a 5×2 grid!)
+        const activeUniqueCount = CATALOG.reduce((acc, m) => acc + ((parseInt(qtyMap[m.id], 10) || 0) > 0 ? 1 : 0), 0);
+        const showCount = Math.min(qty, (meta.id === 'bp_vblock_100' && activeUniqueCount <= 8) ? 2 : 1);
         for (let k = 0; k < showCount; k++) {
           active3DTools.push({
             toolId: meta.id,

@@ -1167,11 +1167,13 @@
       if (model.accessories && model.accessories.active3DTools && model.accessories.active3DTools.length > 0) {
         const tools = model.accessories.active3DTools;
         const topSurfaceY = baseY + H;
-        const marginX = Math.min(240, L * 0.14);
-        const marginZ = Math.min(200, W * 0.22);
+        const marginX = tools.length >= 9 ? Math.min(185, L * 0.10) : Math.min(240, L * 0.14);
+        const marginZ = Math.min(195, W * 0.21);
         const usableL = Math.max(240, L - 2 * marginX);
         const usableW = Math.max(200, W - 2 * marginZ);
-        const cols = Math.max(2, Math.min(tools.length, Math.floor(usableL / 310) + 1));
+        const cols = tools.length >= 9
+          ? Math.max(2, Math.min(tools.length, Math.ceil(tools.length / 2)))
+          : Math.max(2, Math.min(tools.length, Math.floor(usableL / 310) + 1));
         const rows = Math.max(1, Math.ceil(tools.length / cols));
 
         // Gather all real Top Plate fixture hole coordinates (in table-plane X, Y where world Z = -Y)
@@ -1226,7 +1228,10 @@
             const spPart = model.parts.find(p => p.id === piece.subId);
             if (!spPart) continue;
             let rotX = 0, rotY = 0;
-            if (piece.orient === 'flat') {
+            if (typeof piece.rotY === 'number') {
+              rotX = 0;
+              rotY = piece.rotY;
+            } else if (piece.orient === 'flat') {
               rotX = -Math.PI / 2;
               rotY = 0;
             } else if (piece.orient === 'wallYZ') {
