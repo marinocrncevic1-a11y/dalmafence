@@ -74,8 +74,8 @@
       kind: '3d',
       nameHr: 'Otvoreni "Mutant" 3D Kutnik 160×160×50',
       nameEn: 'Open-Corner "Mutant" 3D Square 160×160×50',
-      funcHr: '4-dijelni vertikalni kutnik širine 50 mm s otvorenim 90° vrhom (44×44 mm) — variš sve 4 strane spoja bez skidanja + donja i vertikalna longo rupa.',
-      funcEn: '4-part 50 mm wide vertical square with 44×44 mm open 90° apex — weld all 4 sides without removing + base & vertical longo slots.',
+      funcHr: '4-dijelni vertikalni kutnik širine 50 mm s otvorenim 90° vrhom (44×44 mm), bočnim redovima rupa po obje stranice (može ležati i na boku!) + donja i vertikalna longo rupa.',
+      funcEn: '4-part 50 mm wide vertical square with 44×44 mm open 90° apex, side-flange fixture hole rows on both faces + base & vertical longo slots.',
       subPartsCount: 4,
       dimsLabel: (d) => `160 × 160 × ${d.w50Dual} mm (4 dij.)`,
     },
@@ -86,8 +86,8 @@
       kind: '3d',
       nameHr: 'Klasični 3D Box Kutnik 160×160×50',
       nameEn: 'Classic 3D Box Square 160×160×50',
-      funcHr: '4-dijelni vertikalni box kutnik širine 50 mm s punim 90° vrhom, trokutastim prozorom za stege + donjom i vertikalnom longo rupom.',
-      funcEn: '4-part 50 mm wide vertical box square with full 90° apex, open clamp window + base & vertical longo slots.',
+      funcHr: '4-dijelni vertikalni box kutnik širine 50 mm s punim 90° vrhom, bočnim redovima rupa po obje stranice, prozorom za stege + donjom i vertikalnom longo rupom.',
+      funcEn: '4-part 50 mm wide vertical box square with full 90° apex, side-flange fixture hole rows on both faces, clamp window + base & vertical longo slots.',
       subPartsCount: 4,
       dimsLabel: (d) => `160 × 160 × ${d.w50Dual} mm (4 dij.)`,
     },
@@ -462,7 +462,7 @@
    */
   function buildVerticalBoxSquare160(opts, p, helpers) {
     const { idPref, prefix, openApex } = opts;
-    const { t, c, reliefR, slotW } = p;
+    const { t, c, reliefR, holeDia, slotW } = p;
     const { polygonToPrimitives, buildPillSlotPrimitives } = helpers;
     const subParts = [];
     const assembly3D = [];
@@ -477,21 +477,57 @@
     const botTabXs = openApex ? [-L / 2 + apexCut + 24, L / 2 - 28] : [-42, 34];
     const wallTabZs = openApex ? [apexCut + 24, H - 28] : [38, H - 30];
 
-    // 1) Side Flanges (×2) with clean OPEN perimeter notches + clamp window
+    // 1) Side Flanges (×2) with clean OPEN perimeter notches, BPT-style side fixture hole rows & clamp window!
     const fPts = [];
     appendOpenNotchedEdgePts(fPts, -L / 2 + apexCut, -H / 2, L / 2, -H / 2, botTabXs.map(bx => ({ lo: bx - (-L / 2 + apexCut) - halfN, hi: bx - (-L / 2 + apexCut) + halfN })), notchD);
     fPts.push({ x: L / 2, y: -H / 2 + 18 }, { x: -L / 2 + 18, y: H / 2 });
     appendOpenNotchedEdgePts(fPts, -L / 2, H / 2, -L / 2, -H / 2 + apexCut, [...wallTabZs].reverse().map(wz => ({ lo: H / 2 - (wz - H / 2) - halfN, hi: H / 2 - (wz - H / 2) + halfN })), notchD);
     if (apexCut > 0) fPts.push({ x: -L / 2 + apexCut, y: -H / 2 + apexCut });
 
+    // BPT-style fixture hole rows along bottom & vertical rails of BOTH triangular side flanges!
+    // (25 mm pitch for Ø16 -> every 2nd hole hits 50 mm & every 4th hits 100 mm table grid when laid flat!)
+    const flangeHoles = [];
+    const railOff = t + holeDia / 2 + 6;
+    const fRowY = -H / 2 + railOff;
+    const fColX = -L / 2 + railOff;
+    const fStep = holeDia <= 16 ? 25 : Math.max(30, Math.ceil((holeDia + 9) / 5) * 5);
+    const hypConst = 18; // Hypotenuse runs (-62, +80) -> (+80, -62) => x + y = +18
+    const canPlaceFlangeHole = (hx, hy) => {
+      if (hx < -L / 2 + notchD + holeDia / 2 + 4 || hx > L / 2 - holeDia / 2 - 5) return false;
+      if (hy < -H / 2 + notchD + holeDia / 2 + 4 || hy > H / 2 - holeDia / 2 - 5) return false;
+      if (openApex && hx < -L / 2 + apexCut + holeDia / 2 + 4 && hy < -H / 2 + apexCut + holeDia / 2 + 4) return false;
+      const distHyp = (hypConst - (hx + hy)) * Math.SQRT1_2;
+      return distHyp >= holeDia / 2 + 5;
+    };
+    const seenFH = new Set();
+    const pushFH = (hx, hy) => {
+      const k = `${Math.round(hx * 2)}_${Math.round(hy * 2)}`;
+      if (seenFH.has(k) || !canPlaceFlangeHole(hx, hy)) return;
+      seenFH.add(k);
+      flangeHoles.push({ x: hx, y: hy, d: holeDia, kind: 'fixture' });
+    };
+    if (openApex) {
+      const startBotX = -L / 2 + apexCut + holeDia / 2 + 6;
+      for (let hx = startBotX; hx <= L / 2 - holeDia / 2 - 5; hx += fStep) pushFH(hx, fRowY);
+      const startLeftY = -H / 2 + apexCut + holeDia / 2 + 6;
+      for (let hy = startLeftY; hy <= H / 2 - holeDia / 2 - 5; hy += fStep) pushFH(fColX, hy);
+    } else {
+      for (let hx = fColX; hx <= L / 2 - holeDia / 2 - 5; hx += fStep) pushFH(hx, fRowY);
+      for (let hy = fRowY + fStep; hy <= H / 2 - holeDia / 2 - 5; hy += fStep) pushFH(fColX, hy);
+    }
+
+    // Central triangular clamp window strictly clear of both side hole rows AND hypotenuse!
     const fCutouts = [];
-    const wA = { x: -L / 2 + (openApex ? 54 : 36), y: -H / 2 + 28 };
-    const wB = { x:  L / 2 - 42,                 y: -H / 2 + 28 };
-    const wC = { x: -L / 2 + (openApex ? 54 : 36), y:  H / 2 - 46 };
-    if (wB.x - wA.x >= 44 && wC.y - wA.y >= 44) {
-      const triWin = buildRoundedTriWindow([wA, wB, wC], 9);
+    const winPad = Math.max(railOff + holeDia / 2 + 7, openApex ? (apexCut + 8) : 38);
+    const wAx = -L / 2 + winPad;
+    const wAy = -H / 2 + winPad;
+    const hypWin = hypConst - Math.SQRT2 * 12; // 12 mm solid hypotenuse steel bar
+    const wBx = hypWin - wAy;
+    const wCy = hypWin - wAx;
+    if (wBx - wAx >= 38 && wCy - wAy >= 38) {
+      const triWin = buildRoundedTriWindow([{ x: wAx, y: wAy }, { x: wBx, y: wAy }, { x: wAx, y: wCy }], 8);
       if (triWin.length > 0) {
-        triWin.areaMm2 = 0.5 * (wB.x - wA.x) * (wC.y - wA.y);
+        triWin.areaMm2 = 0.5 * (wBx - wAx) * (wCy - wAy);
         fCutouts.push(triWin);
       }
     }
@@ -535,7 +571,7 @@
     for (const wz of [...wallTabZs].reverse()) pushAccChamferedTab(wPts, -xInW, wz - wMidZ + halfT, -xInW, wz - wMidZ - halfT, p.tabProtrusion, p.tabChamfer);
     const wallCutouts = [buildVertPillSlotPrimitives(0, openApex ? 0 : 6, slotW, Math.min(82, wH - 30))];
 
-    subParts.push({ subId: `${idPref}_flange`, codeName: `${prefix} FLANGE`, width: L, height: H, perToolQty: 2, areaFactor: 0.52, outer: polygonToPrimitives(fPts, reliefR), cutouts: fCutouts, holes: [], engrave: [] });
+    subParts.push({ subId: `${idPref}_flange`, codeName: `${prefix} FLANGE`, width: L, height: H, perToolQty: 2, areaFactor: 0.52, outer: polygonToPrimitives(fPts, reliefR), cutouts: fCutouts, holes: flangeHoles, engrave: [] });
     subParts.push({ subId: `${idPref}_base`,   codeName: `${prefix} BASE`,   width: bLen, height: W, perToolQty: 1, outer: polygonToPrimitives(bPts, reliefR), cutouts: baseCutouts, holes: [], engrave: [] });
     subParts.push({ subId: `${idPref}_wall`,   codeName: `${prefix} WALL`,   width: W, height: wH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: [], engrave: [] });
 
