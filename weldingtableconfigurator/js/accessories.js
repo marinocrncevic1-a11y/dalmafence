@@ -78,8 +78,8 @@
       kind: '3d',
       nameHr: 'BP 3D Podesivi Kutnik (Otvoreni/Zatvoreni)',
       nameEn: 'BP 3D Adjustable Welding Square (Acute/Obtuse)',
-      funcHr: '2-krilni 3D podesivi kutnik 100% od lima s koncentričnim prstenom — za otvorene (>90°) i zatvorene (<90°) kutove',
-      funcEn: '2-wing 100% sheet-metal 3D adjustable square with concentric ring — locks any acute (<90°) or obtuse (>90°) angle',
+      funcHr: '2-krilni 3D podesivi kutnik 100% od lima s lučnom longo rupom na prstenu i longo prorezima na krilima — za otvorene (>90°) i zatvorene (<90°) kutove',
+      funcEn: '2-wing 100% sheet-metal 3D adjustable square with continuous curved arc-slot & slotted wings — locks any acute (<90°) or obtuse (>90°) angle',
       subPartsCount: 7,
       dimsLabel: () => '220 × 220 × 48 mm (2 krila)',
     },
@@ -228,6 +228,37 @@
     pts.push({ x: bx, y: by });
   }
 
+  // Append open inward perimeter notches along a CCW edge (x1,y1)->(x2,y2) to a polygon point array
+  // features: array of { lo, hi } distances measured from (x1,y1) toward (x2,y2)
+  function appendOpenNotchedEdgePts(pts, x1, y1, x2, y2, features, notchDepth) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len < 1e-4) return;
+    const tx = (x2 - x1) / len, ty = (y2 - y1) / len;
+    // Inward normal for CCW polygon is left of tangent: (-ty, tx)
+    const inX = -ty, inY = tx;
+    const pt = (s, d) => ({ x: x1 + tx * s + inX * d, y: y1 + ty * s + inY * d });
+    const sorted = (features || [])
+      .filter(f => f.lo > 0.5 && f.hi < len - 0.5 && f.hi > f.lo + 0.5)
+      .sort((a, b) => a.lo - b.lo);
+    pts.push(pt(0, 0));
+    for (const f of sorted) {
+      pts.push(pt(f.lo, 0), pt(f.lo, notchDepth), pt(f.hi, notchDepth), pt(f.hi, 0));
+    }
+    pts.push(pt(len, 0));
+  }
+
+  // Push open inward perimeter notches as exact watertight LINE primitives (for mixed LINE+ARC contours!)
+  function pushOpenNotchedLinePrims(prims, x1, y1, x2, y2, features, notchDepth) {
+    const tmp = [];
+    appendOpenNotchedEdgePts(tmp, x1, y1, x2, y2, features, notchDepth);
+    for (let i = 0; i < tmp.length - 1; i++) {
+      const a = tmp[i], b = tmp[i + 1];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-4) {
+        prims.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+      }
+    }
+  }
+
   // Exact vertical stadium/pill slot cutout (CCW)
   function buildVertPillSlotPrimitives(cx, cy, w, h) {
     const r = Math.max(1, w / 2);
@@ -328,37 +359,30 @@
     }
 
     // 1) TRIANGULAR SIDE FLANGES (×2, local X in [-L/2, +L/2], local Y in [-H/2, +H/2])
+    //    Uses clean OPEN perimeter edge notches (never closed holes touching outer edge!)
+    const notchDepth = t + c * 0.5;
     const fPts = [];
+    const botLeftX = -L / 2 + apexCut;
+    appendOpenNotchedEdgePts(
+      fPts, botLeftX, -H / 2, L / 2, -H / 2,
+      botTabXs.map(bx => ({ lo: bx - botLeftX - halfN, hi: bx - botLeftX + halfN })),
+      notchDepth
+    );
+    fPts.push(
+      { x:  L / 2,      y: -H / 2 + 22 },
+      { x: -L / 2 + 22, y:  H / 2 }
+    );
+    const leftBotY = -H / 2 + apexCut;
+    appendOpenNotchedEdgePts(
+      fPts, -L / 2, H / 2, -L / 2, leftBotY,
+      [...wallTabZs].reverse().map(wz => ({ lo: H / 2 - (wz - H / 2) - halfN, hi: H / 2 - (wz - H / 2) + halfN })),
+      notchDepth
+    );
     if (apexCut > 0) {
-      // Mutant open-apex notch right at bottom-left (-L/2, -H/2) so welder accesses all 4 sides of joint!
-      fPts.push(
-        { x: -L / 2 + apexCut, y: -H / 2 },
-        { x:  L / 2,           y: -H / 2 },
-        { x:  L / 2,           y: -H / 2 + 22 },
-        { x: -L / 2 + 22,      y:  H / 2 },
-        { x: -L / 2,           y:  H / 2 },
-        { x: -L / 2,           y: -H / 2 + apexCut },
-        { x: -L / 2 + apexCut, y: -H / 2 + apexCut }
-      );
-    } else {
-      fPts.push(
-        { x: -L / 2,      y: -H / 2 },
-        { x:  L / 2,      y: -H / 2 },
-        { x:  L / 2,      y: -H / 2 + 22 },
-        { x: -L / 2 + 22, y:  H / 2 },
-        { x: -L / 2,      y:  H / 2 }
-      );
+      fPts.push({ x: -L / 2 + apexCut, y: -H / 2 + apexCut });
     }
 
     const flangeCutouts = [];
-    // Bottom through-slots at y = -H/2 + t/2
-    for (const bx of botTabXs) {
-      flangeCutouts.push(buildRectSlotPrimitives(bx, -H / 2 + t / 2, tabLen + c, t + c, reliefR));
-    }
-    // Vertical through-slots at x = -L/2 + t/2
-    for (const wz of wallTabZs) {
-      flangeCutouts.push(buildRectSlotPrimitives(-L / 2 + t / 2, wz - H / 2, t + c, tabLen + c, reliefR));
-    }
     // Central triangular clamp-access & weight-reduction window
     const padWin = Math.max(38, apexCut > 0 ? apexCut + 18 : 38);
     if (L >= 190 && H >= 190) {
@@ -621,18 +645,21 @@
     } else if (toolId === 'fb_magic_angle') {
       // ======================================================================
       // A5: BP 3D ADJUSTABLE WELDING SQUARE (100% Laser-Cut Sheet Metal!)
-      //   Two concentric pivoting 3D L-channel wings (Wing A outer C-ring +
-      //   Wing B mating inner pivot disc + top circular clamping disc) that
-      //   lock cleanly at ANY acute (zatvoreni <90°) OR obtuse (otvoreni >90°)
-      //   angle, with 48 mm tall upright working walls & end gusset caps!
+      //   Two concentric pivoting 3D L-channel wings (Wing A outer C-ring with
+      //   CONTINUOUS CURVED LONGO ARC-SLOT + Wing B mating inner pivot disc +
+      //   top circular clamping disc) that lock cleanly at ANY acute (<90°) OR
+      //   obtuse (>90°) angle, with 48 mm tall slotted walls & end caps!
+      //   - All perimeter wall/cap joints use clean OPEN EDGE NOTCHES so ZERO
+      //     cutout holes ever cross an outer contour (100% clean polygons + DXF)!
       //   - Pivot center (0,0), Wing A horizontal slot (y=0), AND Wing B
-      //     vertical slot (x=0) ALL lie on exact orthogonal grid axes so
-      //     pivot + both arm slots align DEAD-CENTER over table holes!
+      //     vertical slot (x=0) ALL lie on exact orthogonal table hole axes!
       // ======================================================================
       const H = 48;
+      const notchD = t + c * 0.5;
       const rIn = 34;
       const rInHole = rIn + Math.max(0.2, c);
-      const rOut = 68;
+      const rOut = Math.max(72, Math.ceil(rInHole + slotW + 20)); // always >= 10 mm solid steel on both sides of curved longo slot!
+      const rRingMid = (rInHole + rOut) / 2;
       const armReach = 220;
       const armYTop = 36;
       const innerHalfChan = Math.max(24, armYTop - t); // keeps slot center dead on y = 0 / x = 0!
@@ -644,14 +671,20 @@
       const cornerZLo = yBody + 8;
       const cornerZHi = Math.min(H / 2 - 6, yBody + 26);
 
-      // --- WING A (Horizontal left arm + concentric outer C-ring around pivot 0,0) ---
+      // --- WING A (Horizontal left arm + concentric outer C-ring with CONTINUOUS CURVED LONGO SLOT!) ---
       const xOutBot = -Math.sqrt(Math.max(100, rOut * rOut - armYBot * armYBot));
-      const aOutBot = Math.atan2(armYBot, xOutBot); // ~ -159° (+201°)
-      const aRingEnd = (6 * Math.PI) / 180;         // +6° on right side
-      const aInLeft = (172 * Math.PI) / 180;        // +172° on left side (~194° concentric wrap!)
+      let aOutBot = Math.atan2(armYBot, xOutBot);
+      if (aOutBot < 0) aOutBot += Math.PI * 2;        // e.g. ~202° in [0..2π)
+      const aRingEnd = (6 * Math.PI) / 180;           // +6° on right side
+      const aInLeft = (172 * Math.PI) / 180;          // +172° on left side (~194° concentric wrap!)
       const pOutEndX = rOut * Math.cos(aRingEnd), pOutEndY = rOut * Math.sin(aRingEnd);
       const pInEndX = rInHole * Math.cos(aRingEnd), pInEndY = rInHole * Math.sin(aRingEnd);
       const pInLeftX = rInHole * Math.cos(aInLeft), pInLeftY = rInHole * Math.sin(aInLeft);
+
+      const wingAChanY = 0; // Exact alignment with pivot (0,0) & table hole row!
+      const wingATabXs = [-168, -88];
+      const hTabNotch = (26 + c) / 2;
+      const hCapNotch = (24 + c) / 2;
 
       const wingABaseOuter = [
         { type: 'LINE', x1: -armReach, y1: armYBot, x2: xOutBot, y2: armYBot },
@@ -659,31 +692,31 @@
         { type: 'LINE', x1: pOutEndX, y1: pOutEndY, x2: pInEndX, y2: pInEndY },
         { type: 'ARC',  cx: 0, cy: 0, r: rInHole, startAngle: aRingEnd, endAngle: aInLeft, ccw: false },
         { type: 'LINE', x1: pInLeftX, y1: pInLeftY, x2: -38, y2: armYTop },
-        { type: 'LINE', x1: -38, y1: armYTop, x2: -armReach, y2: armYTop },
-        { type: 'LINE', x1: -armReach, y1: armYTop, x2: -armReach, y2: armYBot },
       ];
-      const wingAChanY = 0; // Exact alignment with pivot (0,0) & table hole row!
-      const wingATabXs = [-168, -88];
+      // Top edge (-38, armYTop) -> (-armReach, armYTop) with clean OPEN edge notches for Wing A Wall tabs!
+      pushOpenNotchedLinePrims(
+        wingABaseOuter, -38, armYTop, -armReach, armYTop,
+        [...wingATabXs].reverse().map(tx => ({ lo: -38 - tx - hTabNotch, hi: -38 - tx + hTabNotch })),
+        notchD
+      );
+      // Left end (-armReach, armYTop) -> (-armReach, armYBot) with clean OPEN edge notch for Wing A Cap tab!
+      pushOpenNotchedLinePrims(
+        wingABaseOuter, -armReach, armYTop, -armReach, armYBot,
+        [{ lo: armYTop - wingAChanY - hCapNotch, hi: armYTop - wingAChanY + hCapNotch }],
+        notchD
+      );
+
+      // Continuous curved longo arc-slot around C-ring (218°..352° = 134° continuous locking!) + 110 mm arm longo slot
       const wingACutouts = [
         buildPillSlotPrimitives(-134, wingAChanY, 110, slotW),
-        buildRectSlotPrimitives(-armReach + t / 2, wingAChanY, t + c, 24 + c, reliefR),
+        buildArcSlotPrimitives(0, 0, rRingMid, slotW / 2, (218 * Math.PI) / 180, (352 * Math.PI) / 180),
       ];
-      for (const tx of wingATabXs) {
-        wingACutouts.push(buildRectSlotPrimitives(tx, armYTop - t / 2, 26 + c, t + c, reliefR));
-      }
-      // 5 concentric fixture/index holes around Wing A outer C-ring (just like BPT Adjustable Square!)
-      const wingAHoles = [];
-      const rRingMid = (rInHole + rOut) / 2;
-      for (const deg of [-135, -100, -65, -30, -2]) {
-        const rad = (deg * Math.PI) / 180;
-        wingAHoles.push({ x: rRingMid * Math.cos(rad), y: rRingMid * Math.sin(rad), d: holeDia, kind: 'fixture' });
-      }
       subParts.push({
         subId: 'acc_adj_a_base', codeName: 'A5 WING-A BASE', width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.62,
-        outer: wingABaseOuter, cutouts: wingACutouts, holes: wingAHoles, engrave: [],
+        outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: [],
       });
 
-      // Wing A Upright Wall (spans x from -armReach to -38, H=48 mm, 3 clamp holes + left corner tab)
+      // Wing A Upright Wall (spans x from -armReach to -38, H=48 mm, continuous 110 mm longo slot + left corner tab)
       const wallALen = armReach - 38;
       const wallAMidX = (-armReach + (-38)) / 2;
       const waPts = [{ x: -wallALen / 2 + t, y: yBody }];
@@ -697,10 +730,10 @@
         { x: -wallALen / 2 + t, y: H / 2 }
       );
       pushAccChamferedTab(waPts, -wallALen / 2 + t, cornerZHi, -wallALen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
-      const wallAHoles = [-50, 0, 50].map(hx => ({ x: hx, y: 5, d: holeDia, kind: 'fixture' }));
+      const wallACutouts = [buildPillSlotPrimitives(0, 5, 116, slotW)];
       subParts.push({
         subId: 'acc_adj_a_wall', codeName: 'A5 WING-A WALL', width: wallALen, height: H, perToolQty: 1,
-        outer: polygonToPrimitives(waPts, reliefR), cutouts: [], holes: wallAHoles, engrave: [],
+        outer: polygonToPrimitives(waPts, reliefR), cutouts: wallACutouts, holes: [], engrave: [],
       });
 
       // Wing A End Cap Gusset (at x = -armReach + t/2, local x maps to y_flat in [armYBot..armYTop])
@@ -711,8 +744,8 @@
       caPts.push(
         { x: armW / 2, y: yBody },
         { x: armW / 2, y: cornerZLo - c / 2 },
-        { x: armW / 2 - (t + c * 0.5), y: cornerZLo - c / 2 },
-        { x: armW / 2 - (t + c * 0.5), y: cornerZHi + c / 2 },
+        { x: armW / 2 - notchD, y: cornerZLo - c / 2 },
+        { x: armW / 2 - notchD, y: cornerZHi + c / 2 },
         { x: armW / 2, y: cornerZHi + c / 2 },
         { x: armW / 2, y: H / 2 },
         { x: -armW / 2, y: H / 2 }
@@ -728,29 +761,38 @@
       const aBLeft = (145 * Math.PI) / 180;
       const pBLeftX = rIn * Math.cos(aBLeft), pBLeftY = rIn * Math.sin(aBLeft);
 
-      const wingBBaseOuter = [
-        { type: 'LINE', x1: armXLeft, y1: armReach, x2: armXLeft, y2: 38 },
-        { type: 'LINE', x1: armXLeft, y1: 38, x2: pBLeftX, y2: pBLeftY },
-        { type: 'ARC',  cx: 0, cy: 0, r: rIn, startAngle: aBLeft, endAngle: aBRight, ccw: true },
-        { type: 'LINE', x1: armXRight, y1: yBJoinR, x2: armXRight, y2: armReach },
-        { type: 'LINE', x1: armXRight, y1: armReach, x2: armXLeft, y2: armReach },
-      ];
       const wingBChanX = 0; // Exact alignment with pivot (0,0) & table hole column!
       const wingBTabYs = [88, 168];
+
+      const wingBBaseOuter = [];
+      // Left edge (armXLeft, armReach) -> (armXLeft, 38) with clean OPEN edge notches for Wing B Wall tabs!
+      pushOpenNotchedLinePrims(
+        wingBBaseOuter, armXLeft, armReach, armXLeft, 38,
+        [...wingBTabYs].reverse().map(ty => ({ lo: armReach - ty - hTabNotch, hi: armReach - ty + hTabNotch })),
+        notchD
+      );
+      wingBBaseOuter.push(
+        { type: 'LINE', x1: armXLeft, y1: 38, x2: pBLeftX, y2: pBLeftY },
+        { type: 'ARC',  cx: 0, cy: 0, r: rIn, startAngle: aBLeft, endAngle: aBRight, ccw: true },
+        { type: 'LINE', x1: armXRight, y1: yBJoinR, x2: armXRight, y2: armReach }
+      );
+      // Top end (armXRight, armReach) -> (armXLeft, armReach) with clean OPEN edge notch for Wing B Cap tab!
+      pushOpenNotchedLinePrims(
+        wingBBaseOuter, armXRight, armReach, armXLeft, armReach,
+        [{ lo: armXRight - wingBChanX - hCapNotch, hi: armXRight - wingBChanX + hCapNotch }],
+        notchD
+      );
+
       const wingBCutouts = [
         buildVertPillSlotPrimitives(wingBChanX, 134, slotW, 110),
-        buildRectSlotPrimitives(wingBChanX, armReach - t / 2, 24 + c, t + c, reliefR),
       ];
-      for (const ty of wingBTabYs) {
-        wingBCutouts.push(buildRectSlotPrimitives(armXLeft + t / 2, ty, t + c, 26 + c, reliefR));
-      }
       const wingBHoles = [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }]; // Concentric center pivot bolt hole!
       subParts.push({
         subId: 'acc_adj_b_base', codeName: 'A5 WING-B BASE', width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.65,
         outer: wingBBaseOuter, cutouts: wingBCutouts, holes: wingBHoles, engrave: [],
       });
 
-      // Wing B Upright Wall (spans y from 38 to armReach, H=48 mm, 3 clamp holes + top end corner tab)
+      // Wing B Upright Wall (spans y from 38 to armReach, H=48 mm, continuous 116 mm longo slot + top end corner tab)
       const wallBLen = armReach - 38;
       const wallBMidY = (38 + armReach) / 2;
       const wbPts = [{ x: -wallBLen / 2, y: yBody }];
@@ -764,10 +806,10 @@
         { x: wallBLen / 2 - t, y: H / 2 },
         { x: -wallBLen / 2, y: H / 2 }
       );
-      const wallBHoles = [-50, 0, 50].map(hx => ({ x: hx, y: 5, d: holeDia, kind: 'fixture' }));
+      const wallBCutouts = [buildPillSlotPrimitives(0, 5, 116, slotW)];
       subParts.push({
         subId: 'acc_adj_b_wall', codeName: 'A5 WING-B WALL', width: wallBLen, height: H, perToolQty: 1,
-        outer: polygonToPrimitives(wbPts, reliefR), cutouts: [], holes: wallBHoles, engrave: [],
+        outer: polygonToPrimitives(wbPts, reliefR), cutouts: wallBCutouts, holes: [], engrave: [],
       });
 
       // Wing B End Cap Gusset (at y = armReach - t/2, local x maps to world x in [armXLeft..armXRight])
@@ -780,8 +822,8 @@
         { x: armW / 2, y: H / 2 },
         { x: -armW / 2, y: H / 2 },
         { x: -armW / 2, y: cornerZHi + c / 2 },
-        { x: -armW / 2 + (t + c * 0.5), y: cornerZHi + c / 2 },
-        { x: -armW / 2 + (t + c * 0.5), y: cornerZLo - c / 2 },
+        { x: -armW / 2 + notchD, y: cornerZHi + c / 2 },
+        { x: -armW / 2 + notchD, y: cornerZLo - c / 2 },
         { x: -armW / 2, y: cornerZLo - c / 2 }
       );
       subParts.push({
@@ -789,8 +831,8 @@
         outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [],
       });
 
-      // --- TOP CONCENTRIC CLAMPING DISC (locks Wing A + Wing B co-planar at ANY angle with 1 bolt!) ---
-      const rDisc = 44;
+      // --- TOP CONCENTRIC CLAMPING DISC (clamps Wing A + Wing B co-planar while leaving curved longo slot 100% open!) ---
+      const rDisc = Math.min(43, Math.floor(rRingMid - slotW / 2 - 1.5));
       const discOuter = [
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: 0, endAngle: Math.PI, ccw: true },
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: Math.PI, endAngle: Math.PI * 2, ccw: true },
@@ -815,7 +857,7 @@
       // ======================================================================
       // A6: SLOTTED FENCE STOP 200 mm
       //   - t >= 10 mm: 1-part heavy flat slotted stop (200×stripW×t)
-      //   - t <  10 mm: 2-part 3D L-Stop (Base + 45 mm tall interlocked vertical wall!)
+      //   - t <  10 mm: 2-part 3D L-Stop (Base with clean OPEN edge notches + 45 mm upright wall!)
       // ======================================================================
       const auto3D = p.auto3D;
       const wallH = p.wall3DH;
@@ -833,10 +875,19 @@
 
       if (auto3D) {
         const tabW = 28;
+        const hNotch = (tabW + c) / 2;
+        const notchD = t + c * 0.5;
         const tabXs = [-54, 54];
-        for (const tx of tabXs) {
-          baseCutouts.push(buildRectSlotPrimitives(tx, W / 2 - t / 2, tabW + c, t + c, reliefR));
-        }
+        // Build Base outer contour with clean OPEN perimeter edge notches along top (+Y) edge!
+        const fbPts = [
+          { x: -L / 2, y: -W / 2 },
+          { x:  L / 2, y: -W / 2 },
+        ];
+        appendOpenNotchedEdgePts(
+          fbPts, L / 2, W / 2, -L / 2, W / 2,
+          [...tabXs].reverse().map(tx => ({ lo: L / 2 - tx - hNotch, hi: L / 2 - tx + hNotch })),
+          notchD
+        );
         const yBody = -wallH / 2 + t;
         const wPts = [{ x: -L / 2, y: yBody }];
         for (const tx of tabXs) {
@@ -846,7 +897,7 @@
 
         subParts.push({
           subId: 'acc_fence_200', codeName: 'A6 FENCE BASE', width: L, height: W, perToolQty: 1,
-          outer: polygonToPrimitives(rectPoly(L, W), 0), cutouts: baseCutouts, holes: baseHoles, engrave: [],
+          outer: polygonToPrimitives(fbPts, reliefR), cutouts: baseCutouts, holes: baseHoles, engrave: [],
         });
         subParts.push({
           subId: 'acc_fence_wall', codeName: 'A6 FENCE WALL', width: L, height: wallH, perToolQty: 1,
@@ -865,9 +916,8 @@
       // ======================================================================
       // A7: 90° L-SQUARE 300×200 (OUTER + INNER 90° CORNER SUPPORT!)
       //   - t >= 10 mm: 1-part heavy flat L-square (300×200×t)
-      //   - t <  10 mm: 5-part 3D L-Channel Square (L-Base + 2 OUTER 45 mm walls
-      //                 + 2 INNER 45 mm walls so tubes register cleanly at 90°
-      //                 on BOTH the outside AND the inside 90° corner!)
+      //   - t <  10 mm: 5-part 3D L-Channel Square (L-Base with clean OPEN edge
+      //                 notches + 2 OUTER 45 mm walls + 2 INNER 45 mm walls!)
       // ======================================================================
       const auto3D = p.auto3D;
       const wallH = p.wall3DH;
@@ -875,7 +925,7 @@
       const legW = auto3D ? Math.max(stripW + 2 * t + 14, 78) : stripW;
       const xIn = -L / 2 + legW;
       const yIn = -H / 2 + legW;
-      const lPts = [
+      const lPtsFlat = [
         { x: -L / 2, y: -H / 2 }, { x: L / 2, y: -H / 2 }, { x: L / 2, y: yIn },
         { x: xIn, y: yIn }, { x: xIn, y: H / 2 }, { x: -L / 2, y: H / 2 },
       ];
@@ -892,32 +942,46 @@
 
       if (auto3D) {
         const tabW = 26;
+        const hNotch = (tabW + c) / 2;
+        const notchD = t + c * 0.5;
         const yBody = -wallH / 2 + t;
         const cornerZLo = yBody + 8, cornerZHi = Math.min(wallH / 2 - 6, yBody + 26);
 
-        // 1) Outer Long & Short Wall slots in L-Base
         const outerLongTabXs = [-80, 10, 100];
         const outerShortTabYs = [-20, 60];
-        for (const tx of outerLongTabXs) {
-          lCutouts.push(buildRectSlotPrimitives(tx, -H / 2 + t / 2, tabW + c, t + c, reliefR));
-        }
-        for (const ty of outerShortTabYs) {
-          lCutouts.push(buildRectSlotPrimitives(-L / 2 + t / 2, ty, t + c, tabW + c, reliefR));
-        }
-
-        // 2) Inner Long & Short Wall slots in L-Base (forming the INNER 90° tube corner!)
-        const innerLongLen = L / 2 - (xIn - t); // from x = xIn - t to +L/2
+        const innerLongLen = L / 2 - (xIn - t);
         const innerLongMidX = ((xIn - t) + L / 2) / 2;
         const innerLongTabXs = [xIn + 46, L / 2 - 44];
-        for (const tx of innerLongTabXs) {
-          lCutouts.push(buildRectSlotPrimitives(tx, yIn - t / 2, tabW + c, t + c, reliefR));
-        }
-        const innerShortLen = H / 2 - (yIn - t); // from y = yIn - t to +H/2
+        const innerShortLen = H / 2 - (yIn - t);
         const innerShortMidY = ((yIn - t) + H / 2) / 2;
         const innerShortTabYs = [yIn + (H / 2 - yIn) * 0.30, yIn + (H / 2 - yIn) * 0.72];
-        for (const ty of innerShortTabYs) {
-          lCutouts.push(buildRectSlotPrimitives(xIn - t / 2, ty, t + c, tabW + c, reliefR));
-        }
+
+        // Build L-Base CCW contour with clean OPEN perimeter edge notches on ALL 4 wall edges!
+        const lPts = [];
+        // 1) Bottom outer edge (-L/2, -H/2) -> (+L/2, -H/2)
+        appendOpenNotchedEdgePts(
+          lPts, -L / 2, -H / 2, L / 2, -H / 2,
+          outerLongTabXs.map(tx => ({ lo: tx + L / 2 - hNotch, hi: tx + L / 2 + hNotch })),
+          notchD
+        );
+        // 2) Right short end -> Inner horizontal edge (+L/2, yIn) -> (xIn, yIn)
+        appendOpenNotchedEdgePts(
+          lPts, L / 2, yIn, xIn, yIn,
+          [...innerLongTabXs].reverse().map(tx => ({ lo: L / 2 - tx - hNotch, hi: L / 2 - tx + hNotch })),
+          notchD
+        );
+        // 3) Inner vertical edge (xIn, yIn) -> (xIn, +H/2)
+        appendOpenNotchedEdgePts(
+          lPts, xIn, yIn, xIn, H / 2,
+          innerShortTabYs.map(ty => ({ lo: ty - yIn - hNotch, hi: ty - yIn + hNotch })),
+          notchD
+        );
+        // 4) Top short end -> Left outer edge (-L/2, +H/2) -> (-L/2, -H/2)
+        appendOpenNotchedEdgePts(
+          lPts, -L / 2, H / 2, -L / 2, -H / 2,
+          [...outerShortTabYs].reverse().map(ty => ({ lo: H / 2 - ty - hNotch, hi: H / 2 - ty + hNotch })),
+          notchD
+        );
 
         // OUTER LONG WALL (along y = -H/2 + t/2, x from -L/2 + t to +L/2)
         const lwPts = [{ x: -L / 2 + t, y: yBody }];
@@ -935,8 +999,8 @@
         swPts.push(
           { x: H / 2, y: yBody }, { x: H / 2, y: wallH / 2 }, { x: -H / 2, y: wallH / 2 },
           { x: -H / 2, y: cornerZHi + c / 2 },
-          { x: -H / 2 + t + c * 0.5, y: cornerZHi + c / 2 },
-          { x: -H / 2 + t + c * 0.5, y: cornerZLo - c / 2 },
+          { x: -H / 2 + notchD, y: cornerZHi + c / 2 },
+          { x: -H / 2 + notchD, y: cornerZLo - c / 2 },
           { x: -H / 2, y: cornerZLo - c / 2 }
         );
 
@@ -964,8 +1028,8 @@
           { x: innerShortLen / 2, y: wallH / 2 },
           { x: -innerShortLen / 2, y: wallH / 2 },
           { x: -innerShortLen / 2, y: cornerZHi + c / 2 },
-          { x: -innerShortLen / 2 + t + c * 0.5, y: cornerZHi + c / 2 },
-          { x: -innerShortLen / 2 + t + c * 0.5, y: cornerZLo - c / 2 },
+          { x: -innerShortLen / 2 + notchD, y: cornerZHi + c / 2 },
+          { x: -innerShortLen / 2 + notchD, y: cornerZLo - c / 2 },
           { x: -innerShortLen / 2, y: cornerZLo - c / 2 }
         );
 
@@ -998,7 +1062,7 @@
       } else {
         subParts.push({
           subId: 'acc_flsq_300', codeName: 'A7 L-SQ 300', width: L, height: H, perToolQty: 1, areaFactor: 0.48,
-          outer: polygonToPrimitives(lPts, reliefR), cutouts: lCutouts, holes: lHoles, engrave: [],
+          outer: polygonToPrimitives(lPtsFlat, reliefR), cutouts: lCutouts, holes: lHoles, engrave: [],
         });
         assembly3D.push({ subId: 'acc_flsq_300', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
       }
