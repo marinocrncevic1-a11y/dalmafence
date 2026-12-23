@@ -510,6 +510,31 @@
       tbody.appendChild(trTube);
     }
 
+    // Dedicated Accessories BOM Table inside Production Estimate
+    const accDet = $('accBomDetails');
+    const accTbody = $('accBomTableBody');
+    const accInfo = currentModel.accessories;
+    if (accDet && accTbody && accInfo) {
+      const selAcc = (accInfo.catalogDetails || []).filter(a => a.qty > 0);
+      if (selAcc.length > 0) {
+        accDet.style.display = 'block';
+        $('accBomSummary').textContent = `${t('accBomToggle')} (${accInfo.totalToolCount} ${t('pcs')}, ${accInfo.totalLaserParts} laser dij.)`;
+        accTbody.innerHTML = '';
+        for (const a of selAcc) {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>[${a.code}] ${state.lang === 'en' ? a.nameEn : a.nameHr}</td>
+            <td>×${a.qty}</td>
+            <td>${a.dimsText}</td>
+            <td>${I18N.fmtWeight(a.totalWeightKg, u)}</td>
+          `;
+          accTbody.appendChild(tr);
+        }
+      } else {
+        accDet.style.display = 'none';
+      }
+    }
+
     // Live Auto-Slicing T-Lock status banner (shown whenever oversized table auto-slices into interlocking tiles)
     const sliceBanner = $('autoSliceBanner');
     if (sliceBanner) {
@@ -607,9 +632,35 @@
         : '✓ Trokutasti rešetkasti prorezi uključeni na unutarnjim rebrima — laserska obrada obračunata u ponudi.';
     }
 
+    // Accessories row in sidebar quote card
+    const qAccRow = $('qAccRow');
+    if (qAccRow) {
+      if (q.accessoriesCount > 0) {
+        qAccRow.style.display = 'flex';
+        $('qAccLabel').textContent = state.lang === 'en'
+          ? `Clamping tools (${q.accessoriesCount} pcs, incl. VAT)`
+          : `Alati za pričvršćivanje (${q.accessoriesCount} kom, s PDV)`;
+        $('qAccAmount').textContent = Pricing.fmtEur(q.accessoriesPriceGross, q.currency);
+      } else {
+        qAccRow.style.display = 'none';
+      }
+    }
+
+    renderAccessoriesUI();
+
     if (adminUnlocked) {
       updateAdminKpis();
     }
+  }
+
+  function setAccessoryQty(toolId, deltaOrExact, isExact) {
+    if (!state.accessories || typeof state.accessories !== 'object') {
+      state.accessories = {};
+    }
+    const cur = Math.max(0, parseInt(state.accessories[toolId], 10) || 0);
+    const next = isExact ? Math.max(0, Math.min(50, parseInt(deltaOrExact, 10) || 0)) : Math.max(0, Math.min(50, cur + deltaOrExact));
+    state.accessories[toolId] = next;
+    scheduleRebuild(true);
   }
 
   function renderCustomSheetsList() {
@@ -637,11 +688,143 @@
     });
   }
 
+  function applyAccessoryPackage(pkgId) {
+    const Acc = global.WTG && global.WTG.Accessories;
+    if (!Acc || !Acc.PACKAGES[pkgId]) return;
+    const next = Acc.getDefaultQuantities();
+    const items = Acc.PACKAGES[pkgId].items || {};
+    for (const k of Object.keys(items)) {
+      next[k] = items[k];
+    }
+    state.accessories = next;
+    rebuildAll(true);
+  }
+
+  function renderAccessoriesUI() {
+    if (!currentModel || !currentQuote) return;
+    const q = currentQuote;
+    const acc = currentModel.accessories || { activePackage: 'none', totalToolCount: 0, totalLaserParts: 0 };
+    const isEn = state.lang === 'en';
+    const d = currentModel.dims;
+
+    document.querySelectorAll('#accPackagePresets .preset-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.pkg === acc.activePackage);
+    });
+    document.querySelectorAll('#modalAccPkgGrid .acc-pkg-card').forEach(b => {
+      b.classList.toggle('active', b.dataset.pkg === acc.activePackage);
+    });
+
+    const pkgPrices = q.packagePricesGross || {};
+    for (const pk of ['none', 'starter', 'pro', 'master']) {
+      const el = $(`pkgPrice_${pk}`);
+      if (el) el.textContent = Pricing.fmtEur(pkgPrices[pk] || 0, q.currency);
+    }
+
+    const specHint = $('accSpecHint');
+    if (specHint) {
+      specHint.textContent = isEn
+        ? `100% flat-laser-cut sheet (t=${d.t} mm, 0 bends!) — interlocking tab-and-slot from simple stops to wedge-lock, holster & bench vice mount.`
+        : `100% ravno rezani lim (t=${d.t} mm, 0 savijanja!) — sastavljanje na zupce-utore od osnovnih do klin-stege, stanice za brusilicu i nosača za moršu.`;
+    }
+
+    const badge = $('accCountBadge');
+    if (badge) badge.textContent = `${q.accessoriesCount} ${t('pcs')}`;
+    const infoEl = $('accSummaryInfo');
+    const priceEl = $('accSummaryPrice');
+    if (infoEl && priceEl) {
+      if (q.accessoriesCount > 0) {
+        infoEl.textContent = isEn
+          ? `${q.accessoriesCount} tools (${q.accessoriesLaserParts} laser parts) • ${q.accessoriesWeightKg.toFixed(1)} kg`
+          : `${q.accessoriesCount} alata (${q.accessoriesLaserParts} laser dij.) • ${q.accessoriesWeightKg.toFixed(1)} kg`;
+        priceEl.textContent = `+${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)}`;
+      } else {
+        infoEl.textContent = isEn
+          ? 'Pick a package or add individual tools'
+          : 'Odaberite paket ili dodajte pojedinačne alate';
+        priceEl.textContent = Pricing.fmtEur(0, q.currency);
+      }
+    }
+
+    const tierLabel = (tier) => {
+      if (tier === 'innovative') return isEn ? 'Innovation' : 'Inovacija';
+      if (tier === 'vice') return isEn ? 'Vice Mount' : 'Morša';
+      if (tier === 'simple') return isEn ? 'Essential' : 'Osnovni';
+      return '3D spoj';
+    };
+
+    const miniTbody = $('sidebarAccTableBody');
+    if (miniTbody) {
+      miniTbody.innerHTML = '';
+      for (const item of (q.accessoriesBreakdown || [])) {
+        const tr = document.createElement('tr');
+        if (item.qty > 0) tr.className = 'has-qty';
+        const tag = `<span class="acc-tag ${item.kind === '3d' ? 'acc-tag-3d' : 'acc-tag-flat'}">${tierLabel(item.tier)}</span>`;
+        tr.innerHTML = `
+          <td>
+            <div class="acc-mini-name"><strong>${item.code}</strong> ${isEn ? item.nameEn : item.nameHr}${tag}</div>
+            <div class="acc-mini-sub">${item.dimsText} • ${Pricing.fmtEur(item.unitPriceGross, q.currency)}</div>
+          </td>
+          <td style="text-align:right;white-space:nowrap;">
+            <div class="acc-qty-ctrl">
+              <button type="button" class="acc-qty-btn" data-acc-dec="${item.id}" title="-1">−</button>
+              <span class="acc-qty-val">${item.qty}</span>
+              <button type="button" class="acc-qty-btn" data-acc-inc="${item.id}" title="+1">+</button>
+            </div>
+          </td>
+        `;
+        miniTbody.appendChild(tr);
+      }
+    }
+
+    const modalSub = $('accModalSub');
+    if (modalSub) {
+      modalSub.textContent = isEn
+        ? `100% flat-sheet tab-and-slot (0 bends) using table thickness t=${d.t} mm, clearance ${d.c} mm & ${currentModel.cfg.fixturePreset} (Ø${currentModel.cfg.holeDiameter}) holes.`
+        : `100% ravno rezani limovi sa zupcima i utorima (0 savijanja) za t=${d.t} mm, zazor ${d.c} mm i ${currentModel.cfg.fixturePreset} (Ø${currentModel.cfg.holeDiameter}) rupe.`;
+    }
+    const fullTbody = $('modalAccTableBody');
+    if (fullTbody) {
+      fullTbody.innerHTML = '';
+      for (const item of (q.accessoriesBreakdown || [])) {
+        const tr = document.createElement('tr');
+        if (item.qty > 0) tr.className = 'has-qty';
+        const tag = item.kind === '3d'
+          ? `<span class="acc-tag acc-tag-3d">${tierLabel(item.tier)} · ${item.subPartsPerTool} dij.</span>`
+          : `<span class="acc-tag acc-tag-flat">${tierLabel(item.tier)} · 1 dio</span>`;
+        tr.innerHTML = `
+          <td><strong>${item.code}</strong></td>
+          <td>
+            <div><strong>${isEn ? item.nameEn : item.nameHr}</strong> ${tag}</div>
+            <div class="acc-full-func">${isEn ? item.funcEn : item.funcHr}</div>
+          </td>
+          <td style="font-family:var(--font-mono);font-size:11.5px;white-space:nowrap;">${item.dimsText}</td>
+          <td class="num">${item.unitWeightKg.toFixed(2)} kg</td>
+          <td class="num">${Pricing.fmtEur(item.unitPriceGross, q.currency)}</td>
+          <td class="ctr">
+            <div class="acc-qty-ctrl">
+              <button type="button" class="acc-qty-btn" data-acc-dec="${item.id}">−</button>
+              <span class="acc-qty-val">${item.qty}</span>
+              <button type="button" class="acc-qty-btn" data-acc-inc="${item.id}">+</button>
+            </div>
+          </td>
+          <td class="num"><strong>${Pricing.fmtEur(item.linePriceGross, q.currency)}</strong></td>
+        `;
+        fullTbody.appendChild(tr);
+      }
+    }
+    const modalTotals = $('modalAccTotals');
+    if (modalTotals) {
+      modalTotals.textContent = isEn
+        ? `Total: ${q.accessoriesCount} tools (${q.accessoriesLaserParts} laser parts) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (incl. VAT)`
+        : `Ukupno: ${q.accessoriesCount} alata (${q.accessoriesLaserParts} laser dijelova) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (s PDV-om)`;
+    }
+  }
+
   function updateAdminKpis() {
     if (!currentQuote) return;
     const q = currentQuote;
     $('admTotalCost').textContent = Pricing.fmtEur(q.totalCost, q.currency);
-    $('admCostDetail').textContent = `Lim ${q.materialCost.toFixed(0)}€ + Cijevi ${q.legTubesCost.toFixed(0)}€ + Laser ${(q.laserCutCost + q.pierceCost + q.engraveCost).toFixed(0)}€ + Opcije ${(q.optionsAddonCost || 0).toFixed(0)}€`;
+    $('admCostDetail').textContent = `Lim ${q.materialCost.toFixed(0)}€ + Cijevi ${q.legTubesCost.toFixed(0)}€ + Laser ${(q.laserCutCost + q.pierceCost + q.engraveCost).toFixed(0)}€ + Opcije ${(q.optionsAddonCost || 0).toFixed(0)}€ + Pribor ${(q.accessoriesCost || 0).toFixed(0)}€`;
     $('admProfit').textContent = Pricing.fmtEur(q.profit, q.currency);
     $('admMarginInfo').textContent = `Marža ${q.marginPct}% na trošak (${q.profitMarginOnRevenuePct}% udio)`;
     $('admOfferNet').textContent = Pricing.fmtEur(q.priceNet, q.currency);
@@ -1213,6 +1396,44 @@
       $('btnOpenTubeView').addEventListener('click', () => {
         if ($('adminModal')) $('adminModal').style.display = 'none';
         setViewMode('tubes');
+      });
+    }
+
+    // Zero-Bend Laser-Cut Accessories Packages, Inline Table Steppers & Full Table Modal
+    document.querySelectorAll('#accPackagePresets .preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyAccessoryPackage(btn.dataset.pkg));
+    });
+    document.querySelectorAll('#modalAccPkgGrid .acc-pkg-card').forEach(btn => {
+      btn.addEventListener('click', () => applyAccessoryPackage(btn.dataset.pkg));
+    });
+    const bindAccTableClicks = (tbodyId) => {
+      const tb = $(tbodyId);
+      if (!tb) return;
+      tb.addEventListener('click', (e) => {
+        const inc = e.target.closest('[data-acc-inc]');
+        if (inc) {
+          setAccessoryQty(inc.dataset.accInc, +1, false);
+          return;
+        }
+        const dec = e.target.closest('[data-acc-dec]');
+        if (dec) {
+          setAccessoryQty(dec.dataset.accDec, -1, false);
+        }
+      });
+    };
+    bindAccTableClicks('sidebarAccTableBody');
+    bindAccTableClicks('modalAccTableBody');
+
+    if ($('btnOpenAccModal') && $('accessoriesModal')) {
+      const closeAccModal = () => { $('accessoriesModal').style.display = 'none'; };
+      $('btnOpenAccModal').addEventListener('click', () => {
+        renderAccessoriesUI();
+        $('accessoriesModal').style.display = 'flex';
+      });
+      if ($('btnCloseAccModal')) $('btnCloseAccModal').addEventListener('click', closeAccModal);
+      if ($('btnDoneAccModal')) $('btnDoneAccModal').addEventListener('click', closeAccModal);
+      $('accessoriesModal').addEventListener('click', (e) => {
+        if (e.target === $('accessoriesModal')) closeAccModal();
       });
     }
 
