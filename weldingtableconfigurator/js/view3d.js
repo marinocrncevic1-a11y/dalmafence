@@ -1160,99 +1160,159 @@
       }
 
       // ======================================================================
-      // CLAMPING & FIXTURING ACCESSORIES ARRANGED ON TOP OF THE WELDING TABLE
-      // Every tool's primary base hole / slot anchor snaps DEAD-CENTER onto
-      // an actual Top Plate fixture hole so pins & bolts align realistically!
+      // CLAMPING & FIXTURING ACCESSORIES ARRANGED ON TOP + SIDE SKIRT OF TABLE
+      // - Top tools snap DEAD-CENTER onto real Top Plate fixture holes!
+      // - Side-mounted tools (e.g., T8 Bench Vice Bracket) bolt directly onto
+      //   the Front Long Skirt flush with the tabletop, snapped to real skirt holes!
       // ======================================================================
       if (model.accessories && model.accessories.active3DTools && model.accessories.active3DTools.length > 0) {
-        const tools = model.accessories.active3DTools;
+        const allTools = model.accessories.active3DTools;
+        const topTools = allTools.filter(tl => !tl.mountOnSideSkirt);
+        const sideTools = allTools.filter(tl => tl.mountOnSideSkirt);
         const topSurfaceY = baseY + H;
-        const marginX = tools.length >= 9 ? Math.min(185, L * 0.10) : Math.min(240, L * 0.14);
-        const marginZ = Math.min(195, W * 0.21);
-        const usableL = Math.max(240, L - 2 * marginX);
-        const usableW = Math.max(200, W - 2 * marginZ);
-        const cols = tools.length >= 9
-          ? Math.max(2, Math.min(tools.length, Math.ceil(tools.length / 2)))
-          : Math.max(2, Math.min(tools.length, Math.floor(usableL / 310) + 1));
-        const rows = Math.max(1, Math.ceil(tools.length / cols));
 
-        // Gather all real Top Plate fixture hole coordinates (in table-plane X, Y where world Z = -Y)
-        const tableTopHoles = [];
-        for (const tp of topParts) {
-          const off = tp.sliceOffset || { x: 0, y: 0 };
-          for (const h of (tp.holes || [])) {
-            tableTopHoles.push({ x: h.x + off.x, y: h.y + off.y });
+        // 1) Tabletop tools snapped to real Top Plate holes
+        if (topTools.length > 0) {
+          const marginX = topTools.length >= 8 ? Math.min(185, L * 0.11) : Math.min(230, L * 0.14);
+          const marginZ = Math.min(195, W * 0.21);
+          const usableL = Math.max(240, L - 2 * marginX);
+          const usableW = Math.max(200, W - 2 * marginZ);
+          const cols = topTools.length >= 7
+            ? Math.max(2, Math.min(topTools.length, Math.ceil(topTools.length / 2)))
+            : Math.max(2, Math.min(topTools.length, Math.floor(usableL / 310) + 1));
+          const rows = Math.max(1, Math.ceil(topTools.length / cols));
+
+          const tableTopHoles = [];
+          for (const tp of topParts) {
+            const off = tp.sliceOffset || { x: 0, y: 0 };
+            for (const h of (tp.holes || [])) {
+              tableTopHoles.push({ x: h.x + off.x, y: h.y + off.y });
+            }
+          }
+
+          const usedAnchorKeys = new Set();
+
+          for (let idx = 0; idx < topTools.length; idx++) {
+            const tool = topTools[idx];
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            const rawSpotX = cols === 1 ? 0 : (-usableL / 2 + (usableL * col) / (cols - 1));
+            const rawSpotZ = rows === 1 ? 0 : (-usableW / 2 + (usableW * row) / Math.max(1, rows - 1));
+
+            const ax = (tool.anchorHole && typeof tool.anchorHole[0] === 'number') ? tool.anchorHole[0] : 0;
+            const ay = (tool.anchorHole && typeof tool.anchorHole[1] === 'number') ? tool.anchorHole[1] : 0;
+            let spotX = rawSpotX;
+            let spotZ = rawSpotZ;
+
+            if (tableTopHoles.length > 0) {
+              const targetHX = rawSpotX + ax;
+              const targetHY = -rawSpotZ + ay;
+              let bestH = null;
+              let bestDist2 = Infinity;
+              for (let hi = 0; hi < tableTopHoles.length; hi++) {
+                const h = tableTopHoles[hi];
+                const hKey = `${Math.round(h.x)}_${Math.round(h.y)}`;
+                if (usedAnchorKeys.has(hKey)) continue;
+                const dx = h.x - targetHX;
+                const dy = h.y - targetHY;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestDist2) {
+                  bestDist2 = d2;
+                  bestH = h;
+                }
+              }
+              if (bestH) {
+                usedAnchorKeys.add(`${Math.round(bestH.x)}_${Math.round(bestH.y)}`);
+                spotX = bestH.x - ax;
+                spotZ = -(bestH.y - ay);
+              }
+            }
+
+            for (const piece of tool.assembly3D) {
+              const spPart = model.parts.find(p => p.id === piece.subId);
+              if (!spPart) continue;
+              let rotX = 0, rotY = 0;
+              if (typeof piece.rotY === 'number') {
+                rotX = 0;
+                rotY = piece.rotY;
+              } else if (piece.orient === 'flat') {
+                rotX = -Math.PI / 2;
+                rotY = 0;
+              } else if (piece.orient === 'wallYZ') {
+                rotX = 0;
+                rotY = Math.PI / 2;
+              } else {
+                rotX = 0;
+                rotY = 0;
+              }
+              const bPos = new THREE.Vector3(
+                spotX + piece.pos[0],
+                topSurfaceY + piece.pos[2],
+                spotZ - piece.pos[1]
+              );
+              const eVec = new THREE.Vector3(
+                piece.explode[0],
+                expScale * 1.15 + piece.explode[2],
+                -piece.explode[1]
+              );
+              addInstance(spPart, this.matAccessory, rotX, rotY, bPos, eVec);
+            }
           }
         }
 
-        const usedAnchorKeys = new Set();
-
-        for (let idx = 0; idx < tools.length; idx++) {
-          const tool = tools[idx];
-          const col = idx % cols;
-          const row = Math.floor(idx / cols);
-          const rawSpotX = cols === 1 ? 0 : (-usableL / 2 + (usableL * col) / (cols - 1));
-          const rawSpotZ = rows === 1 ? 0 : (-usableW / 2 + (usableW * row) / Math.max(1, rows - 1));
-
-          // Snap tool's anchorHole [ax, ay] DEAD-CENTER onto the nearest unused Top Plate fixture hole!
-          const ax = (tool.anchorHole && typeof tool.anchorHole[0] === 'number') ? tool.anchorHole[0] : 0;
-          const ay = (tool.anchorHole && typeof tool.anchorHole[1] === 'number') ? tool.anchorHole[1] : 0;
-          let spotX = rawSpotX;
-          let spotZ = rawSpotZ;
-
-          if (tableTopHoles.length > 0) {
-            const targetHX = rawSpotX + ax;
-            const targetHY = -rawSpotZ + ay;
-            let bestH = null;
-            let bestDist2 = Infinity;
-            for (let hi = 0; hi < tableTopHoles.length; hi++) {
-              const h = tableTopHoles[hi];
-              const hKey = `${Math.round(h.x)}_${Math.round(h.y)}`;
-              if (usedAnchorKeys.has(hKey)) continue;
-              const dx = h.x - targetHX;
-              const dy = h.y - targetHY;
-              const d2 = dx * dx + dy * dy;
-              if (d2 < bestDist2) {
-                bestDist2 = d2;
-                bestH = h;
-              }
-            }
-            if (bestH) {
-              usedAnchorKeys.add(`${Math.round(bestH.x)}_${Math.round(bestH.y)}`);
-              spotX = bestH.x - ax;
-              spotZ = -(bestH.y - ay);
+        // 2) Side-skirt mounted tools (e.g., T8 Side-Mount Cantilever Bench Vice Bracket!)
+        if (sideTools.length > 0) {
+          // Snap horizontally to a real Front Long Skirt hole column near the front-right corner!
+          const skirtXs = [];
+          for (const lp of longParts) {
+            const off = lp.sliceOffset || { x: 0, y: 0 };
+            for (const h of (lp.holes || [])) {
+              skirtXs.push(h.x + off.x);
             }
           }
-
-          for (const piece of tool.assembly3D) {
-            const spPart = model.parts.find(p => p.id === piece.subId);
-            if (!spPart) continue;
-            let rotX = 0, rotY = 0;
-            if (typeof piece.rotY === 'number') {
-              rotX = 0;
-              rotY = piece.rotY;
-            } else if (piece.orient === 'flat') {
-              rotX = -Math.PI / 2;
-              rotY = 0;
-            } else if (piece.orient === 'wallYZ') {
-              rotX = 0;
-              rotY = Math.PI / 2;
-            } else {
-              // 'wallXZ'
-              rotX = 0;
-              rotY = 0;
+          const idealSideX = Math.max(0, L / 2 - 260);
+          let mountX = idealSideX;
+          if (skirtXs.length > 0) {
+            let bestDx = Infinity;
+            for (const sx of skirtXs) {
+              if (Math.abs(sx) > L / 2 - 150) continue;
+              const dx = Math.abs(sx - idealSideX);
+              if (dx < bestDx) { bestDx = dx; mountX = sx; }
             }
-            const bPos = new THREE.Vector3(
-              spotX + piece.pos[0],
-              topSurfaceY + piece.pos[2],
-              spotZ - piece.pos[1]
-            );
-            const eVec = new THREE.Vector3(
-              piece.explode[0],
-              expScale * 1.15 + piece.explode[2],
-              -piece.explode[1]
-            );
-            addInstance(spPart, this.matAccessory, rotX, rotY, bPos, eVec);
+          }
+          const mountZ = W / 2; // Outer face of Front Long Skirt!
+          for (let sIdx = 0; sIdx < sideTools.length; sIdx++) {
+            const tool = sideTools[sIdx];
+            const xOff = mountX - sIdx * 320;
+            for (const piece of tool.assembly3D) {
+              const spPart = model.parts.find(p => p.id === piece.subId);
+              if (!spPart) continue;
+              let rotX = 0, rotY = 0;
+              if (typeof piece.rotY === 'number') {
+                rotX = 0;
+                rotY = piece.rotY;
+              } else if (piece.orient === 'flat') {
+                rotX = -Math.PI / 2;
+                rotY = 0;
+              } else if (piece.orient === 'wallYZ') {
+                rotX = 0;
+                rotY = Math.PI / 2;
+              } else {
+                rotX = 0;
+                rotY = 0;
+              }
+              const bPos = new THREE.Vector3(
+                xOff + piece.pos[0],
+                baseY + piece.pos[2],
+                mountZ - piece.pos[1]
+              );
+              const eVec = new THREE.Vector3(
+                piece.explode[0],
+                piece.explode[2],
+                expScale * 0.95 - piece.explode[1]
+              );
+              addInstance(spPart, this.matAccessory, rotX, rotY, bPos, eVec);
+            }
           }
         }
       }

@@ -723,8 +723,8 @@
     const specHint = $('accSpecHint');
     if (specHint) {
       specHint.textContent = isEn
-        ? `100% flat-laser-cut sheet (t=${d.t} mm, 0 bends!) — interlocking tab-and-slot from simple stops to wedge-lock, holster & bench vice mount.`
-        : `100% ravno rezani lim (t=${d.t} mm, 0 savijanja!) — sastavljanje na zupce-utore od osnovnih do klin-stege, stanice za brusilicu i nosača za moršu.`;
+        ? `100% flat-laser-cut sheet (t=${d.t} mm, 0 bends, 50 mm modular standard!) — all tools interlock via tab-and-slot + side-mount bench vice bracket.`
+        : `100% ravno rezani lim (t=${d.t} mm, 0 savijanja, 50 mm standard!) — čisti zupci-utori bez savijanja + bočni konzolni nosač za moršu.`;
     }
 
     const badge = $('accCountBadge');
