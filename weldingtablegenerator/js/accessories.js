@@ -23,7 +23,7 @@
   const STEEL_DENSITY_KG_PER_MM3 = 7.85e-6;
 
   // ==========================================================================
-  // 10-Tool Modular Interlocking Fixturing Catalog
+  // 9-Tool Modular Interlocking Fixturing Catalog (Workshop-Proven Only!)
   // ==========================================================================
   const CATALOG = [
     {
@@ -71,19 +71,8 @@
       dimsLabel: (d) => `250 × 250 × ${d.sqLargeW} mm`,
     },
     {
-      id: 'fb_minion_150',
-      code: 'A5',
-      kind: '3d',
-      nameHr: 'Minion 30°/60°/90° Kutnik',
-      nameEn: 'Minion 30°/60°/90° Fence Square',
-      funcHr: '3-dijelni 3D T-spoj za ograde, razmake prečki i kuteve 30° / 60° / 90° u uskim prostorima',
-      funcEn: '3-part 3D T-interlock square for picket spacing & 30°/60°/90° tight-space setups',
-      subPartsCount: 3,
-      dimsLabel: (d) => `160 × 140 × ${d.sqSmallW} mm`,
-    },
-    {
       id: 'fb_magic_angle',
-      code: 'A6',
+      code: 'A5',
       kind: '3d',
       nameHr: 'Magic Podesivi Kutomjer 0°–90°',
       nameEn: 'Magic Adjustable Angle 0°–90°',
@@ -94,7 +83,7 @@
     },
     {
       id: 'bp_riser_200',
-      code: 'A7',
+      code: 'A6',
       kind: '3d',
       nameHr: 'BP 3D Kocka / Produžetak 200',
       nameEn: 'BP 3D Riser & Extension 200×100',
@@ -105,7 +94,7 @@
     },
     {
       id: 'bp_vice_200',
-      code: 'A8',
+      code: 'A7',
       kind: '3d',
       nameHr: 'BP 3D Nosač Škripca 200×200',
       nameEn: 'BP 3D Vice Mount Box 200×200',
@@ -116,25 +105,25 @@
     },
     {
       id: 'fb_step_stop',
-      code: 'A9',
+      code: 'A8',
       kind: 'flat',
-      nameHr: 'Graničnik + Stepenasti Blok',
-      nameEn: 'Fence Stop + Stepped Tooth Block',
-      funcHr: 'Par: dugi graničnik 200 mm (klizni prorez) + Fireball stepenasti blok (10/20/30/40 mm visine)',
-      funcEn: 'Pair: 200 mm slotted fence stop + Fireball multi-height stepped tooth block (10–40 mm)',
-      subPartsCount: 2,
-      dimsLabel: (d) => `200×${d.stripW} + 120×70 mm`,
+      nameHr: 'Klizni Graničnik 200 mm',
+      nameEn: 'Slotted Fence Stop 200 mm',
+      funcHr: 'Ravni graničnik 200 mm s dugim kliznim prorezom i 2 rupe za brzo serijsko pozicioniranje profila',
+      funcEn: '200 mm flat fence stop with long adjustment slot & 2 fixture holes for fast repeatable stops',
+      subPartsCount: 1,
+      dimsLabel: (d) => `200 × ${d.stripW} × ${d.t} mm`,
     },
     {
       id: 'bp_flat_lsq',
-      code: 'A10',
+      code: 'A9',
       kind: 'flat',
-      nameHr: 'Ravni L-Kutnik 300×200 + Most',
-      nameEn: 'Flat L-Square 300×200 + Bridge',
-      funcHr: 'Plošni 90° L-kutnik (mreža rupa + prorezi) + stezni most 250 mm za gornje pritezanje okvira',
-      funcEn: 'Flat 90° L-square (holes + slots) + 250 mm overhead bridge clamp bar for frames',
-      subPartsCount: 2,
-      dimsLabel: (d) => `300×200 + 250×${d.stripW + 5} mm`,
+      nameHr: 'Ravni L-Kutnik 300×200',
+      nameEn: 'Flat 90° L-Square 300×200',
+      funcHr: 'Plošni 90° L-kutnik s rupama i kliznim prorezom za ravne okvire, vrata i ograde na ploči stola',
+      funcEn: 'Flat 90° L-square with fixture holes & adjustment slot for squaring flat frames and gates',
+      subPartsCount: 1,
+      dimsLabel: (d) => `300 × 200 × ${d.t} mm`,
     },
   ];
 
@@ -168,7 +157,6 @@
         bp_sq3d_200: 2,
         bp_sq3d_300: 2,
         fb_mutant_250: 2,
-        fb_minion_150: 2,
         fb_magic_angle: 1,
         bp_riser_200: 2,
         fb_step_stop: 3,
@@ -183,7 +171,6 @@
         bp_sq3d_200: 2,
         bp_sq3d_300: 4,
         fb_mutant_250: 2,
-        fb_minion_150: 2,
         fb_magic_angle: 2,
         bp_riser_200: 2,
         bp_vice_200: 1,
@@ -625,66 +612,12 @@
     } else if (toolId === 'fb_mutant_250') {
       const res = buildBPBoxSquare({ idPref: 'acc_mutant250', prefix: 'A4 MUTANT', L: 250, H: 250, W: sqLargeW, tabCount: 2, openApex: true }, p, helpers);
       subParts = res.subParts; assembly3D = res.assembly3D;
-    } else if (toolId === 'fb_minion_150') {
-      // ======================================================================
-      // A5: FIREBALL MINION 30°/60°/90° 3D T-INTERLOCK FENCE SQUARE (3 parts!)
-      //   - 1× 30°-60°-90° triangular central web with bottom & vertical through-tabs
-      //   - 2× Perpendicular reference flanges (bottom 160×W + vertical 140×W) with center through-slots
-      // ======================================================================
-      const B = 160, H = 140, W = sqSmallW;
-      const tabL = 34;
-      const bTabX = 10;
-      const wTabZ = H * 0.54;
-      // 1) BOTTOM FLANGE (×1)
-      const bfCut = [
-        buildRectSlotPrimitives(bTabX, 0, tabL + c, t + c, reliefR),
-        buildRectSlotPrimitives(-B / 2 + t / 2, 0, t + c, Math.min(24, W * 0.36) + c, reliefR),
-      ];
-      const bfHoles = [{ x: -B / 2 + 44, y: 0, d: holeDia, kind: 'fixture' }, { x: B / 2 - 28, y: 0, d: holeDia, kind: 'fixture' }];
-      subParts.push({
-        subId: 'acc_min_base', codeName: 'A5 MINION BASE', width: B, height: W, perToolQty: 1,
-        outer: polygonToPrimitives(rectPoly(B, W), 0), cutouts: bfCut, holes: bfHoles, engrave: [],
-      });
-      // 2) VERTICAL FLANGE (×1)
-      const hct = Math.min(24, W * 0.36) / 2;
-      const wfPts = [
-        { x: -W / 2, y: -H / 2 + t }, { x: -hct, y: -H / 2 + t }, { x: -hct, y: -H / 2 },
-        { x:  hct, y: -H / 2 }, { x: hct, y: -H / 2 + t }, { x: W / 2, y: -H / 2 + t },
-        { x:  W / 2, y: H / 2 }, { x: -W / 2, y: H / 2 },
-      ];
-      const wfCut = [buildRectSlotPrimitives(0, wTabZ - H / 2, t + c, tabL + c, reliefR)];
-      const wfHoles = [{ x: 0, y: H / 2 - 24, d: holeDia, kind: 'fixture' }, { x: 0, y: -H / 2 + 34, d: holeDia, kind: 'fixture' }];
-      subParts.push({
-        subId: 'acc_min_wall', codeName: 'A5 MINION WALL', width: W, height: H, perToolQty: 1,
-        outer: polygonToPrimitives(wfPts, reliefR), cutouts: wfCut, holes: wfHoles, engrave: [],
-      });
-      // 3) 30°/60°/90° INTERLOCKED CENTRAL WEB (×1)
-      const gW = B - 10, gH = H - 10;
-      const gxL = -gW / 2, gx0 = gxL + t, gxR = gW / 2;
-      const gyB = -gH / 2, gy0 = gyB + t, gyT = gH / 2;
-      const btLX = gx0 + (bTabX - (-B / 2 + t));
-      const wtLY = gy0 + (wTabZ - t);
-      const webPts = [
-        { x: gx0, y: gy0 }, { x: btLX - tabL / 2, y: gy0 }, { x: btLX - tabL / 2, y: gyB },
-        { x: btLX + tabL / 2, y: gyB }, { x: btLX + tabL / 2, y: gy0 }, { x: gxR, y: gy0 },
-        { x: gxR, y: gy0 + 16 }, // 30°/60° hypotenuse runs cleanly up to top apex
-        { x: gx0 + 16, y: gyT }, { x: gx0, y: gyT },
-        { x: gx0, y: wtLY + tabL / 2 }, { x: gxL, y: wtLY + tabL / 2 },
-        { x: gxL, y: wtLY - tabL / 2 }, { x: gx0, y: wtLY - tabL / 2 },
-      ];
-      subParts.push({
-        subId: 'acc_min_web', codeName: 'A5 MINION 30-60', width: gW, height: gH, perToolQty: 1, areaFactor: 0.55,
-        outer: polygonToPrimitives(webPts, reliefR), cutouts: [], holes: [{ x: gx0 + 38, y: gy0 + 36, d: 28, kind: 'fixture' }], engrave: [],
-      });
-      assembly3D.push({ subId: 'acc_min_base', orient: 'flat',   pos: [0, 0, t / 2],              explode: [0, 0, 8] });
-      assembly3D.push({ subId: 'acc_min_wall', orient: 'wallYZ', pos: [-B / 2 + t / 2, 0, H / 2], explode: [-28, 0, 24] });
-      assembly3D.push({ subId: 'acc_min_web',  orient: 'wallXZ', pos: [-B / 2 + gW / 2, 0, gH / 2], explode: [18, 0, 38] });
     } else if (toolId === 'fb_magic_angle') {
       // ======================================================================
-      // A6: FIREBALL MAGIC / BPT-WS-ADJ PIVOTING PROTRACTOR 0°–90° (2 parts!)
+      // A5: FIREBALL MAGIC / BPT-WS-ADJ PIVOTING PROTRACTOR 0°–90° (2 parts!)
       //   - Part 1: Quarter-circle protractor base (220×220) with TRUE curved circular
       //             arc-slot (0°–90°) + pink ENGRAVE degree ticks (15°, 30°, 45°, 60°, 75°)!
-      //   - Part 2: Pivoting 250×52 slotted fence arm locking at ANY angle 0°–90°!
+      //   - Part 2: Pivoting 240×stripW slotted fence arm aligned DEAD-CENTER over pivot hole!
       // ======================================================================
       const S = 220;
       const pivX = -S / 2 + 34, pivY = -S / 2 + 34;
@@ -718,29 +651,31 @@
         });
       }
       subParts.push({
-        subId: 'acc_magic_base', codeName: 'A6 MAGIC ARC', width: S, height: S, perToolQty: 1, areaFactor: 0.78,
+        subId: 'acc_magic_base', codeName: 'A5 MAGIC ARC', width: S, height: S, perToolQty: 1, areaFactor: 0.78,
         outer: baseOuter, cutouts: baseCutouts, holes: baseHoles, engrave: eng,
       });
 
       const armL = 240, armW = stripW;
+      const armPivotLocalX = -armL / 2 + 28;
       const armCutouts = [buildPillSlotPrimitives(34, 0, Math.min(115, armL * 0.48), slotW)];
-      const armHoles = [{ x: -armL / 2 + 28, y: 0, d: holeDia, kind: 'fixture' }];
+      const armHoles = [{ x: armPivotLocalX, y: 0, d: holeDia, kind: 'fixture' }];
       subParts.push({
-        subId: 'acc_magic_arm', codeName: 'A6 MAGIC ARM', width: armL, height: armW, perToolQty: 1,
+        subId: 'acc_magic_arm', codeName: 'A5 MAGIC ARM', width: armL, height: armW, perToolQty: 1,
         outer: polygonToPrimitives(rectPoly(armL, armW), 0), cutouts: armCutouts, holes: armHoles, engrave: [],
       });
 
-      assembly3D.push({ subId: 'acc_magic_base', orient: 'flat', pos: [0, 0, t / 2],        explode: [0, 0, 8] });
-      assembly3D.push({ subId: 'acc_magic_arm',  orient: 'flat', pos: [16, -24, t * 1.55], explode: [0, 0, 42] });
+      // Exact pivot alignment: arm pivot hole sits dead-center over base pivot hole (pivX, pivY)
+      assembly3D.push({ subId: 'acc_magic_base', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 8] });
+      assembly3D.push({ subId: 'acc_magic_arm',  orient: 'flat', pos: [pivX - armPivotLocalX, pivY, t * 1.55], explode: [0, 0, 42] });
     } else if (toolId === 'bp_riser_200' || toolId === 'bp_vice_200') {
       // ======================================================================
-      // A7: BP 3D RISER 200×100×100 (5-part finger-jointed box)
-      // A8: BP 3D VICE MOUNT 200×200×150 (5-part slotted vice pedestal box!)
+      // A6: BP 3D RISER 200×100×100 (5-part finger-jointed box)
+      // A7: BP 3D VICE MOUNT 200×200×150 (5-part slotted vice pedestal box!)
       // ======================================================================
       const isVice = toolId === 'bp_vice_200';
       const RL = 200, RW = isVice ? 200 : 100, RH = isVice ? 150 : 100;
       const idPref = isVice ? 'acc_vice' : 'acc_riser';
-      const prefix = isVice ? 'A8 VICE' : 'A7 RISER';
+      const prefix = isVice ? 'A7 VICE' : 'A6 RISER';
       const topTabW = 36;
       const longTabXs = [-52, 52];
       const shortTabYs = isVice ? [-52, 52] : [0];
@@ -848,36 +783,20 @@
       assembly3D.push({ subId: `${idPref}_short`, orient: 'wallYZ', pos: [ RL / 2 - t / 2, 0, RH / 2], explode: [ 32, 0, 22] });
     } else if (toolId === 'fb_step_stop') {
       // ======================================================================
-      // A9: FIREBALL FENCE STOP 200 + MULTI-HEIGHT STEPPED TOOTH BLOCK (2 flat parts!)
+      // A8: SLOTTED FENCE STOP 200 mm (Clean 1-part repeatable straight stop!)
       // ======================================================================
       const L = 200, W = stripW;
       subParts.push({
-        subId: 'acc_fence_200', codeName: 'A9 FENCE 200', width: L, height: W, perToolQty: 1,
+        subId: 'acc_fence_200', codeName: 'A8 FENCE 200', width: L, height: W, perToolQty: 1,
         outer: polygonToPrimitives(rectPoly(L, W), 0),
         cutouts: [buildPillSlotPrimitives(32, 0, Math.min(92, L * 0.45), slotW)],
         holes: [{ x: -L / 2 + 26, y: 0, d: holeDia, kind: 'fixture' }, { x: -L / 2 + 26 + Math.min(pitch, 50), y: 0, d: holeDia, kind: 'fixture' }],
         engrave: [],
       });
-      // Stepped Tooth Block (120×70 with 4 precision height steps: 40/50/60/70 mm along top!)
-      const sbL = 120, sbH = 70;
-      const sbPts = [
-        { x: -60, y: -35 }, { x: 60, y: -35 },
-        { x:  60, y:  35 }, { x: 30, y:  35 },
-        { x:  30, y:  25 }, { x:  0, y:  25 },
-        { x:   0, y:  15 }, { x: -30, y: 15 },
-        { x: -30, y:   5 }, { x: -60, y:  5 },
-      ];
-      subParts.push({
-        subId: 'acc_step_blk', codeName: 'A9 STEP BLOCK', width: sbL, height: sbH, perToolQty: 1, areaFactor: 0.78,
-        outer: polygonToPrimitives(sbPts, 0),
-        cutouts: [buildPillSlotPrimitives(8, -14, 56, slotW)],
-        holes: [], engrave: [],
-      });
-      assembly3D.push({ subId: 'acc_fence_200', orient: 'flat', pos: [0, -36, t / 2], explode: [0, -18, 16] });
-      assembly3D.push({ subId: 'acc_step_blk',  orient: 'flat', pos: [0,  36, t / 2], explode: [0,  18, 16] });
+      assembly3D.push({ subId: 'acc_fence_200', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 16] });
     } else if (toolId === 'bp_flat_lsq') {
       // ======================================================================
-      // A10: BP FLAT L-SQUARE 300×200 + OVERHEAD CLAMP BRIDGE 250 (2 flat parts!)
+      // A9: FLAT 90° L-SQUARE 300×200 (Clean 1-part flat squaring plate!)
       // ======================================================================
       const L = 300, H = 200, legW = stripW;
       const lPts = [
@@ -891,21 +810,12 @@
         { x: cx0 + Math.min(pitch, 100), y: cy0, d: holeDia, kind: 'fixture' },
       ];
       subParts.push({
-        subId: 'acc_flsq_300', codeName: 'A10 L-SQ 300', width: L, height: H, perToolQty: 1, areaFactor: 0.48,
+        subId: 'acc_flsq_300', codeName: 'A9 L-SQ 300', width: L, height: H, perToolQty: 1, areaFactor: 0.48,
         outer: polygonToPrimitives(lPts, reliefR),
         cutouts: [buildPillSlotPrimitives(L / 2 - 65, cy0, 86, slotW)],
         holes: lHoles, engrave: [],
       });
-      const brL = 250, brW = stripW + 5;
-      subParts.push({
-        subId: 'acc_bridge', codeName: 'A10 BRIDGE 250', width: brL, height: brW, perToolQty: 1,
-        outer: polygonToPrimitives(rectPoly(brL, brW), 0),
-        cutouts: [buildPillSlotPrimitives(0, 0, 120, slotW)],
-        holes: [{ x: -brL / 2 + 26, y: 0, d: holeDia, kind: 'fixture' }, { x: brL / 2 - 26, y: 0, d: holeDia, kind: 'fixture' }],
-        engrave: [],
-      });
-      assembly3D.push({ subId: 'acc_flsq_300', orient: 'flat', pos: [0, 0, t / 2],       explode: [0, 0, 14] });
-      assembly3D.push({ subId: 'acc_bridge',   orient: 'flat', pos: [20, 45, t / 2],     explode: [0, 26, 28] });
+      assembly3D.push({ subId: 'acc_flsq_300', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
     }
 
     // Compute exact per-tool steel weight, cut length, holes
