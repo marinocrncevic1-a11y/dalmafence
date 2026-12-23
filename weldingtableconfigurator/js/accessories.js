@@ -113,6 +113,21 @@
       subPartsCount: 1,
       dimsLabel: (d) => d.auto3D ? `300 × 200 × 45 mm (3D, 5 dij.)` : `300 × 200 × ${d.t} mm`,
     },
+    {
+      id: 'bp_flat_lsq_small',
+      code: 'A8',
+      kind: 'flat',
+      nameHr: 'Mali L-Kutnik 180×180 (Vanjski + Unutarnji 90°)',
+      nameEn: 'Compact 90° L-Square 180×180 (Outer + Inner 90°)',
+      funcHr: (d) => d.auto3D
+        ? 'Kompaktni 5-dijelni 3D L-kutnik 180×180 s 45 mm zidovima na vanjskom i unutarnjem 90° kutu (t < 10 mm)'
+        : 'Kompaktni plošni 90° L-kutnik 180×180 s rupama i longo prorezom za uske prostore i manje okvire',
+      funcEn: (d) => d.auto3D
+        ? 'Compact 5-part 3D 90° L-square 180×180 with 45 mm tall outer & inner walls (t < 10 mm)'
+        : 'Compact flat 90° L-square 180×180 with fixture holes & longo slot for tight spaces',
+      subPartsCount: 1,
+      dimsLabel: (d) => d.auto3D ? `180 × 180 × 45 mm (3D, 5 dij.)` : `180 × 180 × ${d.t} mm`,
+    },
   ];
 
   // ==========================================================================
@@ -134,6 +149,7 @@
         bp_sq3d_200: 2,
         fb_step_stop: 2,
         bp_flat_lsq: 2,
+        bp_flat_lsq_small: 2,
       },
     },
     pro: {
@@ -147,6 +163,7 @@
         fb_mutant_250: 2,
         fb_magic_angle: 1,
         fb_step_stop: 3,
+        bp_flat_lsq_small: 2,
       },
     },
     master: {
@@ -161,6 +178,7 @@
         fb_magic_angle: 2,
         fb_step_stop: 4,
         bp_flat_lsq: 2,
+        bp_flat_lsq_small: 2,
       },
     },
   };
@@ -912,16 +930,21 @@
         });
         assembly3D.push({ subId: 'acc_fence_200', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 16] });
       }
-    } else if (toolId === 'bp_flat_lsq') {
+    } else if (toolId === 'bp_flat_lsq' || toolId === 'bp_flat_lsq_small') {
       // ======================================================================
       // A7: 90° L-SQUARE 300×200 (OUTER + INNER 90° CORNER SUPPORT!)
-      //   - t >= 10 mm: 1-part heavy flat L-square (300×200×t)
+      // A8: COMPACT 90° L-SQUARE 180×180 (OUTER + INNER 90° CORNER SUPPORT!)
+      //   - t >= 10 mm: 1-part heavy flat L-square (L×H×t)
       //   - t <  10 mm: 5-part 3D L-Channel Square (L-Base with clean OPEN edge
       //                 notches + 2 OUTER 45 mm walls + 2 INNER 45 mm walls!)
       // ======================================================================
+      const isSmall = toolId === 'bp_flat_lsq_small';
+      const idPref = isSmall ? 'acc_flsq180' : 'acc_flsq';
+      const codePref = isSmall ? 'A8' : 'A7';
       const auto3D = p.auto3D;
       const wallH = p.wall3DH;
-      const L = 300, H = 200;
+      const L = isSmall ? 180 : 300;
+      const H = isSmall ? 180 : 200;
       const legW = auto3D ? Math.max(stripW + 2 * t + 14, 78) : stripW;
       const xIn = -L / 2 + legW;
       const yIn = -H / 2 + legW;
@@ -929,61 +952,69 @@
         { x: -L / 2, y: -H / 2 }, { x: L / 2, y: -H / 2 }, { x: L / 2, y: yIn },
         { x: xIn, y: yIn }, { x: xIn, y: H / 2 }, { x: -L / 2, y: H / 2 },
       ];
-      // Holes & slot sit dead-center inside the dual-wall channel on exact table `pitch` spacing!
+      // Holes & longo slot sit dead-center inside the dual-wall channel on exact table `pitch` spacing!
       const cx0 = -L / 2 + legW / 2;
       const cy0 = -H / 2 + legW / 2;
       const lStep = pitch <= 100 ? pitch : 50;
       const lHoles = [{ x: cx0, y: cy0, d: holeDia, kind: 'fixture' }];
-      if (cy0 + lStep <= H / 2 - 22) lHoles.push({ x: cx0, y: cy0 + lStep, d: holeDia, kind: 'fixture' });
-      if (lStep <= 60 && cy0 + 2 * lStep <= H / 2 - 22) lHoles.push({ x: cx0, y: cy0 + 2 * lStep, d: holeDia, kind: 'fixture' });
-      if (cx0 + lStep <= L / 2 - 110) lHoles.push({ x: cx0 + lStep, y: cy0, d: holeDia, kind: 'fixture' });
-      const lCutouts = [buildPillSlotPrimitives(L / 2 - 65, cy0, 84, slotW)];
+      if (cy0 + lStep <= H / 2 - 20) lHoles.push({ x: cx0, y: cy0 + lStep, d: holeDia, kind: 'fixture' });
+      if (lStep <= 60 && cy0 + 2 * lStep <= H / 2 - 20) lHoles.push({ x: cx0, y: cy0 + 2 * lStep, d: holeDia, kind: 'fixture' });
+      const lCutouts = [];
+      if (isSmall) {
+        // Compact 180×180: horizontal longo slot spans BOTH +50 mm (Sys 16) and +100 mm (Sys 22/28) holes!
+        const slotCenter = Math.min(L / 2 - 44, cx0 + 76);
+        lCutouts.push(buildPillSlotPrimitives(slotCenter, cy0, 68, slotW));
+      } else {
+        if (cx0 + lStep <= L / 2 - 110) lHoles.push({ x: cx0 + lStep, y: cy0, d: holeDia, kind: 'fixture' });
+        lCutouts.push(buildPillSlotPrimitives(L / 2 - 65, cy0, 84, slotW));
+      }
       anchorHole = [cx0, cy0];
 
       if (auto3D) {
-        const tabW = 26;
+        const tabW = isSmall ? 22 : 26;
         const hNotch = (tabW + c) / 2;
         const notchD = t + c * 0.5;
         const yBody = -wallH / 2 + t;
         const cornerZLo = yBody + 8, cornerZHi = Math.min(wallH / 2 - 6, yBody + 26);
 
-        const outerLongTabXs = [-80, 10, 100];
-        const outerShortTabYs = [-20, 60];
+        const outerLongTabXs = isSmall ? [-42, 42] : [-80, 10, 100];
+        const outerShortTabYs = isSmall ? [-42, 42] : [-20, 60];
         const innerLongLen = L / 2 - (xIn - t);
         const innerLongMidX = ((xIn - t) + L / 2) / 2;
-        const innerLongTabXs = [xIn + 46, L / 2 - 44];
+        const innerLongTabXs = isSmall
+          ? [xIn + Math.max(24, (L / 2 - xIn) * 0.28), L / 2 - Math.max(24, (L / 2 - xIn) * 0.26)]
+          : [xIn + 46, L / 2 - 44];
         const innerShortLen = H / 2 - (yIn - t);
         const innerShortMidY = ((yIn - t) + H / 2) / 2;
-        const innerShortTabYs = [yIn + (H / 2 - yIn) * 0.30, yIn + (H / 2 - yIn) * 0.72];
+        const innerShortTabYs = [
+          yIn + Math.max(22, (H / 2 - yIn) * 0.28),
+          H / 2 - Math.max(22, (H / 2 - yIn) * 0.26),
+        ];
 
         // Build L-Base CCW contour with clean OPEN perimeter edge notches on ALL 4 wall edges!
         const lPts = [];
-        // 1) Bottom outer edge (-L/2, -H/2) -> (+L/2, -H/2)
         appendOpenNotchedEdgePts(
           lPts, -L / 2, -H / 2, L / 2, -H / 2,
           outerLongTabXs.map(tx => ({ lo: tx + L / 2 - hNotch, hi: tx + L / 2 + hNotch })),
           notchD
         );
-        // 2) Right short end -> Inner horizontal edge (+L/2, yIn) -> (xIn, yIn)
         appendOpenNotchedEdgePts(
           lPts, L / 2, yIn, xIn, yIn,
           [...innerLongTabXs].reverse().map(tx => ({ lo: L / 2 - tx - hNotch, hi: L / 2 - tx + hNotch })),
           notchD
         );
-        // 3) Inner vertical edge (xIn, yIn) -> (xIn, +H/2)
         appendOpenNotchedEdgePts(
           lPts, xIn, yIn, xIn, H / 2,
           innerShortTabYs.map(ty => ({ lo: ty - yIn - hNotch, hi: ty - yIn + hNotch })),
           notchD
         );
-        // 4) Top short end -> Left outer edge (-L/2, +H/2) -> (-L/2, -H/2)
         appendOpenNotchedEdgePts(
           lPts, -L / 2, H / 2, -L / 2, -H / 2,
           [...outerShortTabYs].reverse().map(ty => ({ lo: H / 2 - ty - hNotch, hi: H / 2 - ty + hNotch })),
           notchD
         );
 
-        // OUTER LONG WALL (along y = -H/2 + t/2, x from -L/2 + t to +L/2)
+        // OUTER LONG WALL
         const lwPts = [{ x: -L / 2 + t, y: yBody }];
         for (const tx of outerLongTabXs) {
           pushAccChamferedTab(lwPts, tx - tabW / 2, yBody, tx + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
@@ -991,7 +1022,7 @@
         lwPts.push({ x: L / 2, y: yBody }, { x: L / 2, y: wallH / 2 }, { x: -L / 2 + t, y: wallH / 2 });
         pushAccChamferedTab(lwPts, -L / 2 + t, cornerZHi, -L / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
 
-        // OUTER SHORT WALL (along x = -L/2 + t/2, y from -H/2 to +H/2)
+        // OUTER SHORT WALL
         const swPts = [{ x: -H / 2, y: yBody }];
         for (const ty of outerShortTabYs) {
           pushAccChamferedTab(swPts, ty - tabW / 2, yBody, ty + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
@@ -1004,7 +1035,7 @@
           { x: -H / 2, y: cornerZLo - c / 2 }
         );
 
-        // INNER LONG WALL (along y = yIn - t/2, x from xIn to +L/2; left corner tab locks into Inner Short Wall!)
+        // INNER LONG WALL
         const ilwPts = [{ x: -innerLongLen / 2 + t, y: yBody }];
         for (const tx of innerLongTabXs) {
           const lx = tx - innerLongMidX;
@@ -1017,7 +1048,7 @@
         );
         pushAccChamferedTab(ilwPts, -innerLongLen / 2 + t, cornerZHi, -innerLongLen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
 
-        // INNER SHORT WALL (along x = xIn - t/2, y from yIn - t to +H/2; left notch receives Inner Long Wall corner tab!)
+        // INNER SHORT WALL
         const iswPts = [{ x: -innerShortLen / 2, y: yBody }];
         for (const ty of innerShortTabYs) {
           const lx = ty - innerShortMidY;
@@ -1034,37 +1065,37 @@
         );
 
         subParts.push({
-          subId: 'acc_flsq_300', codeName: 'A7 L-SQ BASE', width: L, height: H, perToolQty: 1, areaFactor: 0.54,
+          subId: `${idPref}_300`, codeName: `${codePref} L-SQ BASE`, width: L, height: H, perToolQty: 1, areaFactor: isSmall ? 0.66 : 0.54,
           outer: polygonToPrimitives(lPts, reliefR), cutouts: lCutouts, holes: lHoles, engrave: [],
         });
         subParts.push({
-          subId: 'acc_flsq_wall_l', codeName: 'A7 OUT WALL L', width: L, height: wallH, perToolQty: 1,
+          subId: `${idPref}_wall_l`, codeName: `${codePref} OUT WALL L`, width: L, height: wallH, perToolQty: 1,
           outer: polygonToPrimitives(lwPts, reliefR), cutouts: [], holes: [], engrave: [],
         });
         subParts.push({
-          subId: 'acc_flsq_wall_s', codeName: 'A7 OUT WALL S', width: H, height: wallH, perToolQty: 1,
+          subId: `${idPref}_wall_s`, codeName: `${codePref} OUT WALL S`, width: H, height: wallH, perToolQty: 1,
           outer: polygonToPrimitives(swPts, reliefR), cutouts: [], holes: [], engrave: [],
         });
         subParts.push({
-          subId: 'acc_flsq_in_l', codeName: 'A7 IN WALL L', width: Math.round(innerLongLen), height: wallH, perToolQty: 1,
+          subId: `${idPref}_in_l`, codeName: `${codePref} IN WALL L`, width: Math.round(innerLongLen), height: wallH, perToolQty: 1,
           outer: polygonToPrimitives(ilwPts, reliefR), cutouts: [], holes: [], engrave: [],
         });
         subParts.push({
-          subId: 'acc_flsq_in_s', codeName: 'A7 IN WALL S', width: Math.round(innerShortLen), height: wallH, perToolQty: 1,
+          subId: `${idPref}_in_s`, codeName: `${codePref} IN WALL S`, width: Math.round(innerShortLen), height: wallH, perToolQty: 1,
           outer: polygonToPrimitives(iswPts, reliefR), cutouts: [], holes: [], engrave: [],
         });
 
-        assembly3D.push({ subId: 'acc_flsq_300',    orient: 'flat',   pos: [0, 0, t / 2],                      explode: [  0,   0, 10] });
-        assembly3D.push({ subId: 'acc_flsq_wall_l', orient: 'wallXZ', pos: [0, -H / 2 + t / 2, wallH / 2],     explode: [  0, -26, 34] });
-        assembly3D.push({ subId: 'acc_flsq_wall_s', orient: 'wallYZ', pos: [-L / 2 + t / 2, 0, wallH / 2],     explode: [-26,   0, 34] });
-        assembly3D.push({ subId: 'acc_flsq_in_l',   orient: 'wallXZ', pos: [innerLongMidX, yIn - t / 2, wallH / 2], explode: [ 14,  24, 38] });
-        assembly3D.push({ subId: 'acc_flsq_in_s',   orient: 'wallYZ', pos: [xIn - t / 2, innerShortMidY, wallH / 2], explode: [ 24,  14, 38] });
+        assembly3D.push({ subId: `${idPref}_300`,    orient: 'flat',   pos: [0, 0, t / 2],                      explode: [  0,   0, 10] });
+        assembly3D.push({ subId: `${idPref}_wall_l`, orient: 'wallXZ', pos: [0, -H / 2 + t / 2, wallH / 2],     explode: [  0, -26, 34] });
+        assembly3D.push({ subId: `${idPref}_wall_s`, orient: 'wallYZ', pos: [-L / 2 + t / 2, 0, wallH / 2],     explode: [-26,   0, 34] });
+        assembly3D.push({ subId: `${idPref}_in_l`,   orient: 'wallXZ', pos: [innerLongMidX, yIn - t / 2, wallH / 2], explode: [ 14,  24, 38] });
+        assembly3D.push({ subId: `${idPref}_in_s`,   orient: 'wallYZ', pos: [xIn - t / 2, innerShortMidY, wallH / 2], explode: [ 24,  14, 38] });
       } else {
         subParts.push({
-          subId: 'acc_flsq_300', codeName: 'A7 L-SQ 300', width: L, height: H, perToolQty: 1, areaFactor: 0.48,
+          subId: `${idPref}_300`, codeName: `${codePref} L-SQ ${L}`, width: L, height: H, perToolQty: 1, areaFactor: isSmall ? 0.56 : 0.48,
           outer: polygonToPrimitives(lPtsFlat, reliefR), cutouts: lCutouts, holes: lHoles, engrave: [],
         });
-        assembly3D.push({ subId: 'acc_flsq_300', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
+        assembly3D.push({ subId: `${idPref}_300`, orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
       }
     }
 
