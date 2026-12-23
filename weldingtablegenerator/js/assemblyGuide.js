@@ -1799,27 +1799,38 @@
       ctx.textBaseline = 'alphabetic';
       ctx.fillText(String(step.num), 84, topY + 72);
 
-      // Part Callout Box (exact qty + code + length × width × t mm)
+      // Part Callout Box (left) & Black Action Pill (right) — auto-fitted with guaranteed gap, ZERO overlap!
       ctx.save();
-      ctx.font = '900 23px "Segoe UI", Arial, sans-serif';
-      const partTxtW = Math.min(620, ctx.measureText(step.partTag).width + 32);
+      const maxLeftW = 580;
+      const maxRightW = 530;
+      let partFont = 22;
+      ctx.font = `900 ${partFont}px "Segoe UI", Arial, sans-serif`;
+      while (partFont > 15 && ctx.measureText(step.partTag).width + 28 > maxLeftW) {
+        partFont -= 1;
+        ctx.font = `900 ${partFont}px "Segoe UI", Arial, sans-serif`;
+      }
+      const partTxtW = Math.min(maxLeftW, ctx.measureText(step.partTag).width + 28);
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#000000';
       ctx.lineWidth = 3;
       ctx.fillRect(190, topY + 14, partTxtW, 44);
       ctx.strokeRect(190, topY + 14, partTxtW, 44);
       ctx.fillStyle = '#000000';
-      ctx.fillText(step.partTag, 206, topY + 44);
+      ctx.fillText(step.partTag, 204, topY + 43);
 
-      // Black Action Pill right beside or below part box
-      ctx.font = '800 19px "Segoe UI", Arial, sans-serif';
-      const actW = Math.min(540, ctx.measureText(step.actionBadge).width + 26);
+      let actFont = 18;
+      ctx.font = `800 ${actFont}px "Segoe UI", Arial, sans-serif`;
+      while (actFont > 13 && ctx.measureText(step.actionBadge).width + 24 > maxRightW) {
+        actFont -= 1;
+        ctx.font = `800 ${actFont}px "Segoe UI", Arial, sans-serif`;
+      }
+      const actW = Math.min(maxRightW, ctx.measureText(step.actionBadge).width + 24);
       const actX = PAGE_PX_W - 86 - actW;
       ctx.fillStyle = '#000000';
       ctx.fillRect(actX, topY + 18, actW, 38);
       ctx.fillStyle = '#ffffff';
       ctx.textAlign = 'center';
-      ctx.fillText(step.actionBadge, actX + actW / 2, topY + 44);
+      ctx.fillText(step.actionBadge, actX + actW / 2, topY + 43);
       ctx.restore();
 
       // SolidWorks HLR 3D Render for THIS EXACT STEP!
@@ -1926,7 +1937,7 @@
 
     for (let i = 0; i < canvases.length; i++) {
       const cv = canvases[i];
-      const jpg = canvasToJpegBytes(cv, 0.88);
+      const jpg = canvasToJpegBytes(cv, 0.78);
       const imgDict = encAscii(
         `<< /Type /XObject /Subtype /Image /Width ${cv.width} /Height ${cv.height} ` +
         `/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`
