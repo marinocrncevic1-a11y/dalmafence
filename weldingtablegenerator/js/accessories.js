@@ -423,23 +423,27 @@
     const baseCutouts = [];
     const baseHoles = [];
     const innerW = W - 2 * t;
+    let anchorHole = [bMidX, 0];
     if (bLen >= 140) {
       const sLen = Math.min(72, bLen * 0.34);
       if (innerW >= slotW * 2 + 18) {
-        // Two parallel rows of slots (like BP 300×300×100!)
-        const rowOff = Math.min(25, innerW * 0.27);
+        // Two parallel rows of slots spaced cleanly at 50 mm (rowOff = 25) whenever width allows so BOTH rows hit 50 mm grid holes!
+        const rowOff = (innerW >= 50 + slotW + 4) ? 25 : Math.min(25, innerW * 0.27);
         baseCutouts.push(
           buildPillSlotPrimitives(-bLen * 0.16, -rowOff, sLen, slotW),
           buildPillSlotPrimitives(-bLen * 0.16,  rowOff, sLen, slotW),
           buildPillSlotPrimitives( bLen * 0.24, -rowOff, sLen, slotW),
           buildPillSlotPrimitives( bLen * 0.24,  rowOff, sLen, slotW)
         );
+        anchorHole = [bMidX - bLen * 0.16, -rowOff];
       } else {
         baseCutouts.push(buildPillSlotPrimitives(bLen * 0.12, 0, sLen, slotW));
         baseHoles.push({ x: -bLen * 0.26, y: 0, d: holeDia, kind: 'fixture' });
+        anchorHole = [bMidX - bLen * 0.26, 0];
       }
     } else {
       baseCutouts.push(buildPillSlotPrimitives(0, 0, Math.min(62, bLen * 0.5), slotW));
+      anchorHole = [bMidX, 0];
     }
 
     subParts.push({
@@ -512,7 +516,7 @@
     assembly3D.push({ subId: `${idPref}_base`,   orient: 'flat',   pos: [bMidX, 0, t / 2],          explode: [0,   0,  6] });
     assembly3D.push({ subId: `${idPref}_wall`,   orient: 'wallYZ', pos: [-L / 2 + t / 2, 0, wMidZ], explode: [-34, 0, 24] });
 
-    return { subParts, assembly3D };
+    return { subParts, assembly3D, anchorHole };
   }
 
   /**
@@ -525,6 +529,7 @@
 
     let subParts = [];
     let assembly3D = [];
+    let anchorHole = [0, 0];
 
     const rectPoly = (w, h) => [
       { x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 },
@@ -606,13 +611,13 @@
       assembly3D.push({ subId: 'acc_vb_side',  orient: 'wallYZ', pos: [ S / 2 - t / 2, 0, Hs / 2], explode: [ 28, 0, 22] });
     } else if (toolId === 'bp_sq3d_200') {
       const res = buildBPBoxSquare({ idPref: 'acc_bpsq200', prefix: 'A2 BP-SQ200', L: 200, H: 200, W: sqSmallW, tabCount: 2, openApex: false }, p, helpers);
-      subParts = res.subParts; assembly3D = res.assembly3D;
+      subParts = res.subParts; assembly3D = res.assembly3D; anchorHole = res.anchorHole;
     } else if (toolId === 'bp_sq3d_300') {
       const res = buildBPBoxSquare({ idPref: 'acc_bpsq300', prefix: 'A3 BP-SQ300', L: 300, H: 300, W: 100, tabCount: 3, openApex: false }, p, helpers);
-      subParts = res.subParts; assembly3D = res.assembly3D;
+      subParts = res.subParts; assembly3D = res.assembly3D; anchorHole = res.anchorHole;
     } else if (toolId === 'fb_mutant_250') {
       const res = buildBPBoxSquare({ idPref: 'acc_mutant250', prefix: 'A4 MUTANT', L: 250, H: 250, W: sqLargeW, tabCount: 2, openApex: true }, p, helpers);
-      subParts = res.subParts; assembly3D = res.assembly3D;
+      subParts = res.subParts; assembly3D = res.assembly3D; anchorHole = res.anchorHole;
     } else if (toolId === 'fb_magic_angle') {
       // ======================================================================
       // A5: BP 3D ADJUSTABLE WELDING SQUARE (100% Laser-Cut Sheet Metal!)
@@ -620,17 +625,21 @@
       //   Wing B mating inner pivot disc + top circular clamping disc) that
       //   lock cleanly at ANY acute (zatvoreni <90°) OR obtuse (otvoreni >90°)
       //   angle, with 48 mm tall upright working walls & end gusset caps!
+      //   - Pivot center (0,0), Wing A horizontal slot (y=0), AND Wing B
+      //     vertical slot (x=0) ALL lie on exact orthogonal grid axes so
+      //     pivot + both arm slots align DEAD-CENTER over table holes!
       // ======================================================================
       const H = 48;
-      const armW = Math.max(stripW + t + 6, 60);
       const rIn = 34;
       const rInHole = rIn + Math.max(0.2, c);
       const rOut = 68;
       const armReach = 220;
       const armYTop = 36;
-      const armYBot = armYTop - armW; // e.g. -24
+      const innerHalfChan = Math.max(24, armYTop - t); // keeps slot center dead on y = 0 / x = 0!
+      const armYBot = -innerHalfChan;
+      const armW = armYTop - armYBot;
       const armXLeft = -36;
-      const armXRight = armXLeft + armW; // e.g. +24
+      const armXRight = innerHalfChan;
       const yBody = -H / 2 + t;
       const cornerZLo = yBody + 8;
       const cornerZHi = Math.min(H / 2 - 6, yBody + 26);
@@ -653,7 +662,7 @@
         { type: 'LINE', x1: -38, y1: armYTop, x2: -armReach, y2: armYTop },
         { type: 'LINE', x1: -armReach, y1: armYTop, x2: -armReach, y2: armYBot },
       ];
-      const wingAChanY = (armYBot + (armYTop - t)) / 2;
+      const wingAChanY = 0; // Exact alignment with pivot (0,0) & table hole row!
       const wingATabXs = [-168, -88];
       const wingACutouts = [
         buildPillSlotPrimitives(-134, wingAChanY, 110, slotW),
@@ -726,7 +735,7 @@
         { type: 'LINE', x1: armXRight, y1: yBJoinR, x2: armXRight, y2: armReach },
         { type: 'LINE', x1: armXRight, y1: armReach, x2: armXLeft, y2: armReach },
       ];
-      const wingBChanX = ((armXLeft + t) + armXRight) / 2;
+      const wingBChanX = 0; // Exact alignment with pivot (0,0) & table hole column!
       const wingBTabYs = [88, 168];
       const wingBCutouts = [
         buildVertPillSlotPrimitives(wingBChanX, 134, slotW, 110),
@@ -791,8 +800,10 @@
         outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [],
       });
 
-      // Shift whole 3D assembly slightly (+55, -55) so it centers nicely inside its tabletop spot!
+      // Shift whole 3D assembly slightly (+55, -55) so it centers nicely inside its tabletop spot;
+      // anchorHole = [sx, sy] snaps pivot (0,0) + BOTH arm slots DEAD-CENTER onto table holes!
       const sx = 55, sy = -55;
+      anchorHole = [sx, sy];
       assembly3D.push({ subId: 'acc_adj_a_base', orient: 'flat',   pos: [sx, sy, t / 2],                                explode: [-16, -16, 8] });
       assembly3D.push({ subId: 'acc_adj_a_wall', orient: 'wallXZ', pos: [sx + wallAMidX, sy + armYTop - t / 2, H / 2],  explode: [-24,  10, 32] });
       assembly3D.push({ subId: 'acc_adj_a_cap',  orient: 'wallYZ', pos: [sx - armReach + t / 2, sy + wingACapMidY, H / 2], explode: [-42, -10, 32] });
@@ -811,11 +822,14 @@
       const L = 200;
       const W = auto3D ? Math.max(stripW + t + 8, 62) : stripW;
       const featY = auto3D ? (-t / 2 - 4) : 0;
-      const baseCutouts = [buildPillSlotPrimitives(32, featY, Math.min(92, L * 0.45), slotW)];
-      const baseHoles = [
-        { x: -L / 2 + 26, y: featY, d: holeDia, kind: 'fixture' },
-        { x: -L / 2 + 26 + Math.min(pitch, 50), y: featY, d: holeDia, kind: 'fixture' },
-      ];
+      const holeStep = pitch <= 100 ? pitch : 50;
+      const h1x = -L / 2 + 26;
+      const baseHoles = [{ x: h1x, y: featY, d: holeDia, kind: 'fixture' }];
+      if (h1x + holeStep <= -10) {
+        baseHoles.push({ x: h1x + holeStep, y: featY, d: holeDia, kind: 'fixture' });
+      }
+      const baseCutouts = [buildPillSlotPrimitives(36, featY, Math.min(86, L * 0.43), slotW)];
+      anchorHole = [h1x, featY];
 
       if (auto3D) {
         const tabW = 28;
@@ -865,15 +879,16 @@
         { x: -L / 2, y: -H / 2 }, { x: L / 2, y: -H / 2 }, { x: L / 2, y: yIn },
         { x: xIn, y: yIn }, { x: xIn, y: H / 2 }, { x: -L / 2, y: H / 2 },
       ];
-      // Holes & slot sit dead-center inside the dual-wall channel!
+      // Holes & slot sit dead-center inside the dual-wall channel on exact table `pitch` spacing!
       const cx0 = -L / 2 + legW / 2;
       const cy0 = -H / 2 + legW / 2;
-      const lHoles = [
-        { x: cx0, y: cy0, d: holeDia, kind: 'fixture' },
-        { x: cx0, y: Math.min(H / 2 - 26, cy0 + Math.min(pitch, 100)), d: holeDia, kind: 'fixture' },
-        { x: cx0 + Math.min(pitch, 100), y: cy0, d: holeDia, kind: 'fixture' },
-      ];
+      const lStep = pitch <= 100 ? pitch : 50;
+      const lHoles = [{ x: cx0, y: cy0, d: holeDia, kind: 'fixture' }];
+      if (cy0 + lStep <= H / 2 - 22) lHoles.push({ x: cx0, y: cy0 + lStep, d: holeDia, kind: 'fixture' });
+      if (lStep <= 60 && cy0 + 2 * lStep <= H / 2 - 22) lHoles.push({ x: cx0, y: cy0 + 2 * lStep, d: holeDia, kind: 'fixture' });
+      if (cx0 + lStep <= L / 2 - 110) lHoles.push({ x: cx0 + lStep, y: cy0, d: holeDia, kind: 'fixture' });
       const lCutouts = [buildPillSlotPrimitives(L / 2 - 65, cy0, 84, slotW)];
+      anchorHole = [cx0, cy0];
 
       if (auto3D) {
         const tabW = 26;
@@ -1043,6 +1058,7 @@
       params: p,
       subParts,
       assembly3D,
+      anchorHole,
       unitWeightKg,
       unitCutLengthMm,
       unitHolesCount,
@@ -1135,6 +1151,7 @@
             orderedQty: qty,
             subParts: tpl.subParts,
             assembly3D: tpl.assembly3D,
+            anchorHole: tpl.anchorHole || [0, 0],
           });
         }
       }

@@ -1161,6 +1161,8 @@
 
       // ======================================================================
       // CLAMPING & FIXTURING ACCESSORIES ARRANGED ON TOP OF THE WELDING TABLE
+      // Every tool's primary base hole / slot anchor snaps DEAD-CENTER onto
+      // an actual Top Plate fixture hole so pins & bolts align realistically!
       // ======================================================================
       if (model.accessories && model.accessories.active3DTools && model.accessories.active3DTools.length > 0) {
         const tools = model.accessories.active3DTools;
@@ -1172,12 +1174,53 @@
         const cols = Math.max(2, Math.min(tools.length, Math.floor(usableL / 310) + 1));
         const rows = Math.max(1, Math.ceil(tools.length / cols));
 
+        // Gather all real Top Plate fixture hole coordinates (in table-plane X, Y where world Z = -Y)
+        const tableTopHoles = [];
+        for (const tp of topParts) {
+          const off = tp.sliceOffset || { x: 0, y: 0 };
+          for (const h of (tp.holes || [])) {
+            tableTopHoles.push({ x: h.x + off.x, y: h.y + off.y });
+          }
+        }
+
+        const usedAnchorKeys = new Set();
+
         for (let idx = 0; idx < tools.length; idx++) {
           const tool = tools[idx];
           const col = idx % cols;
           const row = Math.floor(idx / cols);
-          const spotX = cols === 1 ? 0 : (-usableL / 2 + (usableL * col) / (cols - 1));
-          const spotZ = rows === 1 ? 0 : (-usableW / 2 + (usableW * row) / Math.max(1, rows - 1));
+          const rawSpotX = cols === 1 ? 0 : (-usableL / 2 + (usableL * col) / (cols - 1));
+          const rawSpotZ = rows === 1 ? 0 : (-usableW / 2 + (usableW * row) / Math.max(1, rows - 1));
+
+          // Snap tool's anchorHole [ax, ay] DEAD-CENTER onto the nearest unused Top Plate fixture hole!
+          const ax = (tool.anchorHole && typeof tool.anchorHole[0] === 'number') ? tool.anchorHole[0] : 0;
+          const ay = (tool.anchorHole && typeof tool.anchorHole[1] === 'number') ? tool.anchorHole[1] : 0;
+          let spotX = rawSpotX;
+          let spotZ = rawSpotZ;
+
+          if (tableTopHoles.length > 0) {
+            const targetHX = rawSpotX + ax;
+            const targetHY = -rawSpotZ + ay;
+            let bestH = null;
+            let bestDist2 = Infinity;
+            for (let hi = 0; hi < tableTopHoles.length; hi++) {
+              const h = tableTopHoles[hi];
+              const hKey = `${Math.round(h.x)}_${Math.round(h.y)}`;
+              if (usedAnchorKeys.has(hKey)) continue;
+              const dx = h.x - targetHX;
+              const dy = h.y - targetHY;
+              const d2 = dx * dx + dy * dy;
+              if (d2 < bestDist2) {
+                bestDist2 = d2;
+                bestH = h;
+              }
+            }
+            if (bestH) {
+              usedAnchorKeys.add(`${Math.round(bestH.x)}_${Math.round(bestH.y)}`);
+              spotX = bestH.x - ax;
+              spotZ = -(bestH.y - ay);
+            }
+          }
 
           for (const piece of tool.assembly3D) {
             const spPart = model.parts.find(p => p.id === piece.subId);
