@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Konfigurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261222f" />
+  <link rel="stylesheet" href="styles.css?v=20261223c" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
@@ -191,13 +191,15 @@
             <div class="round-dim-note" id="noteHeight"></div>
           </div>
 
-          <!-- Sheet Metal Thickness (Public: 4/6/8/10/16 mm presets; Admin: any custom mm!) -->
+          <!-- Sheet Metal Thickness (Public: 4/6/8/10/12/14/16 mm presets; Admin: any custom mm!) -->
           <div class="sub-label" style="margin-top:10px;"><span data-i18n="metalThickness">Debljina lima</span> <span class="unit-tag-sm" id="tUnitTag"></span></div>
-          <div class="preset-row preset-row-5" id="thicknessPresets" style="margin-bottom:6px;">
+          <div class="preset-row preset-row-wrap" id="thicknessPresets" style="margin-bottom:6px;">
             <button type="button" class="preset-btn" data-thick="4">4 mm</button>
             <button type="button" class="preset-btn" data-thick="6">6 mm</button>
             <button type="button" class="preset-btn active" data-thick="8">8 mm</button>
             <button type="button" class="preset-btn" data-thick="10">10 mm</button>
+            <button type="button" class="preset-btn" data-thick="12">12 mm</button>
+            <button type="button" class="preset-btn" data-thick="14">14 mm</button>
             <button type="button" class="preset-btn" data-thick="16">16 mm</button>
           </div>
           <div class="admin-only-block admin-inline-box" id="adminThicknessCustomBox">

@@ -441,6 +441,16 @@ html, body {
   padding: 6px 2px;
   font-size: 10.5px;
 }
+.preset-row.preset-row-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.preset-row.preset-row-wrap .preset-btn {
+  flex: 1 1 22%;
+  padding: 6px 4px;
+  font-size: 11px;
+}
 
 .admin-inline-box {
   margin-top: 8px;
