@@ -105,10 +105,10 @@
     canvas.height = 84;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    // Pill background (Dalmafence Royal Emerald & Gold)
-    ctx.fillStyle = isDark ? 'rgba(4, 34, 32, 0.94)' : 'rgba(255, 255, 255, 0.96)';
-    ctx.strokeStyle = isDark ? '#d4af37' : '#063d38';
-    ctx.lineWidth = 4;
+    // Pill background (Dalmafence Architectural Dark Forest & Brushed Brass)
+    ctx.fillStyle = isDark ? 'rgba(19, 28, 26, 0.92)' : 'rgba(255, 255, 255, 0.96)';
+    ctx.strokeStyle = isDark ? '#c4a464' : '#183a34';
+    ctx.lineWidth = 3;
 
     const r = 18;
     const x = 8, y = 8, w = canvas.width - 16, h = canvas.height - 16;
@@ -185,20 +185,20 @@
       this.controls.maxDistance = 15000;
       this.controls.minDistance = 200;
 
-      // Lighting setup (crisp studio workshop lighting)
-      this.hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.85);
+      // Lighting setup (neutral industrial photography studio — authentic raw brushed steel, zero artificial cyan/yellow glare)
+      this.hemiLight = new THREE.HemisphereLight(0xf1f4f7, 0x1e2524, 0.88);
       this.scene.add(this.hemiLight);
 
-      const keyLight = new THREE.DirectionalLight(0xffffff, 1.05);
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.96);
       keyLight.position.set(2200, 3200, 2000);
       keyLight.castShadow = true;
       this.scene.add(keyLight);
 
-      const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.45);
-      fillLight.position.set(-2200, 1200, -1800);
+      const fillLight = new THREE.DirectionalLight(0xd8e0e6, 0.42);
+      fillLight.position.set(-2200, 1400, -1800);
       this.scene.add(fillLight);
 
-      const rimLight = new THREE.DirectionalLight(0xf5d67b, 0.44);
+      const rimLight = new THREE.DirectionalLight(0xe0d9cb, 0.34);
       rimLight.position.set(0, -1600, 1200);
       this.scene.add(rimLight);
 
@@ -260,20 +260,20 @@
         roughness: 0.4,
       });
       this.matAccessory = new THREE.MeshStandardMaterial({
-        color: 0xd4af37,
-        metalness: 0.64,
-        roughness: 0.32,
+        color: 0xc4a464,
+        metalness: 0.60,
+        roughness: 0.36,
       });
       this.matHighlight = new THREE.MeshStandardMaterial({
-        color: 0xd4af37,
-        emissive: 0xa67c1a,
-        emissiveIntensity: 0.38,
-        metalness: 0.62,
-        roughness: 0.28,
+        color: 0xc4a464,
+        emissive: 0x8a6d36,
+        emissiveIntensity: 0.30,
+        metalness: 0.58,
+        roughness: 0.32,
       });
-      this.edgeMat = new THREE.LineBasicMaterial({ color: 0x041d1b, transparent: true, opacity: 0.48 });
-      this.edgeHighlightMat = new THREE.LineBasicMaterial({ color: 0xf5dc86, transparent: true, opacity: 0.95 });
-      this.engraveMat = new THREE.LineBasicMaterial({ color: 0xf5d77a, transparent: true, opacity: 0.92 });
+      this.edgeMat = new THREE.LineBasicMaterial({ color: 0x0d1413, transparent: true, opacity: 0.44 });
+      this.edgeHighlightMat = new THREE.LineBasicMaterial({ color: 0xe2cca0, transparent: true, opacity: 0.90 });
+      this.engraveMat = new THREE.LineBasicMaterial({ color: 0xd6bc86, transparent: true, opacity: 0.85 });
 
       this.setTheme(true);
     }
@@ -316,13 +316,13 @@
 
     setTheme(isDark) {
       this.isDark = isDark;
-      this.scene.background = new THREE.Color(isDark ? 0x031d1b : 0xf4f1e8);
+      this.scene.background = new THREE.Color(isDark ? 0x101816 : 0xf3f1ec);
       this.scene.remove(this.gridHelper);
       this.gridHelper = new THREE.GridHelper(
         6000,
         30,
-        isDark ? 0x2a695f : 0x7b9b94,
-        isDark ? 0x0c3430 : 0xd9d3c3
+        isDark ? 0x263532 : 0x8ea39e,
+        isDark ? 0x182321 : 0xdcd9d0
       );
       this.gridHelper.position.y = -2;
       this.scene.add(this.gridHelper);
@@ -1240,7 +1240,7 @@
       const uLbl = global.WTG.I18N.unitLabel(unit);
       const fmt = (v) => global.WTG.I18N.fmtDim(v, unit);
 
-      const lineMat = new THREE.LineBasicMaterial({ color: this.isDark ? 0x60a5fa : 0x2563eb });
+      const lineMat = new THREE.LineBasicMaterial({ color: this.isDark ? 0x9c885e : 0x2d544c });
       const off = Math.max(90, Math.min(200, Math.max(L, W) * 0.08));
       const tick = off * 0.22;
       const sprScale = Math.max(180, Math.min(420, Math.max(L, W) * 0.14));
