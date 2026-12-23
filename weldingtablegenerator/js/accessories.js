@@ -23,7 +23,9 @@
   const STEEL_DENSITY_KG_PER_MM3 = 7.85e-6;
 
   // ==========================================================================
-  // 9-Tool Modular Interlocking Fixturing Catalog (Workshop-Proven Only!)
+  // 7-Tool Modular Interlocking Fixturing Catalog (No bulky blocks;
+  // EVERY flat 2D tool auto-upgrades to a 45 mm tall 3D tab-and-slot
+  // assembly whenever sheet thickness t < 10 mm so tubes never ride over!)
   // ==========================================================================
   const CATALOG = [
     {
@@ -76,54 +78,44 @@
       kind: '3d',
       nameHr: 'Magic Podesivi Kutomjer 0°–90°',
       nameEn: 'Magic Adjustable Angle 0°–90°',
-      funcHr: 'Zakretni 2-dijelni kutomjer s lučnim prorezom i graviranim kutevima 15°–75° za BILO KOJI kut!',
-      funcEn: 'Pivoting 2-part protractor with curved arc-slot & engraved 15°–75° ticks for ANY angle!',
+      funcHr: (d) => d.auto3D
+        ? '4-dijelni 3D zakretni kutomjer s 45 mm okomitim zidovima (t < 10 mm) i gravurom 15°–75° za bilo koji kut'
+        : 'Zakretni 2-dijelni kutomjer s lučnim prorezom i graviranim kutevima 15°–75° za bilo koji kut',
+      funcEn: (d) => d.auto3D
+        ? '4-part 3D pivoting protractor with 45 mm tall reference walls (t < 10 mm) & 15°–75° ticks'
+        : 'Pivoting 2-part protractor with curved arc-slot & engraved 15°–75° ticks for ANY angle',
       subPartsCount: 2,
-      dimsLabel: (d) => `220 × 220 × ${d.t} mm (2 dij.)`,
-    },
-    {
-      id: 'bp_riser_200',
-      code: 'A6',
-      kind: '3d',
-      nameHr: 'BP 3D Kocka / Produžetak 200',
-      nameEn: 'BP 3D Riser & Extension 200×100',
-      funcHr: '5-dijelna kutija sa zupcima i rupama na svih 5 lica — podizač, visoki graničnik ili produžetak',
-      funcEn: '5-part finger-jointed riser block with holes on all 5 faces — elevate or extend table',
-      subPartsCount: 5,
-      dimsLabel: () => '200 × 100 × 100 mm',
-    },
-    {
-      id: 'bp_vice_200',
-      code: 'A7',
-      kind: '3d',
-      nameHr: 'BP 3D Nosač Škripca 200×200',
-      nameEn: 'BP 3D Vice Mount Box 200×200',
-      funcHr: '5-dijelno postolje za brzu montažu radioničkog škripca (4 duga proreza) na ploču ili bočnicu',
-      funcEn: '5-part tab-and-slot pedestal with 4 universal vice mounting slots for tabletop or skirt',
-      subPartsCount: 5,
-      dimsLabel: () => '200 × 200 × 150 mm',
+      dimsLabel: (d) => d.auto3D ? `220 × 220 × 45 mm (3D, 4 dij.)` : `220 × 220 × ${d.t} mm (2 dij.)`,
     },
     {
       id: 'fb_step_stop',
-      code: 'A8',
+      code: 'A6',
       kind: 'flat',
       nameHr: 'Klizni Graničnik 200 mm',
       nameEn: 'Slotted Fence Stop 200 mm',
-      funcHr: 'Ravni graničnik 200 mm s dugim kliznim prorezom i 2 rupe za brzo serijsko pozicioniranje profila',
-      funcEn: '200 mm flat fence stop with long adjustment slot & 2 fixture holes for fast repeatable stops',
+      funcHr: (d) => d.auto3D
+        ? '2-dijelni 3D L-graničnik s 45 mm okomitim zidom sa zupcima (t < 10 mm) da cijev ne prelazi preko njega'
+        : 'Ravni masivni graničnik 200 mm s dugim kliznim prorezom i 2 rupe za serijsko pozicioniranje',
+      funcEn: (d) => d.auto3D
+        ? '2-part 3D L-fence stop with 45 mm interlocked upright wall (t < 10 mm) so tubes never ride over'
+        : '200 mm flat heavy fence stop with long adjustment slot & 2 fixture holes',
       subPartsCount: 1,
-      dimsLabel: (d) => `200 × ${d.stripW} × ${d.t} mm`,
+      dimsLabel: (d) => d.auto3D ? `200 × ${Math.max(d.stripW + d.t + 8, 62)} × 45 mm (3D)` : `200 × ${d.stripW} × ${d.t} mm`,
     },
     {
       id: 'bp_flat_lsq',
-      code: 'A9',
+      code: 'A7',
       kind: 'flat',
-      nameHr: 'Ravni L-Kutnik 300×200',
-      nameEn: 'Flat 90° L-Square 300×200',
-      funcHr: 'Plošni 90° L-kutnik s rupama i kliznim prorezom za ravne okvire, vrata i ograde na ploči stola',
-      funcEn: 'Flat 90° L-square with fixture holes & adjustment slot for squaring flat frames and gates',
+      nameHr: 'L-Kutnik 300×200',
+      nameEn: '90° L-Square 300×200',
+      funcHr: (d) => d.auto3D
+        ? '3-dijelni 3D L-kutnik s 45 mm okomitim zidovima na oba kraka (t < 10 mm) da cijev ne prelazi preko njega'
+        : 'Plošni masivni 90° L-kutnik s rupama i kliznim prorezom za ravne okvire, vrata i ograde',
+      funcEn: (d) => d.auto3D
+        ? '3-part 3D 90° L-square with 45 mm tall interlocked walls on both legs (t < 10 mm)'
+        : 'Flat heavy 90° L-square with fixture holes & adjustment slot for squaring frames',
       subPartsCount: 1,
-      dimsLabel: (d) => `300 × 200 × ${d.t} mm`,
+      dimsLabel: (d) => d.auto3D ? `300 × 200 × 45 mm (3D)` : `300 × 200 × ${d.t} mm`,
     },
   ];
 
@@ -158,7 +150,6 @@
         bp_sq3d_300: 2,
         fb_mutant_250: 2,
         fb_magic_angle: 1,
-        bp_riser_200: 2,
         fb_step_stop: 3,
       },
     },
@@ -172,9 +163,7 @@
         bp_sq3d_300: 4,
         fb_mutant_250: 2,
         fb_magic_angle: 2,
-        bp_riser_200: 2,
-        bp_vice_200: 1,
-        fb_step_stop: 3,
+        fb_step_stop: 4,
         bp_flat_lsq: 2,
       },
     },
@@ -217,7 +206,9 @@
     const tabRecess = Math.round(Math.max(0.8, Math.min(4.0, t * 0.25)) * 10) / 10;
     const tabProtrusion = Math.round(Math.max(t * 0.55, t - tabRecess) * 10) / 10;
     const tabChamfer = Math.round(Math.max(0.6, Math.min(3.5, t * 0.20, tabProtrusion * 0.42)) * 10) / 10;
-    return { t, c, reliefR, holeDia, pitch, stripW, sqSmallW, sqLargeW, slotW, tabRecess, tabProtrusion, tabChamfer };
+    const auto3D = t < 10; // Below 10 mm plate, EVERY 2D flat tool auto-converts to a 45 mm tall 3D tab-and-slot assembly!
+    const wall3DH = 45;
+    return { t, c, reliefR, holeDia, pitch, stripW, sqSmallW, sqLargeW, slotW, tabRecess, tabProtrusion, tabChamfer, auto3D, wall3DH };
   }
 
   function pushAccChamferedTab(pts, ax, ay, bx, by, depth, chamfer) {
@@ -614,16 +605,18 @@
       subParts = res.subParts; assembly3D = res.assembly3D;
     } else if (toolId === 'fb_magic_angle') {
       // ======================================================================
-      // A5: FIREBALL MAGIC / BPT-WS-ADJ PIVOTING PROTRACTOR 0°–90° (2 parts!)
-      //   - Part 1: Quarter-circle protractor base (220×220) with TRUE curved circular
-      //             arc-slot (0°–90°) + pink ENGRAVE degree ticks (15°, 30°, 45°, 60°, 75°)!
-      //   - Part 2: Pivoting 240×stripW slotted fence arm aligned DEAD-CENTER over pivot hole!
+      // A5: FIREBALL MAGIC PIVOTING PROTRACTOR 0°–90°
+      //   - t >= 10 mm: 2-part heavy flat protractor + pivoting arm
+      //   - t <  10 mm: 4-part 3D assembly with 45 mm tall interlocked vertical
+      //                 reference walls on BOTH the 0° base & pivoting arm!
       // ======================================================================
+      const auto3D = p.auto3D;
+      const wallH = p.wall3DH;
       const S = 220;
-      const pivX = -S / 2 + 34, pivY = -S / 2 + 34;
-      const arcR = 128;
-      // Quarter-circle outer contour centered at (pivX, pivY)
-      const qR = 178;
+      const pivX = -S / 2 + 34;
+      const pivY = -S / 2 + 34 + (auto3D ? t + 4 : 0);
+      const arcR = auto3D ? 118 : 128;
+      const qR = auto3D ? 166 : 178;
       const baseOuter = [
         { type: 'LINE', x1: -S / 2, y1: -S / 2, x2: pivX + qR, y2: -S / 2 },
         { type: 'LINE', x1: pivX + qR, y1: -S / 2, x2: pivX + qR, y2: pivY },
@@ -632,14 +625,13 @@
         { type: 'LINE', x1: -S / 2, y1: pivY + qR, x2: -S / 2, y2: -S / 2 },
       ];
       const baseCutouts = [
-        buildArcSlotPrimitives(pivX, pivY, arcR, slotW / 2, (8 * Math.PI) / 180, (82 * Math.PI) / 180),
+        buildArcSlotPrimitives(pivX, pivY, arcR, slotW / 2, (10 * Math.PI) / 180, (80 * Math.PI) / 180),
       ];
       const baseHoles = [
         { x: pivX, y: pivY, d: holeDia, kind: 'fixture' },
         { x: pivX + 50, y: pivY, d: holeDia, kind: 'fixture' },
         { x: pivX, y: pivY + 50, d: holeDia, kind: 'fixture' },
       ];
-      // CypCut Pink ENGRAVE degree tick lines at 15°, 30°, 45°, 60°, 75°!
       const eng = [];
       for (const deg of [15, 30, 45, 60, 75]) {
         const rad = (deg * Math.PI) / 180;
@@ -650,172 +642,209 @@
           x2: pivX + r2 * Math.cos(rad), y2: pivY + r2 * Math.sin(rad),
         });
       }
-      subParts.push({
-        subId: 'acc_magic_base', codeName: 'A5 MAGIC ARC', width: S, height: S, perToolQty: 1, areaFactor: 0.78,
-        outer: baseOuter, cutouts: baseCutouts, holes: baseHoles, engrave: eng,
-      });
 
-      const armL = 240, armW = stripW;
+      const armL = 240;
+      const armW = auto3D ? Math.max(stripW + t + 8, 62) : stripW;
       const armPivotLocalX = -armL / 2 + 28;
-      const armCutouts = [buildPillSlotPrimitives(34, 0, Math.min(115, armL * 0.48), slotW)];
-      const armHoles = [{ x: armPivotLocalX, y: 0, d: holeDia, kind: 'fixture' }];
-      subParts.push({
-        subId: 'acc_magic_arm', codeName: 'A5 MAGIC ARM', width: armL, height: armW, perToolQty: 1,
-        outer: polygonToPrimitives(rectPoly(armL, armW), 0), cutouts: armCutouts, holes: armHoles, engrave: [],
-      });
+      const armHoleY = auto3D ? (-t / 2 - 4) : 0;
+      const armCutouts = [buildPillSlotPrimitives(34, armHoleY, Math.min(115, armL * 0.48), slotW)];
+      const armHoles = [{ x: armPivotLocalX, y: armHoleY, d: holeDia, kind: 'fixture' }];
 
-      // Exact pivot alignment: arm pivot hole sits dead-center over base pivot hole (pivX, pivY)
-      assembly3D.push({ subId: 'acc_magic_base', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 8] });
-      assembly3D.push({ subId: 'acc_magic_arm',  orient: 'flat', pos: [pivX - armPivotLocalX, pivY, t * 1.55], explode: [0, 0, 42] });
-    } else if (toolId === 'bp_riser_200' || toolId === 'bp_vice_200') {
-      // ======================================================================
-      // A6: BP 3D RISER 200×100×100 (5-part finger-jointed box)
-      // A7: BP 3D VICE MOUNT 200×200×150 (5-part slotted vice pedestal box!)
-      // ======================================================================
-      const isVice = toolId === 'bp_vice_200';
-      const RL = 200, RW = isVice ? 200 : 100, RH = isVice ? 150 : 100;
-      const idPref = isVice ? 'acc_vice' : 'acc_riser';
-      const prefix = isVice ? 'A7 VICE' : 'A6 RISER';
-      const topTabW = 36;
-      const longTabXs = [-52, 52];
-      const shortTabYs = isVice ? [-52, 52] : [0];
-      const cornerZs = isVice ? [34, 98] : [26, 66];
-      const cornerTabH = isVice ? 22 : 18;
-      const halfN = (topTabW + c) / 2, halfT = topTabW / 2;
-      const cHalfT = cornerTabH / 2, cHalfN = (cornerTabH + c) / 2;
-
-      // 1) TOP PLATE with edge notches on all 4 sides
-      const tPts = [{ x: -RL / 2, y: -RW / 2 }];
-      for (const tx of longTabXs) {
-        tPts.push({ x: tx - halfN, y: -RW / 2 }, { x: tx - halfN, y: -RW / 2 + t + c * 0.5 }, { x: tx + halfN, y: -RW / 2 + t + c * 0.5 }, { x: tx + halfN, y: -RW / 2 });
-      }
-      tPts.push({ x: RL / 2, y: -RW / 2 });
-      for (const ty of shortTabYs) {
-        tPts.push({ x: RL / 2, y: ty - halfN }, { x: RL / 2 - (t + c * 0.5), y: ty - halfN }, { x: RL / 2 - (t + c * 0.5), y: ty + halfN }, { x: RL / 2, y: ty + halfN });
-      }
-      tPts.push({ x: RL / 2, y: RW / 2 });
-      for (const tx of [...longTabXs].reverse()) {
-        tPts.push({ x: tx + halfN, y: RW / 2 }, { x: tx + halfN, y: RW / 2 - (t + c * 0.5) }, { x: tx - halfN, y: RW / 2 - (t + c * 0.5) }, { x: tx - halfN, y: RW / 2 });
-      }
-      tPts.push({ x: -RL / 2, y: RW / 2 });
-      for (const ty of [...shortTabYs].reverse()) {
-        tPts.push({ x: -RL / 2, y: ty + halfN }, { x: -RL / 2 + (t + c * 0.5), y: ty + halfN }, { x: -RL / 2 + (t + c * 0.5), y: ty - halfN }, { x: -RL / 2, y: ty - halfN });
-      }
-
-      const topCutouts = [];
-      const topHoles = [];
-      if (isVice) {
-        // 4 universal M12/M14 bench-vice mounting slots!
-        for (const sx of [-48, 48]) {
-          for (const sy of [-48, 48]) {
-            topCutouts.push(buildPillSlotPrimitives(sx, sy, 52, 13.5));
-          }
+      if (auto3D) {
+        // Add through-slots along bottom 0° edge of Base for 45 mm fixed vertical reference wall
+        const bwTabW = 26;
+        const bwLeft = -S / 2;
+        const bwRight = pivX + qR;
+        const bwLen = bwRight - bwLeft;
+        const bwMidX = (bwLeft + bwRight) / 2;
+        const bwSlotXs = [bwMidX - 52, bwMidX + 52];
+        for (const sx of bwSlotXs) {
+          baseCutouts.push(buildRectSlotPrimitives(sx, -S / 2 + t / 2, bwTabW + c, t + c, reliefR));
         }
-        topHoles.push({ x: 0, y: 0, d: holeDia, kind: 'fixture' });
-      } else if (pitch <= 60) {
-        for (const hx of [-75, -25, 25, 75]) {
-          for (const hy of [-25, 25]) {
-            if (Math.abs(hx) + holeDia / 2 < RL / 2 - t - 4 && Math.abs(hy) + holeDia / 2 < RW / 2 - t - 4) {
-              topHoles.push({ x: hx, y: hy, d: holeDia, kind: 'fixture' });
-            }
-          }
+
+        // Fixed 0° Vertical Fence Wall (locks into Base bottom edge!)
+        const yBody = -wallH / 2 + t;
+        const bwPts = [{ x: -bwLen / 2, y: yBody }];
+        for (const sx of bwSlotXs) {
+          const lx = sx - bwMidX;
+          pushAccChamferedTab(bwPts, lx - bwTabW / 2, yBody, lx + bwTabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
         }
+        bwPts.push({ x: bwLen / 2, y: yBody }, { x: bwLen / 2, y: wallH / 2 }, { x: -bwLen / 2, y: wallH / 2 });
+        subParts.push({
+          subId: 'acc_magic_base_wall', codeName: 'A5 MAGIC BASE WALL', width: bwLen, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(bwPts, reliefR), cutouts: [], holes: [], engrave: [],
+        });
+
+        // Add through-slots along outer (+Y) edge of Pivoting Arm for 45 mm tall pivoting wall
+        const awTabXs = [-52, 52];
+        for (const sx of awTabXs) {
+          armCutouts.push(buildRectSlotPrimitives(sx, armW / 2 - t / 2, bwTabW + c, t + c, reliefR));
+        }
+        const awPts = [{ x: -armL / 2, y: yBody }];
+        for (const sx of awTabXs) {
+          pushAccChamferedTab(awPts, sx - bwTabW / 2, yBody, sx + bwTabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        }
+        awPts.push({ x: armL / 2, y: yBody }, { x: armL / 2, y: wallH / 2 }, { x: -armL / 2, y: wallH / 2 });
+        subParts.push({
+          subId: 'acc_magic_arm_wall', codeName: 'A5 MAGIC ARM WALL', width: armL, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(awPts, reliefR), cutouts: [], holes: [], engrave: [],
+        });
+
+        const armCenterX = pivX - armPivotLocalX;
+        const armCenterY = pivY - armHoleY;
+        assembly3D.push({ subId: 'acc_magic_base',      orient: 'flat',   pos: [0, 0, t / 2],                                explode: [0, 0, 8] });
+        assembly3D.push({ subId: 'acc_magic_base_wall', orient: 'wallXZ', pos: [bwMidX, -S / 2 + t / 2, wallH / 2],          explode: [0, -24, 24] });
+        assembly3D.push({ subId: 'acc_magic_arm',       orient: 'flat',   pos: [armCenterX, armCenterY, t * 1.55],           explode: [0, 0, 42] });
+        assembly3D.push({ subId: 'acc_magic_arm_wall',  orient: 'wallXZ', pos: [armCenterX, armCenterY + armW / 2 - t / 2, t * 1.05 + wallH / 2], explode: [0, 24, 62] });
       } else {
-        topHoles.push({ x: -50, y: 0, d: holeDia, kind: 'fixture' }, { x: 50, y: 0, d: holeDia, kind: 'fixture' });
+        assembly3D.push({ subId: 'acc_magic_base', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 8] });
+        assembly3D.push({ subId: 'acc_magic_arm',  orient: 'flat', pos: [pivX - armPivotLocalX, pivY, t * 1.55], explode: [0, 0, 42] });
       }
-      subParts.push({
-        subId: `${idPref}_top`, codeName: `${prefix} TOP`, width: RL, height: RW, perToolQty: 1,
-        outer: polygonToPrimitives(tPts, reliefR), cutouts: topCutouts, holes: topHoles, engrave: [],
-      });
 
-      // 2) LONG SIDE (×2) — recessed chamfered tabs for weld pocket & easy flush-grinding
-      const yB = -RH / 2, ySh = RH / 2 - t;
-      const xIn = RL / 2 - t;
-      const lsPts = [{ x: -xIn, y: yB }, { x: xIn, y: yB }];
-      for (const cz of cornerZs) {
-        const ly = yB + cz;
-        pushAccChamferedTab(lsPts, xIn, ly - cHalfT, xIn, ly + cHalfT, p.tabProtrusion, p.tabChamfer);
-      }
-      lsPts.push({ x: xIn, y: ySh });
-      for (const tx of [...longTabXs].reverse()) {
-        pushAccChamferedTab(lsPts, tx + halfT, ySh, tx - halfT, ySh, p.tabProtrusion, p.tabChamfer);
-      }
-      lsPts.push({ x: -xIn, y: ySh });
-      for (const cz of [...cornerZs].reverse()) {
-        const ly = yB + cz;
-        pushAccChamferedTab(lsPts, -xIn, ly + cHalfT, -xIn, ly - cHalfT, p.tabProtrusion, p.tabChamfer);
-      }
-      const lsHoles = [];
-      const rowYs = isVice ? [-25, 25] : [0];
-      const colXs = pitch <= 60 ? [-50, 0, 50] : [-50, 50];
-      for (const hy of rowYs) for (const hx of colXs) lsHoles.push({ x: hx, y: hy, d: holeDia, kind: 'fixture' });
-      subParts.push({
-        subId: `${idPref}_long`, codeName: `${prefix} LONG`, width: RL, height: RH, perToolQty: 2,
-        outer: polygonToPrimitives(lsPts, reliefR), cutouts: [], holes: lsHoles, engrave: [],
-      });
-
-      // 3) SHORT SIDE (×2)
-      const sxOut = RW / 2, sxNotch = RW / 2 - (t + c * 0.5);
-      const ssPts = [{ x: -sxOut, y: yB }, { x: sxOut, y: yB }];
-      for (const cz of cornerZs) {
-        const ly = yB + cz;
-        ssPts.push({ x: sxOut, y: ly - cHalfN }, { x: sxNotch, y: ly - cHalfN }, { x: sxNotch, y: ly + cHalfN }, { x: sxOut, y: ly + cHalfN });
-      }
-      ssPts.push({ x: sxOut, y: ySh });
-      for (const ty of [...shortTabYs].reverse()) {
-        pushAccChamferedTab(ssPts, ty + halfT, ySh, ty - halfT, ySh, p.tabProtrusion, p.tabChamfer);
-      }
-      ssPts.push({ x: -sxOut, y: ySh });
-      for (const cz of [...cornerZs].reverse()) {
-        const ly = yB + cz;
-        ssPts.push({ x: -sxOut, y: ly + cHalfN }, { x: -sxNotch, y: ly + cHalfN }, { x: -sxNotch, y: ly - cHalfN }, { x: -sxOut, y: ly - cHalfN });
-      }
-      const ssHoles = isVice ? lsHoles : [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }];
-      subParts.push({
-        subId: `${idPref}_short`, codeName: `${prefix} SHORT`, width: RW, height: RH, perToolQty: 2,
-        outer: polygonToPrimitives(ssPts, reliefR), cutouts: [], holes: ssHoles, engrave: [],
-      });
-
-      assembly3D.push({ subId: `${idPref}_top`,   orient: 'flat',   pos: [0, 0, RH - t / 2],          explode: [0, 0, 52] });
-      assembly3D.push({ subId: `${idPref}_long`,  orient: 'wallXZ', pos: [0, -RW / 2 + t / 2, RH / 2], explode: [0, -32, 22] });
-      assembly3D.push({ subId: `${idPref}_long`,  orient: 'wallXZ', pos: [0,  RW / 2 - t / 2, RH / 2], explode: [0,  32, 22] });
-      assembly3D.push({ subId: `${idPref}_short`, orient: 'wallYZ', pos: [-RL / 2 + t / 2, 0, RH / 2], explode: [-32, 0, 22] });
-      assembly3D.push({ subId: `${idPref}_short`, orient: 'wallYZ', pos: [ RL / 2 - t / 2, 0, RH / 2], explode: [ 32, 0, 22] });
+      subParts.unshift(
+        {
+          subId: 'acc_magic_base', codeName: 'A5 MAGIC ARC', width: S, height: S, perToolQty: 1, areaFactor: 0.78,
+          outer: baseOuter, cutouts: baseCutouts, holes: baseHoles, engrave: eng,
+        },
+        {
+          subId: 'acc_magic_arm', codeName: 'A5 MAGIC ARM', width: armL, height: armW, perToolQty: 1,
+          outer: polygonToPrimitives(rectPoly(armL, armW), 0), cutouts: armCutouts, holes: armHoles, engrave: [],
+        }
+      );
     } else if (toolId === 'fb_step_stop') {
       // ======================================================================
-      // A8: SLOTTED FENCE STOP 200 mm (Clean 1-part repeatable straight stop!)
+      // A6: SLOTTED FENCE STOP 200 mm
+      //   - t >= 10 mm: 1-part heavy flat slotted stop (200×stripW×t)
+      //   - t <  10 mm: 2-part 3D L-Stop (Base + 45 mm tall interlocked vertical wall!)
       // ======================================================================
-      const L = 200, W = stripW;
-      subParts.push({
-        subId: 'acc_fence_200', codeName: 'A8 FENCE 200', width: L, height: W, perToolQty: 1,
-        outer: polygonToPrimitives(rectPoly(L, W), 0),
-        cutouts: [buildPillSlotPrimitives(32, 0, Math.min(92, L * 0.45), slotW)],
-        holes: [{ x: -L / 2 + 26, y: 0, d: holeDia, kind: 'fixture' }, { x: -L / 2 + 26 + Math.min(pitch, 50), y: 0, d: holeDia, kind: 'fixture' }],
-        engrave: [],
-      });
-      assembly3D.push({ subId: 'acc_fence_200', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 16] });
+      const auto3D = p.auto3D;
+      const wallH = p.wall3DH;
+      const L = 200;
+      const W = auto3D ? Math.max(stripW + t + 8, 62) : stripW;
+      const featY = auto3D ? (-t / 2 - 4) : 0;
+      const baseCutouts = [buildPillSlotPrimitives(32, featY, Math.min(92, L * 0.45), slotW)];
+      const baseHoles = [
+        { x: -L / 2 + 26, y: featY, d: holeDia, kind: 'fixture' },
+        { x: -L / 2 + 26 + Math.min(pitch, 50), y: featY, d: holeDia, kind: 'fixture' },
+      ];
+
+      if (auto3D) {
+        const tabW = 28;
+        const tabXs = [-54, 54];
+        for (const tx of tabXs) {
+          baseCutouts.push(buildRectSlotPrimitives(tx, W / 2 - t / 2, tabW + c, t + c, reliefR));
+        }
+        const yBody = -wallH / 2 + t;
+        const wPts = [{ x: -L / 2, y: yBody }];
+        for (const tx of tabXs) {
+          pushAccChamferedTab(wPts, tx - tabW / 2, yBody, tx + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        }
+        wPts.push({ x: L / 2, y: yBody }, { x: L / 2, y: wallH / 2 }, { x: -L / 2, y: wallH / 2 });
+
+        subParts.push({
+          subId: 'acc_fence_200', codeName: 'A6 FENCE BASE', width: L, height: W, perToolQty: 1,
+          outer: polygonToPrimitives(rectPoly(L, W), 0), cutouts: baseCutouts, holes: baseHoles, engrave: [],
+        });
+        subParts.push({
+          subId: 'acc_fence_wall', codeName: 'A6 FENCE WALL', width: L, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(wPts, reliefR), cutouts: [], holes: [], engrave: [],
+        });
+        assembly3D.push({ subId: 'acc_fence_200',  orient: 'flat',   pos: [0, 0, t / 2],              explode: [0, 0, 10] });
+        assembly3D.push({ subId: 'acc_fence_wall', orient: 'wallXZ', pos: [0, W / 2 - t / 2, wallH / 2], explode: [0, 22, 34] });
+      } else {
+        subParts.push({
+          subId: 'acc_fence_200', codeName: 'A6 FENCE 200', width: L, height: W, perToolQty: 1,
+          outer: polygonToPrimitives(rectPoly(L, W), 0), cutouts: baseCutouts, holes: baseHoles, engrave: [],
+        });
+        assembly3D.push({ subId: 'acc_fence_200', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 16] });
+      }
     } else if (toolId === 'bp_flat_lsq') {
       // ======================================================================
-      // A9: FLAT 90° L-SQUARE 300×200 (Clean 1-part flat squaring plate!)
+      // A7: 90° L-SQUARE 300×200
+      //   - t >= 10 mm: 1-part heavy flat L-square (300×200×t)
+      //   - t <  10 mm: 3-part 3D L-Square (L-Base + 2 interlocked 45 mm upright walls!)
       // ======================================================================
-      const L = 300, H = 200, legW = stripW;
+      const auto3D = p.auto3D;
+      const wallH = p.wall3DH;
+      const L = 300, H = 200;
+      const legW = auto3D ? Math.max(stripW + t + 8, 62) : stripW;
       const lPts = [
         { x: -L / 2, y: -H / 2 }, { x: L / 2, y: -H / 2 }, { x: L / 2, y: -H / 2 + legW },
         { x: -L / 2 + legW, y: -H / 2 + legW }, { x: -L / 2 + legW, y: H / 2 }, { x: -L / 2, y: H / 2 },
       ];
-      const cx0 = -L / 2 + legW / 2, cy0 = -H / 2 + legW / 2;
+      const cx0 = -L / 2 + (auto3D ? (t + (legW - t) / 2) : (legW / 2));
+      const cy0 = -H / 2 + (auto3D ? (t + (legW - t) / 2) : (legW / 2));
       const lHoles = [
         { x: cx0, y: cy0, d: holeDia, kind: 'fixture' },
         { x: cx0, y: Math.min(H / 2 - 25, cy0 + Math.min(pitch, 100)), d: holeDia, kind: 'fixture' },
         { x: cx0 + Math.min(pitch, 100), y: cy0, d: holeDia, kind: 'fixture' },
       ];
-      subParts.push({
-        subId: 'acc_flsq_300', codeName: 'A9 L-SQ 300', width: L, height: H, perToolQty: 1, areaFactor: 0.48,
-        outer: polygonToPrimitives(lPts, reliefR),
-        cutouts: [buildPillSlotPrimitives(L / 2 - 65, cy0, 86, slotW)],
-        holes: lHoles, engrave: [],
-      });
-      assembly3D.push({ subId: 'acc_flsq_300', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
+      const lCutouts = [buildPillSlotPrimitives(L / 2 - 65, cy0, 86, slotW)];
+
+      if (auto3D) {
+        const tabW = 26;
+        const longTabXs = [-80, 10, 100];
+        const shortTabYs = [-20, 60];
+        for (const tx of longTabXs) {
+          lCutouts.push(buildRectSlotPrimitives(tx, -H / 2 + t / 2, tabW + c, t + c, reliefR));
+        }
+        for (const ty of shortTabYs) {
+          lCutouts.push(buildRectSlotPrimitives(-L / 2 + t / 2, ty, t + c, tabW + c, reliefR));
+        }
+
+        const yBody = -wallH / 2 + t;
+        const cornerZLo = yBody + 8, cornerZHi = Math.min(wallH / 2 - 6, yBody + 26);
+
+        // Long Upright Wall (along bottom outer 300 mm edge; left end recessed by t with 1 corner finger tab)
+        const lwPts = [{ x: -L / 2 + t, y: yBody }];
+        for (const tx of longTabXs) {
+          pushAccChamferedTab(lwPts, tx - tabW / 2, yBody, tx + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        }
+        lwPts.push(
+          { x: L / 2, y: yBody },
+          { x: L / 2, y: wallH / 2 },
+          { x: -L / 2 + t, y: wallH / 2 }
+        );
+        pushAccChamferedTab(lwPts, -L / 2 + t, cornerZHi, -L / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
+
+        // Short Upright Wall (along left outer 200 mm edge; left end x=-H/2 has matching corner notch!)
+        const swPts = [{ x: -H / 2, y: yBody }];
+        for (const ty of shortTabYs) {
+          pushAccChamferedTab(swPts, ty - tabW / 2, yBody, ty + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+        }
+        swPts.push(
+          { x: H / 2, y: yBody },
+          { x: H / 2, y: wallH / 2 },
+          { x: -H / 2, y: wallH / 2 },
+          { x: -H / 2, y: cornerZHi + c / 2 },
+          { x: -H / 2 + t + c * 0.5, y: cornerZHi + c / 2 },
+          { x: -H / 2 + t + c * 0.5, y: cornerZLo - c / 2 },
+          { x: -H / 2, y: cornerZLo - c / 2 }
+        );
+
+        subParts.push({
+          subId: 'acc_flsq_300', codeName: 'A7 L-SQ BASE', width: L, height: H, perToolQty: 1, areaFactor: 0.48,
+          outer: polygonToPrimitives(lPts, reliefR), cutouts: lCutouts, holes: lHoles, engrave: [],
+        });
+        subParts.push({
+          subId: 'acc_flsq_wall_l', codeName: 'A7 L-SQ WALL L', width: L, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(lwPts, reliefR), cutouts: [], holes: [], engrave: [],
+        });
+        subParts.push({
+          subId: 'acc_flsq_wall_s', codeName: 'A7 L-SQ WALL S', width: H, height: wallH, perToolQty: 1,
+          outer: polygonToPrimitives(swPts, reliefR), cutouts: [], holes: [], engrave: [],
+        });
+
+        assembly3D.push({ subId: 'acc_flsq_300',    orient: 'flat',   pos: [0, 0, t / 2],              explode: [0, 0, 10] });
+        assembly3D.push({ subId: 'acc_flsq_wall_l', orient: 'wallXZ', pos: [0, -H / 2 + t / 2, wallH / 2], explode: [0, -24, 34] });
+        assembly3D.push({ subId: 'acc_flsq_wall_s', orient: 'wallYZ', pos: [-L / 2 + t / 2, 0, wallH / 2], explode: [-24, 0, 34] });
+      } else {
+        subParts.push({
+          subId: 'acc_flsq_300', codeName: 'A7 L-SQ 300', width: L, height: H, perToolQty: 1, areaFactor: 0.48,
+          outer: polygonToPrimitives(lPts, reliefR), cutouts: lCutouts, holes: lHoles, engrave: [],
+        });
+        assembly3D.push({ subId: 'acc_flsq_300', orient: 'flat', pos: [0, 0, t / 2], explode: [0, 0, 14] });
+      }
     }
 
     // Compute exact per-tool steel weight, cut length, holes
@@ -896,14 +925,18 @@
       const qty = Math.max(0, Math.min(50, parseInt(qtyMap[meta.id], 10) || 0));
       const tpl = buildToolTemplate(meta.id, cfg, helpers);
 
+      const effKind = (meta.kind === 'flat' && params.auto3D) ? '3d' : meta.kind;
+      const effFuncHr = typeof meta.funcHr === 'function' ? meta.funcHr(params) : meta.funcHr;
+      const effFuncEn = typeof meta.funcEn === 'function' ? meta.funcEn(params) : meta.funcEn;
+
       catalogDetails.push({
         id: meta.id,
         code: meta.code,
-        kind: meta.kind,
+        kind: effKind,
         nameHr: meta.nameHr,
         nameEn: meta.nameEn,
-        funcHr: meta.funcHr,
-        funcEn: meta.funcEn,
+        funcHr: effFuncHr,
+        funcEn: effFuncEn,
         dimsText: meta.dimsLabel(params),
         subPartsPerTool: tpl.totalSubParts,
         qty,
@@ -955,7 +988,7 @@
             code: meta.code,
             nameHr: meta.nameHr,
             nameEn: meta.nameEn,
-            kind: meta.kind,
+            kind: effKind,
             copyIdx: k,
             orderedQty: qty,
             subParts: tpl.subParts,

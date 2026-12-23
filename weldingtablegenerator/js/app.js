@@ -722,6 +722,20 @@
       if (el) el.textContent = Pricing.fmtEur(pkgPrices[pk] || 0, q.currency);
     }
 
+    // Live auto-3D hint when sheet thickness t < 10 mm
+    const specHint = $('accSpecHint');
+    if (specHint) {
+      if (d.t < 10) {
+        specHint.textContent = isEn
+          ? `Plate thickness t=${d.t} mm (< 10 mm): all 2D tools auto-upgrade to 45 mm tall 3D tab-and-slot assemblies so tubes never ride over them.`
+          : `Debljina lima t=${d.t} mm (< 10 mm): svi 2D alati automatski postaju 3D sklopovi visine 45 mm sa zupcima da cijev ne može prijeći preko njih.`;
+      } else {
+        specHint.textContent = isEn
+          ? `Plate thickness t=${d.t} mm (≥ 10 mm): fence stop & L-square are solid flat plates, squares & V-block are 3D tab-and-slot kits.`
+          : `Debljina lima t=${d.t} mm (≥ 10 mm): graničnik i L-kutnik su masivne ravne ploče, a kutnici i V-blok 3D sklopovi sa zupcima.`;
+      }
+    }
+
     // Badge & summary strip in sidebar
     const badge = $('accCountBadge');
     if (badge) badge.textContent = `${q.accessoriesCount} ${t('pcs')}`;
