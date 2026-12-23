@@ -540,7 +540,7 @@
     } catch (e) {
       hash = '';
     }
-    const base = 'https://dalmafence.com/weldingtablegenerator/';
+    const base = 'https://dalmafence.com/weldingtableconfigurator/';
     return hash ? `${base}#cfg=${hash}` : base;
   }
 
@@ -565,7 +565,7 @@
   function buildConfiguratorLauncherHtml(directUrl, clientInfo, quoteId, model) {
     const d = model.dims;
     const cName = (clientInfo && clientInfo.name) ? String(clientInfo.name).replace(/[<>&"]/g, '') : 'Klijent';
-    const safeUrl = String(directUrl || 'https://dalmafence.com/weldingtablegenerator/').replace(/"/g, '&quot;');
+    const safeUrl = String(directUrl || 'https://dalmafence.com/weldingtableconfigurator/').replace(/"/g, '&quot;');
     return `<!DOCTYPE html>
 <html lang="hr">
 <head>

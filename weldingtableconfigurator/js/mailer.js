@@ -79,7 +79,7 @@
     fd.append('PDV_EUR', `${quote.vatAmount.toFixed(2)} € (${quote.vatPct}%)`);
     const direct3dUrl = typeof global.WTG.DXF.buildConfiguratorDirectUrl === 'function'
       ? global.WTG.DXF.buildConfiguratorDirectUrl(model)
-      : 'https://dalmafence.com/weldingtablegenerator/';
+      : 'https://dalmafence.com/weldingtableconfigurator/';
 
     fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${quote.priceGross.toFixed(2)} €`);
     fd.append('Otvori_3D_Konfigurator', direct3dUrl);

@@ -9,7 +9,7 @@
   const DICT = {
     hr: {
       appTitle: 'Konfigurator Stola za Zavarivanje',
-      appSubtitle: '3D Konfigurator for Welding Table',
+      appSubtitle: '3D Configurator for Welding Table',
       fixtureSystem: 'Sustav Rupa (po standardima)',
       custom: 'Prilagođeno',
       holeDia: 'Rupa Ø',
@@ -221,7 +221,7 @@
     },
     en: {
       appTitle: 'Welding Table Generator',
-      appSubtitle: '3D Konfigurator for Welding Table',
+      appSubtitle: '3D Configurator for Welding Table',
       fixtureSystem: 'Standard Fixture System',
       custom: 'Custom',
       holeDia: 'Hole Ø',
