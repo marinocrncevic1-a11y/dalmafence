@@ -355,26 +355,49 @@
       instances.push({ obj: mesh, mesh, edges, role, basePos: pos.clone(), dirOut: (dirOut || new THREE.Vector3(0, -1, 0)).clone() });
     };
 
-    // 1. Top Plate
-    pushMesh(geoMap.top, edgeGeoMap.top, 'top', -Math.PI / 2, 0, new THREE.Vector3(0, baseY + H - t / 2, 0), new THREE.Vector3(0, 1, 0));
-
-    // 2. Long Skirts
-    pushMesh(geoMap.long, edgeGeoMap.long, 'long', 0, 0, new THREE.Vector3(0, baseY + H / 2, W / 2 - t / 2), new THREE.Vector3(0, 0, 1));
-    pushMesh(geoMap.long, edgeGeoMap.long, 'long', 0, 0, new THREE.Vector3(0, baseY + H / 2, -(W / 2 - t / 2)), new THREE.Vector3(0, 0, -1));
-
-    // 3. Short Skirts
-    pushMesh(geoMap.short, edgeGeoMap.short, 'short', 0, Math.PI / 2, new THREE.Vector3(L / 2 - t / 2, baseY + H / 2, 0), new THREE.Vector3(1, 0, 0));
-    pushMesh(geoMap.short, edgeGeoMap.short, 'short', 0, Math.PI / 2, new THREE.Vector3(-(L / 2 - t / 2), baseY + H / 2, 0), new THREE.Vector3(-1, 0, 0));
-
-    // 4. Long Ribs
-    const ribCenterY = baseY + t + ribTotalH / 2;
-    for (const ry of longRibYs) {
-      pushMesh(geoMap.long_rib, edgeGeoMap.long_rib, 'long_rib', 0, 0, new THREE.Vector3(0, ribCenterY, -ry), new THREE.Vector3(0, -1, 0));
+    // 1. Top Plate (single OR T-lock modular tiles)
+    const topParts = model.parts.filter(p => p.id === 'top' || p.sliceGroup === 'top');
+    for (const tp of topParts) {
+      const off = tp.sliceOffset || { x: 0, y: 0 };
+      const outDir = topParts.length > 1
+        ? new THREE.Vector3(off.x, 0, -off.y).normalize()
+        : new THREE.Vector3(0, 1, 0);
+      pushMesh(geoMap[tp.id], edgeGeoMap[tp.id], 'top', -Math.PI / 2, 0, new THREE.Vector3(off.x, baseY + H - t / 2, -off.y), outDir);
     }
 
-    // 5. Short Ribs
-    for (const rx of shortRibXs) {
-      pushMesh(geoMap.short_rib, edgeGeoMap.short_rib, 'short_rib', 0, Math.PI / 2, new THREE.Vector3(rx, ribCenterY, 0), new THREE.Vector3(0, -1, 0));
+    // 2. Long Skirts (single OR T-lock sliced along X)
+    const longParts = model.parts.filter(p => p.id === 'long' || p.sliceGroup === 'long');
+    for (const lp of longParts) {
+      const off = lp.sliceOffset || { x: 0, y: 0 };
+      pushMesh(geoMap[lp.id], edgeGeoMap[lp.id], 'long', 0, 0, new THREE.Vector3(off.x, baseY + H / 2, W / 2 - t / 2), new THREE.Vector3(0, 0, 1));
+      pushMesh(geoMap[lp.id], edgeGeoMap[lp.id], 'long', 0, 0, new THREE.Vector3(off.x, baseY + H / 2, -(W / 2 - t / 2)), new THREE.Vector3(0, 0, -1));
+    }
+
+    // 3. Short Skirts (single OR T-lock sliced along Y; ry=+90° maps local +x -> world -z)
+    const shortParts = model.parts.filter(p => p.id === 'short' || p.sliceGroup === 'short');
+    for (const sp of shortParts) {
+      const off = sp.sliceOffset || { x: 0, y: 0 };
+      pushMesh(geoMap[sp.id], edgeGeoMap[sp.id], 'short', 0, Math.PI / 2, new THREE.Vector3(L / 2 - t / 2, baseY + H / 2, -off.x), new THREE.Vector3(1, 0, 0));
+      pushMesh(geoMap[sp.id], edgeGeoMap[sp.id], 'short', 0, Math.PI / 2, new THREE.Vector3(-(L / 2 - t / 2), baseY + H / 2, -off.x), new THREE.Vector3(-1, 0, 0));
+    }
+
+    // 4. Long Ribs (single OR T-lock sliced along X)
+    const ribCenterY = baseY + t + ribTotalH / 2;
+    const longRibParts = model.parts.filter(p => p.id === 'long_rib' || p.sliceGroup === 'long_rib');
+    for (const lrp of longRibParts) {
+      const off = lrp.sliceOffset || { x: 0, y: 0 };
+      for (const ry of longRibYs) {
+        pushMesh(geoMap[lrp.id], edgeGeoMap[lrp.id], 'long_rib', 0, 0, new THREE.Vector3(off.x, ribCenterY, -ry), new THREE.Vector3(0, -1, 0));
+      }
+    }
+
+    // 5. Short Ribs (single OR T-lock sliced along Y)
+    const shortRibParts = model.parts.filter(p => p.id === 'short_rib' || p.sliceGroup === 'short_rib');
+    for (const srp of shortRibParts) {
+      const off = srp.sliceOffset || { x: 0, y: 0 };
+      for (const rx of shortRibXs) {
+        pushMesh(geoMap[srp.id], edgeGeoMap[srp.id], 'short_rib', 0, Math.PI / 2, new THREE.Vector3(rx, ribCenterY, -off.x), new THREE.Vector3(0, -1, 0));
+      }
     }
 
     // 6, 7, 8. Leg Boxes
@@ -1293,32 +1316,33 @@
       });
     }
 
-    const cols = 3;
+    const cols = entries.length > 12 ? 4 : 3;
     const rows = Math.max(3, Math.ceil(entries.length / cols));
     const gridX = 108, gridY = 236;
     const gridW = PAGE_PX_W - 216;
     const gridH = PAGE_PX_H - 360;
     const cellW = gridW / cols;
     const cellH = Math.min(395, gridH / rows);
+    const compact = entries.length > 12;
 
     entries.forEach((ent, idx) => {
       const col = idx % cols;
       const row = Math.floor(idx / cols);
       const cx = gridX + col * cellW;
       const cy = gridY + row * cellH;
-      const drawH = Math.max(120, cellH - 140);
+      const drawH = Math.max(95, cellH - (compact ? 116 : 140));
 
       if (ent.kind === 'plate') {
-        drawRealPartOrtho2D(ctx, ent.part, cx + 16, cy + 8, cellW - 32, drawH);
+        drawRealPartOrtho2D(ctx, ent.part, cx + 14, cy + 6, cellW - 28, drawH);
       } else {
         // Draw square hollow tube profile + length icon
         ctx.save();
         ctx.strokeStyle = '#000'; ctx.lineWidth = 2.8;
-        ctx.strokeRect(cx + 50, cy + drawH * 0.32, cellW - 100, drawH * 0.36);
+        ctx.strokeRect(cx + 42, cy + drawH * 0.32, cellW - 84, drawH * 0.36);
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.moveTo(cx + 50, cy + drawH * 0.42); ctx.lineTo(cx + cellW - 50, cy + drawH * 0.42);
-        ctx.moveTo(cx + 50, cy + drawH * 0.58); ctx.lineTo(cx + cellW - 50, cy + drawH * 0.58);
+        ctx.moveTo(cx + 42, cy + drawH * 0.42); ctx.lineTo(cx + cellW - 42, cy + drawH * 0.42);
+        ctx.moveTo(cx + 42, cy + drawH * 0.58); ctx.lineTo(cx + cellW - 42, cy + drawH * 0.58);
         ctx.stroke();
         ctx.restore();
       }
@@ -1327,18 +1351,18 @@
       ctx.fillStyle = '#000';
       ctx.textAlign = 'center';
       const midX = cx + cellW / 2;
-      ctx.font = '900 40px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(`${ent.qty}x`, midX, cy + drawH + 46);
+      ctx.font = compact ? '900 32px "Segoe UI", Arial, sans-serif' : '900 40px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(`${ent.qty}x`, midX, cy + drawH + (compact ? 36 : 46));
 
-      ctx.font = '800 20px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(ent.code, midX, cy + drawH + 78);
+      ctx.font = compact ? '800 17px "Segoe UI", Arial, sans-serif' : '800 20px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(ent.code, midX, cy + drawH + (compact ? 62 : 78));
 
-      ctx.font = '700 19px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(ent.dimStr, midX, cy + drawH + 104);
+      ctx.font = compact ? '700 16px "Segoe UI", Arial, sans-serif' : '700 19px "Segoe UI", Arial, sans-serif';
+      ctx.fillText(ent.dimStr, midX, cy + drawH + (compact ? 84 : 104));
 
-      ctx.font = '500 17px "Segoe UI", Arial, sans-serif';
+      ctx.font = compact ? '500 14.5px "Segoe UI", Arial, sans-serif' : '500 17px "Segoe UI", Arial, sans-serif';
       ctx.fillStyle = '#333';
-      ctx.fillText(ent.massStr, midX, cy + drawH + 128);
+      ctx.fillText(ent.massStr, midX, cy + drawH + (compact ? 104 : 128));
     });
 
     drawPageFooter(ctx, 4, quoteId);
@@ -1352,11 +1376,17 @@
     const d = model.dims;
     const cfg = model.cfg;
     const findPart = (id) => model.parts.find(p => p.id === id);
-    const pTop = findPart('top');
-    const pLong = findPart('long');
-    const pShort = findPart('short');
-    const pLongRib = findPart('long_rib');
-    const pShortRib = findPart('short_rib');
+    const groupParts = (role) => model.parts.filter(p => p.id === role || p.sliceGroup === role);
+    const topParts = groupParts('top');
+    const longParts = groupParts('long');
+    const shortParts = groupParts('short');
+    const longRibParts = groupParts('long_rib');
+    const shortRibParts = groupParts('short_rib');
+    const pTop = topParts[0];
+    const pLong = longParts[0];
+    const pShort = shortParts[0];
+    const pLongRib = longRibParts[0];
+    const pShortRib = shortRibParts[0];
     const pLegPlate = findPart('leg_plate');
     const pFootCap = findPart('leg_foot_plate');
 
@@ -1368,31 +1398,48 @@
     const legsCount = d.totalLegsCount || 4;
     const rec = d.tabRecess || 2;
     const ch = d.tabChamfer || 1.6;
+    const sl = model.slicing || {};
+    const topSliced = topParts.length > 1;
+    const longSliced = longParts.length > 1;
+    const shortSliced = shortParts.length > 1;
+    const longRibSliced = longRibParts.length > 1;
+    const shortRibSliced = shortRibParts.length > 1;
 
     const steps = [];
     let num = 1;
     const built = [];
 
-    // STEP 1: Lay Top Plate face-down on flat level reference surface
+    // STEP 1: Lay Top Plate (or click together T-Lock Top Plate tiles!) face-down on flat level reference surface
     built.push('top');
     steps.push({
       num: num++,
-      actionBadge: '180° FACE-DOWN  •  CHECK LEVEL ≤ 0.5 mm',
-      partTag: `1x  1 TOP PLATE   (${Math.round(pTop ? pTop.width : d.L)} × ${Math.round(pTop ? pTop.height : d.W)} × ${d.t} mm)`,
+      actionBadge: topSliced
+        ? `CLICK T-LOCK (${sl.topNx}×${sl.topNy}, TOL ${d.c} mm)  •  180° FACE-DOWN  •  LEVEL ≤ 0.5 mm`
+        : '180° FACE-DOWN  •  CHECK LEVEL ≤ 0.5 mm',
+      partTag: topSliced
+        ? `${topParts.length}x  1A–${topParts[topParts.length - 1].codeName.split(' ')[0]} TOP PLATE T-LOCK  (${d.L} × ${d.W} × ${d.t} mm)`
+        : `1x  1 TOP PLATE   (${Math.round(pTop ? pTop.width : d.L)} × ${Math.round(pTop ? pTop.height : d.W)} × ${d.t} mm)`,
       hlr: {
         visibleRoles: [...built],
         activeRoles: ['top'],
-        activeOffsetMm: 0,
+        activeOffsetMm: topSliced ? 115 : 0,
         upsideDown: true,
         camDir: new THREE.Vector3(0.75, 0.58, 0.92),
       },
       overlay: 'step1_level',
-      captions: {
-        hr: `Položite gornju ploču (${d.L}×${d.W}×${d.t} mm) licem prema dolje na ravnu podlogu i provjerite libelom (≤ 0,5 mm).`,
-        en: `Lay Top Plate (${d.L}×${d.W}×${d.t} mm) face-down on a dead-flat support and check flatness with spirit level (≤ 0.5 mm).`,
-        de: `Deckplatte (${d.L}×${d.W}×${d.t} mm) kopfüber auf ebene Unterlage legen und mit Wasserwaage prüfen (≤ 0,5 mm).`,
-        it: `Posizionare la piastra superiore (${d.L}×${d.W}×${d.t} mm) capovolta su base piana e verificare con livella (≤ 0,5 mm).`,
-      },
+      captions: topSliced
+        ? {
+            hr: `Ukliknite ${topParts.length}× dijelove gornje ploče (${sl.topNx}×${sl.topNy} T-lock spojevi, zazor ${d.c} mm) licem prema dolje na ravnu podlogu, provjerite libelom (≤ 0,5 mm) i točkasto heftajte T-spojeve od sredine.`,
+            en: `Click together the ${topParts.length}× Top Plate T-lock tiles (${sl.topNx}×${sl.topNy}, clearance ${d.c} mm) face-down on a dead-flat support, check level (≤ 0.5 mm), and tack T-locks from center out.`,
+            de: `${topParts.length}× Deckplatten-Segmente (${sl.topNx}×${sl.topNy} T-Lock, Spiel ${d.c} mm) kopfüber auf ebener Unterlage ineinanderklicken, Ebenheit prüfen (≤ 0,5 mm) und mittig heften.`,
+            it: `Incastrare i ${topParts.length}× moduli piastra superiore (${sl.topNx}×${sl.topNy} giunti a T, tolleranza ${d.c} mm) capovolti su base piana, verificare con livella (≤ 0,5 mm) e puntare dal centro.`,
+          }
+        : {
+            hr: `Položite gornju ploču (${d.L}×${d.W}×${d.t} mm) licem prema dolje na ravnu podlogu i provjerite libelom (≤ 0,5 mm).`,
+            en: `Lay Top Plate (${d.L}×${d.W}×${d.t} mm) face-down on a dead-flat support and check flatness with spirit level (≤ 0.5 mm).`,
+            de: `Deckplatte (${d.L}×${d.W}×${d.t} mm) kopfüber auf ebene Unterlage legen und mit Wasserwaage prüfen (≤ 0,5 mm).`,
+            it: `Posizionare la piastra superiore (${d.L}×${d.W}×${d.t} mm) capovolta su base piana e verificare con livella (≤ 0,5 mm).`,
+          },
     });
 
     // STEP 2: Insert Long Internal Ribs
@@ -1400,8 +1447,12 @@
       built.push('long_rib');
       steps.push({
         num: num++,
-        actionBadge: `INSERT DOWN  •  TACK ONLY (TAB -${rec} mm / 45°)`,
-        partTag: `${nLongRibs}x  4 LONG RIB   (${Math.round(pLongRib.width)} × ${Math.round(pLongRib.height)} × ${d.t} mm)`,
+        actionBadge: longRibSliced
+          ? `CLICK T-LOCK & INSERT DOWN  •  TACK ONLY (TAB -${rec} mm)`
+          : `INSERT DOWN  •  TACK ONLY (TAB -${rec} mm / 45°)`,
+        partTag: longRibSliced
+          ? `${nLongRibs}×${longRibParts.length}  4A–${longRibParts[longRibParts.length - 1].codeName.split(' ')[0]} LONG RIB (T-LOCK, L=${d.L} × ${Math.round(pLongRib.height)} × ${d.t} mm)`
+          : `${nLongRibs}x  4 LONG RIB   (${Math.round(pLongRib.width)} × ${Math.round(pLongRib.height)} × ${d.t} mm)`,
         hlr: {
           visibleRoles: [...built],
           activeRoles: ['long_rib'],
@@ -1411,10 +1462,10 @@
         },
         overlay: 'step_tab_zoom',
         captions: {
-          hr: `Ubacite ${nLongRibs}× duga rebra (${Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) u utore gornje ploče (zupci −${rec} mm, 45° ${ch} mm) i SAMO točkasto heftajte od sredine prema krajevima.`,
-          en: `Drop ${nLongRibs}× Long Ribs (${Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) into Top Plate slots (tabs −${rec} mm, 45° ${ch} mm) and TACK-WELD ONLY from center outward.`,
-          de: `${nLongRibs}× Längsrippen (${Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) in die Deckplatte stecken (Zapfen −${rec} mm, 45° ${ch} mm) und NUR von der Mitte nach außen heften.`,
-          it: `Inserire ${nLongRibs}× nervature lunghe (${Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) nella piastra e PUNTARE SOLO dal centro verso i bordi.`,
+          hr: `Ubacite ${nLongRibs}× duga rebra (${longRibSliced ? `${longRibParts.length} dij./rebro s T-lock spojem, ukupno ${d.L}` : Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) u utore gornje ploče (zupci −${rec} mm, 45° ${ch} mm) i SAMO točkasto heftajte od sredine prema krajevima.`,
+          en: `Drop ${nLongRibs}× Long Ribs (${longRibSliced ? `${longRibParts.length} T-lock pcs/rib, total ${d.L}` : Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) into Top Plate slots (tabs −${rec} mm, 45° ${ch} mm) and TACK-WELD ONLY from center outward.`,
+          de: `${nLongRibs}× Längsrippen (${longRibSliced ? `${longRibParts.length} T-Lock Teile/Rippe, ges. ${d.L}` : Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) in die Deckplatte stecken (Zapfen −${rec} mm, 45° ${ch} mm) und NUR von der Mitte nach außen heften.`,
+          it: `Inserire ${nLongRibs}× nervature lunghe (${longRibSliced ? `${longRibParts.length} pezzi T-lock/nerv., tot. ${d.L}` : Math.round(pLongRib.width)}×${Math.round(pLongRib.height)} mm) nella piastra e PUNTARE SOLO dal centro verso i bordi.`,
         },
       });
     }
@@ -1424,8 +1475,10 @@
       built.push('short_rib');
       steps.push({
         num: num++,
-        actionBadge: 'INTERLOCK GRID  •  TACK CENTER → OUT',
-        partTag: `${nShortRibs}x  5 SHORT RIB   (${Math.round(pShortRib.width)} × ${Math.round(pShortRib.height)} × ${d.t} mm)`,
+        actionBadge: shortRibSliced ? 'CLICK T-LOCK & INTERLOCK GRID  •  TACK 1→2→3' : 'INTERLOCK GRID  •  TACK CENTER → OUT',
+        partTag: shortRibSliced
+          ? `${nShortRibs}×${shortRibParts.length}  5A–${shortRibParts[shortRibParts.length - 1].codeName.split(' ')[0]} SHORT RIB (T-LOCK, W=${d.W} × ${Math.round(pShortRib.height)} × ${d.t} mm)`
+          : `${nShortRibs}x  5 SHORT RIB   (${Math.round(pShortRib.width)} × ${Math.round(pShortRib.height)} × ${d.t} mm)`,
         hlr: {
           visibleRoles: [...built],
           activeRoles: ['short_rib'],
@@ -1435,10 +1488,10 @@
         },
         overlay: 'step_tack_center',
         captions: {
-          hr: `Ubacite ${nShortRibs}× kratka rebra (${Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) u križne utore dugih rebara i gornje ploče; točkasto heftajte redoslijedom 1 → 2 → 3.`,
-          en: `Drop ${nShortRibs}× Short Ribs (${Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) into the cross-slots; tack-weld intersections in sequence 1 → 2 → 3.`,
-          de: `${nShortRibs}× Querrippen (${Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) in die Kreuzschlitze einsetzen und in Reihenfolge 1 → 2 → 3 heften.`,
-          it: `Inserire ${nShortRibs}× nervature corte (${Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) negli incastri e puntare in sequenza 1 → 2 → 3.`,
+          hr: `Ubacite ${nShortRibs}× kratka rebra (${shortRibSliced ? `${shortRibParts.length} dij./rebro s T-lock spojem, ukupno ${d.W}` : Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) u križne utore dugih rebara i gornje ploče; točkasto heftajte redoslijedom 1 → 2 → 3.`,
+          en: `Drop ${nShortRibs}× Short Ribs (${shortRibSliced ? `${shortRibParts.length} T-lock pcs/rib, total ${d.W}` : Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) into the cross-slots; tack-weld intersections in sequence 1 → 2 → 3.`,
+          de: `${nShortRibs}× Querrippen (${shortRibSliced ? `${shortRibParts.length} T-Lock Teile/Rippe, ges. ${d.W}` : Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) in die Kreuzschlitze einsetzen und in Reihenfolge 1 → 2 → 3 heften.`,
+          it: `Inserire ${nShortRibs}× nervature corte (${shortRibSliced ? `${shortRibParts.length} pezzi T-lock/nerv., tot. ${d.W}` : Math.round(pShortRib.width)}×${Math.round(pShortRib.height)} mm) negli incastri e puntare in sequenza 1 → 2 → 3.`,
         },
       });
     }
@@ -1447,8 +1500,10 @@
     built.push('long');
     steps.push({
       num: num++,
-      actionBadge: 'SLIDE IN & CLAMP  •  TACK PERIMETER',
-      partTag: `2x  2 LONG SKIRT   (${Math.round(pLong ? pLong.width : d.L)} × ${Math.round(pLong ? pLong.height : d.H)} × ${d.t} mm)`,
+      actionBadge: longSliced ? 'CLICK T-LOCK SKIRTS & CLAMP  •  TACK PERIMETER' : 'SLIDE IN & CLAMP  •  TACK PERIMETER',
+      partTag: longSliced
+        ? `2×${longParts.length}  2A–${longParts[longParts.length - 1].codeName.split(' ')[0]} LONG SKIRT (T-LOCK, L=${d.L} × ${d.H} × ${d.t} mm)`
+        : `2x  2 LONG SKIRT   (${Math.round(pLong ? pLong.width : d.L)} × ${Math.round(pLong ? pLong.height : d.H)} × ${d.t} mm)`,
       hlr: {
         visibleRoles: [...built],
         activeRoles: ['long'],
@@ -1458,10 +1513,10 @@
       },
       overlay: 'none',
       captions: {
-        hr: `Navucite 2× duge bočne stranice (${Math.round(pLong ? pLong.width : d.L)}×${Math.round(pLong ? pLong.height : d.H)} mm) na zupce gornje ploče i kratkih rebara, stegnite stegama i točkasto heftajte.`,
-        en: `Slide 2× Long Skirts (${Math.round(pLong ? pLong.width : d.L)}×${Math.round(pLong ? pLong.height : d.H)} mm) onto Top Plate & Short Rib tabs, clamp tight, and tack-weld.`,
-        de: `2× lange Seitenwangen (${Math.round(pLong ? pLong.width : d.L)}×${Math.round(pLong ? pLong.height : d.H)} mm) aufstecken, festspannen und heften.`,
-        it: `Inserire 2× sponde lunghe (${Math.round(pLong ? pLong.width : d.L)}×${Math.round(pLong ? pLong.height : d.H)} mm) sugli incastri, serrare e puntare.`,
+        hr: `Navucite 2× duge bočne stranice (${longSliced ? `spojene T-lockom iz ${longParts.length} dijela, ukupno ${d.L}` : Math.round(pLong ? pLong.width : d.L)}×${d.H} mm) na zupce gornje ploče i kratkih rebara, stegnite stegama i točkasto heftajte.`,
+        en: `Slide 2× Long Skirts (${longSliced ? `T-locked from ${longParts.length} segments, total ${d.L}` : Math.round(pLong ? pLong.width : d.L)}×${d.H} mm) onto Top Plate & Short Rib tabs, clamp tight, and tack-weld.`,
+        de: `2× lange Seitenwangen (${longSliced ? `${longParts.length} T-Lock Segmente, ges. ${d.L}` : Math.round(pLong ? pLong.width : d.L)}×${d.H} mm) aufstecken, festspannen und heften.`,
+        it: `Inserire 2× sponde lunghe (${longSliced ? `giunto a T in ${longParts.length} moduli, tot. ${d.L}` : Math.round(pLong ? pLong.width : d.L)}×${d.H} mm) sugli incastri, serrare e puntare.`,
       },
     });
 
@@ -1469,8 +1524,10 @@
     built.push('short');
     steps.push({
       num: num++,
-      actionBadge: 'CLOSE BOX  •  CHECK DIAGONALS D1 = D2 (±1 mm)',
-      partTag: `2x  3 SHORT SKIRT   (${Math.round(pShort ? pShort.width : d.W)} × ${Math.round(pShort ? pShort.height : d.H)} × ${d.t} mm)`,
+      actionBadge: shortSliced ? 'CLICK T-LOCK & CLOSE BOX  •  D1 = D2 (±1 mm)' : 'CLOSE BOX  •  CHECK DIAGONALS D1 = D2 (±1 mm)',
+      partTag: shortSliced
+        ? `2×${shortParts.length}  3A–${shortParts[shortParts.length - 1].codeName.split(' ')[0]} SHORT SKIRT (T-LOCK, W=${d.W} × ${d.H} × ${d.t} mm)`
+        : `2x  3 SHORT SKIRT   (${Math.round(pShort ? pShort.width : d.W)} × ${Math.round(pShort ? pShort.height : d.H)} × ${d.t} mm)`,
       hlr: {
         visibleRoles: [...built],
         activeRoles: ['short'],
@@ -1480,10 +1537,10 @@
       },
       overlay: 'step_diagonals',
       captions: {
-        hr: `Ubacite 2× kratke bočnice (${Math.round(pShort ? pShort.width : d.W)}×${Math.round(pShort ? pShort.height : d.H)} mm), stegnite kutove, izmjerite dijagonale D1 = D2 (±1 mm) pa točkasto heftajte.`,
-        en: `Fit 2× Short Skirts (${Math.round(pShort ? pShort.width : d.W)}×${Math.round(pShort ? pShort.height : d.H)} mm), clamp corners, verify diagonals D1 = D2 (±1 mm), then tack-weld.`,
-        de: `2× kurze Seitenwangen (${Math.round(pShort ? pShort.width : d.W)}×${Math.round(pShort ? pShort.height : d.H)} mm) einsetzen, Diagonalen D1 = D2 (±1 mm) prüfen und Ecken heften.`,
-        it: `Montare 2× sponde corte (${Math.round(pShort ? pShort.width : d.W)}×${Math.round(pShort ? pShort.height : d.H)} mm), verificare le diagonali D1 = D2 (±1 mm) e puntare gli angoli.`,
+        hr: `Ubacite 2× kratke bočnice (${shortSliced ? `spojene T-lockom iz ${shortParts.length} dijela, ukupno ${d.W}` : Math.round(pShort ? pShort.width : d.W)}×${d.H} mm), stegnite kutove, izmjerite dijagonale D1 = D2 (±1 mm) pa točkasto heftajte.`,
+        en: `Fit 2× Short Skirts (${shortSliced ? `T-locked from ${shortParts.length} segments, total ${d.W}` : Math.round(pShort ? pShort.width : d.W)}×${d.H} mm), clamp corners, verify diagonals D1 = D2 (±1 mm), then tack-weld.`,
+        de: `2× kurze Seitenwangen (${shortSliced ? `${shortParts.length} T-Lock Segmente, ges. ${d.W}` : Math.round(pShort ? pShort.width : d.W)}×${d.H} mm) einsetzen, Diagonalen D1 = D2 (±1 mm) prüfen und Ecken heften.`,
+        it: `Montare 2× sponde corte (${shortSliced ? `giunto a T in ${shortParts.length} moduli, tot. ${d.W}` : Math.round(pShort ? pShort.width : d.W)}×${d.H} mm), verificare le diagonali D1 = D2 (±1 mm) e puntare gli angoli.`,
       },
     });
 

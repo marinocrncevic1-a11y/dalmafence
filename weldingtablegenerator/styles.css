@@ -3339,3 +3339,21 @@ body.admin-unlocked #btnAdmin {
     padding: 10px 12px max(10px, env(safe-area-inset-bottom, 10px));
   }
 }
+
+/* Auto-Slicing T-Lock Live Notice Banner */
+.slice-status-banner {
+  margin-top: 8px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(212, 175, 55, 0.55);
+  background: linear-gradient(135deg, rgba(212, 175, 55, 0.14), rgba(16, 185, 129, 0.10));
+  color: var(--accent-bright);
+  font-size: 11.2px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+[data-theme="light"] .slice-status-banner {
+  background: linear-gradient(135deg, rgba(184, 139, 34, 0.12), rgba(5, 150, 105, 0.08));
+  color: #6b4e0d;
+  border-color: rgba(184, 139, 34, 0.55);
+}

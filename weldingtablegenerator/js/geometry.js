@@ -754,6 +754,256 @@
     pts.push(pt(len, baseOffset));
   }
 
+  // ==========================================================================
+  // Auto-Slicing T-Lock (Hammerhead Puzzle Interlock) Engine for Oversized Tables
+  //   - Slices plates > max raw steel sheet so EVERY part nests cleanly!
+  //   - Strictly avoids cutting through ANY fixture hole or tab slot!
+  //   - Male T-lock + Female T-pocket (+ tolerance c) locks in BOTH X and Y!
+  // ==========================================================================
+  function computeMaxSheetEnvelope(cfg) {
+    const edgeM = Math.max(0, Math.min(100, Number(cfg.sheetEdgeMargin) || 0));
+    const fmt = cfg.sheetFormat || 'auto';
+    let rawLong = 3000;
+    let rawShort = 1500;
+    if (fmt === '2x1') {
+      rawLong = 2000; rawShort = 1000;
+    } else if (fmt === '2.5x1.25') {
+      rawLong = 2500; rawShort = 1250;
+    } else if (fmt === '3x1.5' || fmt === 'auto') {
+      rawLong = 3000; rawShort = 1500;
+    } else if (fmt === 'custom' && Array.isArray(cfg.customSheets)) {
+      let bestArea = 0;
+      for (const sh of cfg.customSheets) {
+        if (!sh || !(parseInt(sh.qty, 10) > 0)) continue;
+        const l = Math.max(Number(sh.w) || 0, Number(sh.h) || 0);
+        const s = Math.min(Number(sh.w) || 0, Number(sh.h) || 0);
+        if (l * s > bestArea) {
+          bestArea = l * s;
+          rawLong = l;
+          rawShort = s;
+        }
+      }
+    }
+    return {
+      longMax: Math.max(300, rawLong - 2 * edgeM),
+      shortMax: Math.max(300, rawShort - 2 * edgeM),
+      rawLong,
+      rawShort,
+      edgeM,
+    };
+  }
+
+  /**
+   * Append a CCW polygon edge (ax,ay) -> (bx,by) with interlocking T-Locks:
+   *  - isMale=true:  protrudes OUTWARD (+normal) with nominal neck/head & 45° lead-in chamfers
+   *  - isMale=false: indents INWARD (-normal) with exact +tol clearance on EVERY contacting wall!
+   *  lockPositions: array of distances `s` measured from (ax,ay) toward (bx,by).
+   */
+  function appendTLockEdge(pts, ax, ay, bx, by, lockPositions, isMale, spec, tol) {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    if (len < 1e-4) return;
+    const ux = dx / len;
+    const uy = dy / len;
+    const nx = uy;
+    const ny = -ux;
+    const pt = (s, d) => ({ x: ax + ux * s + nx * d, y: ay + uy * s + ny * d });
+
+    const minMargin = spec.headW / 2 + tol + 8;
+    const sorted = (lockPositions || [])
+      .filter(s => s >= minMargin && s <= len - minMargin)
+      .sort((a, b) => a - b);
+
+    pts.push(pt(0, 0));
+    let lastEnd = -1e9;
+    for (const s of sorted) {
+      const halfSpan = spec.headW / 2 + tol + 2;
+      if (s - halfSpan < lastEnd + 4) continue;
+      if (isMale) {
+        const hn = spec.neckW / 2;
+        const hh = spec.headW / 2;
+        const nd = spec.neckD;
+        const td = spec.totalD;
+        const ch = Math.min(2.0, spec.headD * 0.22);
+        pts.push(pt(s - hn, 0));
+        pts.push(pt(s - hn, nd));
+        pts.push(pt(s - hh, nd));
+        pts.push(pt(s - hh, td - ch));
+        pts.push(pt(s - hh + ch, td));
+        pts.push(pt(s + hh - ch, td));
+        pts.push(pt(s + hh, td - ch));
+        pts.push(pt(s + hh, nd));
+        pts.push(pt(s + hn, nd));
+        pts.push(pt(s + hn, 0));
+      } else {
+        const hn = spec.neckW / 2 + tol;
+        const hh = spec.headW / 2 + tol;
+        const nd = Math.max(4, spec.neckD - tol);
+        const td = spec.totalD + tol;
+        pts.push(pt(s - hn, 0));
+        pts.push(pt(s - hn, -nd));
+        pts.push(pt(s - hh, -nd));
+        pts.push(pt(s - hh, -td));
+        pts.push(pt(s + hh, -td));
+        pts.push(pt(s + hh, -nd));
+        pts.push(pt(s + hn, -nd));
+        pts.push(pt(s + hn, 0));
+      }
+      lastEnd = s + halfSpan;
+    }
+    pts.push(pt(len, 0));
+  }
+
+  /**
+   * Find n-1 hole-free split coordinates along [-span/2 .. +span/2] so every resulting
+   * sub-plate is <= maxPiece, zero fixture holes are ever crossed or clipped,
+   * and optional avoidRanges (e.g. leg-box footprints) are avoided!
+   */
+  function findHoleSafeSplitCoords(span, maxPiece, holeCoords, holeR, cornerAvoid, avoidRanges) {
+    const n = Math.max(1, Math.ceil(span / maxPiece));
+    if (n <= 1) return [];
+    const splits = [];
+    let prev = -span / 2;
+    const ranges = Array.isArray(avoidRanges) ? avoidRanges : [];
+    for (let k = 1; k < n; k++) {
+      const ideal = -span / 2 + (k * span) / n;
+      const remainCount = n - k;
+      const minAllowed = Math.max(prev + Math.max(160, cornerAvoid || 0), span / 2 - remainCount * maxPiece + 4);
+      const maxAllowed = Math.min(span / 2 - Math.max(160, cornerAvoid || 0), prev + maxPiece - 4);
+      const lo = Math.ceil(Math.min(minAllowed, maxAllowed));
+      const hi = Math.floor(Math.max(minAllowed, maxAllowed));
+
+      let bestX = Math.round(Math.max(lo, Math.min(hi, ideal)));
+      let bestScore = -Infinity;
+
+      for (let cand = lo; cand <= hi; cand++) {
+        let minClear = Infinity;
+        for (let i = 0; i < holeCoords.length; i++) {
+          const d = Math.abs(holeCoords[i] - cand) - holeR;
+          if (d < minClear) minClear = d;
+        }
+        if (!isFinite(minClear)) minClear = 40;
+        let rangePenalty = 0;
+        for (let r = 0; r < ranges.length; r++) {
+          const rg = ranges[r];
+          if (cand >= rg[0] && cand <= rg[1]) {
+            rangePenalty = 6000;
+            break;
+          }
+        }
+        const holeSafeBonus = minClear >= 4 ? 10000 : (minClear >= 1 ? 3000 : minClear * 500);
+        const laneCenterBonus = Math.min(24, Math.max(-20, minClear)) * 120;
+        const balancePenalty = Math.abs(cand - ideal) * 1.5;
+        const score = holeSafeBonus + laneCenterBonus - balancePenalty - rangePenalty;
+        if (score > bestScore) {
+          bestScore = score;
+          bestX = cand;
+        }
+      }
+      splits.push(bestX);
+      prev = bestX;
+    }
+    return splits;
+  }
+
+  /**
+   * Choose safe T-Lock center coordinates along a splice seam (avoiding every fixture hole & slot!)
+   */
+  function findSafeTLockCenters(seamCoord, spanLo, spanHi, isVerticalSeam, plannedHoles, holeR, blockedRects, spec, tol) {
+    const segLen = spanHi - spanLo;
+    const endPad = Math.max(48, spec.headW / 2 + 24);
+    const usable = segLen - 2 * endPad;
+    if (usable < spec.headW) return [Math.round((spanLo + spanHi) / 2)];
+    const count = Math.max(2, Math.min(6, Math.round(usable / 320) + 1));
+    const centers = [];
+    const halfHead = spec.headW / 2 + tol + 3;
+    const depthCheck = spec.totalD + tol + 3;
+
+    const minClearAt = (pos) => {
+      let minC = Infinity;
+      const rxMin = isVerticalSeam ? (seamCoord - 3) : (pos - halfHead);
+      const rxMax = isVerticalSeam ? (seamCoord + depthCheck) : (pos + halfHead);
+      const ryMin = isVerticalSeam ? (pos - halfHead) : (seamCoord - 3);
+      const ryMax = isVerticalSeam ? (pos + halfHead) : (seamCoord + depthCheck);
+      for (let i = 0; i < plannedHoles.length; i++) {
+        const h = plannedHoles[i];
+        const dx = Math.max(rxMin - h.x, 0, h.x - rxMax);
+        const dy = Math.max(ryMin - h.y, 0, h.y - ryMax);
+        const g = Math.hypot(dx, dy) - holeR;
+        if (g < minC) minC = g;
+      }
+      for (let i = 0; i < (blockedRects || []).length; i++) {
+        const r = blockedRects[i];
+        const bx1 = r.cx - r.w / 2 - 3, bx2 = r.cx + r.w / 2 + 3;
+        const by1 = r.cy - r.h / 2 - 3, by2 = r.cy + r.h / 2 + 3;
+        if (rxMax > bx1 && rxMin < bx2 && ryMax > by1 && ryMin < by2) {
+          minC = Math.min(minC, -10);
+        }
+      }
+      return isFinite(minC) ? minC : 30;
+    };
+
+    for (let k = 0; k < count; k++) {
+      const target = count === 1
+        ? (spanLo + spanHi) / 2
+        : (spanLo + endPad + (usable * k) / (count - 1));
+      const searchLo = Math.max(spanLo + endPad - 10, Math.round(target - 55));
+      const searchHi = Math.min(spanHi - endPad + 10, Math.round(target + 55));
+      let bestPos = Math.round(target);
+      let bestSc = -Infinity;
+      for (let p = searchLo; p <= searchHi; p += 2) {
+        const cl = minClearAt(p);
+        const sc = (cl >= 2 ? 4000 : cl * 400) + Math.min(18, cl) * 60 - Math.abs(p - target) * 2;
+        if (sc > bestSc) {
+          bestSc = sc;
+          bestPos = p;
+        }
+      }
+      if (centers.length === 0 || bestPos - centers[centers.length - 1] >= spec.headW + 20) {
+        centers.push(bestPos);
+      }
+    }
+    return centers;
+  }
+
+  function translatePrimitives(prims, dx, dy) {
+    return (prims || []).map(p => {
+      if (p.type === 'LINE') {
+        return { type: 'LINE', x1: p.x1 + dx, y1: p.y1 + dy, x2: p.x2 + dx, y2: p.y2 + dy };
+      }
+      if (p.type === 'ARC') {
+        return {
+          type: 'ARC',
+          cx: p.cx + dx,
+          cy: p.cy + dy,
+          r: p.r,
+          startAngle: p.startAngle,
+          endAngle: p.endAngle,
+          ccw: p.ccw,
+        };
+      }
+      return p;
+    });
+  }
+
+  function clipSegmentToRect(seg, x0, y0, x1, y1) {
+    // Axis-aligned segment clipping (all grid engraving lines are H or V!)
+    if (Math.abs(seg.y1 - seg.y2) < 1e-4) {
+      if (seg.y1 <= y0 + 2 || seg.y1 >= y1 - 2) return null;
+      const a = Math.max(x0 + 2, Math.min(seg.x1, seg.x2));
+      const b = Math.min(x1 - 2, Math.max(seg.x1, seg.x2));
+      return b > a + 4 ? { x1: a, y1: seg.y1, x2: b, y2: seg.y2 } : null;
+    }
+    if (Math.abs(seg.x1 - seg.x2) < 1e-4) {
+      if (seg.x1 <= x0 + 2 || seg.x1 >= x1 - 2) return null;
+      const a = Math.max(y0 + 2, Math.min(seg.y1, seg.y2));
+      const b = Math.min(y1 - 2, Math.max(seg.y1, seg.y2));
+      return b > a + 4 ? { x1: seg.x1, y1: a, x2: seg.x2, y2: b } : null;
+    }
+    return null;
+  }
+
   /**
    * Generate all parts, 2D layout coordinates, 3D placements, and production estimates
    */
@@ -961,6 +1211,59 @@
       }
     }
 
+    // ---- Auto-Slicing T-Lock Planning (triggers ONLY when table exceeds max raw steel sheet!) ----
+    const sheetEnv = computeMaxSheetEnvelope(cfg);
+    const tLockSpec = {
+      neckW: Math.round(Math.max(18, Math.min(32, t * 2.5))),
+      ear:   Math.round(Math.max(9,  Math.min(16, t * 1.25))),
+      neckD: Math.round(Math.max(10, Math.min(16, t * 1.35))),
+      headD: Math.round(Math.max(11, Math.min(18, t * 1.5))),
+    };
+    tLockSpec.headW = tLockSpec.neckW + 2 * tLockSpec.ear;
+    tLockSpec.totalD = tLockSpec.neckD + tLockSpec.headD;
+    const tLockTol = c / 2; // exact per-side clearance (total +c on neck & head!)
+
+    // Build leg-box avoid zones so vertical T-lock seams never cut through a leg pocket!
+    const legAvoidX = [];
+    const legAvoidY = [];
+    if (cfg.enableLegPlates) {
+      const boxPad = tLockSpec.totalD + t + 14;
+      legAvoidX.push([-L / 2, -cornerSideWallX + boxPad], [cornerSideWallX - boxPad, L / 2]);
+      for (const mx of midLegXs) {
+        const hw = legPlateSize / 2 + t + boxPad;
+        legAvoidX.push([mx - hw, mx + hw]);
+      }
+      legAvoidY.push([-W / 2, -legBoxBridgeY + boxPad], [legBoxBridgeY - boxPad, W / 2]);
+    }
+
+    const topFitsUnsliced =
+      (L <= sheetEnv.longMax + 0.05 && W <= sheetEnv.shortMax + 0.05) ||
+      (W <= sheetEnv.longMax + 0.05 && L <= sheetEnv.shortMax + 0.05);
+
+    let topSplitXs = [];
+    let topSplitYs = [];
+    if (!topFitsUnsliced) {
+      const tileLimitX = (L >= W ? sheetEnv.longMax : sheetEnv.shortMax) - tLockSpec.totalD - 2;
+      const tileLimitY = (L >= W ? sheetEnv.shortMax : sheetEnv.longMax) - tLockSpec.totalD - 2;
+      const holeXs = plannedTopHoles.map(h => h.x);
+      const holeYs = plannedTopHoles.map(h => h.y);
+      const cornerAvoid = cfg.enableLegPlates ? (legPlateSize + t * 2 + 24) : 140;
+      topSplitXs = findHoleSafeSplitCoords(L, Math.max(300, tileLimitX), holeXs, holeR, cornerAvoid, legAvoidX);
+      topSplitYs = findHoleSafeSplitCoords(W, Math.max(300, tileLimitY), holeYs, holeR, cornerAvoid, legAvoidY);
+    }
+
+    // Skirts & Ribs are narrow (H ~ 200 mm) so they only slice if their length exceeds max raw sheet length!
+    const skirtLimitLong = Math.max(300, sheetEnv.longMax - tLockSpec.totalD - 2);
+    const skirtCornerAvoid = cfg.enableLegPlates ? (legPlateSize + t * 2 + 24) : 140;
+    const skirtSplitXs = L > sheetEnv.longMax + 0.05
+      ? (topSplitXs.length > 0 ? topSplitXs : findHoleSafeSplitCoords(L, skirtLimitLong, plannedTopHoles.map(h => h.x), holeR, skirtCornerAvoid, legAvoidX))
+      : [];
+    const skirtSplitYs = W > sheetEnv.longMax + 0.05
+      ? (topSplitYs.length > 0 ? topSplitYs : findHoleSafeSplitCoords(W, skirtLimitLong, plannedTopHoles.map(h => h.y), holeR, skirtCornerAvoid, legAvoidY))
+      : [];
+
+    const isTableSliced = topSplitXs.length > 0 || topSplitYs.length > 0 || skirtSplitXs.length > 0 || skirtSplitYs.length > 0;
+
     // ---- Internal Rib Positions (Auto from ribSpacing OR Manual per-axis Long/Short Rib counts!) ----
     let longRibYs = [];
     let shortRibXs = [];
@@ -1163,11 +1466,25 @@
       }
     }
 
+    // Keep internal ribs cleanly clear of any T-lock splice seams so rib slots never collide with T-locks!
+    const seamRibClear = tLockSpec.totalD + t + 12;
+    if (topSplitXs.length > 0 || skirtSplitXs.length > 0) {
+      const allXSplits = [...topSplitXs, ...skirtSplitXs];
+      shortRibXs = shortRibXs.filter(rx => allXSplits.every(sx => Math.abs(rx - sx) >= seamRibClear));
+    }
+    if (topSplitYs.length > 0 || skirtSplitYs.length > 0) {
+      const allYSplits = [...topSplitYs, ...skirtSplitYs];
+      longRibYs = longRibYs.filter(ry => allYSplits.every(sy => Math.abs(ry - sy) >= seamRibClear));
+    }
+
     // ---- Shared Tab Centers (guaranteed 100% mating between parts!) ----
-    // 1. Long Skirt <-> Top Plate top tabs (along X in [-L/2, +L/2])
-    const longSkirtTabXs = distributeTabsInSpan(-L / 2, L / 2, tabW, 280, Math.max(t + 35, tabW));
-    // 2. Short Skirt <-> Top Plate top tabs (along Y in [-W/2, +W/2])
-    const shortSkirtTabYs = distributeTabsInSpan(-W / 2, W / 2, tabW, 280, Math.max(t + 35, tabW));
+    const seamTabClear = tabW / 2 + tLockSpec.totalD + 10;
+    // 1. Long Skirt <-> Top Plate top tabs (along X in [-L/2, +L/2], avoiding any X slice seams!)
+    const longSkirtTabXs = distributeTabsInSpan(-L / 2, L / 2, tabW, 280, Math.max(t + 35, tabW))
+      .filter(tx => [...topSplitXs, ...skirtSplitXs].every(sx => Math.abs(tx - sx) >= seamTabClear));
+    // 2. Short Skirt <-> Top Plate top tabs (along Y in [-W/2, +W/2], avoiding any Y slice seams!)
+    const shortSkirtTabYs = distributeTabsInSpan(-W / 2, W / 2, tabW, 280, Math.max(t + 35, tabW))
+      .filter(ty => [...topSplitYs, ...skirtSplitYs].every(sy => Math.abs(ty - sy) >= seamTabClear));
 
     // 3. Corner finger joints between Long Skirt & Short Skirt (along vertical web z in [0, H - t])
     const skirtWebH = Math.max(20, H - t);
@@ -1190,21 +1507,21 @@
     // Vertical center of rib end tab in global Z: z = t + ribWebH/2 = H/2
     const ribEndTabZ = t + ribWebH / 2;
 
-    // 5. Long Rib top tabs (along X, avoiding shortRibXs)
+    // 5. Long Rib top tabs (along X, avoiding shortRibXs AND X slice seams!)
     const longRibTopTabXs = distributeTabsAcrossBays(
       -L / 2 + t,
       L / 2 - t,
-      shortRibXs,
-      Math.max(t + 16, tabW * 0.35),
+      [...shortRibXs, ...topSplitXs, ...skirtSplitXs],
+      Math.max(t + 16, tabW * 0.35, tLockSpec.totalD + 8),
       tabW,
       2
     );
-    // 6. Short Rib top tabs (along Y, avoiding longRibYs)
+    // 6. Short Rib top tabs (along Y, avoiding longRibYs AND Y slice seams!)
     const shortRibTopTabYs = distributeTabsAcrossBays(
       -W / 2 + t,
       W / 2 - t,
-      longRibYs,
-      Math.max(t + 16, tabW * 0.35),
+      [...longRibYs, ...topSplitYs, ...skirtSplitYs],
+      Math.max(t + 16, tabW * 0.35, tLockSpec.totalD + 8),
       tabW,
       2
     );
@@ -1564,6 +1881,7 @@
         cutouts,
         holes,
         engrave: [],
+        bottomNotches,
         cutoutAreas: blockedRects.length, // refined below
       };
     }
@@ -1698,9 +2016,17 @@
       };
     }
 
-    const parts = [
-      {
+    // ========================================================================
+    // BUILD FINAL STRUCTURAL PARTS (WITH AUTOMATIC HOLE-SAFE T-LOCK SLICING
+    // WHENEVER TABLE EXCEEDS MAX RAW STEEL SHEET DIMENSIONS!)
+    // ========================================================================
+    const topPartsList = [];
+    const sliceAlpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    if (topSplitXs.length === 0 && topSplitYs.length === 0) {
+      topPartsList.push({
         id: 'top',
+        sliceGroup: 'top',
+        sliceOffset: { x: 0, y: 0 },
         codeName: '1 TOP PLATE',
         width: L,
         height: W,
@@ -1709,16 +2035,416 @@
         cutouts: topCutouts,
         holes: topHoles,
         engrave: topEngrave,
-      },
-      longSkirt,
-      shortSkirt,
+      });
+    } else {
+      const xBounds = [-L / 2, ...topSplitXs, L / 2];
+      const yBounds = [-W / 2, ...topSplitYs, W / 2];
+      const nx = xBounds.length - 1;
+      const ny = yBounds.length - 1;
+
+      // Precompute shared T-Lock centers along every internal vertical & horizontal seam
+      // so mating Male (left/bottom) and Female (right/top) T-locks align 100.00% identically!
+      const vSeamLocks = {}; // key `${ix}_${iy}` -> array of world Y lock centers on right edge of tile (ix, iy)
+      for (let ix = 0; ix < nx - 1; ix++) {
+        const sx = xBounds[ix + 1];
+        for (let iy = 0; iy < ny; iy++) {
+          vSeamLocks[`${ix}_${iy}`] = findSafeTLockCenters(
+            sx, yBounds[iy], yBounds[iy + 1], true, plannedTopHoles, holeR, topSlotRects, tLockSpec, tLockTol
+          );
+        }
+      }
+      const hSeamLocks = {}; // key `${ix}_${iy}` -> array of world X lock centers on top edge of tile (ix, iy)
+      for (let iy = 0; iy < ny - 1; iy++) {
+        const sy = yBounds[iy + 1];
+        for (let ix = 0; ix < nx; ix++) {
+          hSeamLocks[`${ix}_${iy}`] = findSafeTLockCenters(
+            sy, xBounds[ix], xBounds[ix + 1], false, plannedTopHoles, holeR, topSlotRects, tLockSpec, tLockTol
+          );
+        }
+      }
+
+      // Collect all T-lock seam exclusion rects so zero holes can ever touch a T-lock pocket!
+      const seamLockBlocked = [];
+      for (let ix = 0; ix < nx - 1; ix++) {
+        const sx = xBounds[ix + 1];
+        for (let iy = 0; iy < ny; iy++) {
+          for (const ly of (vSeamLocks[`${ix}_${iy}`] || [])) {
+            seamLockBlocked.push({ cx: sx + tLockSpec.totalD / 2, cy: ly, w: tLockSpec.totalD + tLockTol * 2 + 4, h: tLockSpec.headW + tLockTol * 2 + 4 });
+          }
+        }
+      }
+      for (let iy = 0; iy < ny - 1; iy++) {
+        const sy = yBounds[iy + 1];
+        for (let ix = 0; ix < nx; ix++) {
+          for (const lx of (hSeamLocks[`${ix}_${iy}`] || [])) {
+            seamLockBlocked.push({ cx: lx, cy: sy + tLockSpec.totalD / 2, w: tLockSpec.headW + tLockTol * 2 + 4, h: tLockSpec.totalD + tLockTol * 2 + 4 });
+          }
+        }
+      }
+
+      let tileCounter = 0;
+      for (let iy = 0; iy < ny; iy++) {
+        const y0 = yBounds[iy], y1 = yBounds[iy + 1];
+        for (let ix = 0; ix < nx; ix++) {
+          const x0 = xBounds[ix], x1 = xBounds[ix + 1];
+          const cx = (x0 + x1) / 2;
+          const cy = (y0 + y1) / 2;
+          const tPts = [];
+
+          // Bottom edge: (x0, y0) -> (x1, y0)
+          if (iy === 0) {
+            const feats = longSkirtTabXs
+              .filter(tx => tx - halfNotchW > x0 + 2 && tx + halfNotchW < x1 - 2)
+              .map(tx => ({ lo: tx - x0 - halfNotchW, hi: tx - x0 + halfNotchW }));
+            appendNotchedEdge(tPts, x0, y0, x1, y0, feats, 0, -notchDepth);
+          } else {
+            const locksX = (hSeamLocks[`${ix}_${iy - 1}`] || []).map(lx => lx - x0);
+            appendTLockEdge(tPts, x0, y0, x1, y0, locksX, false, tLockSpec, tLockTol);
+          }
+
+          // Right edge: (x1, y0) -> (x1, y1)
+          if (ix === nx - 1) {
+            const feats = shortSkirtTabYs
+              .filter(ty => ty - halfNotchW > y0 + 2 && ty + halfNotchW < y1 - 2)
+              .map(ty => ({ lo: ty - y0 - halfNotchW, hi: ty - y0 + halfNotchW }));
+            appendNotchedEdge(tPts, x1, y0, x1, y1, feats, 0, -notchDepth);
+          } else {
+            const locksY = (vSeamLocks[`${ix}_${iy}`] || []).map(ly => ly - y0);
+            appendTLockEdge(tPts, x1, y0, x1, y1, locksY, true, tLockSpec, tLockTol);
+          }
+
+          // Top edge: (x1, y1) -> (x0, y1)
+          if (iy === ny - 1) {
+            const feats = [...longSkirtTabXs].reverse()
+              .filter(tx => tx - halfNotchW > x0 + 2 && tx + halfNotchW < x1 - 2)
+              .map(tx => ({ lo: x1 - tx - halfNotchW, hi: x1 - tx + halfNotchW }));
+            appendNotchedEdge(tPts, x1, y1, x0, y1, feats, 0, -notchDepth);
+          } else {
+            const locksX = (hSeamLocks[`${ix}_${iy}`] || []).map(lx => x1 - lx);
+            appendTLockEdge(tPts, x1, y1, x0, y1, locksX, true, tLockSpec, tLockTol);
+          }
+
+          // Left edge: (x0, y1) -> (x0, y0)
+          if (ix === 0) {
+            const feats = [...shortSkirtTabYs].reverse()
+              .filter(ty => ty - halfNotchW > y0 + 2 && ty + halfNotchW < y1 - 2)
+              .map(ty => ({ lo: y1 - ty - halfNotchW, hi: y1 - ty + halfNotchW }));
+            appendNotchedEdge(tPts, x0, y1, x0, y0, feats, 0, -notchDepth);
+          } else {
+            const locksY = (vSeamLocks[`${ix - 1}_${iy}`] || []).map(ly => y1 - ly);
+            appendTLockEdge(tPts, x0, y1, x0, y0, locksY, false, tLockSpec, tLockTol);
+          }
+
+          const tileOuter = translatePrimitives(polygonToPrimitives(tPts, reliefR), -cx, -cy);
+          const tileCutouts = [];
+          for (let ci = 0; ci < topSlotRects.length; ci++) {
+            const rc = topSlotRects[ci];
+            if (rc.cx > x0 + 2 && rc.cx < x1 - 2 && rc.cy > y0 + 2 && rc.cy < y1 - 2) {
+              tileCutouts.push(translatePrimitives(topCutouts[ci], -cx, -cy));
+            }
+          }
+          const tileHoles = [];
+          for (const h of topHoles) {
+            if (h.x > x0 + holeR + 1 && h.x < x1 - holeR - 1 && h.y > y0 + holeR + 1 && h.y < y1 - holeR - 1) {
+              if (circleCollidesRects(h.x, h.y, holeR, seamLockBlocked, 1.5)) continue;
+              tileHoles.push({ x: h.x - cx, y: h.y - cy, d: h.d, kind: h.kind, key: h.key });
+            }
+          }
+          const tileEngrave = [];
+          for (const seg of topEngrave) {
+            const cl = clipSegmentToRect(seg, x0, y0, x1, y1);
+            if (cl) {
+              tileEngrave.push({ x1: cl.x1 - cx, y1: cl.y1 - cy, x2: cl.x2 - cx, y2: cl.y2 - cy });
+            }
+          }
+
+          const letter = sliceAlpha[tileCounter] || String(tileCounter + 1);
+          tileCounter++;
+          topPartsList.push({
+            id: `top_${ix}_${iy}`,
+            sliceGroup: 'top',
+            sliceOffset: { x: cx, y: cy },
+            sliceGrid: { ix, iy, nx, ny },
+            codeName: `1${letter} TOP PLATE`,
+            width: Math.round((x1 - x0) + (ix < nx - 1 ? tLockSpec.totalD : 0)),
+            height: Math.round((y1 - y0) + (iy < ny - 1 ? tLockSpec.totalD : 0)),
+            qty: 1,
+            outer: tileOuter,
+            cutouts: tileCutouts,
+            holes: tileHoles,
+            engrave: tileEngrave,
+          });
+        }
+      }
+    }
+
+    // Helper: slice a Skirt (Long or Short) cleanly along splitCoords with vertical T-Lock joints!
+    function buildSlicedSkirts(fullPart, groupRole, codePrefix, labelSuffix, span, splitCoords, topTabPos, ribPos, isLong) {
+      if (!splitCoords || splitCoords.length === 0) {
+        fullPart.sliceGroup = groupRole;
+        fullPart.sliceOffset = { x: 0, y: 0 };
+        return [fullPart];
+      }
+      const bounds = [-span / 2, ...splitCoords, span / 2];
+      const n = bounds.length - 1;
+      const yBot = -H / 2;
+      const yShoulder = H / 2 - t;
+      const halfTab = tabW / 2;
+      const baseEndInset = isLong ? t : 0;
+      const cHalfTab = cornerTabH / 2;
+      const cHalfNotch = (cornerTabH + c) / 2;
+      const skirtLockSpec = {
+        neckW: Math.min(tLockSpec.neckW, Math.max(14, Math.round(skirtWebH * 0.16))),
+        ear:   Math.min(tLockSpec.ear,   Math.max(8,  Math.round(skirtWebH * 0.08))),
+        neckD: Math.min(tLockSpec.neckD, 14),
+        headD: Math.min(tLockSpec.headD, 15),
+      };
+      skirtLockSpec.headW = skirtLockSpec.neckW + 2 * skirtLockSpec.ear;
+      skirtLockSpec.totalD = skirtLockSpec.neckD + skirtLockSpec.headD;
+      const vLocksZ = skirtWebH >= 150 ? [skirtWebH * 0.30, skirtWebH * 0.70] : [skirtWebH * 0.50];
+
+      const out = [];
+      for (let ix = 0; ix < n; ix++) {
+        const x0 = bounds[ix], x1 = bounds[ix + 1];
+        const cx = (x0 + x1) / 2;
+        const pts = [];
+        const leftX = ix === 0 ? (x0 + baseEndInset) : x0;
+        const rightX = ix === n - 1 ? (x1 - baseEndInset) : x1;
+
+        // Bottom edge (preserving all Drop-In Leg Box bottom notches inside this segment!)
+        pts.push({ x: leftX, y: yBot });
+        const segBottomNotches = (fullPart.bottomNotches || []).filter(bn =>
+          bn.lo > leftX + (ix === 0 ? 2 : skirtLockSpec.totalD + tLockTol + 2) &&
+          bn.hi < rightX - 2
+        );
+        for (const bn of segBottomNotches) {
+          pts.push({ x: bn.lo, y: yBot });
+          pts.push({ x: bn.lo, y: yBot + bn.depth });
+          pts.push({ x: bn.hi, y: yBot + bn.depth });
+          pts.push({ x: bn.hi, y: yBot });
+        }
+        pts.push({ x: rightX, y: yBot });
+
+        // Right edge: corner joint on last segment, Male T-Lock on internal seam!
+        if (ix === n - 1) {
+          if (isLong) {
+            appendNotchedEdge(pts, span / 2, yBot, span / 2, yShoulder, cornerTabZs.map(z => ({ lo: z - cHalfTab, hi: z + cHalfTab })), -t, +tabProtrusion, tabChamfer);
+          } else {
+            appendNotchedEdge(pts, span / 2, yBot, span / 2, yShoulder, cornerTabZs.map(z => ({ lo: z - cHalfNotch, hi: z + cHalfNotch })), 0, -(t + c * 0.5));
+          }
+        } else {
+          appendTLockEdge(pts, x1, yBot, x1, yShoulder, vLocksZ, true, skirtLockSpec, tLockTol);
+        }
+
+        // Top edge (going LEFT from rightX to leftX with mating top tabs)
+        pts.push({ x: rightX, y: yShoulder });
+        const segTabs = [...topTabPos].reverse().filter(p => p + halfTab < rightX - 1 && p - halfTab > leftX + 1);
+        for (const tp of segTabs) {
+          pushChamferedTab(pts, tp + halfTab, yShoulder, tp - halfTab, yShoulder, tabProtrusion, tabChamfer);
+        }
+        pts.push({ x: leftX, y: yShoulder });
+
+        // Left edge: corner joint on first segment, Female T-Pocket on internal seam!
+        if (ix === 0) {
+          if (isLong) {
+            appendNotchedEdge(pts, -span / 2, yShoulder, -span / 2, yBot, [...cornerTabZs].reverse().map(z => ({ lo: skirtWebH - z - cHalfTab, hi: skirtWebH - z + cHalfTab })), -t, +tabProtrusion, tabChamfer);
+          } else {
+            appendNotchedEdge(pts, -span / 2, yShoulder, -span / 2, yBot, [...cornerTabZs].reverse().map(z => ({ lo: skirtWebH - z - cHalfNotch, hi: skirtWebH - z + cHalfNotch })), 0, -(t + c * 0.5));
+          }
+        } else {
+          const revZ = vLocksZ.map(z => skirtWebH - z);
+          appendTLockEdge(pts, x0, yShoulder, x0, yBot, revZ, false, skirtLockSpec, tLockTol);
+        }
+
+        const segOuter = translatePrimitives(polygonToPrimitives(pts, reliefR), -cx, 0);
+        const segCutouts = [];
+        const slotCenterY = yBot + ribEndTabZ;
+        for (const rx of ribPos) {
+          if (rx > x0 + t + 4 && rx < x1 - t - 4) {
+            segCutouts.push(translatePrimitives(buildRectSlotPrimitives(rx, slotCenterY, t + c, ribEndTabH + c, reliefR), -cx, 0));
+          }
+        }
+        const segHoles = [];
+        for (const h of fullPart.holes) {
+          const leftClear = ix === 0 ? (x0 + t + holeR + 1) : (x0 + skirtLockSpec.totalD + tLockTol + holeR + 2);
+          const rightClear = ix === n - 1 ? (x1 - t - holeR - 1) : (x1 - holeR - 2);
+          if (h.x >= leftClear && h.x <= rightClear) {
+            segHoles.push({ x: h.x - cx, y: h.y, d: h.d, kind: h.kind, key: h.key });
+          }
+        }
+
+        const letter = sliceAlpha[ix] || String(ix + 1);
+        out.push({
+          id: `${groupRole}_${ix}`,
+          sliceGroup: groupRole,
+          sliceOffset: { x: cx, y: 0 },
+          codeName: `${codePrefix}${letter} ${labelSuffix}`,
+          width: Math.round((x1 - x0) + (ix < n - 1 ? skirtLockSpec.totalD : 0)),
+          height: H,
+          qty: 2,
+          outer: segOuter,
+          cutouts: segCutouts,
+          holes: segHoles,
+          engrave: [],
+        });
+      }
+      return out;
+    }
+
+    // Helper: slice an Internal Rib (Long or Short) along splitCoords with vertical T-Lock joints!
+    function buildSlicedRibs(fullPart, groupRole, codePrefix, labelSuffix, span, qty, splitCoords, topTabPos, crossPos, slotsFromBottom) {
+      if (!splitCoords || splitCoords.length === 0) {
+        fullPart.sliceGroup = groupRole;
+        fullPart.sliceOffset = { x: 0, y: 0 };
+        return [fullPart];
+      }
+      const bounds = [-span / 2, ...splitCoords, span / 2];
+      const n = bounds.length - 1;
+      const yBot = -ribTotalH / 2;
+      const yShoulder = ribTotalH / 2 - t;
+      const yMid = yBot + ribHalfLapH;
+      const endTabMidY = yBot + ribWebH / 2;
+      const halfEndTab = ribEndTabH / 2;
+      const halfTopTab = tabW / 2;
+      const halfSlotW = (t + c) / 2;
+      const ribLockSpec = {
+        neckW: Math.min(tLockSpec.neckW, Math.max(14, Math.round(ribWebH * 0.17))),
+        ear:   Math.min(tLockSpec.ear,   Math.max(8,  Math.round(ribWebH * 0.085))),
+        neckD: Math.min(tLockSpec.neckD, 14),
+        headD: Math.min(tLockSpec.headD, 15),
+      };
+      ribLockSpec.headW = ribLockSpec.neckW + 2 * ribLockSpec.ear;
+      ribLockSpec.totalD = ribLockSpec.neckD + ribLockSpec.headD;
+      const vLocksZ = ribWebH >= 140 ? [ribWebH * 0.30, ribWebH * 0.70] : [ribWebH * 0.50];
+
+      const out = [];
+      for (let ix = 0; ix < n; ix++) {
+        const x0 = bounds[ix], x1 = bounds[ix + 1];
+        const xL = ix === 0 ? (-span / 2 + t) : x0;
+        const xR = ix === n - 1 ? (span / 2 - t) : x1;
+        const cx = (x0 + x1) / 2;
+        const pts = [];
+
+        // Bottom edge
+        pts.push({ x: xL, y: yBot });
+        if (slotsFromBottom) {
+          const segCross = [...crossPos].filter(cc => cc - halfSlotW > xL + 4 && cc + halfSlotW < xR - 4).sort((a, b) => a - b);
+          for (const cc of segCross) {
+            pts.push({ x: cc - halfSlotW, y: yBot });
+            pts.push({ x: cc - halfSlotW, y: yMid + c / 2 });
+            pts.push({ x: cc + halfSlotW, y: yMid + c / 2 });
+            pts.push({ x: cc + halfSlotW, y: yBot });
+          }
+        }
+        pts.push({ x: xR, y: yBot });
+
+        // Right end: end tab on last segment, Male T-Lock on internal seam!
+        if (ix === n - 1) {
+          pushChamferedTab(pts, xR, endTabMidY - halfEndTab, xR, endTabMidY + halfEndTab, tabProtrusion, tabChamfer);
+          pts.push({ x: xR, y: yShoulder });
+        } else {
+          appendTLockEdge(pts, xR, yBot, xR, yShoulder, vLocksZ, true, ribLockSpec, tLockTol);
+        }
+
+        // Top edge (going LEFT from xR to xL)
+        const topEvs = [];
+        for (const tx of topTabPos) {
+          if (tx + halfTopTab < xR - 2 && tx - halfTopTab > xL + 2) {
+            topEvs.push({ type: 'tab', lo: tx - halfTopTab, hi: tx + halfTopTab });
+          }
+        }
+        if (!slotsFromBottom) {
+          for (const cc of crossPos) {
+            if (cc + halfSlotW < xR - 2 && cc - halfSlotW > xL + 2) {
+              topEvs.push({ type: 'slot', lo: cc - halfSlotW, hi: cc + halfSlotW });
+            }
+          }
+        }
+        topEvs.sort((a, b) => b.hi - a.hi);
+        for (const ev of topEvs) {
+          if (ev.type === 'tab') {
+            pushChamferedTab(pts, ev.hi, yShoulder, ev.lo, yShoulder, tabProtrusion, tabChamfer);
+          } else {
+            pts.push({ x: ev.hi, y: yShoulder });
+            pts.push({ x: ev.hi, y: yMid - c / 2 });
+            pts.push({ x: ev.lo, y: yMid - c / 2 });
+            pts.push({ x: ev.lo, y: yShoulder });
+          }
+        }
+        pts.push({ x: xL, y: yShoulder });
+
+        // Left end: end tab on first segment, Female T-Pocket on internal seam!
+        if (ix === 0) {
+          pushChamferedTab(pts, xL, endTabMidY + halfEndTab, xL, endTabMidY - halfEndTab, tabProtrusion, tabChamfer);
+        } else {
+          const revZ = vLocksZ.map(z => ribWebH - z);
+          appendTLockEdge(pts, xL, yShoulder, xL, yBot, revZ, false, ribLockSpec, tLockTol);
+        }
+
+        const segOuter = translatePrimitives(polygonToPrimitives(pts, reliefR), -cx, 0);
+        // Preserve structural Warren-truss triangular cutouts inside each sliced rib segment (clear of T-locks!)
+        const segRibCutouts = [];
+        if (cfg.enableRibTruss !== false && t >= 5) {
+          const tp = computeRibTrussParams(ribWebH, t, xR - xL);
+          const triYBot = yBot + tp.flangeH;
+          const triYTop = yShoulder - tp.flangeH;
+          const slotClear = halfSlotW + tp.slotPad;
+          const segStart = ix === 0
+            ? (xL + tp.endPad)
+            : (xL + ribLockSpec.totalD + tLockTol + Math.max(18, t * 2));
+          const segEnd = ix === n - 1
+            ? (xR - tp.endPad)
+            : (xR - Math.max(18, t * 2));
+          const segCrossSorted = [...crossPos]
+            .filter(cc => cc > segStart + 10 && cc < segEnd - 10)
+            .sort((a, b) => a - b);
+          const bays = [];
+          let curStart = segStart;
+          for (const cc of segCrossSorted) {
+            const bayEnd = cc - slotClear;
+            if (bayEnd > curStart + 56) bays.push([curStart, bayEnd]);
+            curStart = cc + slotClear;
+          }
+          if (segEnd > curStart + 56) bays.push([curStart, segEnd]);
+          for (const [bLo, bHi] of bays) {
+            const tris = buildWarrenTrussBayCutouts(bLo, bHi, triYBot, triYTop, t, tp);
+            for (const tr of tris) segRibCutouts.push(translatePrimitives(tr, -cx, 0));
+          }
+        }
+        const letter = sliceAlpha[ix] || String(ix + 1);
+        out.push({
+          id: `${groupRole}_${ix}`,
+          sliceGroup: groupRole,
+          sliceOffset: { x: cx, y: 0 },
+          codeName: `${codePrefix}${letter} ${labelSuffix}`,
+          width: Math.round((x1 - x0) + (ix < n - 1 ? ribLockSpec.totalD : 0)),
+          height: ribTotalH,
+          qty,
+          outer: segOuter,
+          cutouts: segRibCutouts,
+          holes: [],
+          engrave: [],
+        });
+      }
+      return out;
+    }
+
+    const longSkirtParts = buildSlicedSkirts(longSkirt, 'long', '2', 'LONG SKIRT', L, skirtSplitXs, longSkirtTabXs, shortRibXs, true);
+    const shortSkirtParts = buildSlicedSkirts(shortSkirt, 'short', '3', 'SHORT SKIRT', W, skirtSplitYs, shortSkirtTabYs, longRibYs, false);
+
+    const parts = [
+      ...topPartsList,
+      ...longSkirtParts,
+      ...shortSkirtParts,
     ];
 
     if (cfg.enableRibs && longRibYs.length > 0) {
-      parts.push(buildRibPart('long_rib', '4 LONG RIB', L, longRibYs.length, longRibTopTabXs, shortRibXs, true));
+      const fullLongRib = buildRibPart('long_rib', '4 LONG RIB', L, longRibYs.length, longRibTopTabXs, shortRibXs, true);
+      parts.push(...buildSlicedRibs(fullLongRib, 'long_rib', '4', 'LONG RIB', L, longRibYs.length, skirtSplitXs, longRibTopTabXs, shortRibXs, true));
     }
     if (cfg.enableRibs && shortRibXs.length > 0) {
-      parts.push(buildRibPart('short_rib', '5 SHORT RIB', W, shortRibXs.length, shortRibTopTabYs, longRibYs, false));
+      const fullShortRib = buildRibPart('short_rib', '5 SHORT RIB', W, shortRibXs.length, shortRibTopTabYs, longRibYs, false);
+      parts.push(...buildSlicedRibs(fullShortRib, 'short_rib', '5', 'SHORT RIB', W, shortRibXs.length, skirtSplitYs, shortRibTopTabYs, longRibYs, false));
     }
 
     // ========================================================================
@@ -2302,6 +3028,20 @@
         shortRibAuto: cfg.shortRibAuto !== false,
       },
       legPositions: { cornerLegX, cornerLegY, cornerSideWallX, legBoxBridgeY, midLegXs, legPlateZCenter, legBoxH },
+      slicing: {
+        isSliced: isTableSliced,
+        topNx: topSplitXs.length + 1,
+        topNy: topSplitYs.length + 1,
+        topTilesCount: topPartsList.length,
+        topSplitXs,
+        topSplitYs,
+        skirtSplitXs,
+        skirtSplitYs,
+        tLockSpec,
+        tLockTol,
+        sheetMaxLong: sheetEnv.longMax,
+        sheetMaxShort: sheetEnv.shortMax,
+      },
       parts,
       tableParts,
       accessories,

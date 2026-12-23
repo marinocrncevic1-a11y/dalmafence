@@ -704,89 +704,104 @@
 
       const expScale = Math.max(260, Math.min(600, H * 1.9));
 
-      // 1. Top Plate (world Y centered at baseY + H - t/2; local +Z faces UP)
-      const topPart = model.parts.find(p => p.id === 'top');
-      if (topPart) {
+      // 1. Top Plate (single OR T-lock modular sliced tiles; world Y = baseY + H - t/2; local (x,y) -> world (x, -y))
+      const topParts = model.parts.filter(p => p.id === 'top' || p.sliceGroup === 'top');
+      for (const topPart of topParts) {
+        const off = topPart.sliceOffset || { x: 0, y: 0 };
+        const expX = topParts.length > 1 ? (off.x / Math.max(1, L / 2)) * expScale * 0.42 : 0;
+        const expZ = topParts.length > 1 ? (-off.y / Math.max(1, W / 2)) * expScale * 0.42 : 0;
         addInstance(
           topPart,
           this.matSteelTop,
           -Math.PI / 2,
           0,
-          new THREE.Vector3(0, baseY + H - t / 2, 0),
-          new THREE.Vector3(0, expScale * 0.95, 0),
+          new THREE.Vector3(off.x, baseY + H - t / 2, -off.y),
+          new THREE.Vector3(expX, expScale * 0.95, expZ),
           1
         );
       }
 
-      // 2. Long Skirts (2 pcs at z = ±(W/2 - t/2))
-      const longPart = model.parts.find(p => p.id === 'long');
-      if (longPart) {
+      // 2. Long Skirts (2 pcs at z = ±(W/2 - t/2), single OR T-lock sliced along X)
+      const longParts = model.parts.filter(p => p.id === 'long' || p.sliceGroup === 'long');
+      for (const longPart of longParts) {
+        const off = longPart.sliceOffset || { x: 0, y: 0 };
+        const expX = longParts.length > 1 ? (off.x / Math.max(1, L / 2)) * expScale * 0.36 : 0;
         addInstance(
           longPart,
           this.matSteelSkirt,
           0, 0,
-          new THREE.Vector3(0, baseY + H / 2, W / 2 - t / 2),
-          new THREE.Vector3(0, 0, expScale * 0.85),
+          new THREE.Vector3(off.x, baseY + H / 2, W / 2 - t / 2),
+          new THREE.Vector3(expX, 0, expScale * 0.85),
           1
         );
         addInstance(
           longPart,
           this.matSteelSkirt,
           0, 0,
-          new THREE.Vector3(0, baseY + H / 2, -(W / 2 - t / 2)),
-          new THREE.Vector3(0, 0, -expScale * 0.85),
+          new THREE.Vector3(off.x, baseY + H / 2, -(W / 2 - t / 2)),
+          new THREE.Vector3(expX, 0, -expScale * 0.85),
           -1
         );
       }
 
-      // 3. Short Skirts (2 pcs at x = ±(L/2 - t/2), rotated Y=+90°)
-      const shortPart = model.parts.find(p => p.id === 'short');
-      if (shortPart) {
+      // 3. Short Skirts (2 pcs at x = ±(L/2 - t/2), rotated Y=+90° so local +x -> world -z!)
+      const shortParts = model.parts.filter(p => p.id === 'short' || p.sliceGroup === 'short');
+      for (const shortPart of shortParts) {
+        const off = shortPart.sliceOffset || { x: 0, y: 0 };
+        const expZ = shortParts.length > 1 ? (-off.x / Math.max(1, W / 2)) * expScale * 0.36 : 0;
         addInstance(
           shortPart,
           this.matSteelSkirt,
           0, Math.PI / 2,
-          new THREE.Vector3(L / 2 - t / 2, baseY + H / 2, 0),
-          new THREE.Vector3(expScale * 0.85, 0, 0),
+          new THREE.Vector3(L / 2 - t / 2, baseY + H / 2, -off.x),
+          new THREE.Vector3(expScale * 0.85, 0, expZ),
           1
         );
         addInstance(
           shortPart,
           this.matSteelSkirt,
           0, Math.PI / 2,
-          new THREE.Vector3(-(L / 2 - t / 2), baseY + H / 2, 0),
-          new THREE.Vector3(-expScale * 0.85, 0, 0),
+          new THREE.Vector3(-(L / 2 - t / 2), baseY + H / 2, -off.x),
+          new THREE.Vector3(-expScale * 0.85, 0, expZ),
           -1
         );
       }
 
-      // 4. Long Ribs (parallel to X, at world z = -ry)
-      const longRibPart = model.parts.find(p => p.id === 'long_rib');
-      if (longRibPart) {
+      // 4. Long Ribs (parallel to X, at world z = -ry, single OR T-lock sliced along X)
+      const longRibParts = model.parts.filter(p => p.id === 'long_rib' || p.sliceGroup === 'long_rib');
+      if (longRibParts.length > 0) {
         const ribCenterY = baseY + t + ribTotalH / 2;
-        for (const ry of longRibYs) {
-          addInstance(
-            longRibPart,
-            this.matSteelRib,
-            0, 0,
-            new THREE.Vector3(0, ribCenterY, -ry),
-            new THREE.Vector3(0, -expScale * 0.65, 0)
-          );
+        for (const longRibPart of longRibParts) {
+          const off = longRibPart.sliceOffset || { x: 0, y: 0 };
+          const expX = longRibParts.length > 1 ? (off.x / Math.max(1, L / 2)) * expScale * 0.30 : 0;
+          for (const ry of longRibYs) {
+            addInstance(
+              longRibPart,
+              this.matSteelRib,
+              0, 0,
+              new THREE.Vector3(off.x, ribCenterY, -ry),
+              new THREE.Vector3(expX, -expScale * 0.65, 0)
+            );
+          }
         }
       }
 
-      // 5. Short Ribs (parallel to Z, at world x = rx, rotated Y=+90°)
-      const shortRibPart = model.parts.find(p => p.id === 'short_rib');
-      if (shortRibPart) {
+      // 5. Short Ribs (parallel to Z, at world x = rx, rotated Y=+90° so local +x -> world -z!)
+      const shortRibParts = model.parts.filter(p => p.id === 'short_rib' || p.sliceGroup === 'short_rib');
+      if (shortRibParts.length > 0) {
         const ribCenterY = baseY + t + ribTotalH / 2;
-        for (const rx of shortRibXs) {
-          addInstance(
-            shortRibPart,
-            this.matSteelRib,
-            0, Math.PI / 2,
-            new THREE.Vector3(rx, ribCenterY, 0),
-            new THREE.Vector3(0, -expScale * 1.35, 0)
-          );
+        for (const shortRibPart of shortRibParts) {
+          const off = shortRibPart.sliceOffset || { x: 0, y: 0 };
+          const expZ = shortRibParts.length > 1 ? (-off.x / Math.max(1, W / 2)) * expScale * 0.30 : 0;
+          for (const rx of shortRibXs) {
+            addInstance(
+              shortRibPart,
+              this.matSteelRib,
+              0, Math.PI / 2,
+              new THREE.Vector3(rx, ribCenterY, -off.x),
+              new THREE.Vector3(0, -expScale * 1.35, expZ)
+            );
+          }
         }
       }
 

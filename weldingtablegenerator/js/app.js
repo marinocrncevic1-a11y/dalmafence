@@ -37,11 +37,11 @@
   }
 
   function partFriendlyName(partId) {
-    if (partId === 'top') return t('partTop');
-    if (partId === 'long') return t('partLong');
-    if (partId === 'short') return t('partShort');
-    if (partId === 'long_rib') return t('partLongRib');
-    if (partId === 'short_rib') return t('partShortRib');
+    if (partId === 'top' || String(partId).startsWith('top_')) return t('partTop');
+    if (partId === 'long_rib' || String(partId).startsWith('long_rib_')) return t('partLongRib');
+    if (partId === 'short_rib' || String(partId).startsWith('short_rib_')) return t('partShortRib');
+    if (partId === 'long' || String(partId).startsWith('long_')) return t('partLong');
+    if (partId === 'short' || String(partId).startsWith('short_')) return t('partShort');
     if (partId === 'leg_plate') return t('partLegPlate');
     if (partId === 'leg_box_side') return t('partLegBoxSide');
     if (partId === 'leg_box_bridge') return t('partLegBoxBridge');
@@ -535,6 +535,22 @@
       }
     }
 
+    // Live Auto-Slicing T-Lock status banner (shown whenever oversized table auto-slices into interlocking tiles)
+    const sliceBanner = $('autoSliceBanner');
+    if (sliceBanner) {
+      const sl = currentModel.slicing;
+      if (sl && sl.isSliced) {
+        const isEn = state.lang === 'en';
+        const d = currentModel.dims;
+        sliceBanner.style.display = 'block';
+        sliceBanner.textContent = isEn
+          ? `⚡ Auto T-Lock Slicing (${sl.topNx}×${sl.topNy} top tiles, clearance ${d.c} mm): split strictly between holes so every piece locks in X/Y and nests onto steel sheets.`
+          : `⚡ Auto T-lock podjela (${sl.topNx}×${sl.topNy} gornje ploče, zazor ${d.c} mm): podijeljeno između rupa tako da se dijelovi ukliknu bez pomaka u X/Y i stanu na limove.`;
+      } else {
+        sliceBanner.style.display = 'none';
+      }
+    }
+
     // Recalculate Live Client Quote, Leg Alignment Readout & Admin Profit KPIs
     updateDynamicReadouts();
     updateQuoteDisplay();
@@ -598,9 +614,9 @@
 
     const isEnLang = state.lang === 'en';
     if ($('skirtHolesBox')) {
-      const longP = currentModel.parts.find(p => p.id === 'long');
-      const shortP = currentModel.parts.find(p => p.id === 'short');
-      const skHoles = (longP ? longP.holes.length * longP.qty : 0) + (shortP ? shortP.holes.length * shortP.qty : 0);
+      const longPs = currentModel.parts.filter(p => p.id === 'long' || p.sliceGroup === 'long');
+      const shortPs = currentModel.parts.filter(p => p.id === 'short' || p.sliceGroup === 'short');
+      const skHoles = [...longPs, ...shortPs].reduce((acc, p) => acc + p.holes.length * p.qty, 0);
       $('skirtHolesBox').textContent = isEnLang
         ? `✓ ${skHoles} side holes added (Ø${currentModel.cfg.holeDiameter} / ${currentModel.cfg.pitch} mm pitch) — included in quote.`
         : `✓ Dodano ${skHoles} bočnih rupa (Ø${currentModel.cfg.holeDiameter} / korak ${currentModel.cfg.pitch} mm) — obračunato u ponudi.`;
@@ -825,11 +841,16 @@
     const accRowHtml = q.accessoriesCount > 0
       ? `<div><span>Alati za pričvršćivanje:</span><strong>${q.accessoriesCount} kom (${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)})</strong></div>`
       : '';
+    const sl = currentModel.slicing;
+    const sliceRowHtml = (sl && sl.isSliced)
+      ? `<div><span>Modularni T-lock spoj:</span><strong>${sl.topNx}×${sl.topNy} ploča (${sl.topTilesCount} dij., zazor ${d.c} mm)</strong></div>`
+      : '';
     $('mQuoteSpecs').innerHTML = `
       <div><span>Dimenzije:</span><strong>${d.L} × ${d.W} × ${d.H} mm</strong></div>
       <div><span>Radna visina / lim:</span><strong>${d.enableLegs ? d.tableWorkHeight + ' mm' : d.H + ' mm'} / ${d.t} mm</strong></div>
       <div><span>Sustav rupa:</span><strong>${currentModel.cfg.fixturePreset} (Ø${currentModel.cfg.holeDiameter}/${currentModel.cfg.pitch}mm)</strong></div>
       <div><span>Izvedba:</span><strong>${buildLabel}</strong></div>
+      ${sliceRowHtml}
       <div><span>Noge i oslonac:</span><strong>${footLabel}</strong></div>
       ${accRowHtml}
       <div><span>Ukupna masa:</span><strong>${q.netWeightKg.toFixed(1)} kg</strong></div>
@@ -972,7 +993,7 @@
     const uLbl = I18N.unitLabel(u);
     $('ttName').textContent = part.isAccessory
       ? `${part.codeName} (${state.lang === 'en' ? part.accessoryNameEn : part.accessoryNameHr})`
-      : partFriendlyName(part.id);
+      : (part.sliceGroup && part.id !== part.sliceGroup ? `${partFriendlyName(part.id)} (${part.codeName})` : partFriendlyName(part.id));
     $('ttDims').textContent = `${I18N.fmtDim(part.width, u)} × ${I18N.fmtDim(part.height, u)} ${uLbl}`;
     $('ttWeight').textContent = I18N.fmtWeight(part.unitWeightKg, u);
     $('ttHoles').textContent = `${part.holes.length} ${t('pcs')}`;
