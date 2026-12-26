@@ -110,8 +110,8 @@
       kind: '3d',
       nameHr: 'Mali 3D Podesivi Kutnik 150×150×50 (Kutomjer)',
       nameEn: 'Compact 3D Adjustable Square 150×150×50',
-      funcHr: 'Kompaktni 7-dijelni podesivi kutnik 150×150×50 mm (krila 50 mm, 0 savijanja): točan raspon 45°–180° s tvrdim stopovima, ojačana lučna longo rupa (14 mm mesa) + 50 mm C2C prorezi.',
-      funcEn: 'Compact 7-part 150×150×50 mm zero-bend adjustable square (50 mm wings): exact 45°–180° hard mechanical stops, reinforced curved arc-slot + exact 50 mm C2C hole-to-hole slots.',
+      funcHr: 'Kompaktni 7-dijelni podesivi kutnik 150×150×50 mm (krila 50 mm, 0 savijanja): točan raspon 45°–180° s tvrdim stopovima, lučna longo rupa na r=50 mm (uvijek na rupi stola) + gravura kuteva na disku + 50 mm C2C prorezi.',
+      funcEn: 'Compact 7-part 150×150×50 mm zero-bend adjustable square (50 mm wings): exact 45°–180° hard stops, r=50 mm curved arc-slot aligned to table hole + laser-engraved angle dial + 50 mm C2C slots.',
       subPartsCount: 7,
       dimsLabel: (d) => `150 × 150 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
     },
@@ -122,8 +122,8 @@
       kind: '3d',
       nameHr: 'Veliki 3D Podesivi Kutnik 200×200×50 (Kutomjer)',
       nameEn: 'Large 3D Adjustable Square 200×200×50',
-      funcHr: '7-dijelni mehanizam okruglih mjera 200×200×50 mm (krila 50 mm, 0 savijanja): točan raspon 45°–180° s tvrdim stopovima, ojačana lučna longo rupa (14 mm mesa) + 100 mm C2C prorezi.',
-      funcEn: '7-part round-size 200×200×50 mm zero-bend adjustable square (50 mm wings): exact 45°–180° hard mechanical stops, reinforced curved arc-slot + exact 100 mm C2C hole-to-hole slots.',
+      funcHr: '7-dijelni mehanizam okruglih mjera 200×200×50 mm (krila 50 mm, 0 savijanja): točan raspon 45°–180° s tvrdim stopovima, lučna longo rupa na r=50 mm (uvijek na rupi stola) + gravura kuteva na disku + 100 mm C2C prorezi.',
+      funcEn: '7-part round-size 200×200×50 mm zero-bend adjustable square (50 mm wings): exact 45°–180° hard stops, r=50 mm curved arc-slot aligned to table hole + laser-engraved angle dial + 100 mm C2C slots.',
       subPartsCount: 7,
       dimsLabel: (d) => `200 × 200 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
     },
@@ -784,8 +784,9 @@
       // ======================================================================
       // T8 (150×150×50) & T9 (200×200×50): 3D ADJUSTABLE ANGLE SQUARES (7-Part Zero-Bend!)
       //   Exact 45.0°–180.0° flush radial mechanical hard stops (cannot exceed 180°!)
-      //   + 14 mm reinforced steel margin at C-ring arc-slot end
-      //   + Flush lock disc (rDisc <= armYTop -> zero protrusion even at 180°!)
+      //   + Curved longo arc-slot at EXACT r = 50.0 mm (table hole (0,-50) ALWAYS dead-center!)
+      //   + Pure round Ø52 central dial with laser-engraved 45·90·135·180 scale + 5° ticks
+      //     aligned directly to Wing B's left radial edge (90° right on Wing B's left edge!)
       //   + 50 mm wide wings + exact hole-to-hole 50/100 mm C2C longo slots!
       // ======================================================================
       const isSmallAdj = toolId === 'adj_angle_150';
@@ -797,9 +798,9 @@
       const armW = p.w50Single;                // Exact 50 mm wide wings!
       const rIn = Math.max(20, Math.ceil(holeDia / 2 + 12));
       const rInHole = rIn + Math.max(0.2, c);
-      const rOut = Math.max(60, Math.ceil(rInHole + slotW + 23));
-      const rRingMid = (rInHole + rOut) / 2;
-      const rDisc = Math.min(rIn + 6, Math.floor(rRingMid - slotW / 2 - 1.5));
+      const rRingMid = 50.0;                   // Exact 50 mm table pitch -> table hole (0,-50) dead-center!
+      const rOut = Math.max(70, Math.ceil(rRingMid + slotW / 2 + 12));
+      const rDisc = Math.min(rIn + 6, Math.floor(rRingMid - slotW / 2 - 2.0));
       const armYTop = Math.max(rDisc, Math.ceil(slotW / 2 + t + 5));
       const armYBot = armYTop - armW;
       const armXLeft = -armYTop;
@@ -812,8 +813,8 @@
       const thA = Math.atan2(armYTop, -wallJoin);   // 157.5°
       const thB = Math.atan2(wallJoin, armXLeft);   // 112.5°
       const yOutB = Math.sqrt(Math.max(100, rOut * rOut - armXRight * armXRight));
-      const aBRight = Math.atan2(yOutB, armXRight); // ~66.4°
-      const aRingEndPos = aBRight - Math.PI / 2 + Math.PI * 2; // ~336.4° -> exact 90.0° CW travel = 180.0° stop!
+      const aBRight = Math.atan2(yOutB, armXRight); // ~70.0°
+      const aRingEndPos = aBRight - Math.PI / 2 + Math.PI * 2; // ~340.0° -> exact 90.0° CW travel = 180.0° stop!
 
       const xOutBot = -Math.sqrt(Math.max(100, rOut * rOut - armYBot * armYBot));
       let aOutBot = Math.atan2(armYBot, xOutBot);
@@ -837,12 +838,13 @@
       pushOpenNotchedLinePrims(wingABaseOuter, -wallJoin, armYTop, -armReach, armYTop, [...wingATabXs].reverse().map(tx => ({ lo: -wallJoin - tx - hTabNotch, hi: -wallJoin - tx + hTabNotch })), notchD);
       pushOpenNotchedLinePrims(wingABaseOuter, -armReach, armYTop, -armReach, armYBot, [{ lo: armYTop - hCapNotch, hi: armYTop + hCapNotch }], notchD);
 
-      // Exact HOLE-TO-HOLE base longo slot aligned to pivot (0,0) + reinforced curved arc-slot (>= 14 mm solid steel at 180° stop!)
+      // Exact HOLE-TO-HOLE base longo slot + r=50.0 mm curved arc-slot (table hole (0,-50) dead-center, >=12-13 mm solid steel at both ends!)
       const wingSlotC2C = isSmallAdj ? 50 : (holeDia <= 22 ? 100 : 50);
       const wingSlotCtr = isSmallAdj ? (holeDia <= 22 ? 75 : 95) : (holeDia <= 22 ? 100 : 125);
       const capAng = Math.atan2(slotW / 2, rRingMid);
-      const arcSlotStart = aOutBot + capAng + (8 / rRingMid);
-      const arcSlotEnd = aRingEndPos - capAng - (14 / rRingMid);
+      const aStraightBot = Math.PI + Math.asin(Math.min(0.85, (slotW / 2) / rRingMid));
+      const arcSlotStart = Math.max(aOutBot + capAng + (4 / rRingMid), aStraightBot + capAng + (12 / rRingMid));
+      const arcSlotEnd = aRingEndPos - capAng - (13 / rRingMid);
       const wingACutouts = [
         buildPillSlotPrimitives(-wingSlotCtr, 0, wingSlotC2C + slotW, slotW),
       ];
@@ -894,11 +896,47 @@
       cbPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 }, { x: -armW / 2, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZLo - c / 2 }, { x: -armW / 2, y: cornerZLo - c / 2 });
       subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
+      // Pure round central Protractor Dial (NO square tab!) with laser-engraved 45·90·135·180 scale + 5° ticks
+      // aligned directly to Wing B's left radial edge (thB = 112.5° -> 90° sits right on Wing B's left edge!)
       const discOuter = [
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: 0, endAngle: Math.PI, ccw: true },
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: Math.PI, endAngle: Math.PI * 2, ccw: true },
       ];
-      subParts.push({ subId: `${idPref}_disc`, codeName: `${codePref} LOCK DISC`, width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
+      const discEngrave = [];
+      const sf = global.WTG && global.WTG.StrokeFont;
+      const majorDegs = { 45: true, 90: true, 135: true, 180: true };
+      const dialZeroDeg = (thB * 180) / Math.PI + 90; // 202.5° exact -> at alpha=90°, tick lands at thB (112.5°)!
+      const digitH = Math.max(3.6, Math.min(4.6, (rDisc - holeDia / 2) * 0.24));
+      const rTxt = holeDia / 2 + (rDisc - 4.0 - holeDia / 2) * 0.56;
+      for (let deg = 45; deg <= 180; deg += 5) {
+        const aRad = ((dialZeroDeg - deg) * Math.PI) / 180;
+        const isMajor = !!majorDegs[deg];
+        const is15 = deg % 15 === 0;
+        const rTOut = rDisc - 0.5;
+        const rTIn = isMajor ? (rDisc - 4.0) : (is15 ? (rDisc - 3.0) : (rDisc - 1.9));
+        discEngrave.push({
+          x1: rTIn * Math.cos(aRad), y1: rTIn * Math.sin(aRad),
+          x2: rTOut * Math.cos(aRad), y2: rTOut * Math.sin(aRad),
+        });
+        if (isMajor && sf) {
+          const str = String(deg);
+          const tw = sf.measureTextWidth(str, digitH);
+          const rawSegs = sf.textToSegments(str, -tw / 2, -digitH / 2, digitH);
+          const rot = aRad - Math.PI / 2;
+          const cr = Math.cos(rot), sr = Math.sin(rot);
+          const tx = rTxt * Math.cos(aRad), ty = rTxt * Math.sin(aRad);
+          for (let si = 0; si < rawSegs.length; si++) {
+            const s = rawSegs[si];
+            discEngrave.push({
+              x1: tx + s.x1 * cr - s.y1 * sr,
+              y1: ty + s.x1 * sr + s.y1 * cr,
+              x2: tx + s.x2 * cr - s.y2 * sr,
+              y2: ty + s.x2 * sr + s.y2 * cr,
+            });
+          }
+        }
+      }
+      subParts.push({ subId: `${idPref}_disc`, codeName: `${codePref} DIAL DISC`, width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: discEngrave });
 
       const sx = isSmallAdj ? 36 : 48, sy = isSmallAdj ? -36 : -48;
       anchorHole = [sx, sy];
@@ -1078,10 +1116,17 @@
       const spWeightKg = netArea * t * STEEL_DENSITY_KG_PER_MM3;
       const spCutMm = outerPerim + cutoutPerim + holePerim;
 
+      let spEngraveMm = 0;
+      if (sp.engrave && sp.engrave.length > 0) {
+        for (let ei = 0; ei < sp.engrave.length; ei++) {
+          const eg = sp.engrave[ei];
+          spEngraveMm += Math.hypot(eg.x2 - eg.x1, eg.y2 - eg.y1);
+        }
+      }
       sp.netAreaMm2 = netArea;
       sp.unitWeightKg = spWeightKg;
       sp.unitCutLengthMm = spCutMm;
-      sp.unitEngraveMm = 0;
+      sp.unitEngraveMm = spEngraveMm;
 
       unitWeightKg += spWeightKg * sp.perToolQty;
       unitCutLengthMm += spCutMm * sp.perToolQty;
@@ -1171,7 +1216,7 @@
             unitWeightKg: sp.unitWeightKg,
             totalWeightKg: sp.unitWeightKg * spQty,
             unitCutLengthMm: sp.unitCutLengthMm,
-            unitEngraveMm: 0,
+            unitEngraveMm: sp.unitEngraveMm || 0,
           });
         }
 

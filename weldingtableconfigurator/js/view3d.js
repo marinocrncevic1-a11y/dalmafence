@@ -274,6 +274,7 @@
       this.edgeMat = new THREE.LineBasicMaterial({ color: 0x0d1413, transparent: true, opacity: 0.44 });
       this.edgeHighlightMat = new THREE.LineBasicMaterial({ color: 0xe2cca0, transparent: true, opacity: 0.90 });
       this.engraveMat = new THREE.LineBasicMaterial({ color: 0xd6bc86, transparent: true, opacity: 0.85 });
+      this.accEngraveMat = new THREE.LineBasicMaterial({ color: 0x1a1408, transparent: true, opacity: 0.94 });
 
       this.setTheme(true);
     }
@@ -378,7 +379,7 @@
       const sharedMats = [
         this.matSteelTop, this.matSteelSkirt, this.matSteelRib, this.matTube,
         this.matDarkMetal, this.matChrome, this.matRubber, this.matWheel,
-        this.matBrake, this.matAccessory, this.matHighlight, this.edgeMat, this.edgeHighlightMat, this.engraveMat,
+        this.matBrake, this.matAccessory, this.matHighlight, this.edgeMat, this.edgeHighlightMat, this.engraveMat, this.accEngraveMat,
       ];
       while (group.children.length > 0) {
         const obj = group.children[0];
@@ -692,7 +693,7 @@
           }
           const engGeo = new THREE.BufferGeometry();
           engGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
-          const engLines = new THREE.LineSegments(engGeo, this.engraveMat);
+          const engLines = new THREE.LineSegments(engGeo, part.isAccessory ? this.accEngraveMat : this.engraveMat);
           mesh.add(engLines);
         }
 
