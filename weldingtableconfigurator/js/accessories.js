@@ -152,8 +152,20 @@
       dimsLabel: (d) => `200 × 200 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
     },
     {
-      id: 'u_rack_stop_100',
+      id: 'u_rack_stop_50',
       code: 'T12',
+      tier: 'innovative',
+      kind: '3d',
+      nameHr: 'Mini 3D Zupčasti U-Graničnik 50×50×50 (0–5 cm, korak 5 mm)',
+      nameEn: 'Mini 3D V-Tooth Indexing U-Stop 50×50×50 (0–5 cm, 5 mm Step)',
+      funcHr: 'Ultra-kompaktni 5-dijelni laserski sustav bez savijanja: ravna U-ploča 150×100 mm (krak 5 cm, 4 fiksne rupe na 10×5 cm, položeni 5 mm V-zupci + gravura 0–4 cm) + 4-dijelni V-graničnik 50×50×50 i zajednički rez (0 mm).',
+      funcEn: 'Ultra-compact 5-part zero-bend laser indexing stop: flat 150×100 mm U-plate (5 cm arms, 4 fixed holes on 10×5 cm grid, in-plane 5 mm V-teeth + 0–4 cm scale) + 4-part 50×50×50 V-stop with 0 mm common-line nesting.',
+      subPartsCount: 5,
+      dimsLabel: (d) => `${d.u50.width} × ${d.u50.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
+    },
+    {
+      id: 'u_rack_stop_100',
+      code: 'T13',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Mali 3D Zupčasti U-Graničnik 100×100×50 (korak 5 mm)',
@@ -165,7 +177,7 @@
     },
     {
       id: 'u_rack_stop_150',
-      code: 'T13',
+      code: 'T14',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Veliki 3D Zupčasti U-Graničnik 150×150×50 (korak 5 mm)',
@@ -177,7 +189,7 @@
     },
     {
       id: 'hybrid_angle_150',
-      code: 'T14',
+      code: 'T15',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Mali Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 150×150×50 (korak 5 mm)',
@@ -189,7 +201,7 @@
     },
     {
       id: 'hybrid_angle_3d',
-      code: 'T15',
+      code: 'T16',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Veliki Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 200×200×50 (korak 5 mm)',
@@ -201,7 +213,7 @@
     },
     {
       id: 'vice_side_mount',
-      code: 'T16',
+      code: 'T17',
       tier: 'vice',
       kind: '3d',
       mountOnSideSkirt: true,
@@ -235,6 +247,7 @@
         mutant_sq_100: 2,
         box_sq_100: 2,
         adj_angle_150: 1,
+        u_rack_stop_50: 1,
         u_rack_stop_100: 1,
         hybrid_angle_150: 1,
       },
@@ -255,6 +268,7 @@
         box_sq_160: 2,
         adj_angle_150: 1,
         adj_angle_3d: 1,
+        u_rack_stop_50: 1,
         u_rack_stop_100: 1,
         u_rack_stop_150: 1,
         hybrid_angle_150: 1,
@@ -277,6 +291,7 @@
         box_sq_160: 2,
         adj_angle_150: 1,
         adj_angle_3d: 1,
+        u_rack_stop_50: 1,
         u_rack_stop_100: 1,
         u_rack_stop_150: 1,
         hybrid_angle_150: 1,
@@ -330,9 +345,11 @@
     const tabProtrusion = Math.round(Math.max(t * 0.55, t - tabRecess) * 10) / 10;
     const tabChamfer = Math.round(Math.max(0.6, Math.min(3.5, t * 0.20, tabProtrusion * 0.42)) * 10) / 10;
     const wall3DH = Math.max(50, Math.ceil((t + slotW + 12) / 5) * 5);
-    const computeURack = (isSmallU) => {
+    const computeURack = (sizeMode) => {
+      const isMini = sizeMode === '50';
+      const isSmall = sizeMode === '100';
       const notchD = t + c * 0.5;
-      // Centered V-stop slot (x=0, ±slotW/2) must clear BOTH right wall weld notches (notchD) AND left V-teeth
+      // Centered V-stop slot/hole (x=0, ±slotW/2) must clear BOTH right wall weld notches (notchD) AND left V-teeth
       const minHalfC = Math.ceil(slotW / 2 + notchD + uStopClearance + 5.5);
       const wChan = Math.max(w50Single, minHalfC * 2);
       const halfC = wChan / 2;
@@ -340,21 +357,27 @@
       const minHoleX = halfC + holeDia / 2 + 12;
       const holeX = Math.max(pitch, Math.ceil(minHoleX / pitch) * pitch);
       const xOut = holeX + Math.max(25, Math.ceil(holeDia / 2 + 12));
-      const botBar = isSmallU ? 50 : 25; // Exact round U-plate heights: T12 = 150×150 mm (100+50), T13 = 150×175 mm (150+25)!
-      const baseArm = isSmallU ? 100 : 150;
-      const targetC2C = isSmallU ? (pitch <= 50 ? 50 : 0) : 100;
-      const neededArm = targetC2C > 0
-        ? Math.ceil((targetC2C + slotW + 2 * t + 8) / 10) * 10
-        : Math.ceil((slotW + 2 * t + 28) / 10) * 10;
+      // Exact round U-plate heights: Mini T12 = 150×100 (50+50), Small T13 = 150×150 (100+50), Large T14 = 150×175 (150+25)!
+      const botBar = (isMini || isSmall) ? 50 : 25;
+      const baseArm = isMini ? 50 : (isSmall ? 100 : 150);
+      const targetC2C = isMini ? 0 : (isSmall ? (pitch <= 50 ? 50 : 0) : 100);
+      const neededArm = isMini
+        ? Math.ceil((holeDia + 2 * t + 10) / 10) * 10
+        : (targetC2C > 0
+          ? Math.ceil((targetC2C + slotW + 2 * t + 8) / 10) * 10
+          : Math.ceil((slotW + 2 * t + 28) / 10) * 10);
       const armLen = Math.max(baseArm, neededArm);
-      const holeRowYs = isSmallU
-        ? (pitch > 50 ? [armLen / 2] : [armLen / 2 - 75, armLen / 2 - 25, armLen / 2 + 25])
-        : [armLen / 2 - 50, armLen / 2 + 50];
-      return { wChan, halfC, holeX, xOut, botBar, armLen, holeRowYs, targetC2C, width: xOut * 2, height: armLen + botBar };
+      const holeRowYs = isMini
+        ? (pitch > 50 ? [armLen / 2] : [armLen / 2 - 50, armLen / 2])
+        : (isSmall
+          ? (pitch > 50 ? [armLen / 2] : [armLen / 2 - 75, armLen / 2 - 25, armLen / 2 + 25])
+          : [armLen / 2 - 50, armLen / 2 + 50]);
+      return { wChan, halfC, holeX, xOut, botBar, armLen, holeRowYs, targetC2C, isMini, width: xOut * 2, height: armLen + botBar };
     };
-    const u100 = computeURack(true);
-    const u150 = computeURack(false);
-    return { t, c, uStopClearance, reliefR, holeDia, pitch, edgeMargin, skirtH, slotW, w50Single, w50Dual, v50Size, tabRecess, tabProtrusion, tabChamfer, wall3DH, u100, u150 };
+    const u50 = computeURack('50');
+    const u100 = computeURack('100');
+    const u150 = computeURack('150');
+    return { t, c, uStopClearance, reliefR, holeDia, pitch, edgeMargin, skirtH, slotW, w50Single, w50Dual, v50Size, tabRecess, tabProtrusion, tabChamfer, wall3DH, u50, u100, u150 };
   }
 
   function pushAccChamferedTab(pts, ax, ay, bx, by, depth, chamfer) {
@@ -1099,20 +1122,16 @@
       assembly3D.push({ subId: `${idPref}_b_wall`, orient: 'wallYZ', pos: [sx + armXLeft + t / 2, sy + wallBMidY, H / 2], explode: [-10,  24, 38] });
       assembly3D.push({ subId: `${idPref}_b_cap`,  orient: 'wallXZ', pos: [sx + wingBCapMidX, sy + armReach - t / 2, H / 2], explode: [ 10,  42, 38] });
       assembly3D.push({ subId: `${idPref}_disc`,   orient: 'flat',   pos: [sx, sy, t * 1.52],                             explode: [  0,   0, 62] });
-    } else if (toolId === 'u_rack_stop_100' || toolId === 'u_rack_stop_150') {
+    } else if (toolId === 'u_rack_stop_50' || toolId === 'u_rack_stop_100' || toolId === 'u_rack_stop_150') {
       // ======================================================================
-      // T12 (100×100×50) & T13 (150×150×50): 3D V-TOOTH INDEXING U-STOPS (5-Part Zero-Bend, 5 mm Steps!)
-      //   - 1× Flat U-Plate (10 cm / 15 cm inner arms, 4 fixed holes on exact 10×5 / 10×10 cm grid,
-      //     smooth right guide rail + 20 / 30 in-plane 5 mm V-teeth on open left side +
-      //     laser-engraved 0..10 / 0..15 cm ruler scale every 5 mm!)
-      //   - 4-Part V-Toothed L-Stop (50×100×50 or 50×150×50 mm) built with identical Dalmafence
-      //     chamfered recessed tabs & open perimeter edge notches (base + right slotted
-      //     wall + 2 triangular end gussets!)
+      // T12 (50×50×50, 0-5 cm), T13 (100×100×50, 0-10 cm), T14 (150×150×50, 0-15 cm):
+      //   3D V-TOOTH INDEXING U-STOPS (5-Part Zero-Bend, 5 mm Steps, 0 mm Common-Line Nesting!)
       // ======================================================================
+      const isMiniU = toolId === 'u_rack_stop_50';
       const isSmallU = toolId === 'u_rack_stop_100';
-      const uDims = isSmallU ? p.u100 : p.u150;
-      const idPref = isSmallU ? 'acc_t12s' : 'acc_t12';
-      const codePref = isSmallU ? 'T12' : 'T13';
+      const uDims = isMiniU ? p.u50 : (isSmallU ? p.u100 : p.u150);
+      const idPref = isMiniU ? 'acc_t12m' : (isSmallU ? 'acc_t12s' : 'acc_t12');
+      const codePref = isMiniU ? 'T12' : (isSmallU ? 'T13' : 'T14');
       const armLen = uDims.armLen;
       const botBar = uDims.botBar;
       const wallH = p.wall3DH;
@@ -1169,34 +1188,36 @@
       }
       subParts.push({ subId: `${idPref}_uplate`, codeName: `${codePref} U-PLATE ${armLen}`, width: xOut * 2, height: armLen + botBar, perToolQty: 1, areaFactor: 0.72, outer: polygonToPrimitives(uPts, 0), cutouts: [], holes: uHoles, engrave: uEngrave });
 
-      // 2) V-Toothed T1 Base Plate (wChan × armLen, same chamfered tab-and-slot joints as T1/T2!)
+      // 2) V-Toothed Base Plate (wChan × armLen, same chamfered tab-and-slot joints as T1/T2!)
       const xR = halfC - vClear;
       const xLPeak = -halfC + vClear;
       const xLVal = -halfC + vDepth + vClear;
-      const tabW = isSmallU ? 16 : 20, hNotch = (tabW + c) / 2;
+      const clearSpan = armLen - 2 * t;
+      const tabW = isMiniU ? Math.min(18, Math.max(12, Math.floor(clearSpan - 8))) : (isSmallU ? 16 : 20);
+      const hNotch = (tabW + c) / 2;
       const gTabW = 14, hgNotch = (gTabW + c) / 2;
       const tOff = isSmallU
         ? Math.min(24, Math.max(14, Math.floor(armLen / 2 - t - tabW / 2 - 4)))
         : Math.min(39, Math.max(20, Math.floor(armLen / 2 - t - tabW / 2 - 4)));
-      const tabYs = [armLen / 2 - tOff, armLen / 2 + tOff];
+      const tabYs = isMiniU ? [armLen / 2] : [armLen / 2 - tOff, armLen / 2 + tOff];
       const gTabX = Math.min(xR - t - 8, 2);
 
       const t1BasePts = [];
       appendOpenNotchedEdgePts(t1BasePts, xLVal, 0, xR, 0, [{ lo: (gTabX - xLVal) - hgNotch, hi: (gTabX - xLVal) + hgNotch }], notchD);
       appendOpenNotchedEdgePts(t1BasePts, xR, 0, xR, armLen, tabYs.map(ty => ({ lo: ty - hNotch, hi: ty + hNotch })), notchD);
       appendOpenNotchedEdgePts(t1BasePts, xR, armLen, xLPeak, armLen, [{ lo: (xR - gTabX) - hgNotch, hi: (xR - gTabX) + hgNotch }], notchD);
-      // Open top (armLen..armLen-5): straight flat at xLPeak (flush 0.10 mm seam with U-plate's open throat!)
+      // Open top (armLen..armLen-5): straight flat at xLPeak (flush 0.00 mm seam with U-plate's open throat!)
       // Middle (armLen-5..2.5): full 90° V-teeth meshing 1:1 with U-plate
-      // Closed bottom (2.5..0): straight flat at xLVal (flush 0.10 mm seam with U-plate's closed bottom!)
+      // Closed bottom (2.5..0): straight flat at xLVal (flush 0.00 mm seam with U-plate's closed bottom!)
       for (let y = armLen - vPitch; y >= vPitch - 0.1; y -= vPitch) {
         t1BasePts.push({ x: xLPeak, y }, { x: xLVal, y: y - vPitch / 2 });
       }
       const targetC2C = uDims.targetC2C;
-      const clearSpan = armLen - 2 * t;
       const desiredSlotLen = targetC2C > 0 ? (targetC2C + slotW) : Math.min(50 + slotW, clearSpan - 8);
       const slotTotalLen = (desiredSlotLen <= clearSpan - 8) ? desiredSlotLen : Math.max(slotW + 8, clearSpan - 8);
-      const t1BaseCutouts = [buildVertPillSlotPrimitives(0, armLen / 2, slotW, slotTotalLen)];
-      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, nestInsideHostId: `${idPref}_uplate`, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: [], engrave: [] });
+      const t1BaseCutouts = isMiniU ? [] : [buildVertPillSlotPrimitives(0, armLen / 2, slotW, slotTotalLen)];
+      const t1BaseHoles = isMiniU ? [{ x: 0, y: armLen / 2, d: holeDia, kind: 'fixture' }] : [];
+      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, nestInsideHostId: `${idPref}_uplate`, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: t1BaseHoles, engrave: [] });
 
       // 3) Right Vertical Working Wall (armLen × 50 mm, wallYZ at x = xR - t/2, chamfered tabs into Base & both Gussets!)
       const yBody = -wallH / 2 + t;
@@ -1211,8 +1232,9 @@
       pushAccChamferedTab(wPts, armLen / 2 - t, cZLo, armLen / 2 - t, cZHi, p.tabProtrusion, p.tabChamfer);
       wPts.push({ x: armLen / 2 - t, y: wallH / 2 }, { x: -armLen / 2 + t, y: wallH / 2 });
       pushAccChamferedTab(wPts, -armLen / 2 + t, cZHi, -armLen / 2 + t, cZLo, p.tabProtrusion, p.tabChamfer);
-      const wallCutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, slotTotalLen, slotW)] : [];
-      subParts.push({ subId: `${idPref}_wall`, codeName: `${codePref} V-STOP WALL`, width: armLen, height: wallH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: [], engrave: [] });
+      const wallCutouts = (!isMiniU && wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, slotTotalLen, slotW)] : [];
+      const wallHoles = (isMiniU && wallH - t - holeDia >= 8 && clearSpan - holeDia >= 8) ? [{ x: 0, y: wallSlotY, d: holeDia, kind: 'fixture' }] : [];
+      subParts.push({ subId: `${idPref}_wall`, codeName: `${codePref} V-STOP WALL`, width: armLen, height: wallH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: wallHoles, engrave: [] });
 
       // 4) 2× Triangular End Gussets ("poveznice", wallXZ at y = t/2 & y = armLen - t/2, tabbed to Base & notched for Wall!)
       const gLeftX = Math.max(-halfC + vDepth + 6, gTabX - 14);
@@ -1243,7 +1265,7 @@
       // ======================================================================
       const isSmallHyb = toolId === 'hybrid_angle_150';
       const idPref = isSmallHyb ? 'acc_t14s' : 'acc_t14';
-      const codePref = isSmallHyb ? 'T14' : 'T15';
+      const codePref = isSmallHyb ? 'T15' : 'T16';
       const H = p.wall3DH;
       const notchD = t + c * 0.5;
       const armReach = isSmallHyb ? 150 : 200;
