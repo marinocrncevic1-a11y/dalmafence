@@ -1151,8 +1151,10 @@
       appendOpenNotchedEdgePts(t1BasePts, xLVal, 0, xR, 0, [{ lo: (gTabX - xLVal) - hgNotch, hi: (gTabX - xLVal) + hgNotch }], notchD);
       appendOpenNotchedEdgePts(t1BasePts, xR, 0, xR, armLen, tabYs.map(ty => ({ lo: ty - hNotch, hi: ty + hNotch })), notchD);
       appendOpenNotchedEdgePts(t1BasePts, xR, armLen, xLVal, armLen, [{ lo: (xR - gTabX) - hgNotch, hi: (xR - gTabX) + hgNotch }], notchD);
-      for (let y = armLen; y > 0.1; y -= vPitch) {
-        t1BasePts.push({ x: xLPeak, y }, { x: xLVal, y: y - vPitch / 2 }, { x: xLPeak, y: y - vPitch });
+      // Straight flat ends on valley line xLVal (NO razor-thin half-tooth spikes at y = armLen or y = 0!)
+      t1BasePts.push({ x: xLVal, y: armLen - vPitch / 2 });
+      for (let y = armLen - vPitch; y >= vPitch - 0.1; y -= vPitch) {
+        t1BasePts.push({ x: xLPeak, y }, { x: xLVal, y: y - vPitch / 2 });
       }
       const targetC2C = uDims.targetC2C;
       const clearSpan = armLen - 2 * t;
