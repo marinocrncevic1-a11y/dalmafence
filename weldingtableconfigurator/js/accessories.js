@@ -16,7 +16,7 @@
   const STEEL_DENSITY_KG_PER_MM3 = 7.85e-6;
 
   // ==========================================================================
-  // 12-Tool Approved Zero-Bend Catalog (Small + Large Pairs, Exact 50/100 mm Standard + V50 + Side Vice)
+  // 13-Tool Approved Zero-Bend Catalog (Small + Large Pairs + T12 5mm V-Tooth U-Stop + T13 Side Vice)
   // ==========================================================================
   const CATALOG = [
     {
@@ -152,8 +152,20 @@
       dimsLabel: (d) => `200 × 200 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
     },
     {
-      id: 'vice_side_mount',
+      id: 'u_rack_stop_150',
       code: 'T12',
+      tier: 'innovative',
+      kind: '3d',
+      nameHr: '3D Zupčasti U-Graničnik 150×150×50 (korak 5 mm)',
+      nameEn: '3D V-Tooth Indexing U-Stop 150×150×50 (5 mm Step)',
+      funcHr: '5-dijelni laserski sustav bez savijanja i glodanja: ravna U-ploča (krak 15 cm, 4 fiksne rupe na 10×10 cm, 30 V-zuba na 5 mm u tlocrtu + laserska gravura 0–15 cm) + 4-dijelni V-graničnik 50×150×50 s 100 mm longo prorezima i 2 poveznice.',
+      funcEn: '5-part zero-bend laser-cut indexing stop: flat U-plate (15 cm arms, 4 fixed holes on 10×10 cm grid, 30 in-plane 5 mm V-teeth + laser-engraved 0–15 cm scale) + 4-part 50×150×50 V-stop with 100 mm C2C slots & 2 gussets.',
+      subPartsCount: 5,
+      dimsLabel: (d) => `150 × 172 × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
+    },
+    {
+      id: 'vice_side_mount',
+      code: 'T13',
       tier: 'vice',
       kind: '3d',
       mountOnSideSkirt: true,
@@ -205,6 +217,7 @@
         box_sq_160: 2,
         adj_angle_150: 1,
         adj_angle_3d: 1,
+        u_rack_stop_150: 1,
       },
     },
     master: {
@@ -223,6 +236,7 @@
         box_sq_160: 2,
         adj_angle_150: 1,
         adj_angle_3d: 1,
+        u_rack_stop_150: 1,
         vice_side_mount: 1,
       },
     },
@@ -996,6 +1010,125 @@
       assembly3D.push({ subId: `${idPref}_b_wall`, orient: 'wallYZ', pos: [sx + armXLeft + t / 2, sy + wallBMidY, H / 2], explode: [-10,  24, 38] });
       assembly3D.push({ subId: `${idPref}_b_cap`,  orient: 'wallXZ', pos: [sx + wingBCapMidX, sy + armReach - t / 2, H / 2], explode: [ 10,  42, 38] });
       assembly3D.push({ subId: `${idPref}_disc`,   orient: 'flat',   pos: [sx, sy, t * 1.52],                             explode: [  0,   0, 62] });
+    } else if (toolId === 'u_rack_stop_150') {
+      // ======================================================================
+      // T12: 3D V-TOOTH INDEXING U-STOP 150×150×50 mm (5-Part Zero-Bend, 5 mm Steps!)
+      //   - 1× Flat U-Plate (15 cm inner arms, 4 fixed holes on exact 10×10 cm table grid,
+      //     smooth right guide rail + 30 in-plane 5 mm V-teeth on open left side +
+      //     laser-engraved 0..15 cm ruler scale every 5 mm!)
+      //   - 4-Part V-Toothed L-Stop (50×150×50 mm) built with identical Dalmafence
+      //     chamfered recessed tabs & open perimeter edge notches (base + right slotted
+      //     wall + 2 triangular end gussets!)
+      // ======================================================================
+      const armLen = 150;     // Exact 15 cm U-arms AND 150 mm V-stop length!
+      const botBar = 22;
+      const wallH = p.wall3DH; // Exact 50 mm tall!
+      const wChan = p.w50Single; // Exact 50 mm for Ø16, t <= 12 mm!
+      const halfC = wChan / 2;
+      const holeX = (halfC + holeDia / 2 + 11 <= 50) ? 50 : 100; // Exact 50 mm grid (10×10 cm spacing on Ø16/Ø22!)
+      const xOut = holeX + Math.max(25, Math.ceil(holeDia / 2 + 12));
+      const vPitch = 5.0;
+      const vDepth = 2.5;
+      const vClear = Math.max(0.15, Math.min(0.25, c * 0.75));
+      const notchD = t + c * 0.5;
+      const yOff = -64; // Centers 172 mm tall assembly cleanly in 3D tabletop row!
+
+      // 1) Flat U-Plate (y in [-botBar .. armLen], x in [-xOut .. +xOut])
+      const uPts = [
+        { x: -xOut, y: -botBar }, { x: xOut, y: -botBar }, { x: xOut, y: armLen },
+        { x: halfC, y: armLen }, { x: halfC, y: 0 }, { x: -halfC, y: 0 },
+      ];
+      // 30 sharp 90° in-plane V-teeth along OPEN left arm (y = 0 -> 150 mm)
+      for (let y = 0; y < armLen - 0.1; y += vPitch) {
+        uPts.push({ x: -halfC, y }, { x: -halfC + vDepth, y: y + vPitch / 2 }, { x: -halfC, y: y + vPitch });
+      }
+      uPts.push({ x: -xOut, y: armLen });
+
+      const uHoles = [
+        { x: -holeX, y:  25, d: holeDia, kind: 'fixture' },
+        { x: -holeX, y: 125, d: holeDia, kind: 'fixture' },
+        { x:  holeX, y:  25, d: holeDia, kind: 'fixture' },
+        { x:  holeX, y: 125, d: holeDia, kind: 'fixture' },
+      ];
+
+      // Laser-engraved ruler scale on OPEN left arm: 0, 1, 2, ... 15 cm with 5 mm ticks!
+      const uEngrave = [];
+      const sf = global.WTG && global.WTG.StrokeFont;
+      const digH = 3.6;
+      for (let s = 0; s <= 30; s++) {
+        const yt = s * vPitch;
+        const isWhole = s % 2 === 0;
+        const x0 = -halfC - 0.5;
+        const x1 = -halfC - (isWhole ? 4.8 : 2.8);
+        uEngrave.push({ x1: x0, y1: yt, x2: x1, y2: yt });
+        if (isWhole && sf) {
+          const str = String(s / 2);
+          const tw = sf.measureTextWidth(str, digH);
+          const segs = sf.textToSegments(str, -halfC - 6.2 - tw, yt - digH / 2, digH);
+          for (let si = 0; si < segs.length; si++) uEngrave.push(segs[si]);
+        }
+      }
+      subParts.push({ subId: 'acc_t12_uplate', codeName: 'T12 U-PLATE 150', width: xOut * 2, height: armLen + botBar, perToolQty: 1, areaFactor: 0.72, outer: polygonToPrimitives(uPts, 0), cutouts: [], holes: uHoles, engrave: uEngrave });
+
+      // 2) V-Toothed T1 Base Plate (wChan × 150 mm, same chamfered tab-and-slot joints as T1/T2!)
+      const xR = halfC - vClear;
+      const xLPeak = -halfC + vClear;
+      const xLVal = -halfC + vDepth + vClear;
+      const tabW = 20, hNotch = (tabW + c) / 2;
+      const gTabW = 14, hgNotch = (gTabW + c) / 2;
+      const tabYs = [36, 114];
+      const gTabX = Math.min(xR - t - 8, 2);
+
+      const t1BasePts = [];
+      // Bottom edge (left -> right) with open notch for Rear Gusset!
+      appendOpenNotchedEdgePts(t1BasePts, xLVal, 0, xR, 0, [{ lo: (gTabX - xLVal) - hgNotch, hi: (gTabX - xLVal) + hgNotch }], notchD);
+      // Right smooth edge (bottom -> top) with 2 open notches for Right Vertical Wall!
+      appendOpenNotchedEdgePts(t1BasePts, xR, 0, xR, armLen, tabYs.map(ty => ({ lo: ty - hNotch, hi: ty + hNotch })), notchD);
+      // Top edge (right -> left) with open notch for Front Gusset!
+      appendOpenNotchedEdgePts(t1BasePts, xR, armLen, xLVal, armLen, [{ lo: (xR - gTabX) - hgNotch, hi: (xR - gTabX) + hgNotch }], notchD);
+      // Left open V-toothed edge (top -> bottom: 30 matching 5 mm V-teeth!)
+      for (let y = armLen; y > 0.1; y -= vPitch) {
+        t1BasePts.push({ x: xLPeak, y }, { x: xLVal, y: y - vPitch / 2 }, { x: xLPeak, y: y - vPitch });
+      }
+      const clearSpan = armLen - 2 * t;
+      const slotTotalLen = (100 + slotW <= clearSpan - 8) ? (100 + slotW) : Math.max(slotW + 8, clearSpan - 10);
+      const t1BaseCutouts = [buildVertPillSlotPrimitives(0, armLen / 2, slotW, slotTotalLen)];
+      subParts.push({ subId: 'acc_t12_base', codeName: 'T12 V-STOP BASE', width: wChan, height: armLen, perToolQty: 1, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: [], engrave: [] });
+
+      // 3) Right Vertical Working Wall (150 × 50 mm, wallYZ at x = xR - t/2, chamfered tabs into Base & both Gussets!)
+      const yBody = -wallH / 2 + t;
+      const cZLo = yBody + 8, cZHi = Math.min(wallH / 2 - 6, yBody + 26);
+      const wallSlotY = (yBody + wallH / 2) / 2;
+      const wPts = [{ x: -armLen / 2 + t, y: yBody }];
+      for (const ty of tabYs) {
+        const lx = ty - armLen / 2;
+        pushAccChamferedTab(wPts, lx - tabW / 2, yBody, lx + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+      }
+      wPts.push({ x: armLen / 2 - t, y: yBody });
+      pushAccChamferedTab(wPts, armLen / 2 - t, cZLo, armLen / 2 - t, cZHi, p.tabProtrusion, p.tabChamfer);
+      wPts.push({ x: armLen / 2 - t, y: wallH / 2 }, { x: -armLen / 2 + t, y: wallH / 2 });
+      pushAccChamferedTab(wPts, -armLen / 2 + t, cZHi, -armLen / 2 + t, cZLo, p.tabProtrusion, p.tabChamfer);
+      const wallCutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, slotTotalLen, slotW)] : [];
+      subParts.push({ subId: 'acc_t12_wall', codeName: 'T12 V-STOP WALL', width: armLen, height: wallH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: [], engrave: [] });
+
+      // 4) 2× Triangular End Gussets ("poveznice", wallXZ at y = t/2 & y = 150 - t/2, tabbed to Base & notched for Wall!)
+      const gLeftX = Math.max(-halfC + vDepth + 6, gTabX - 14);
+      const gPts = [{ x: gLeftX, y: yBody }];
+      pushAccChamferedTab(gPts, gTabX - gTabW / 2, yBody, gTabX + gTabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+      gPts.push(
+        { x: xR, y: yBody }, { x: xR, y: cZLo - c / 2 }, { x: xR - notchD, y: cZLo - c / 2 },
+        { x: xR - notchD, y: cZHi + c / 2 }, { x: xR, y: cZHi + c / 2 },
+        { x: xR, y: wallH / 2 }, { x: xR - t - 4, y: wallH / 2 }, { x: gLeftX, y: yBody + 10 }
+      );
+      subParts.push({ subId: 'acc_t12_gusset', codeName: 'T12 V-STOP GUSSET', width: Math.round(xR - gLeftX), height: wallH, perToolQty: 2, areaFactor: 0.62, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
+
+      // Anchor (-holeX, 25 + yOff) snaps ALL 4 U-plate holes AND T1's 100 mm C2C slot dead-center onto real table holes!
+      anchorHole = [-holeX, 25 + yOff];
+      assembly3D.push({ subId: 'acc_t12_uplate', orient: 'flat',   pos: [0, yOff, t / 2],                      explode: [  0,   0,  4] });
+      assembly3D.push({ subId: 'acc_t12_base',   orient: 'flat',   pos: [0, yOff, t / 2],                      explode: [  0,  14, 24] });
+      assembly3D.push({ subId: 'acc_t12_wall',   orient: 'wallYZ', pos: [xR - t / 2, armLen / 2 + yOff, wallH / 2], explode: [ 24,  14, 42] });
+      assembly3D.push({ subId: 'acc_t12_gusset', orient: 'wallXZ', pos: [0, t / 2 + yOff, wallH / 2],          explode: [ 10, -18, 42] });
+      assembly3D.push({ subId: 'acc_t12_gusset', orient: 'wallXZ', pos: [0, armLen - t / 2 + yOff, wallH / 2], explode: [ 10,  34, 42] });
     } else if (toolId === 'vice_side_mount') {
       // ======================================================================
       // T10: SIDE-MOUNT CANTILEVER 3D BENCH VICE BRACKET — FLUSH TOP (UNTOUCHED!)
@@ -1117,9 +1250,9 @@
       }
       gPts.push({ x: gFrontY, y: gTopY });
 
-      subParts.push({ subId: 'acc_t8_back',   codeName: 'T12 VICE BACK',   width: Wb, height: backH, perToolQty: 1, outer: polygonToPrimitives(backPts, reliefR), cutouts: backCutouts, holes: backHoles, engrave: [] });
-      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T12 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.90, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: [{ x: 0, y: yMid, d: 24, kind: 'fixture' }], engrave: [] });
-      subParts.push({ subId: 'acc_t8_gusset', codeName: 'T12 VICE GUSSET', width: Math.round(gBackY - gFrontY), height: backH, perToolQty: 2, areaFactor: 0.56, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: 'acc_t8_back',   codeName: 'T13 VICE BACK',   width: Wb, height: backH, perToolQty: 1, outer: polygonToPrimitives(backPts, reliefR), cutouts: backCutouts, holes: backHoles, engrave: [] });
+      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T13 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.90, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: [{ x: 0, y: yMid, d: 24, kind: 'fixture' }], engrave: [] });
+      subParts.push({ subId: 'acc_t8_gusset', codeName: 'T13 VICE GUSSET', width: Math.round(gBackY - gFrontY), height: backH, perToolQty: 2, areaFactor: 0.56, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       assembly3D.push({ subId: 'acc_t8_back',   orient: 'wallXZ', pos: [0, -t / 2, backH / 2], explode: [  0,  22,  0] });
       assembly3D.push({ subId: 'acc_t8_shelf',  orient: 'flat',   pos: [0, 0, Hb - t / 2],     explode: [  0, -28, 34] });
