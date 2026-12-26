@@ -158,8 +158,8 @@
       kind: '3d',
       nameHr: 'Mini 3D Zupčasti U-Graničnik 50×50×50 (0–5 cm, korak 5 mm)',
       nameEn: 'Mini 3D V-Tooth Indexing U-Stop 50×50×50 (0–5 cm, 5 mm Step)',
-      funcHr: 'Ultra-kompaktni 5-dijelni laserski sustav bez savijanja: ravna U-ploča 150×100 mm (krak 5 cm, 4 fiksne rupe na 10×5 cm, položeni 5 mm V-zupci + gravura 0–4 cm) + 4-dijelni V-graničnik 50×50×50 i zajednički rez (0 mm).',
-      funcEn: 'Ultra-compact 5-part zero-bend laser indexing stop: flat 150×100 mm U-plate (5 cm arms, 4 fixed holes on 10×5 cm grid, in-plane 5 mm V-teeth + 0–4 cm scale) + 4-part 50×50×50 V-stop with 0 mm common-line nesting.',
+      funcHr: 'Ultra-kompaktni 5-dijelni laserski sustav bez savijanja [oznaka A]: ravna U-ploča 150×100 mm (krak 5 cm, 4 fiksne rupe na 10×5 cm, položeni 5 mm V-zupci + gravura 0–4 cm) + 4-dijelni V-graničnik 50×50×50 i zajednički rez (0 mm).',
+      funcEn: 'Ultra-compact 5-part zero-bend laser indexing stop [mark A]: flat 150×100 mm U-plate (5 cm arms, 4 fixed holes on 10×5 cm grid, in-plane 5 mm V-teeth + 0–4 cm scale) + 4-part 50×50×50 V-stop with 0 mm common-line nesting.',
       subPartsCount: 5,
       dimsLabel: (d) => `${d.u50.width} × ${d.u50.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
@@ -170,8 +170,8 @@
       kind: '3d',
       nameHr: 'Mali 3D Zupčasti U-Graničnik 100×100×50 (korak 5 mm)',
       nameEn: 'Compact 3D V-Tooth Indexing U-Stop 100×100×50 (5 mm Step)',
-      funcHr: 'Kompaktni 5-dijelni laserski sustav bez savijanja: ravna U-ploča 150×150 mm (krak 10 cm, 6 fiksnih rupa na 50 mm mreži, 20 položenih 5 mm V-zuba + gravura 0–9 cm) + 4-dijelni V-graničnik 50×100×50 s 50 mm C2C prorezima i 2 poveznice.',
-      funcEn: 'Compact 5-part zero-bend laser-cut indexing stop: flat 150×150 mm U-plate (10 cm arms, 6 fixed holes on 50 mm grid, 20 in-plane 5 mm V-teeth + laser-engraved 0–9 cm scale) + 4-part 50×100×50 V-stop with 50 mm C2C slots & 2 gussets.',
+      funcHr: 'Kompaktni 5-dijelni laserski sustav bez savijanja [oznaka B]: ravna U-ploča 150×150 mm (krak 10 cm, 6 fiksnih rupa na 50 mm mreži, 20 položenih 5 mm V-zuba + gravura 0–9 cm) + 4-dijelni V-graničnik 50×100×50 s 50 mm C2C prorezima i 2 poveznice.',
+      funcEn: 'Compact 5-part zero-bend laser-cut indexing stop [mark B]: flat 150×150 mm U-plate (10 cm arms, 6 fixed holes on 50 mm grid, 20 in-plane 5 mm V-teeth + laser-engraved 0–9 cm scale) + 4-part 50×100×50 V-stop with 50 mm C2C slots & 2 gussets.',
       subPartsCount: 5,
       dimsLabel: (d) => `${d.u100.width} × ${d.u100.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
@@ -182,8 +182,8 @@
       kind: '3d',
       nameHr: 'Veliki 3D Zupčasti U-Graničnik 150×150×50 (korak 5 mm)',
       nameEn: 'Large 3D V-Tooth Indexing U-Stop 150×150×50 (5 mm Step)',
-      funcHr: '5-dijelni laserski sustav bez savijanja i glodanja: ravna U-ploča 150×175 mm (krak 15 cm, 4 fiksne rupe na 10×10 cm, 30 V-zuba na 5 mm u tlocrtu + laserska gravura 0–14 cm) + 4-dijelni V-graničnik 50×150×50 s 100 mm longo prorezima i 2 poveznice.',
-      funcEn: '5-part zero-bend laser-cut indexing stop: flat 150×175 mm U-plate (15 cm arms, 4 fixed holes on 10×10 cm grid, 30 in-plane 5 mm V-teeth + laser-engraved 0–14 cm scale) + 4-part 50×150×50 V-stop with 100 mm C2C slots & 2 gussets.',
+      funcHr: '5-dijelni laserski sustav bez savijanja i glodanja [oznaka C]: ravna U-ploča 150×175 mm (krak 15 cm, 4 fiksne rupe na 10×10 cm, 30 V-zuba na 5 mm u tlocrtu + laserska gravura 0–14 cm) + 4-dijelni V-graničnik 50×150×50 s 100 mm longo prorezima i 2 poveznice.',
+      funcEn: '5-part zero-bend laser-cut indexing stop [mark C]: flat 150×175 mm U-plate (15 cm arms, 4 fixed holes on 10×10 cm grid, 30 in-plane 5 mm V-teeth + laser-engraved 0–14 cm scale) + 4-part 50×150×50 V-stop with 100 mm C2C slots & 2 gussets.',
       subPartsCount: 5,
       dimsLabel: (d) => `${d.u150.width} × ${d.u150.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
@@ -194,8 +194,8 @@
       kind: '3d',
       nameHr: 'Mali Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 150×150×50 (korak 5 mm)',
       nameEn: 'Compact Hybrid 3D Adjustable Protractor + Sliding V-Stop 150×150×50 (5 mm)',
-      funcHr: 'Kompaktni 9-dijelni laserski hibrid bez savijanja: fiksni V-nosač (2 rupe na mreži stola) + mali 150 mm kutomjer 45°–180° s ugrađenim 5 mm V-kanalom, skalom 5→0, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
-      funcEn: 'Compact 9-part zero-bend laser hybrid: fixed V-bar (2 holes on table grid) + compact 150 mm 45°–180° protractor with inline 5 mm V-channel, 5→0 scale on open side, engraved angle dial, and 0 mm common-line nesting.',
+      funcHr: 'Kompaktni 9-dijelni laserski hibrid bez savijanja [oznaka D]: fiksni V-nosač (2 rupe na mreži stola) + mali 150 mm kutomjer 45°–180° s ugrađenim 5 mm V-kanalom, skalom 5→0, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
+      funcEn: 'Compact 9-part zero-bend laser hybrid [mark D]: fixed V-bar (2 holes on table grid) + compact 150 mm 45°–180° protractor with inline 5 mm V-channel, 5→0 scale on open side, engraved angle dial, and 0 mm common-line nesting.',
       subPartsCount: 9,
       dimsLabel: (d) => `270 × 150 × ${d.wall3DH} mm · 45°–180° + 5 cm (9 dij.)`,
     },
@@ -206,8 +206,8 @@
       kind: '3d',
       nameHr: 'Veliki Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 200×200×50 (korak 5 mm)',
       nameEn: 'Large Hybrid 3D Adjustable Protractor + Sliding V-Stop 200×200×50 (5 mm)',
-      funcHr: '9-dijelni laserski hibrid bez savijanja: fiksni V-nosač (2 rupe na 10 cm, bez longo rupe) + veliki 200 mm kutomjer 45°–180° s ugrađenim 5 mm V-kanalom, skalom 10→0 na slobodnoj strani, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
-      funcEn: '9-part zero-bend laser hybrid: fixed V-bar (2 holes on 10 cm pitch) + large 200 mm 45°–180° protractor with inline 5 mm V-channel, 10→0 scale on flat open side, engraved angle dial, and 0 mm common-line sheet nesting.',
+      funcHr: '9-dijelni laserski hibrid bez savijanja [oznaka E]: fiksni V-nosač (2 rupe na 10 cm, bez longo rupe) + veliki 200 mm kutomjer 45°–180° s ugrađenim 5 mm V-kanalom, skalom 10→0 na slobodnoj strani, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
+      funcEn: '9-part zero-bend laser hybrid [mark E]: fixed V-bar (2 holes on 10 cm pitch) + large 200 mm 45°–180° protractor with inline 5 mm V-channel, 10→0 scale on flat open side, engraved angle dial, and 0 mm common-line sheet nesting.',
       subPartsCount: 9,
       dimsLabel: (d) => `320 × 200 × ${d.wall3DH} mm · 45°–180° + 10 cm (9 dij.)`,
     },
@@ -433,6 +433,12 @@
     const T = Math.PI * 2;
     let r = a % T;
     return r < 0 ? r + T : r;
+  }
+
+  function makeLetterStamp(sf, letter, cx, cy, height) {
+    if (!sf || !letter) return [];
+    const tw = sf.measureTextWidth(letter, height);
+    return sf.textToSegments(letter, cx - tw / 2, cy - height / 2, height);
   }
 
   function buildVertPillSlotPrimitives(cx, cy, w, h) {
@@ -1136,6 +1142,7 @@
       const uDims = isMiniU ? p.u50 : (isSmallU ? p.u100 : p.u150);
       const idPref = isMiniU ? 'acc_t12m' : (isSmallU ? 'acc_t12s' : 'acc_t12');
       const codePref = isMiniU ? 'T12' : (isSmallU ? 'T13' : 'T14');
+      const idLetter = isMiniU ? 'A' : (isSmallU ? 'B' : 'C');
       const armLen = uDims.armLen;
       const botBar = uDims.botBar;
       const wallH = p.wall3DH;
@@ -1190,6 +1197,8 @@
           for (let si = 0; si < segs.length; si++) uEngrave.push(segs[si]);
         }
       }
+      // Laser-engraved part-set letter (A / B / C) centered on bottom bar so parts sort instantly off the laser bed!
+      uEngrave.push(...makeLetterStamp(sf, idLetter, 0, -botBar / 2, 7.0));
       subParts.push({ subId: `${idPref}_uplate`, codeName: `${codePref} U-PLATE ${armLen}`, width: xOut * 2, height: armLen + botBar, perToolQty: 1, areaFactor: 0.72, outer: polygonToPrimitives(uPts, 0), cutouts: [], holes: uHoles, engrave: uEngrave });
 
       // 2) V-Toothed Base Plate (wChan × armLen, same chamfered tab-and-slot joints as T1/T2!)
@@ -1221,7 +1230,8 @@
       const slotTotalLen = (desiredSlotLen <= clearSpan - 8) ? desiredSlotLen : Math.max(slotW + 8, clearSpan - 8);
       const t1BaseCutouts = isMiniU ? [] : [buildVertPillSlotPrimitives(0, armLen / 2, slotW, slotTotalLen)];
       const t1BaseHoles = isMiniU ? [{ x: 0, y: armLen / 2, d: holeDia, kind: 'fixture' }] : [];
-      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, nestInsideHostId: `${idPref}_uplate`, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: t1BaseHoles, engrave: [] });
+      const t1BaseEngrave = makeLetterStamp(sf, idLetter, (xLVal - slotW / 2) / 2, armLen / 2, 5.5);
+      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, nestInsideHostId: `${idPref}_uplate`, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: t1BaseHoles, engrave: t1BaseEngrave });
 
       // 3) Right Vertical Working Wall (armLen × 50 mm, wallYZ at x = xR - t/2, chamfered tabs into Base & both Gussets!)
       const yBody = -wallH / 2 + t;
@@ -1238,7 +1248,10 @@
       pushAccChamferedTab(wPts, -armLen / 2 + t, cZHi, -armLen / 2 + t, cZLo, p.tabProtrusion, p.tabChamfer);
       const wallCutouts = (!isMiniU && wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, slotTotalLen, slotW)] : [];
       const wallHoles = (isMiniU && wallH - t - holeDia >= 8 && clearSpan - holeDia >= 8) ? [{ x: 0, y: wallSlotY, d: holeDia, kind: 'fixture' }] : [];
-      subParts.push({ subId: `${idPref}_wall`, codeName: `${codePref} V-STOP WALL`, width: armLen, height: wallH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: wallHoles, engrave: [] });
+      const wallTopBand = (wallH / 2) - (wallSlotY + slotW / 2);
+      const wallLetterH = Math.min(5.5, Math.max(3.6, wallTopBand * 0.52));
+      const wallEngrave = makeLetterStamp(sf, idLetter, 0, (wallSlotY + slotW / 2 + wallH / 2) / 2, wallLetterH);
+      subParts.push({ subId: `${idPref}_wall`, codeName: `${codePref} V-STOP WALL`, width: armLen, height: wallH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: wallHoles, engrave: wallEngrave });
 
       // 4) 2× Triangular End Gussets ("poveznice", wallXZ at y = t/2 & y = armLen - t/2, tabbed to Base & notched for Wall!)
       const gLeftX = Math.max(-halfC + vDepth + 6, gTabX - 14);
@@ -1249,7 +1262,8 @@
         { x: xR - notchD, y: cZHi + c / 2 }, { x: xR, y: cZHi + c / 2 },
         { x: xR, y: wallH / 2 }, { x: xR - t - 4, y: wallH / 2 }, { x: gLeftX, y: yBody + 10 }
       );
-      subParts.push({ subId: `${idPref}_gusset`, codeName: `${codePref} V-STOP GUSSET`, width: Math.round(xR - gLeftX), height: wallH, perToolQty: 2, areaFactor: 0.62, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      const gussetEngrave = makeLetterStamp(sf, idLetter, (gLeftX + xR - notchD) / 2, yBody + 9, 5.0);
+      subParts.push({ subId: `${idPref}_gusset`, codeName: `${codePref} V-STOP GUSSET`, width: Math.round(xR - gLeftX), height: wallH, perToolQty: 2, areaFactor: 0.62, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: gussetEngrave });
 
       // Anchor (-holeX, holeRowYs[0] + yOff) snaps ALL U-plate holes AND V-stop center slot dead-center onto real table holes across 50 & 100 mm pitches!
       anchorHole = [-holeX, uDims.holeRowYs[0] + yOff];
@@ -1270,6 +1284,7 @@
       const isSmallHyb = toolId === 'hybrid_angle_150';
       const idPref = isSmallHyb ? 'acc_t14s' : 'acc_t14';
       const codePref = isSmallHyb ? 'T15' : 'T16';
+      const idLetter = isSmallHyb ? 'D' : 'E';
       const H = p.wall3DH;
       const notchD = t + c * 0.5;
       const armReach = isSmallHyb ? 150 : 200;
@@ -1378,6 +1393,8 @@
           for (let si = 0; si < segs.length; si++) wingAEngrave.push(segs[si]);
         }
       }
+      // Part-set letter (D / E) on solid bridge between 0 mark (-75) and pivot ring (-20)
+      wingAEngrave.push(...makeLetterStamp(sf, idLetter, -46, 0, 7.0));
       subParts.push({ subId: `${idPref}_a_base`, codeName: `${codePref} HYBRID WING-A`, width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.56, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: wingAEngrave });
 
       // 2) Wing A Vertical Working Wall (open at left end, NO end-cap & NO inner gusset behind 0!)
@@ -1387,7 +1404,10 @@
       const waPts = [{ x: -wallALen / 2, y: yBody }];
       for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - tabW / 2, yBody, tx - wallAMidX + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       waPts.push({ x: wallALen / 2, y: yBody }, { x: wallALen / 2, y: H / 2 }, { x: -wallALen / 2, y: H / 2 });
-      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
+      const hybWallBand = (H / 2) - (5 + slotW / 2);
+      const hybWallLetterH = Math.min(5.2, Math.max(3.5, hybWallBand * 0.52));
+      const hybWallLetterY = (5 + slotW / 2 + H / 2) / 2;
+      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotTotalLen, slotW)], holes: [], engrave: makeLetterStamp(sf, idLetter, 0, hybWallLetterY, hybWallLetterH) });
 
       // 3) Fixed V-Bar (2 fixed round holes spaced EXACTLY 10 cm apart at (-200,0) & (-100,0), common-line nested inside Wing A!)
       const yTop = chanYTop - vClear;
@@ -1425,7 +1445,8 @@
         { x: fixHole1X, y: 0, d: holeDia, kind: 'fixture' },
         { x: fixHole2X, y: 0, d: holeDia, kind: 'fixture' },
       ];
-      subParts.push({ subId: `${idPref}_fbar`, codeName: `${codePref} FIXED V-BAR`, width: chanX0 - fixXTip, height: armYTop - yBotPeak, perToolQty: 1, areaFactor: 0.72, nestInsideHostId: `${idPref}_a_base`, outer: fbarOuter, cutouts: [], holes: fbarHoles, engrave: [] });
+      const fbarEngrave = makeLetterStamp(sf, idLetter, (fixHole1X + fixHole2X) / 2, 0, 6.5);
+      subParts.push({ subId: `${idPref}_fbar`, codeName: `${codePref} FIXED V-BAR`, width: chanX0 - fixXTip, height: armYTop - yBotPeak, perToolQty: 1, areaFactor: 0.72, nestInsideHostId: `${idPref}_a_base`, outer: fbarOuter, cutouts: [], holes: fbarHoles, engrave: fbarEngrave });
 
       // 4) Fixed Bar Flush Working Wall (50 mm long at far-left tip -250..-200, 100% flush with Wing A's working face!)
       const fWallLen = (chanX1 - vClear) - fixXTip;
@@ -1434,7 +1455,7 @@
       pushAccChamferedTab(fwPts, (fWallMidX - fWallCtrX) - fWallTabW / 2, yBody, (fWallMidX - fWallCtrX) + fWallTabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       fwPts.push({ x: fWallLen / 2, y: yBody }, { x: fWallLen / 2, y: H / 2 }, { x: -fWallLen / 2 + t, y: H / 2 });
       pushAccChamferedTab(fwPts, -fWallLen / 2 + t, cornerZHi, -fWallLen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
-      subParts.push({ subId: `${idPref}_fwall`, codeName: `${codePref} FIXED WALL`, width: fWallLen, height: H, perToolQty: 1, outer: polygonToPrimitives(fwPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_fwall`, codeName: `${codePref} FIXED WALL`, width: fWallLen, height: H, perToolQty: 1, outer: polygonToPrimitives(fwPts, reliefR), cutouts: [], holes: [], engrave: makeLetterStamp(sf, idLetter, t / 2, (yBody + H / 2) / 2, 6.5) });
 
       // 5) Fixed Bar End-Cap / Length-Stop Wall at x = -250
       const fCapW = armYTop - yBotPeak;
@@ -1445,7 +1466,7 @@
         { x: fCapW / 2 - notchD, y: cornerZHi + c / 2 }, { x: fCapW / 2, y: cornerZHi + c / 2 },
         { x: fCapW / 2, y: H / 2 }, { x: -fCapW / 2, y: H / 2 }
       );
-      subParts.push({ subId: `${idPref}_fcap`, codeName: `${codePref} FIXED CAP`, width: fCapW, height: H, perToolQty: 1, outer: polygonToPrimitives(fcPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_fcap`, codeName: `${codePref} FIXED CAP`, width: fCapW, height: H, perToolQty: 1, outer: polygonToPrimitives(fcPts, reliefR), cutouts: [], holes: [], engrave: makeLetterStamp(sf, idLetter, -t / 2, (yBody + H / 2) / 2, 6.0) });
 
       // 6–8) Wing B Base + Wall + Cap (exact 150/200 mm rotating arm with 45°-180° hard stops!)
       const wingSlotC2C = isSmallHyb ? 50 : (holeDia <= 22 ? 100 : 50);
@@ -1459,7 +1480,9 @@
         { type: 'LINE', x1: armXRight, y1: yOutB, x2: armXRight, y2: armReach }
       );
       pushOpenNotchedLinePrims(wingBBaseOuter, armXRight, armReach, armXLeft, armReach, [{ lo: armXRight - hCapNotch, hi: armXRight + hCapNotch }], notchD);
-      subParts.push({ subId: `${idPref}_b_base`, codeName: `${codePref} WING-B BASE`, width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
+      const wingBSlotBot = wingSlotCtr - wingSlotC2C / 2 - slotW / 2;
+      const wingBLetterY = (rDisc + wingBSlotBot) / 2;
+      subParts.push({ subId: `${idPref}_b_base`, codeName: `${codePref} WING-B BASE`, width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: makeLetterStamp(sf, idLetter, 0, wingBLetterY, 5.5) });
 
       const wallBLen = armReach - wallJoin;
       const wallBMidY = (wallJoin + armReach) / 2;
@@ -1468,14 +1491,14 @@
       wbPts.push({ x: wallBLen / 2 - t, y: yBody });
       pushAccChamferedTab(wbPts, wallBLen / 2 - t, cornerZLo, wallBLen / 2 - t, cornerZHi, p.tabProtrusion, p.tabChamfer);
       wbPts.push({ x: wallBLen / 2 - t, y: H / 2 }, { x: -wallBLen / 2, y: H / 2 });
-      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(-t / 2, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(-t / 2, 5, wallSlotTotalLen, slotW)], holes: [], engrave: makeLetterStamp(sf, idLetter, -t / 2, hybWallLetterY, hybWallLetterH) });
 
       const wingBCapMidX = (armXLeft + armXRight) / 2;
       const cbTabLX = 0 - wingBCapMidX;
       const cbPts = [{ x: -armW / 2, y: yBody }];
       pushAccChamferedTab(cbPts, cbTabLX - 9, yBody, cbTabLX + 9, yBody, p.tabProtrusion, p.tabChamfer);
       cbPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 }, { x: -armW / 2, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZLo - c / 2 }, { x: -armW / 2, y: cornerZLo - c / 2 });
-      subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: makeLetterStamp(sf, idLetter, t / 2, (yBody + H / 2) / 2, 6.0) });
 
       // 9) Pure round central Ø52 Protractor Dial (45·90·135·180 + 5° ticks!)
       const discOuter = [
@@ -1515,6 +1538,8 @@
           }
         }
       }
+      // Stamp part-set letter (D / E) on the empty bottom half (6 o'clock) of the Ø52 dial disc
+      discEngrave.push(...makeLetterStamp(sf, idLetter, 0, -rTxt, Math.max(4.0, digitH * 1.15)));
       subParts.push({ subId: `${idPref}_disc`, codeName: `${codePref} DIAL DISC`, width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: discEngrave });
 
       const sx = isSmallHyb ? 40 : 50, sy = isSmallHyb ? -36 : -48;
