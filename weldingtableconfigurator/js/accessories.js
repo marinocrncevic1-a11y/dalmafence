@@ -1098,16 +1098,21 @@
       const yOff = -(armLen - botBar) / 2; // Centers assembly cleanly in 3D tabletop row!
 
       // 1) Flat U-Plate (y in [-botBar .. armLen], x in [-xOut .. +xOut])
-      // Inner channel bottom sits at y = -vClear so position 0 has exact vClear clearance without distorting V-stop!
+      // Closed bottom (-vClear..2.5): straight flat at -halfC + vDepth (NO half-tooth, NO corner gap!)
+      // Middle (2.5..armLen-5): full 90° V-teeth (peaks at 2.5, 7.5, ..., armLen-7.5; valleys at 5, 10, ..., armLen-5)
+      // Open top (armLen-5..armLen): straight flat at -halfC (NO half-tooth, collision-free sliding!)
       const uPts = [
         { x: -xOut, y: -botBar }, { x: xOut, y: -botBar }, { x: xOut, y: armLen },
-        { x: halfC, y: armLen }, { x: halfC, y: -vClear }, { x: -halfC, y: -vClear },
+        { x: halfC, y: armLen }, { x: halfC, y: -vClear }, { x: -halfC + vDepth, y: -vClear },
+        { x: -halfC + vDepth, y: vPitch / 2 },
       ];
-      // Sharp 90° in-plane 5 mm V-teeth along OPEN left arm (y = 0 -> armLen)
-      for (let y = 0; y < armLen - 0.1; y += vPitch) {
-        uPts.push({ x: -halfC, y }, { x: -halfC + vDepth, y: y + vPitch / 2 }, { x: -halfC, y: y + vPitch });
+      for (let y = vPitch; y <= armLen - vPitch + 0.1; y += vPitch) {
+        uPts.push({ x: -halfC, y });
+        if (y < armLen - vPitch - 0.1) {
+          uPts.push({ x: -halfC + vDepth, y: y + vPitch / 2 });
+        }
       }
-      uPts.push({ x: -xOut, y: armLen });
+      uPts.push({ x: -halfC, y: armLen }, { x: -xOut, y: armLen });
 
       const uHoles = [];
       for (const hy of uDims.holeRowYs) {
@@ -1150,9 +1155,10 @@
       const t1BasePts = [];
       appendOpenNotchedEdgePts(t1BasePts, xLVal, 0, xR, 0, [{ lo: (gTabX - xLVal) - hgNotch, hi: (gTabX - xLVal) + hgNotch }], notchD);
       appendOpenNotchedEdgePts(t1BasePts, xR, 0, xR, armLen, tabYs.map(ty => ({ lo: ty - hNotch, hi: ty + hNotch })), notchD);
-      appendOpenNotchedEdgePts(t1BasePts, xR, armLen, xLVal, armLen, [{ lo: (xR - gTabX) - hgNotch, hi: (xR - gTabX) + hgNotch }], notchD);
-      // Straight flat ends on valley line xLVal (NO razor-thin half-tooth spikes at y = armLen or y = 0!)
-      t1BasePts.push({ x: xLVal, y: armLen - vPitch / 2 });
+      appendOpenNotchedEdgePts(t1BasePts, xR, armLen, xLPeak, armLen, [{ lo: (xR - gTabX) - hgNotch, hi: (xR - gTabX) + hgNotch }], notchD);
+      // Open top (armLen..armLen-5): straight flat at xLPeak (flush 0.10 mm seam with U-plate's open throat!)
+      // Middle (armLen-5..2.5): full 90° V-teeth meshing 1:1 with U-plate
+      // Closed bottom (2.5..0): straight flat at xLVal (flush 0.10 mm seam with U-plate's closed bottom!)
       for (let y = armLen - vPitch; y >= vPitch - 0.1; y -= vPitch) {
         t1BasePts.push({ x: xLPeak, y }, { x: xLVal, y: y - vPitch / 2 });
       }
