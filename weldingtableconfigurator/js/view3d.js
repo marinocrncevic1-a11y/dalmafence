@@ -1199,7 +1199,8 @@
             const tool = topTools[idx];
             const col = idx % cols;
             const row = Math.floor(idx / cols);
-            const rawSpotX = cols === 1 ? 0 : (-usableL / 2 + (usableL * col) / (cols - 1));
+            const rowCount = Math.min(cols, topTools.length - row * cols);
+            const rawSpotX = rowCount <= 1 ? 0 : (-usableL / 2 + (usableL * col) / (rowCount - 1));
             const rawSpotZ = rows === 1 ? 0 : (-usableW / 2 + (usableW * row) / Math.max(1, rows - 1));
 
             const ax = (tool.anchorHole && typeof tool.anchorHole[0] === 'number') ? tool.anchorHole[0] : 0;

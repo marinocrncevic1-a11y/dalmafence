@@ -161,7 +161,7 @@
       funcHr: 'Kompaktni 5-dijelni laserski sustav bez savijanja: ravna U-ploča (krak 10 cm, 4 fiksne rupe na 10×5 cm, 20 položenih 5 mm V-zuba + gravura 0–9 cm) + 4-dijelni V-graničnik 50×100×50 s 50 mm C2C prorezima i 2 poveznice.',
       funcEn: 'Compact 5-part zero-bend laser-cut indexing stop: flat U-plate (10 cm arms, 4 fixed holes on 10×5 cm grid, 20 in-plane 5 mm V-teeth + laser-engraved 0–9 cm scale) + 4-part 50×100×50 V-stop with 50 mm C2C slots & 2 gussets.',
       subPartsCount: 5,
-      dimsLabel: (d) => `150 × 122 × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
+      dimsLabel: (d) => `${d.u100.width} × ${d.u100.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
     {
       id: 'u_rack_stop_150',
@@ -173,7 +173,7 @@
       funcHr: '5-dijelni laserski sustav bez savijanja i glodanja: ravna U-ploča (krak 15 cm, 4 fiksne rupe na 10×10 cm, 30 V-zuba na 5 mm u tlocrtu + laserska gravura 0–14 cm) + 4-dijelni V-graničnik 50×150×50 s 100 mm longo prorezima i 2 poveznice.',
       funcEn: '5-part zero-bend laser-cut indexing stop: flat U-plate (15 cm arms, 4 fixed holes on 10×10 cm grid, 30 in-plane 5 mm V-teeth + laser-engraved 0–14 cm scale) + 4-part 50×150×50 V-stop with 100 mm C2C slots & 2 gussets.',
       subPartsCount: 5,
-      dimsLabel: (d) => `150 × 172 × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
+      dimsLabel: (d) => `${d.u150.width} × ${d.u150.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
     {
       id: 'vice_side_mount',
@@ -298,7 +298,31 @@
     const tabProtrusion = Math.round(Math.max(t * 0.55, t - tabRecess) * 10) / 10;
     const tabChamfer = Math.round(Math.max(0.6, Math.min(3.5, t * 0.20, tabProtrusion * 0.42)) * 10) / 10;
     const wall3DH = Math.max(50, Math.ceil((t + slotW + 12) / 5) * 5);
-    return { t, c, reliefR, holeDia, pitch, edgeMargin, skirtH, slotW, w50Single, w50Dual, v50Size, tabRecess, tabProtrusion, tabChamfer, wall3DH };
+    const computeURack = (isSmallU) => {
+      const notchD = t + c * 0.5;
+      // Centered V-stop slot (x=0, ±slotW/2) must clear BOTH right wall weld notches (notchD) AND left V-teeth
+      const minHalfC = Math.ceil(slotW / 2 + notchD + 5.5);
+      const wChan = Math.max(w50Single, minHalfC * 2);
+      const halfC = wChan / 2;
+      // holeX is ALWAYS an exact integer multiple of table pitch so (-holeX, 0, +holeX) ALL land dead-center on table holes!
+      const minHoleX = halfC + holeDia / 2 + 12;
+      const holeX = Math.max(pitch, Math.ceil(minHoleX / pitch) * pitch);
+      const xOut = holeX + Math.max(25, Math.ceil(holeDia / 2 + 12));
+      const botBar = 22;
+      const baseArm = isSmallU ? 100 : 150;
+      const targetC2C = isSmallU ? (pitch <= 50 ? 50 : 0) : 100;
+      const neededArm = targetC2C > 0
+        ? Math.ceil((targetC2C + slotW + 2 * t + 8) / 10) * 10
+        : Math.ceil((slotW + 2 * t + 28) / 10) * 10;
+      const armLen = Math.max(baseArm, neededArm);
+      const holeRowYs = (isSmallU && pitch > 50)
+        ? [armLen / 2]
+        : [armLen / 2 - (isSmallU ? 25 : 50), armLen / 2 + (isSmallU ? 25 : 50)];
+      return { wChan, halfC, holeX, xOut, botBar, armLen, holeRowYs, targetC2C, width: xOut * 2, height: armLen + botBar };
+    };
+    const u100 = computeURack(true);
+    const u150 = computeURack(false);
+    return { t, c, reliefR, holeDia, pitch, edgeMargin, skirtH, slotW, w50Single, w50Dual, v50Size, tabRecess, tabProtrusion, tabChamfer, wall3DH, u100, u150 };
   }
 
   function pushAccChamferedTab(pts, ax, ay, bx, by, depth, chamfer) {
@@ -1054,39 +1078,38 @@
       //     wall + 2 triangular end gussets!)
       // ======================================================================
       const isSmallU = toolId === 'u_rack_stop_100';
+      const uDims = isSmallU ? p.u100 : p.u150;
       const idPref = isSmallU ? 'acc_t12s' : 'acc_t12';
       const codePref = isSmallU ? 'T12' : 'T13';
-      const armLen = isSmallU ? 100 : 150; // Exact 10 cm or 15 cm U-arms & V-stop length!
-      const botBar = 22;
-      const wallH = p.wall3DH; // Exact 50 mm tall!
-      const wChan = p.w50Single; // Exact 50 mm for Ø16, t <= 12 mm!
-      const halfC = wChan / 2;
-      const holeX = (halfC + holeDia / 2 + 11 <= 50) ? 50 : 100; // Exact 50 mm grid (10×5 / 10×10 cm on Ø16/Ø22!)
-      const xOut = holeX + Math.max(25, Math.ceil(holeDia / 2 + 12));
+      const armLen = uDims.armLen;
+      const botBar = uDims.botBar;
+      const wallH = p.wall3DH;
+      const wChan = uDims.wChan;
+      const halfC = uDims.halfC;
+      const holeX = uDims.holeX;
+      const xOut = uDims.xOut;
       const vPitch = 5.0;
       const vDepth = 2.5;
       const vClear = Math.max(0.15, Math.min(0.25, c * 0.75));
       const notchD = t + c * 0.5;
-      const yOff = isSmallU ? -39 : -64; // Centers assembly cleanly in 3D tabletop row!
+      const yOff = -(armLen - botBar) / 2; // Centers assembly cleanly in 3D tabletop row!
 
       // 1) Flat U-Plate (y in [-botBar .. armLen], x in [-xOut .. +xOut])
       const uPts = [
         { x: -xOut, y: -botBar }, { x: xOut, y: -botBar }, { x: xOut, y: armLen },
         { x: halfC, y: armLen }, { x: halfC, y: 0 }, { x: -halfC, y: 0 },
       ];
-      // 20 or 30 sharp 90° in-plane V-teeth along OPEN left arm (y = 0 -> armLen)
+      // Sharp 90° in-plane 5 mm V-teeth along OPEN left arm (y = 0 -> armLen)
       for (let y = 0; y < armLen - 0.1; y += vPitch) {
         uPts.push({ x: -halfC, y }, { x: -halfC + vDepth, y: y + vPitch / 2 }, { x: -halfC, y: y + vPitch });
       }
       uPts.push({ x: -xOut, y: armLen });
 
-      const topHoleY = isSmallU ? 75 : 125;
-      const uHoles = [
-        { x: -holeX, y: 25,       d: holeDia, kind: 'fixture' },
-        { x: -holeX, y: topHoleY, d: holeDia, kind: 'fixture' },
-        { x:  holeX, y: 25,       d: holeDia, kind: 'fixture' },
-        { x:  holeX, y: topHoleY, d: holeDia, kind: 'fixture' },
-      ];
+      const uHoles = [];
+      for (const hy of uDims.holeRowYs) {
+        uHoles.push({ x: -holeX, y: hy, d: holeDia, kind: 'fixture' });
+        uHoles.push({ x:  holeX, y: hy, d: holeDia, kind: 'fixture' });
+      }
 
       // Laser-engraved ruler scale on OPEN left arm: 0..9 cm (T12) or 0..14 cm (T13) with 5 mm ticks (omit top cut-edge 10/15!)
       const uEngrave = [];
@@ -1114,7 +1137,9 @@
       const xLVal = -halfC + vDepth + vClear;
       const tabW = isSmallU ? 16 : 20, hNotch = (tabW + c) / 2;
       const gTabW = 14, hgNotch = (gTabW + c) / 2;
-      const tOff = isSmallU ? Math.min(24, Math.max(14, Math.floor(armLen / 2 - t - tabW / 2 - 4))) : 39;
+      const tOff = isSmallU
+        ? Math.min(24, Math.max(14, Math.floor(armLen / 2 - t - tabW / 2 - 4)))
+        : Math.min(39, Math.max(20, Math.floor(armLen / 2 - t - tabW / 2 - 4)));
       const tabYs = [armLen / 2 - tOff, armLen / 2 + tOff];
       const gTabX = Math.min(xR - t - 8, 2);
 
@@ -1125,9 +1150,10 @@
       for (let y = armLen; y > 0.1; y -= vPitch) {
         t1BasePts.push({ x: xLPeak, y }, { x: xLVal, y: y - vPitch / 2 }, { x: xLPeak, y: y - vPitch });
       }
-      const targetC2C = isSmallU ? 50 : 100;
+      const targetC2C = uDims.targetC2C;
       const clearSpan = armLen - 2 * t;
-      const slotTotalLen = (targetC2C + slotW <= clearSpan - 8) ? (targetC2C + slotW) : Math.max(slotW + 8, clearSpan - 10);
+      const desiredSlotLen = targetC2C > 0 ? (targetC2C + slotW) : Math.min(50 + slotW, clearSpan - 8);
+      const slotTotalLen = (desiredSlotLen <= clearSpan - 8) ? desiredSlotLen : Math.max(slotW + 8, clearSpan - 8);
       const t1BaseCutouts = [buildVertPillSlotPrimitives(0, armLen / 2, slotW, slotTotalLen)];
       subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: [], engrave: [] });
 
@@ -1158,8 +1184,8 @@
       );
       subParts.push({ subId: `${idPref}_gusset`, codeName: `${codePref} V-STOP GUSSET`, width: Math.round(xR - gLeftX), height: wallH, perToolQty: 2, areaFactor: 0.62, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
-      // Anchor (-holeX, 25 + yOff) snaps ALL 4 U-plate holes AND V-stop's 50/100 mm C2C slot dead-center onto real table holes!
-      anchorHole = [-holeX, 25 + yOff];
+      // Anchor (-holeX, holeRowYs[0] + yOff) snaps ALL U-plate holes AND V-stop center slot dead-center onto real table holes across 50 & 100 mm pitches!
+      anchorHole = [-holeX, uDims.holeRowYs[0] + yOff];
       assembly3D.push({ subId: `${idPref}_uplate`, orient: 'flat',   pos: [0, yOff, t / 2],                           explode: [  0,   0,  4] });
       assembly3D.push({ subId: `${idPref}_base`,   orient: 'flat',   pos: [0, yOff, t / 2],                           explode: [  0,  14, 24] });
       assembly3D.push({ subId: `${idPref}_wall`,   orient: 'wallYZ', pos: [xR - t / 2, armLen / 2 + yOff, wallH / 2], explode: [ 24,  14, 42] });
