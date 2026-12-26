@@ -179,7 +179,7 @@
     setNum('inpClearance', state.jointClearance, isIn ? 3 : 2, 0.05, 0.002);
     $('maxClearanceHint').textContent = t('maxClearance', I18N.fmtNum(2.5, u, isIn ? 3 : 1), uLbl);
     if (state.uStopClearance == null || isNaN(Number(state.uStopClearance))) {
-      state.uStopClearance = 0.1;
+      state.uStopClearance = 0;
     }
     const uStopTolVal = Math.round(Math.max(0, Math.min(2.0, Number(state.uStopClearance))) * 100) / 100;
     if ($('inpUStopClearance')) $('inpUStopClearance').value = String(uStopTolVal);
@@ -1288,7 +1288,7 @@
     bindLegTubeTolInput('inpLegTubeTolPerSide', 'admLegTubeTolPerSide');
     bindLegTubeTolInput('admLegTubeTolPerSide', 'inpLegTubeTolPerSide');
 
-    // Admin-only sliding V-tooth U-stop (T12/T13) clearance per side in mm (default 0.10 mm)
+    // Admin-only sliding V-tooth U-stop & Hybrid (T12/T13/T14) clearance per side in mm (default 0.00 mm = common-line laser kerf!)
     const bindUStopClearanceInput = (srcId, twinId) => {
       const el = $(srcId);
       if (!el) return;

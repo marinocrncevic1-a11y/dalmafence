@@ -217,8 +217,8 @@
             </div>
             <div class="mini-note" id="maxClearanceHint" style="text-align:right;margin-top:2px;"></div>
             <div class="nest-gap-row" style="margin-top:6px;">
-              <span data-i18n="uStopClearanceShort">Pomično mjerilo T12/T13 (po strani)</span>
-              <input type="number" id="admUStopClearance" step="0.05" min="0" max="2" value="0.1" />
+              <span data-i18n="uStopClearanceShort">Pomično mjerilo T12/T13/T14 (po strani)</span>
+              <input type="number" id="admUStopClearance" step="0.05" min="0" max="2" value="0" />
             </div>
           </div>
 
@@ -457,14 +457,14 @@
 
           <div class="admin-only-block admin-inline-box" id="adminUStopTolBox" style="margin-top:8px;">
             <div class="admin-inline-head">
-              <span>Pomično mjerilo (T12/T13)</span>
+              <span>Pomično mjerilo (T12/T13/T14)</span>
               <span class="admin-live-pill">ADMIN</span>
             </div>
             <div class="nest-gap-row" style="margin-top:0;">
               <span data-i18n="uStopClearanceLabel">Toleranca pomičnog mjerila / strani (mm)</span>
-              <input type="number" id="inpUStopClearance" step="0.05" min="0" max="2" value="0.1" />
+              <input type="number" id="inpUStopClearance" step="0.05" min="0" max="2" value="0" />
             </div>
-            <div class="mini-note" style="text-align:right;margin-top:2px;">Zadano 0.10 mm po strani (desna vodilica, V-zupci i dno)</div>
+            <div class="mini-note" style="text-align:right;margin-top:2px;">Zadano 0.00 mm (zajednički rez u nestingu — kerf lasera daje zazor)</div>
           </div>
         </section>
 
@@ -881,7 +881,7 @@
     <div class="modal-card modal-acc-wide" role="dialog" aria-modal="true">
       <div class="modal-head">
         <div>
-          <h2 data-i18n="accModalTitle">Alati za pričvršćivanje — Okrugle mjere bez savijanja (T1–T14)</h2>
+          <h2 data-i18n="accModalTitle">Alati za pričvršćivanje — Okrugle mjere bez savijanja (T1–T15)</h2>
           <p id="accModalSub">100% ravno rezani limovi sa zupcima i utorima (0 savijanja, okrugle 50/100 mm mjere) + bočni nosač za moršu.</p>
         </div>
         <button class="modal-close" id="btnCloseAccModal">×</button>
@@ -901,12 +901,12 @@
         </button>
         <button type="button" class="acc-pkg-card" data-pkg="pro">
           <strong data-i18n="pkgProFull">Pro paket</strong>
-          <span>22 kom (T1–T13: Mali + Veliki parovi Graničnika, Kutnika, Mutanta, Boxa, Kutomjera i 5 mm U-Graničnika + V-Blok!)</span>
+          <span>23 kom (T1–T14: Mali + Veliki parovi Graničnika, Kutnika, Mutanta, Boxa, Kutomjera, 5 mm U-Graničnika + Hybrid Kutnik + V-Blok!)</span>
           <em id="pkgPrice_pro">—</em>
         </button>
         <button type="button" class="acc-pkg-card" data-pkg="master">
           <strong>Majstor + Morša</strong>
-          <span>23 kom — Svih 14 alata (T1–T14: svi mali + veliki parovi uključujući 5 mm U-Graničnike + bočni nosač za moršu!)</span>
+          <span>24 kom — Svih 15 alata (T1–T15: svi mali + veliki parovi uključujući 5 mm U-Graničnike, Hybrid Kutnik + bočni nosač za moršu!)</span>
           <em id="pkgPrice_master">—</em>
         </button>
       </div>
@@ -1059,20 +1059,20 @@
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
   <script src="js/i18n.js?v=20261226l"></script>
   <script src="js/strokeFont.js?v=20261221s"></script>
-  <script src="js/nesting.js?v=20261222l"></script>
+  <script src="js/nesting.js?v=20261226p"></script>
   <script src="js/tubeNesting.js?v=20261221s"></script>
   <script src="js/iges.js?v=20261221u"></script>
-  <script src="js/accessories.js?v=20261226o"></script>
-  <script src="js/geometry.js?v=20261226l"></script>
+  <script src="js/accessories.js?v=20261226p"></script>
+  <script src="js/geometry.js?v=20261226p"></script>
   <script src="js/assemblyGuide.js?v=20261223e"></script>
   <script src="js/procurementPdf.js?v=20261222c"></script>
-  <script src="js/dxf.js?v=20261223j"></script>
+  <script src="js/dxf.js?v=20261226p"></script>
   <script src="js/pricing.js?v=20261223a"></script>
   <script src="js/excel.js?v=20261221y"></script>
   <script src="js/mailer.js?v=20261223j"></script>
   <script src="js/view2d.js?v=20261222l"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261226k"></script>
-  <script src="js/app.js?v=20261226l"></script>
+  <script src="js/app.js?v=20261226p"></script>
 </body>
 </html>

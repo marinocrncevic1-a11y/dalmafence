@@ -150,7 +150,7 @@
    * Append a single part's geometry at offset (ox, oy) with optional 90° CCW rotation,
    * scaled by scaleFactor (1 for mm, 1/25.4 for inch).
    */
-  function appendPartEntities(target, part, ox, oy, scale, rot) {
+  function appendPartEntities(target, part, ox, oy, scale, rot, seenCutLines) {
     const s = scale || 1;
     const isRot = rot === 90;
     const angleOff = isRot ? Math.PI / 2 : 0;
@@ -177,13 +177,29 @@
     const sox = ox * s;
     const soy = oy * s;
 
+    const pushCutPrim = (mapped) => {
+      if (seenCutLines && mapped.type === 'LINE') {
+        const ax = Math.round((mapped.x1 + sox) * 100);
+        const ay = Math.round((mapped.y1 + soy) * 100);
+        const bx = Math.round((mapped.x2 + sox) * 100);
+        const by = Math.round((mapped.y2 + soy) * 100);
+        if (ax === bx && ay === by) return;
+        const key = (ax < bx || (ax === bx && ay <= by))
+          ? `${ax},${ay}|${bx},${by}`
+          : `${bx},${by}|${ax},${ay}`;
+        if (seenCutLines.has(key)) return; // Common-line deduplication: cut shared V-tooth seam ONCE!
+        seenCutLines.add(key);
+      }
+      target.push(...primToDxf(mapped, sox, soy, 'CUT'));
+    };
+
     for (let i = 0; i < part.outer.length; i++) {
-      target.push(...primToDxf(mapPrim(part.outer[i]), sox, soy, 'CUT'));
+      pushCutPrim(mapPrim(part.outer[i]));
     }
     for (let c = 0; c < part.cutouts.length; c++) {
       const co = part.cutouts[c];
       for (let i = 0; i < co.length; i++) {
-        target.push(...primToDxf(mapPrim(co[i]), sox, soy, 'CUT'));
+        pushCutPrim(mapPrim(co[i]));
       }
     }
     for (let i = 0; i < part.holes.length; i++) {
@@ -226,9 +242,10 @@
   function exportSingleSheetDXF(sheet, unit) {
     const scale = unit === 'inch' ? 1 / 25.4 : 1;
     const entities = [];
+    const seenCutLines = new Set();
     for (let i = 0; i < sheet.instances.length; i++) {
       const inst = sheet.instances[i];
-      appendPartEntities(entities, inst.part, inst.localCx, inst.localCy, scale, inst.rot || 0);
+      appendPartEntities(entities, inst.part, inst.localCx, inst.localCy, scale, inst.rot || 0, seenCutLines);
     }
     return buildDxfDocument(entities, 0, 0, sheet.w * scale, sheet.h * scale, unit);
   }
@@ -240,9 +257,10 @@
     const unit = model.cfg.unit || 'mm';
     const scale = unit === 'inch' ? 1 / 25.4 : 1;
     const entities = [];
+    const seenCutLines = new Set();
     for (let i = 0; i < model.instances2D.length; i++) {
       const inst = model.instances2D[i];
-      appendPartEntities(entities, inst.part, inst.cx, inst.cy, scale, inst.rot || 0);
+      appendPartEntities(entities, inst.part, inst.cx, inst.cy, scale, inst.rot || 0, seenCutLines);
     }
     const b = model.layoutBounds;
     return buildDxfDocument(entities, b.minX * scale, b.minY * scale, b.maxX * scale, b.maxY * scale, unit);

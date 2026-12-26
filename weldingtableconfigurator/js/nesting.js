@@ -445,14 +445,35 @@
     const edgeMargin = Math.max(0, Math.min(100, edgeMarginMm != null ? Number(edgeMarginMm) : 0));
     const choice = sheetChoice || 'auto';
 
-    // Expand parts into individual instances with exact geometric bboxes
+    // Expand parts into individual instances with exact geometric bboxes.
+    // Common-line mating pairs (part.nestInsideHostId, e.g. T12/T13/T14 sliding V-tooth bars)
+    // are nested directly INSIDE their host plate with 0 mm separation (ignoring nestGap between the pair!),
+    // while preserving full nestGap clearance to all other parts on the sheet.
     const items = [];
+    const childPools = new Map(); // hostPartId -> Array<childItem>
     let totalPartsAreaMm2 = 0;
 
     for (const part of parts) {
       const bbox = part.bbox || computePrimitivesBBox(part.outer);
       part.bbox = bbox;
       const netArea = part.netAreaMm2 || (bbox.w * bbox.h);
+      if (part.nestInsideHostId) {
+        if (!childPools.has(part.nestInsideHostId)) childPools.set(part.nestInsideHostId, []);
+        const pool = childPools.get(part.nestInsideHostId);
+        for (let copyIdx = 0; copyIdx < part.qty; copyIdx++) {
+          pool.push({
+            instanceId: `${part.id}_${copyIdx}`,
+            part,
+            copyIdx,
+            bbox,
+            w: bbox.w,
+            h: bbox.h,
+            netArea,
+          });
+          totalPartsAreaMm2 += netArea;
+        }
+        continue;
+      }
       for (let copyIdx = 0; copyIdx < part.qty; copyIdx++) {
         items.push({
           instanceId: `${part.id}_${copyIdx}`,
@@ -462,8 +483,29 @@
           w: bbox.w,
           h: bbox.h,
           netArea,
+          nestedChildren: [],
         });
         totalPartsAreaMm2 += netArea;
+      }
+    }
+
+    // Attach each common-line child copy to its matching host copy (expanding bbox to union if child extends past host)
+    for (const it of items) {
+      const pool = childPools.get(it.part.id);
+      if (!pool || pool.length === 0) continue;
+      const child = pool.shift();
+      it.nestedChildren.push(child);
+      const minX = Math.min(it.bbox.minX, child.bbox.minX);
+      const maxX = Math.max(it.bbox.maxX, child.bbox.maxX);
+      const minY = Math.min(it.bbox.minY, child.bbox.minY);
+      const maxY = Math.max(it.bbox.maxY, child.bbox.maxY);
+      it.bbox = { minX, maxX, minY, maxY, w: maxX - minX, h: maxY - minY };
+      it.w = it.bbox.w;
+      it.h = it.bbox.h;
+    }
+    for (const pool of childPools.values()) {
+      for (const orphan of pool) {
+        items.push({ ...orphan, nestedChildren: [] });
       }
     }
 
@@ -715,6 +757,29 @@
         sheetInstances.push(inst);
         instances2D.push(inst);
         sheetPartsAreaMm2 += pl.item.netArea;
+
+        // Emit common-line nested child parts at the EXACT same origin & rotation (0 mm gap!)
+        if (pl.item.nestedChildren && pl.item.nestedChildren.length > 0) {
+          for (const ch of pl.item.nestedChildren) {
+            const chInst = {
+              instanceId: ch.instanceId,
+              part: ch.part,
+              copyIdx: ch.copyIdx,
+              sheetIdx: sIdx,
+              rot: pl.rot,
+              localCx,
+              localCy,
+              cx: sheetOriginX + localCx,
+              cy: sheetOriginY + localCy,
+              placedW: pl.rot === 90 ? ch.h : ch.w,
+              placedH: pl.rot === 90 ? ch.w : ch.h,
+              commonLineNested: true,
+            };
+            sheetInstances.push(chInst);
+            instances2D.push(chInst);
+            sheetPartsAreaMm2 += ch.netArea;
+          }
+        }
       }
 
       const sheetAreaMm2 = spec.w * spec.h;
@@ -762,6 +827,25 @@
         oversized: true,
       };
       instances2D.push(inst);
+      if (ov.nestedChildren && ov.nestedChildren.length > 0) {
+        for (const ch of ov.nestedChildren) {
+          instances2D.push({
+            instanceId: ch.instanceId,
+            part: ch.part,
+            copyIdx: ch.copyIdx,
+            sheetIdx: -1,
+            rot: 0,
+            localCx: -bb.minX,
+            localCy: -bb.minY,
+            cx: cursorX - bb.minX,
+            cy: overY - bb.minY,
+            placedW: ch.w,
+            placedH: ch.h,
+            oversized: true,
+            commonLineNested: true,
+          });
+        }
+      }
       overY += ov.h + 50;
       if (overY > maxCanvasH) maxCanvasH = overY;
     }

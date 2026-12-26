@@ -83,7 +83,7 @@
     metalThickness: 8,
     tabWidth: 50,
     jointClearance: 0.2,
-    uStopClearance: 0.1, // Per-side sliding clearance (mm) between V-stop and U-plate (T12/T13) — Admin editable
+    uStopClearance: 0, // Default 0.00 mm (common-line laser kerf cut in nesting!) — Admin editable
     enableRelief: true,
     reliefDiameter: 2,
     enableLegMounts: false,

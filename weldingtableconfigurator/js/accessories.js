@@ -176,8 +176,20 @@
       dimsLabel: (d) => `${d.u150.width} × ${d.u150.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
     {
-      id: 'vice_side_mount',
+      id: 'hybrid_angle_3d',
       code: 'T14',
+      tier: 'innovative',
+      kind: '3d',
+      nameHr: 'Hybrid 3D Podesivi Kutnik + Pomično Mjerilo (45°–180°, korak 5 mm)',
+      nameEn: 'Hybrid 3D Adjustable Protractor + Sliding V-Stop (45°–180°, 5 mm Step)',
+      funcHr: '9-dijelni laserski hibrid bez savijanja: fiksni V-nosač (2 rupe na 10 cm, bez longo rupe) + pomični 45°–180° kutomjer s ugrađenim 5 mm V-kanalom, skalom 10→0 na slobodnoj strani, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
+      funcEn: '9-part zero-bend laser hybrid: fixed V-bar (2 holes on 10 cm pitch) + sliding 45°–180° protractor with inline 5 mm V-channel, 10→0 scale on flat open side, engraved angle dial, and 0 mm common-line sheet nesting.',
+      subPartsCount: 9,
+      dimsLabel: (d) => `320 × 200 × ${d.wall3DH} mm · 45°–180° + 10 cm (9 dij.)`,
+    },
+    {
+      id: 'vice_side_mount',
+      code: 'T15',
       tier: 'vice',
       kind: '3d',
       mountOnSideSkirt: true,
@@ -232,6 +244,7 @@
         adj_angle_3d: 1,
         u_rack_stop_100: 1,
         u_rack_stop_150: 1,
+        hybrid_angle_3d: 1,
       },
     },
     master: {
@@ -252,6 +265,7 @@
         adj_angle_3d: 1,
         u_rack_stop_100: 1,
         u_rack_stop_150: 1,
+        hybrid_angle_3d: 1,
         vice_side_mount: 1,
       },
     },
@@ -286,7 +300,7 @@
     const c = Math.max(0, Math.min(2.5, Number(cfg.jointClearance) || 0.2));
     const uStopClearance = (cfg.uStopClearance != null && !isNaN(Number(cfg.uStopClearance)))
       ? Math.max(0, Math.min(2.0, Number(cfg.uStopClearance)))
-      : 0.1;
+      : 0;
     const reliefR = Math.max(0.5, (Number(cfg.reliefDiameter) || 2) / 2);
     const holeDia = Math.max(6, Math.min(40, Number(cfg.holeDiameter) || 16));
     const pitch = Math.max(25, Math.min(200, Number(cfg.pitch) || 50));
@@ -1167,7 +1181,7 @@
       const desiredSlotLen = targetC2C > 0 ? (targetC2C + slotW) : Math.min(50 + slotW, clearSpan - 8);
       const slotTotalLen = (desiredSlotLen <= clearSpan - 8) ? desiredSlotLen : Math.max(slotW + 8, clearSpan - 8);
       const t1BaseCutouts = [buildVertPillSlotPrimitives(0, armLen / 2, slotW, slotTotalLen)];
-      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, nestInsideHostId: `${idPref}_uplate`, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: [], engrave: [] });
 
       // 3) Right Vertical Working Wall (armLen × 50 mm, wallYZ at x = xR - t/2, chamfered tabs into Base & both Gussets!)
       const yBody = -wallH / 2 + t;
@@ -1203,6 +1217,272 @@
       assembly3D.push({ subId: `${idPref}_wall`,   orient: 'wallYZ', pos: [xR - t / 2, armLen / 2 + yOff, wallH / 2], explode: [ 24,  14, 42] });
       assembly3D.push({ subId: `${idPref}_gusset`, orient: 'wallXZ', pos: [0, t / 2 + yOff, wallH / 2],               explode: [ 10, -18, 42] });
       assembly3D.push({ subId: `${idPref}_gusset`, orient: 'wallXZ', pos: [0, armLen - t / 2 + yOff, wallH / 2],      explode: [ 10,  34, 42] });
+    } else if (toolId === 'hybrid_angle_3d') {
+      // ======================================================================
+      // T14: HYBRID 3D ADJUSTABLE PROTRACTOR + SLIDING 5 mm V-TOOTH ARM (9-Part Zero-Bend!)
+      //   - Fixed V-bar (2 round holes spaced EXACTLY 100 mm / 10 cm apart at (-200,0) & (-100,0),
+      //     NO longo slot!) + flush 50 mm working wall & end-cap at far-left tip (-250..-200)
+      //   - Wing A with inline 5 mm V-tooth channel right where longo slot was, flush straight ends
+      //     (ZERO half-teeth!), laser-engraved 10->0 scale (10 cm exact starting at right end of fixed
+      //     bar -75, NO vertical inner wall behind 0!) + r=50 mm curved arc-slot + 45°-180° hard stops
+      //   - Common-line nested in 2D & DXF (fbar nested directly inside Wing A at 0 mm gap!)
+      // ======================================================================
+      const idPref = 'acc_t14';
+      const codePref = 'T14';
+      const H = p.wall3DH;
+      const notchD = t + c * 0.5;
+      const armReach = 200;
+      const armW = p.w50Single;
+      const vPitch = 5.0;
+      const vDepth = 2.5;
+      const vClear = p.uStopClearance; // Default 0.00 mm (common-line laser kerf!), Admin-editable!
+
+      const rIn = Math.max(20, Math.ceil(holeDia / 2 + 12));
+      const rInHole = rIn + Math.max(0.2, c);
+      const rRingMid = 50.0;
+      const rOut = Math.max(70, Math.ceil(rRingMid + slotW / 2 + 12));
+      const rDisc = Math.min(rIn + 6, Math.floor(rRingMid - slotW / 2 - 2.0));
+
+      // Parametric inline channel around y = 0 table hole row (exact +26 / +14 / -18 / -36 on Sys 16 / 8 mm!)
+      const chanYTop = Math.max(14, Math.ceil(holeDia / 2 + 5.5));
+      const armYTop = Math.max(rDisc, chanYTop + t + 4);
+      const chanYBot = -Math.max(18, Math.ceil(holeDia / 2 + vDepth + 6.5));
+      const armYBot = chanYBot - 18;
+      const armXLeft = -armYTop;
+      const armXRight = armXLeft + armW;
+      const wallJoin = Math.min(armReach - 56, armYTop / Math.tan(Math.PI / 8));
+      const yBody = -H / 2 + t;
+      const cornerZLo = yBody + 8, cornerZHi = Math.min(H / 2 - 6, yBody + 26);
+
+      const chanX0 = -75;  // Right end of fixed blue bar & "0" mark (clear of rOut & Hole 2 at -100!)
+      const chanX1 = -200; // Left edge of Wing A (25 mm past "10" at -175 -> 5 full teeth engaged at +10 cm!)
+      const fixXTip = -250;
+      const scaleTenX = -175;
+
+      const thA = Math.atan2(armYTop, -wallJoin);
+      const thB = Math.atan2(wallJoin, armXLeft);
+      const yOutB = Math.sqrt(Math.max(100, rOut * rOut - armXRight * armXRight));
+      const aBRight = Math.atan2(yOutB, armXRight);
+      const aRingEndPos = aBRight - Math.PI / 2 + Math.PI * 2;
+      const xOutBot = -Math.sqrt(Math.max(100, rOut * rOut - armYBot * armYBot));
+      let aOutBot = Math.atan2(armYBot, xOutBot);
+      if (aOutBot < 0) aOutBot += Math.PI * 2;
+
+      const wallXMin = -armReach + t;
+      const wallClearLen = (-wallJoin) - wallXMin;
+      const tabW = Math.min(22, Math.max(12, Math.floor(wallClearLen * 0.22)));
+      const wingATabXs = [wallXMin + wallClearLen * 0.25, wallXMin + wallClearLen * 0.75];
+      const wingBTabYs = [-wingATabXs[1], -wingATabXs[0]];
+      const hTabNotch = (tabW + c) / 2;
+      const hCapNotch = (18 + c) / 2;
+
+      // 1) Wing A Base with inline V-channel (flush straight ends, ZERO half-teeth, NO inner vertical wall behind 0!)
+      const wingABaseOuter = [
+        { type: 'LINE', x1: chanX1, y1: armYBot, x2: xOutBot, y2: armYBot },
+        { type: 'ARC',  cx: 0, cy: 0, r: rOut, startAngle: aOutBot, endAngle: aRingEndPos, ccw: true },
+        { type: 'LINE', x1: rOut * Math.cos(aRingEndPos), y1: rOut * Math.sin(aRingEndPos), x2: rInHole * Math.cos(aRingEndPos), y2: rInHole * Math.sin(aRingEndPos) },
+        { type: 'ARC',  cx: 0, cy: 0, r: rInHole, startAngle: aRingEndPos, endAngle: thA, ccw: false },
+        { type: 'LINE', x1: rInHole * Math.cos(thA), y1: rInHole * Math.sin(thA), x2: -wallJoin, y2: armYTop },
+      ];
+      pushOpenNotchedLinePrims(wingABaseOuter, -wallJoin, armYTop, -armReach, armYTop, [...wingATabXs].reverse().map(tx => ({ lo: -wallJoin - tx - hTabNotch, hi: -wallJoin - tx + hTabNotch })), notchD);
+      const chanPts = [
+        { x: -armReach, y: armYTop },
+        { x: chanX1, y: chanYTop },
+        { x: chanX0 + vClear, y: chanYTop },
+        { x: chanX0 + vClear, y: chanYBot + vDepth },
+        { x: chanX0 - vPitch / 2, y: chanYBot + vDepth },
+      ];
+      for (let x = chanX0 - vPitch; x >= chanX1 + vPitch - 0.1; x -= vPitch) {
+        chanPts.push({ x, y: chanYBot });
+        if (x > chanX1 + vPitch + 0.1) {
+          chanPts.push({ x: x - vPitch / 2, y: chanYBot + vDepth });
+        }
+      }
+      chanPts.push({ x: chanX1, y: chanYBot }, { x: chanX1, y: armYBot });
+      for (let i = 0; i < chanPts.length - 1; i++) {
+        const a = chanPts[i], b = chanPts[i + 1];
+        if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-4) {
+          wingABaseOuter.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+        }
+      }
+
+      // Curved r=50.0 mm arc-slot (table hole (0,-50) dead-center!)
+      const capAng = Math.atan2(slotW / 2, rRingMid);
+      const aStraightBot = Math.PI + Math.asin(Math.min(0.85, (slotW / 2) / rRingMid));
+      const arcSlotStart = Math.max(aOutBot + capAng + (4 / rRingMid), aStraightBot + capAng + (12 / rRingMid));
+      const arcSlotEnd = aRingEndPos - capAng - (13 / rRingMid);
+      const wingACutouts = (arcSlotEnd > arcSlotStart + 0.12)
+        ? [buildArcSlotPrimitives(0, 0, rRingMid, slotW / 2, arcSlotStart, arcSlotEnd)]
+        : [];
+
+      // Laser-engraved EXACT 10 cm scale (10 -> 0): "0" right at end of fixed bar (-75), "10" at -175 on flat open bottom strip!
+      const wingAEngrave = [];
+      const sf = global.WTG && global.WTG.StrokeFont;
+      const scaleDigH = 3.6;
+      for (let s = 0; s <= 20; s++) {
+        const xt = scaleTenX + s * vPitch;
+        const valStepsFromZero = 20 - s;
+        const isWhole = valStepsFromZero % 2 === 0;
+        const y0 = chanYBot - 0.5;
+        const y1 = chanYBot - (isWhole ? 4.8 : 2.8);
+        wingAEngrave.push({ x1: xt, y1: y0, x2: xt, y2: y1 });
+        if (isWhole && sf) {
+          const str = String(valStepsFromZero / 2);
+          const tw = sf.measureTextWidth(str, scaleDigH);
+          const segs = sf.textToSegments(str, xt - tw / 2, chanYBot - 6.0 - scaleDigH, scaleDigH);
+          for (let si = 0; si < segs.length; si++) wingAEngrave.push(segs[si]);
+        }
+      }
+      subParts.push({ subId: `${idPref}_a_base`, codeName: `${codePref} HYBRID WING-A`, width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.56, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: wingAEngrave });
+
+      // 2) Wing A Vertical Working Wall (open at left end -200, NO end-cap & NO inner gusset behind 0!)
+      const wallALen = armReach - wallJoin;
+      const wallAMidX = (-armReach + (-wallJoin)) / 2;
+      const wallSlotTotalLen = Math.max(slotW + 8, Math.min(100 + slotW, wallClearLen - 12));
+      const waPts = [{ x: -wallALen / 2, y: yBody }];
+      for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - tabW / 2, yBody, tx - wallAMidX + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+      waPts.push({ x: wallALen / 2, y: yBody }, { x: wallALen / 2, y: H / 2 }, { x: -wallALen / 2, y: H / 2 });
+      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
+
+      // 3) Fixed V-Bar (2 fixed round holes spaced EXACTLY 10 cm apart at (-200,0) & (-100,0), common-line nested inside Wing A!)
+      const yTop = chanYTop - vClear;
+      const yBotPeak = chanYBot + vClear;
+      const yBotVal = chanYBot + vDepth + vClear;
+      const fWallTabW = 16, hfWallNotch = (fWallTabW + c) / 2;
+      const fWallMidX = (fixXTip + t + chanX1 - vClear) / 2;
+      const fCapMidY = (yBotPeak + armYTop) / 2;
+      const fCapTabW = 14, hfCapNotch = (fCapTabW + c) / 2;
+
+      const fbarPts = [
+        { x: fixXTip, y: yBotPeak },
+        { x: chanX1, y: yBotPeak }, // Split at chanX1 so (-200..-195) matches Wing A 1:1 for common-line DXF dedupe!
+        { x: chanX1 + vPitch, y: yBotPeak },
+      ];
+      for (let x = chanX1 + vPitch; x <= chanX0 - vPitch + 0.1; x += vPitch) {
+        fbarPts.push({ x, y: yBotPeak }, { x: x + vPitch / 2, y: yBotVal });
+      }
+      fbarPts.push(
+        { x: chanX0, y: yBotVal },
+        { x: chanX0, y: yTop },
+        { x: chanX1 - vClear, y: yTop },
+        { x: chanX1 - vClear, y: armYTop }
+      );
+      const fbarOuter = [];
+      for (let i = 0; i < fbarPts.length - 1; i++) {
+        const a = fbarPts[i], b = fbarPts[i + 1];
+        if (Math.hypot(b.x - a.x, b.y - a.y) > 1e-4) {
+          fbarOuter.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+        }
+      }
+      pushOpenNotchedLinePrims(fbarOuter, chanX1 - vClear, armYTop, fixXTip, armYTop, [{ lo: (chanX1 - vClear) - fWallMidX - hfWallNotch, hi: (chanX1 - vClear) - fWallMidX + hfWallNotch }], notchD);
+      pushOpenNotchedLinePrims(fbarOuter, fixXTip, armYTop, fixXTip, yBotPeak, [{ lo: armYTop - fCapMidY - hfCapNotch, hi: armYTop - fCapMidY + hfCapNotch }], notchD);
+      const fbarHoles = [
+        { x: -200, y: 0, d: holeDia, kind: 'fixture' },
+        { x: -100, y: 0, d: holeDia, kind: 'fixture' },
+      ];
+      subParts.push({ subId: `${idPref}_fbar`, codeName: `${codePref} FIXED V-BAR`, width: chanX0 - fixXTip, height: armYTop - yBotPeak, perToolQty: 1, areaFactor: 0.72, nestInsideHostId: `${idPref}_a_base`, outer: fbarOuter, cutouts: [], holes: fbarHoles, engrave: [] });
+
+      // 4) Fixed Bar Flush Working Wall (50 mm long at far-left tip -250..-200, 100% flush with Wing A's working face!)
+      const fWallLen = (chanX1 - vClear) - fixXTip;
+      const fWallCtrX = (fixXTip + (chanX1 - vClear)) / 2;
+      const fwPts = [{ x: -fWallLen / 2 + t, y: yBody }];
+      pushAccChamferedTab(fwPts, (fWallMidX - fWallCtrX) - fWallTabW / 2, yBody, (fWallMidX - fWallCtrX) + fWallTabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+      fwPts.push({ x: fWallLen / 2, y: yBody }, { x: fWallLen / 2, y: H / 2 }, { x: -fWallLen / 2 + t, y: H / 2 });
+      pushAccChamferedTab(fwPts, -fWallLen / 2 + t, cornerZHi, -fWallLen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
+      subParts.push({ subId: `${idPref}_fwall`, codeName: `${codePref} FIXED WALL`, width: fWallLen, height: H, perToolQty: 1, outer: polygonToPrimitives(fwPts, reliefR), cutouts: [], holes: [], engrave: [] });
+
+      // 5) Fixed Bar End-Cap / Length-Stop Wall at x = -250
+      const fCapW = armYTop - yBotPeak;
+      const fcPts = [{ x: -fCapW / 2, y: yBody }];
+      pushAccChamferedTab(fcPts, -fCapTabW / 2, yBody, fCapTabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+      fcPts.push(
+        { x: fCapW / 2, y: yBody }, { x: fCapW / 2, y: cornerZLo - c / 2 }, { x: fCapW / 2 - notchD, y: cornerZLo - c / 2 },
+        { x: fCapW / 2 - notchD, y: cornerZHi + c / 2 }, { x: fCapW / 2, y: cornerZHi + c / 2 },
+        { x: fCapW / 2, y: H / 2 }, { x: -fCapW / 2, y: H / 2 }
+      );
+      subParts.push({ subId: `${idPref}_fcap`, codeName: `${codePref} FIXED CAP`, width: fCapW, height: H, perToolQty: 1, outer: polygonToPrimitives(fcPts, reliefR), cutouts: [], holes: [], engrave: [] });
+
+      // 6–8) Wing B Base + Wall + Cap (exact 200 mm rotating arm with 45°-180° hard stops, identical to T11!)
+      const wingSlotC2C = holeDia <= 22 ? 100 : 50;
+      const wingSlotCtr = holeDia <= 22 ? 100 : 125;
+      const wingBBaseOuter = [];
+      pushOpenNotchedLinePrims(wingBBaseOuter, armXLeft, armReach, armXLeft, wallJoin, [...wingBTabYs].reverse().map(ty => ({ lo: armReach - ty - hTabNotch, hi: armReach - ty + hTabNotch })), notchD);
+      wingBBaseOuter.push(
+        { type: 'LINE', x1: armXLeft, y1: wallJoin, x2: rIn * Math.cos(thB), y2: rIn * Math.sin(thB) },
+        { type: 'ARC',  cx: 0, cy: 0, r: rIn, startAngle: thB, endAngle: aBRight, ccw: true },
+        { type: 'LINE', x1: rIn * Math.cos(aBRight), y1: rIn * Math.sin(aBRight), x2: armXRight, y2: yOutB },
+        { type: 'LINE', x1: armXRight, y1: yOutB, x2: armXRight, y2: armReach }
+      );
+      pushOpenNotchedLinePrims(wingBBaseOuter, armXRight, armReach, armXLeft, armReach, [{ lo: armXRight - hCapNotch, hi: armXRight + hCapNotch }], notchD);
+      subParts.push({ subId: `${idPref}_b_base`, codeName: `${codePref} WING-B BASE`, width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
+
+      const wallBLen = armReach - wallJoin;
+      const wallBMidY = (wallJoin + armReach) / 2;
+      const wbPts = [{ x: -wallBLen / 2, y: yBody }];
+      for (const ty of wingBTabYs) pushAccChamferedTab(wbPts, ty - wallBMidY - tabW / 2, yBody, ty - wallBMidY + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
+      wbPts.push({ x: wallBLen / 2 - t, y: yBody });
+      pushAccChamferedTab(wbPts, wallBLen / 2 - t, cornerZLo, wallBLen / 2 - t, cornerZHi, p.tabProtrusion, p.tabChamfer);
+      wbPts.push({ x: wallBLen / 2 - t, y: H / 2 }, { x: -wallBLen / 2, y: H / 2 });
+      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(-t / 2, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
+
+      const wingBCapMidX = (armXLeft + armXRight) / 2;
+      const cbTabLX = 0 - wingBCapMidX;
+      const cbPts = [{ x: -armW / 2, y: yBody }];
+      pushAccChamferedTab(cbPts, cbTabLX - 9, yBody, cbTabLX + 9, yBody, p.tabProtrusion, p.tabChamfer);
+      cbPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 }, { x: -armW / 2, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZLo - c / 2 }, { x: -armW / 2, y: cornerZLo - c / 2 });
+      subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [] });
+
+      // 9) Pure round central Ø52 Protractor Dial (45·90·135·180 + 5° ticks!)
+      const discOuter = [
+        { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: 0, endAngle: Math.PI, ccw: true },
+        { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: Math.PI, endAngle: Math.PI * 2, ccw: true },
+      ];
+      const discEngrave = [];
+      const majorDegs = { 45: true, 90: true, 135: true, 180: true };
+      const dialZeroDeg = (thB * 180) / Math.PI + 90;
+      const digitH = Math.max(3.6, Math.min(4.6, (rDisc - holeDia / 2) * 0.24));
+      const rTxt = holeDia / 2 + (rDisc - 4.0 - holeDia / 2) * 0.56;
+      for (let deg = 45; deg <= 180; deg += 5) {
+        const aRad = ((dialZeroDeg - deg) * Math.PI) / 180;
+        const isMajor = !!majorDegs[deg];
+        const is15 = deg % 15 === 0;
+        const rTOut = rDisc - 0.5;
+        const rTIn = isMajor ? (rDisc - 4.0) : (is15 ? (rDisc - 3.0) : (rDisc - 1.9));
+        discEngrave.push({
+          x1: rTIn * Math.cos(aRad), y1: rTIn * Math.sin(aRad),
+          x2: rTOut * Math.cos(aRad), y2: rTOut * Math.sin(aRad),
+        });
+        if (isMajor && sf) {
+          const str = String(deg);
+          const tw = sf.measureTextWidth(str, digitH);
+          const rawSegs = sf.textToSegments(str, -tw / 2, -digitH / 2, digitH);
+          const rot = aRad - Math.PI / 2;
+          const cr = Math.cos(rot), sr = Math.sin(rot);
+          const tx = rTxt * Math.cos(aRad), ty = rTxt * Math.sin(aRad);
+          for (let si = 0; si < rawSegs.length; si++) {
+            const s = rawSegs[si];
+            discEngrave.push({
+              x1: tx + s.x1 * cr - s.y1 * sr,
+              y1: ty + s.x1 * sr + s.y1 * cr,
+              x2: tx + s.x2 * cr - s.y2 * sr,
+              y2: ty + s.x2 * sr + s.y2 * cr,
+            });
+          }
+        }
+      }
+      subParts.push({ subId: `${idPref}_disc`, codeName: `${codePref} DIAL DISC`, width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: discEngrave });
+
+      const sx = 50, sy = -48;
+      anchorHole = [sx, sy]; // Snaps pivot (0,0), fixed holes (-100,0) & (-200,0), AND arc-slot (0,-50) dead-center onto real table holes!
+      assembly3D.push({ subId: `${idPref}_a_base`, orient: 'flat',   pos: [sx, sy, t / 2],                                  explode: [-12, -16, 8] });
+      assembly3D.push({ subId: `${idPref}_a_wall`, orient: 'wallXZ', pos: [sx + wallAMidX, sy + armYTop - t / 2, H / 2],    explode: [-16,  10, 32] });
+      assembly3D.push({ subId: `${idPref}_fbar`,   orient: 'flat',   pos: [sx, sy, t / 2],                                  explode: [-55, -16, 22] });
+      assembly3D.push({ subId: `${idPref}_fwall`,  orient: 'wallXZ', pos: [sx + fWallCtrX, sy + armYTop - t / 2, H / 2],    explode: [-60,  10, 42] });
+      assembly3D.push({ subId: `${idPref}_fcap`,   orient: 'wallYZ', pos: [sx + fixXTip + t / 2, sy + fCapMidY, H / 2],     explode: [-74, -10, 42] });
+      assembly3D.push({ subId: `${idPref}_b_base`, orient: 'flat',   pos: [sx, sy, t / 2],                                  explode: [ 18,  16, 14] });
+      assembly3D.push({ subId: `${idPref}_b_wall`, orient: 'wallYZ', pos: [sx + armXLeft + t / 2, sy + wallBMidY, H / 2],   explode: [ -8,  24, 38] });
+      assembly3D.push({ subId: `${idPref}_b_cap`,  orient: 'wallXZ', pos: [sx + wingBCapMidX, sy + armReach - t / 2, H / 2],explode: [ 12,  42, 38] });
+      assembly3D.push({ subId: `${idPref}_disc`,   orient: 'flat',   pos: [sx, sy, t * 1.52],                               explode: [  0,   0, 62] });
     } else if (toolId === 'vice_side_mount') {
       // ======================================================================
       // T10: SIDE-MOUNT CANTILEVER 3D BENCH VICE BRACKET — FLUSH TOP (UNTOUCHED!)
@@ -1461,6 +1741,7 @@
             accessoryId: meta.id,
             accessoryNameHr: meta.nameHr,
             accessoryNameEn: meta.nameEn,
+            nestInsideHostId: sp.nestInsideHostId || null,
             width: sp.width,
             height: sp.height,
             qty: spQty,
