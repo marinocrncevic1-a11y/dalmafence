@@ -530,20 +530,19 @@
     const cx0 = -L / 2 + legW / 2;
     const cy0 = -H / 2 + legW / 2;
 
-    // Exact HOLE-TO-HOLE longo slots (center-to-center = 50 mm or 100 mm!) & round pin holes:
-    // Every hole and every longo slot end-cap sits at exact integer multiples of 50 mm from (cx0, cy0)!
-    const lHoles = [{ x: cx0, y: cy0, d: holeDia, kind: 'fixture' }];
+    // One arm's longo slot extends ALL THE WAY into the shared corner hole (cx0, cy0) —
+    // eliminating the separate corner hole while keeping a solid steel bridge to the shorter perpendicular slot!
+    const lHoles = [];
     const lCutouts = [];
     const anchorHole = [cx0, cy0];
 
     if (L >= 220) {
-      // T3 (250×200): corner hole (0), pin hole (+50), horizontal 100 mm C2C slot (+100..+200), vertical 100 mm C2C slot (+50..+150)!
-      if (pitch <= 60) lHoles.push({ x: cx0 + 50, y: cy0, d: holeDia, kind: 'fixture' });
-      lCutouts.push(buildPillSlotPrimitives(cx0 + 150, cy0, 100 + slotW, slotW));
+      // T4 (250×200): long horizontal 200 mm C2C slot from shared corner (0) -> +200; shorter vertical 100 mm C2C slot (+50..+150)!
+      lCutouts.push(buildPillSlotPrimitives(cx0 + 100, cy0, 200 + slotW, slotW));
       lCutouts.push(buildVertPillSlotPrimitives(cx0, cy0 + 100, slotW, 100 + slotW));
     } else {
-      // T2 (150×150): corner hole (0), horizontal 50 mm C2C slot (+50..+100), vertical 50 mm C2C slot (+50..+100)!
-      lCutouts.push(buildPillSlotPrimitives(cx0 + 75, cy0, 50 + slotW, slotW));
+      // T3 (150×150): long horizontal 100 mm C2C slot from shared corner (0) -> +100; shorter vertical 50 mm C2C slot (+50..+100)!
+      lCutouts.push(buildPillSlotPrimitives(cx0 + 50, cy0, 100 + slotW, slotW));
       lCutouts.push(buildVertPillSlotPrimitives(cx0, cy0 + 75, slotW, 50 + slotW));
     }
 
@@ -680,21 +679,26 @@
     };
     const fCutouts = [];
     if (isSmall && !openApex) {
-      // T8 (Mali Box 100×100×50): corner reference pin hole + 2 crisp side-flange LONGO slots (reaching exact 50 mm from corner hole!)
-      pushFH(fColX, fRowY);
+      // T8 (Mali Box 100×100×50): bottom side-flange longo slot extends ALL THE WAY into the shared corner hole (fColX, fRowY),
+      // while the vertical side-flange slot stays shorter above it with a clean solid steel bridge!
       const slotMin = Math.max(fColX + 25, fColX + holeDia + 7);
       const slotMax = Math.min(
         fColX + 50,
         hypConst - fRowY - (slotW / 2 + 4.5) * Math.SQRT2,
         L / 2 - slotW / 2 - 4.5
       );
+      if (slotMax - fColX >= 10) {
+        const longCtr = (fColX + slotMax) / 2;
+        const longLen = (slotMax - fColX) + slotW;
+        fCutouts.push(buildPillSlotPrimitives(longCtr, fRowY, longLen, slotW));
+      } else {
+        pushFH(fColX, fRowY);
+      }
       if (slotMax - slotMin >= 8) {
         const sc = (slotMin + slotMax) / 2;
         const sl = (slotMax - slotMin) + slotW;
-        fCutouts.push(buildPillSlotPrimitives(sc, fRowY, sl, slotW));
         fCutouts.push(buildVertPillSlotPrimitives(fColX, sc, slotW, sl));
       } else {
-        pushFH(slotMax, fRowY);
         pushFH(fColX, slotMax);
       }
     } else if (openApex) {
