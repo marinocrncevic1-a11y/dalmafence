@@ -110,8 +110,8 @@
       kind: '3d',
       nameHr: 'Mali 3D Podesivi Kutnik 150×150×50 (Kutomjer)',
       nameEn: 'Compact 3D Adjustable Square 150×150×50',
-      funcHr: 'Kompaktni 7-dijelni podesivi kutnik 150×150×50 mm (krila 50 mm, 0 savijanja): 134° lučna longo rupa + točni 50 mm C2C longo prorezi (50→100 mm od pina).',
-      funcEn: 'Compact 7-part 150×150×50 mm zero-bend adjustable square (50 mm wings): 134° curved arc-slot + exact 50 mm C2C hole-to-hole slots.',
+      funcHr: 'Kompaktni 7-dijelni podesivi kutnik 150×150×50 mm (krila 50 mm, 0 savijanja): točan raspon 45°–180° s tvrdim stopovima, ojačana lučna longo rupa (14 mm mesa) + 50 mm C2C prorezi.',
+      funcEn: 'Compact 7-part 150×150×50 mm zero-bend adjustable square (50 mm wings): exact 45°–180° hard mechanical stops, reinforced curved arc-slot + exact 50 mm C2C hole-to-hole slots.',
       subPartsCount: 7,
       dimsLabel: (d) => `150 × 150 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
     },
@@ -122,8 +122,8 @@
       kind: '3d',
       nameHr: 'Veliki 3D Podesivi Kutnik 200×200×50 (Kutomjer)',
       nameEn: 'Large 3D Adjustable Square 200×200×50',
-      funcHr: '7-dijelni mehanizam okruglih mjera 200×200×50 mm (krila 50 mm, 0 savijanja): 134° lučna longo rupa + točni 100 mm C2C longo prorezi (50→150 mm od pina).',
-      funcEn: '7-part round-size 200×200×50 mm zero-bend adjustable square (50 mm wings): 134° curved arc-slot + exact 100 mm C2C hole-to-hole slots.',
+      funcHr: '7-dijelni mehanizam okruglih mjera 200×200×50 mm (krila 50 mm, 0 savijanja): točan raspon 45°–180° s tvrdim stopovima, ojačana lučna longo rupa (14 mm mesa) + 100 mm C2C prorezi.',
+      funcEn: '7-part round-size 200×200×50 mm zero-bend adjustable square (50 mm wings): exact 45°–180° hard mechanical stops, reinforced curved arc-slot + exact 100 mm C2C hole-to-hole slots.',
       subPartsCount: 7,
       dimsLabel: (d) => `200 × 200 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
     },
@@ -783,66 +783,82 @@
     } else if (toolId === 'adj_angle_150' || toolId === 'adj_angle_3d') {
       // ======================================================================
       // T8 (150×150×50) & T9 (200×200×50): 3D ADJUSTABLE ANGLE SQUARES (7-Part Zero-Bend!)
-      //   Continuous 134° curved longo arc-slot + 50 mm wide wings + exact hole-to-hole slots!
+      //   Exact 45.0°–180.0° flush radial mechanical hard stops (cannot exceed 180°!)
+      //   + 14 mm reinforced steel margin at C-ring arc-slot end
+      //   + Flush lock disc (rDisc <= armYTop -> zero protrusion even at 180°!)
+      //   + 50 mm wide wings + exact hole-to-hole 50/100 mm C2C longo slots!
       // ======================================================================
       const isSmallAdj = toolId === 'adj_angle_150';
       const idPref = isSmallAdj ? 'acc_t8s' : 'acc_t7';
       const codePref = isSmallAdj ? 'T8' : 'T9';
       const H = p.wall3DH; // Exact 50 mm tall!
       const notchD = t + c * 0.5;
-      const rIn = isSmallAdj ? 30 : 32;
-      const rInHole = rIn + Math.max(0.2, c);
-      const rOut = Math.max(isSmallAdj ? 66 : 70, Math.ceil(rInHole + slotW + (isSmallAdj ? 18 : 20)));
-      const rRingMid = (rInHole + rOut) / 2;
       const armReach = isSmallAdj ? 150 : 200; // Exact round 150 mm or 200 mm!
       const armW = p.w50Single;                // Exact 50 mm wide wings!
-      const armYTop = Math.round(armW / 2 + t / 2);
+      const rIn = Math.max(20, Math.ceil(holeDia / 2 + 12));
+      const rInHole = rIn + Math.max(0.2, c);
+      const rOut = Math.max(60, Math.ceil(rInHole + slotW + 23));
+      const rRingMid = (rInHole + rOut) / 2;
+      const rDisc = Math.min(rIn + 6, Math.floor(rRingMid - slotW / 2 - 1.5));
+      const armYTop = Math.max(rDisc, Math.ceil(slotW / 2 + t + 5));
       const armYBot = armYTop - armW;
       const armXLeft = -armYTop;
       const armXRight = armXLeft + armW;
-      const wallJoin = isSmallAdj ? 34 : 36;
+      const wallJoin = Math.min(armReach - 56, armYTop / Math.tan(Math.PI / 8)); // Exact 45.0° radial hard stop!
       const yBody = -H / 2 + t;
       const cornerZLo = yBody + 8, cornerZHi = Math.min(H / 2 - 6, yBody + 26);
+
+      // Exact 45.0° & 180.0° flush radial hard-stop geometry
+      const thA = Math.atan2(armYTop, -wallJoin);   // 157.5°
+      const thB = Math.atan2(wallJoin, armXLeft);   // 112.5°
+      const yOutB = Math.sqrt(Math.max(100, rOut * rOut - armXRight * armXRight));
+      const aBRight = Math.atan2(yOutB, armXRight); // ~66.4°
+      const aRingEndPos = aBRight - Math.PI / 2 + Math.PI * 2; // ~336.4° -> exact 90.0° CW travel = 180.0° stop!
 
       const xOutBot = -Math.sqrt(Math.max(100, rOut * rOut - armYBot * armYBot));
       let aOutBot = Math.atan2(armYBot, xOutBot);
       if (aOutBot < 0) aOutBot += Math.PI * 2;
-      const aRingEnd = (6 * Math.PI) / 180;
-      const aInLeft = (172 * Math.PI) / 180;
-      const wingATabXs = isSmallAdj ? [-116, -64] : [-152, -80];
-      const tabW = isSmallAdj ? 20 : 22;
+
+      const wallXMin = -armReach + t;
+      const wallClearLen = (-wallJoin) - wallXMin;
+      const tabW = Math.min(isSmallAdj ? 16 : 22, Math.max(12, Math.floor(wallClearLen * 0.22)));
+      const wingATabXs = [wallXMin + wallClearLen * 0.25, wallXMin + wallClearLen * 0.75];
+      const wingBTabYs = [-wingATabXs[1], -wingATabXs[0]];
       const hTabNotch = (tabW + c) / 2;
       const hCapNotch = (18 + c) / 2;
 
       const wingABaseOuter = [
         { type: 'LINE', x1: -armReach, y1: armYBot, x2: xOutBot, y2: armYBot },
-        { type: 'ARC',  cx: 0, cy: 0, r: rOut, startAngle: aOutBot, endAngle: aRingEnd, ccw: true },
-        { type: 'LINE', x1: rOut * Math.cos(aRingEnd), y1: rOut * Math.sin(aRingEnd), x2: rInHole * Math.cos(aRingEnd), y2: rInHole * Math.sin(aRingEnd) },
-        { type: 'ARC',  cx: 0, cy: 0, r: rInHole, startAngle: aRingEnd, endAngle: aInLeft, ccw: false },
-        { type: 'LINE', x1: rInHole * Math.cos(aInLeft), y1: rInHole * Math.sin(aInLeft), x2: -wallJoin, y2: armYTop },
+        { type: 'ARC',  cx: 0, cy: 0, r: rOut, startAngle: aOutBot, endAngle: aRingEndPos, ccw: true },
+        { type: 'LINE', x1: rOut * Math.cos(aRingEndPos), y1: rOut * Math.sin(aRingEndPos), x2: rInHole * Math.cos(aRingEndPos), y2: rInHole * Math.sin(aRingEndPos) },
+        { type: 'ARC',  cx: 0, cy: 0, r: rInHole, startAngle: aRingEndPos, endAngle: thA, ccw: false },
+        { type: 'LINE', x1: rInHole * Math.cos(thA), y1: rInHole * Math.sin(thA), x2: -wallJoin, y2: armYTop },
       ];
       pushOpenNotchedLinePrims(wingABaseOuter, -wallJoin, armYTop, -armReach, armYTop, [...wingATabXs].reverse().map(tx => ({ lo: -wallJoin - tx - hTabNotch, hi: -wallJoin - tx + hTabNotch })), notchD);
       pushOpenNotchedLinePrims(wingABaseOuter, -armReach, armYTop, -armReach, armYBot, [{ lo: armYTop - hCapNotch, hi: armYTop + hCapNotch }], notchD);
 
-      // Exact HOLE-TO-HOLE base longo slot aligned to pivot (0,0):
-      // - Small 150×150: 50 mm C2C from 50 mm to 100 mm (ctr = 75 mm; shifted cleanly to 95 mm only if Ø28)
-      // - Large 200×200: 100 mm C2C from 50 mm to 150 mm (ctr = 100 mm; 50 mm C2C 100..150 if Ø28)
+      // Exact HOLE-TO-HOLE base longo slot aligned to pivot (0,0) + reinforced curved arc-slot (>= 14 mm solid steel at 180° stop!)
       const wingSlotC2C = isSmallAdj ? 50 : (holeDia <= 22 ? 100 : 50);
       const wingSlotCtr = isSmallAdj ? (holeDia <= 22 ? 75 : 95) : (holeDia <= 22 ? 100 : 125);
-      const wallSlotC2C = isSmallAdj ? 50 : 100;
+      const capAng = Math.atan2(slotW / 2, rRingMid);
+      const arcSlotStart = aOutBot + capAng + (8 / rRingMid);
+      const arcSlotEnd = aRingEndPos - capAng - (14 / rRingMid);
       const wingACutouts = [
         buildPillSlotPrimitives(-wingSlotCtr, 0, wingSlotC2C + slotW, slotW),
-        buildArcSlotPrimitives(0, 0, rRingMid, slotW / 2, (218 * Math.PI) / 180, (352 * Math.PI) / 180),
       ];
+      if (arcSlotEnd > arcSlotStart + 0.12) {
+        wingACutouts.push(buildArcSlotPrimitives(0, 0, rRingMid, slotW / 2, arcSlotStart, arcSlotEnd));
+      }
       subParts.push({ subId: `${idPref}_a_base`, codeName: `${codePref} WING-A BASE`, width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.60, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: [] });
 
       const wallALen = armReach - wallJoin;
       const wallAMidX = (-armReach + (-wallJoin)) / 2;
+      const wallSlotTotalLen = Math.max(slotW + 8, Math.min((isSmallAdj ? 50 : 100) + slotW, wallClearLen - 12));
       const waPts = [{ x: -wallALen / 2 + t, y: yBody }];
       for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - tabW / 2, yBody, tx - wallAMidX + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       waPts.push({ x: wallALen / 2, y: yBody }, { x: wallALen / 2, y: H / 2 }, { x: -wallALen / 2 + t, y: H / 2 });
       pushAccChamferedTab(waPts, -wallALen / 2 + t, cornerZHi, -wallALen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
-      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotC2C + slotW, slotW)], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(t / 2, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
 
       const wingACapMidY = (armYBot + armYTop) / 2;
       const caTabLX = 0 - wingACapMidY;
@@ -851,16 +867,13 @@
       caPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: cornerZLo - c / 2 }, { x: armW / 2 - notchD, y: cornerZLo - c / 2 }, { x: armW / 2 - notchD, y: cornerZHi + c / 2 }, { x: armW / 2, y: cornerZHi + c / 2 }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 });
       subParts.push({ subId: `${idPref}_a_cap`, codeName: `${codePref} WING-A CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(caPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
-      const yBJoinR = Math.sqrt(Math.max(25, rIn * rIn - armXRight * armXRight));
-      const aBRight = Math.atan2(yBJoinR, armXRight);
-      const aBLeft = (146 * Math.PI) / 180;
-      const wingBTabYs = isSmallAdj ? [64, 116] : [80, 152];
       const wingBBaseOuter = [];
       pushOpenNotchedLinePrims(wingBBaseOuter, armXLeft, armReach, armXLeft, wallJoin, [...wingBTabYs].reverse().map(ty => ({ lo: armReach - ty - hTabNotch, hi: armReach - ty + hTabNotch })), notchD);
       wingBBaseOuter.push(
-        { type: 'LINE', x1: armXLeft, y1: wallJoin, x2: rIn * Math.cos(aBLeft), y2: rIn * Math.sin(aBLeft) },
-        { type: 'ARC',  cx: 0, cy: 0, r: rIn, startAngle: aBLeft, endAngle: aBRight, ccw: true },
-        { type: 'LINE', x1: armXRight, y1: yBJoinR, x2: armXRight, y2: armReach }
+        { type: 'LINE', x1: armXLeft, y1: wallJoin, x2: rIn * Math.cos(thB), y2: rIn * Math.sin(thB) },
+        { type: 'ARC',  cx: 0, cy: 0, r: rIn, startAngle: thB, endAngle: aBRight, ccw: true },
+        { type: 'LINE', x1: rIn * Math.cos(aBRight), y1: rIn * Math.sin(aBRight), x2: armXRight, y2: yOutB },
+        { type: 'LINE', x1: armXRight, y1: yOutB, x2: armXRight, y2: armReach }
       );
       pushOpenNotchedLinePrims(wingBBaseOuter, armXRight, armReach, armXLeft, armReach, [{ lo: armXRight - hCapNotch, hi: armXRight + hCapNotch }], notchD);
       subParts.push({ subId: `${idPref}_b_base`, codeName: `${codePref} WING-B BASE`, width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
@@ -872,7 +885,7 @@
       wbPts.push({ x: wallBLen / 2 - t, y: yBody });
       pushAccChamferedTab(wbPts, wallBLen / 2 - t, cornerZLo, wallBLen / 2 - t, cornerZHi, p.tabProtrusion, p.tabChamfer);
       wbPts.push({ x: wallBLen / 2 - t, y: H / 2 }, { x: -wallBLen / 2, y: H / 2 });
-      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotC2C + slotW, slotW)], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(-t / 2, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
 
       const wingBCapMidX = (armXLeft + armXRight) / 2;
       const cbTabLX = 0 - wingBCapMidX;
@@ -881,7 +894,6 @@
       cbPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 }, { x: -armW / 2, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZLo - c / 2 }, { x: -armW / 2, y: cornerZLo - c / 2 });
       subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
-      const rDisc = Math.min(isSmallAdj ? 38 : 41, Math.floor(rRingMid - slotW / 2 - 1.5));
       const discOuter = [
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: 0, endAngle: Math.PI, ccw: true },
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: Math.PI, endAngle: Math.PI * 2, ccw: true },
