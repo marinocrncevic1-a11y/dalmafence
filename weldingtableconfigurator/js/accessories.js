@@ -380,20 +380,22 @@
     const cx0 = -L / 2 + legW / 2;
     const cy0 = -H / 2 + legW / 2;
 
-    // Grid-aligned holes + horizontal longo slot dead-center in the 50 mm channel
-    const lStep = pitch <= 100 ? pitch : 50;
+    // Exact HOLE-TO-HOLE longo slots (center-to-center = 50 mm or 100 mm!) & round pin holes:
+    // Every hole and every longo slot end-cap sits at exact integer multiples of 50 mm from (cx0, cy0)!
     const lHoles = [{ x: cx0, y: cy0, d: holeDia, kind: 'fixture' }];
-    for (let k = 1; k <= 3; k++) {
-      if (cy0 + k * lStep <= H / 2 - 18) lHoles.push({ x: cx0, y: cy0 + k * lStep, d: holeDia, kind: 'fixture' });
-    }
     const lCutouts = [];
-    if (L >= 220) {
-      if (cx0 + lStep <= L / 2 - 102) lHoles.push({ x: cx0 + lStep, y: cy0, d: holeDia, kind: 'fixture' });
-      lCutouts.push(buildPillSlotPrimitives(L / 2 - 58, cy0, 76, slotW));
-    } else {
-      lCutouts.push(buildPillSlotPrimitives(L / 2 - 42, cy0, 60, slotW));
-    }
     const anchorHole = [cx0, cy0];
+
+    if (L >= 220) {
+      // T3 (250×200): corner hole (0), pin hole (+50), horizontal 100 mm C2C slot (+100..+200), vertical 100 mm C2C slot (+50..+150)!
+      if (pitch <= 60) lHoles.push({ x: cx0 + 50, y: cy0, d: holeDia, kind: 'fixture' });
+      lCutouts.push(buildPillSlotPrimitives(cx0 + 150, cy0, 100 + slotW, slotW));
+      lCutouts.push(buildVertPillSlotPrimitives(cx0, cy0 + 100, slotW, 100 + slotW));
+    } else {
+      // T2 (150×150): corner hole (0), horizontal 50 mm C2C slot (+50..+100), vertical 50 mm C2C slot (+50..+100)!
+      lCutouts.push(buildPillSlotPrimitives(cx0 + 75, cy0, 50 + slotW, slotW));
+      lCutouts.push(buildVertPillSlotPrimitives(cx0, cy0 + 75, slotW, 50 + slotW));
+    }
 
     const outCut = 18; // Outer 90° corner open for 45° miter weld access!
     const inCut = 14;  // Inner 90° corner open for 45° miter weld access!
@@ -485,7 +487,7 @@
     const H = L;
     const W = p.w50Dual; // Strict 50 mm width!
     const isSmall = L <= 110;
-    const apexCut = openApex ? (isSmall ? 26 : 50) : 0;
+    const apexCut = openApex ? (isSmall ? 22 : 50) : 0;
     const blunt = isSmall ? 18 : 20;
     const tabLen = isSmall ? 14 : 22;
     const halfT = tabLen / 2, halfN = (tabLen + c) / 2;
@@ -493,10 +495,10 @@
     const cornerTabW = Math.min(18, Math.max(12, Math.round((W - 2 * t) * 0.44)));
 
     const botTabXs = isSmall
-      ? [-8, 28]
+      ? [-10, 28]
       : (openApex ? [-24, 24, 70] : [-66, 0, 66]);
     const wallTabZs = isSmall
-      ? [42, 78]
+      ? [38, 78]
       : (openApex ? [74, 124, 170] : [34, 100, 166]);
 
     // 1) Side Flanges (×2) with clean OPEN perimeter notches, BPT-style 25 mm side fixture hole rows & clamp window!
@@ -551,8 +553,8 @@
       }
     }
 
-    // 2) Bottom Base Plate (×1) with centered horizontal longo slot
-    const bStart = -L / 2 + apexCut, bEnd = L / 2 - (isSmall ? 6 : 8);
+    // 2) Bottom Base Plate (×1) with EXACT HOLE-TO-HOLE longo slot (50 mm C2C on 100×100, 100 mm C2C on 200×200!)
+    const bStart = -L / 2 + apexCut, bEnd = L / 2;
     const bLen = bEnd - bStart, bMidX = (bStart + bEnd) / 2;
     const yIn = W / 2 - t;
     const bPts = [{ x: -bLen / 2, y: -yIn }];
@@ -570,12 +572,27 @@
     } else {
       bPts.push({ x: -bLen / 2, y: yIn });
     }
-    const baseSlotLen = Math.min(isSmall ? 44 : 116, bLen - 22);
-    const baseCutouts = [buildPillSlotPrimitives(openApex ? 0 : 8, 0, baseSlotLen, slotW)];
-    const anchorHole = [bMidX, 0];
+    const baseCutouts = [];
+    const baseHoles = [];
+    let anchorHole = [bMidX, 0];
+    if (isSmall) {
+      // T5 (100×100 Mutant, bLen = 78 mm): exact 50 mm C2C hole-to-hole slot (cap centers at bMidX - 25 & bMidX + 25!)
+      const c2c = (50 + slotW <= bLen - 8) ? 50 : Math.max(20, bLen - slotW - 10);
+      baseCutouts.push(buildPillSlotPrimitives(0, 0, c2c + slotW, slotW));
+      anchorHole = [bMidX - c2c / 2, 0];
+    } else if (openApex) {
+      // T6 (200×200 Mutant, bStart=-50..+100, bMidX=+25): exact 100 mm C2C slot (caps at -25, +25, +75!)
+      baseCutouts.push(buildPillSlotPrimitives(0, 0, 100 + slotW, slotW));
+      anchorHole = [bMidX - 50, 0]; // -25 mm -> hits -25, +25, +75 dead-center!
+    } else {
+      // T7 (200×200 Box, bStart=-100..+100, bMidX=0): pin hole at -75 + exact 100 mm C2C slot from -25 to +75!
+      baseHoles.push({ x: -75, y: 0, d: holeDia, kind: 'fixture' });
+      baseCutouts.push(buildPillSlotPrimitives(25, 0, 100 + slotW, slotW));
+      anchorHole = [-75, 0]; // hits -75, -25, +25, +75 dead-center!
+    }
 
-    // 3) Vertical Working Wall (×1) with continuous vertical longo slot!
-    const wStartZ = apexCut, wEndZ = H - (isSmall ? 6 : 8);
+    // 3) Vertical Working Wall (×1) with EXACT HOLE-TO-HOLE vertical longo slot!
+    const wStartZ = apexCut, wEndZ = H;
     const wH = wEndZ - wStartZ, wMidZ = (wStartZ + wEndZ) / 2;
     const xInW = W / 2 - t;
     const wPts = [];
@@ -589,12 +606,21 @@
     for (const wz of wallTabZs) pushAccChamferedTab(wPts, xInW, wz - wMidZ - halfT, xInW, wz - wMidZ + halfT, p.tabProtrusion, p.tabChamfer);
     wPts.push({ x: xInW, y: wH / 2 }, { x: -xInW, y: wH / 2 });
     for (const wz of [...wallTabZs].reverse()) pushAccChamferedTab(wPts, -xInW, wz - wMidZ + halfT, -xInW, wz - wMidZ - halfT, p.tabProtrusion, p.tabChamfer);
-    const wallSlotH = Math.min(isSmall ? 44 : 120, wH - 22);
-    const wallCutouts = [buildVertPillSlotPrimitives(0, openApex ? 0 : 6, slotW, wallSlotH)];
+    const wallCutouts = [];
+    const wallHoles = [];
+    if (isSmall) {
+      const c2c = (50 + slotW <= wH - 8) ? 50 : Math.max(20, wH - slotW - 10);
+      wallCutouts.push(buildVertPillSlotPrimitives(0, 0, slotW, c2c + slotW));
+    } else if (openApex) {
+      wallCutouts.push(buildVertPillSlotPrimitives(0, 0, slotW, 100 + slotW));
+    } else {
+      wallHoles.push({ x: 0, y: -75, d: holeDia, kind: 'fixture' });
+      wallCutouts.push(buildVertPillSlotPrimitives(0, 25, slotW, 100 + slotW));
+    }
 
     subParts.push({ subId: `${idPref}_flange`, codeName: `${prefix} FLANGE`, width: L, height: H, perToolQty: 2, areaFactor: 0.52, outer: polygonToPrimitives(fPts, reliefR), cutouts: fCutouts, holes: flangeHoles, engrave: [] });
-    subParts.push({ subId: `${idPref}_base`,   codeName: `${prefix} BASE`,   width: bLen, height: W, perToolQty: 1, outer: polygonToPrimitives(bPts, reliefR), cutouts: baseCutouts, holes: [], engrave: [] });
-    subParts.push({ subId: `${idPref}_wall`,   codeName: `${prefix} WALL`,   width: W, height: wH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: [], engrave: [] });
+    subParts.push({ subId: `${idPref}_base`,   codeName: `${prefix} BASE`,   width: bLen, height: W, perToolQty: 1, outer: polygonToPrimitives(bPts, reliefR), cutouts: baseCutouts, holes: baseHoles, engrave: [] });
+    subParts.push({ subId: `${idPref}_wall`,   codeName: `${prefix} WALL`,   width: W, height: wH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: wallHoles, engrave: [] });
 
     assembly3D.push({ subId: `${idPref}_flange`, orient: 'wallXZ', pos: [0, -W / 2 + t / 2, H / 2], explode: [0, -28, 22] });
     assembly3D.push({ subId: `${idPref}_flange`, orient: 'wallXZ', pos: [0,  W / 2 - t / 2, H / 2], explode: [0,  28, 22] });
@@ -625,10 +651,10 @@
       const W = p.w50Single; // Exact 50 mm wide for Ø16, t <= 12 mm!
       const wallH = p.wall3DH; // Exact 50 mm tall!
       const featY = -t / 2;
-      const h1x = -L / 2 + 36; // -64 mm -> >= 14 mm clear of left gusset notch
-      const baseHoles = [{ x: h1x, y: featY, d: holeDia, kind: 'fixture' }];
-      const baseCutouts = [buildPillSlotPrimitives(24, featY, 86, slotW)];
-      anchorHole = [h1x, featY];
+      // Exact 100 mm C2C hole-to-hole longo slot (left cap at -50, midpoint 0, right cap at +50 -> hits 3× 50mm / 2× 100mm holes!)
+      const baseHoles = [];
+      const baseCutouts = [buildPillSlotPrimitives(0, featY, 100 + slotW, slotW)];
+      anchorHole = [-50, featY];
 
       const tabW = 26, hNotch = (tabW + c) / 2;
       const gTabW = 14, hgNotch = (gTabW + c) / 2;
@@ -650,7 +676,7 @@
       pushAccChamferedTab(wPts, L / 2 - t, cZLo, L / 2 - t, cZHi, p.tabProtrusion, p.tabChamfer);
       wPts.push({ x: L / 2 - t, y: wallH / 2 }, { x: -L / 2 + t, y: wallH / 2 });
       pushAccChamferedTab(wPts, -L / 2 + t, cZHi, -L / 2 + t, cZLo, p.tabProtrusion, p.tabChamfer);
-      const wallCutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, 104, slotW)] : [];
+      const wallCutouts = (wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, 100 + slotW, slotW)] : [];
 
       const gFrontY = Math.max(-W / 2 + 4, gTabY - 18);
       const gPts = [{ x: gFrontY, y: yBody }];
@@ -779,8 +805,13 @@
       pushOpenNotchedLinePrims(wingABaseOuter, -36, armYTop, -armReach, armYTop, [...wingATabXs].reverse().map(tx => ({ lo: -36 - tx - hTabNotch, hi: -36 - tx + hTabNotch })), notchD);
       pushOpenNotchedLinePrims(wingABaseOuter, -armReach, armYTop, -armReach, armYBot, [{ lo: armYTop - hCapNotch, hi: armYTop + hCapNotch }], notchD);
 
+      // Exact HOLE-TO-HOLE base longo slot aligned to pivot (0,0):
+      // - For Ø16 / Ø22: 100 mm C2C from (-150, 0) through (-100, 0) to (-50, 0)
+      // - For Ø28: 50 mm C2C from (-150, 0) to (-100, 0) so inner ring margin stays >= 12 mm!
+      const wingSlotC2C = holeDia <= 22 ? 100 : 50;
+      const wingSlotCtr = holeDia <= 22 ? 100 : 125;
       const wingACutouts = [
-        buildPillSlotPrimitives(-122, 0, 100, slotW),
+        buildPillSlotPrimitives(-wingSlotCtr, 0, wingSlotC2C + slotW, slotW),
         buildArcSlotPrimitives(0, 0, rRingMid, slotW / 2, (218 * Math.PI) / 180, (352 * Math.PI) / 180),
       ];
       subParts.push({ subId: 'acc_t7_a_base', codeName: 'T8 WING-A BASE', width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.60, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: [] });
@@ -791,7 +822,7 @@
       for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - 11, yBody, tx - wallAMidX + 11, yBody, p.tabProtrusion, p.tabChamfer);
       waPts.push({ x: wallALen / 2, y: yBody }, { x: wallALen / 2, y: H / 2 }, { x: -wallALen / 2 + t, y: H / 2 });
       pushAccChamferedTab(waPts, -wallALen / 2 + t, cornerZHi, -wallALen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
-      subParts.push({ subId: 'acc_t7_a_wall', codeName: 'T8 WING-A WALL', width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, 102, slotW)], holes: [], engrave: [] });
+      subParts.push({ subId: 'acc_t7_a_wall', codeName: 'T8 WING-A WALL', width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, 100 + slotW, slotW)], holes: [], engrave: [] });
 
       const wingACapMidY = (armYBot + armYTop) / 2;
       const caTabLX = 0 - wingACapMidY;
@@ -812,7 +843,7 @@
         { type: 'LINE', x1: armXRight, y1: yBJoinR, x2: armXRight, y2: armReach }
       );
       pushOpenNotchedLinePrims(wingBBaseOuter, armXRight, armReach, armXLeft, armReach, [{ lo: armXRight - hCapNotch, hi: armXRight + hCapNotch }], notchD);
-      subParts.push({ subId: 'acc_t7_b_base', codeName: 'T8 WING-B BASE', width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, 122, slotW, 100)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
+      subParts.push({ subId: 'acc_t7_b_base', codeName: 'T8 WING-B BASE', width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
 
       const wallBLen = armReach - 36;
       const wallBMidY = (36 + armReach) / 2;
@@ -821,7 +852,7 @@
       wbPts.push({ x: wallBLen / 2 - t, y: yBody });
       pushAccChamferedTab(wbPts, wallBLen / 2 - t, cornerZLo, wallBLen / 2 - t, cornerZHi, p.tabProtrusion, p.tabChamfer);
       wbPts.push({ x: wallBLen / 2 - t, y: H / 2 }, { x: -wallBLen / 2, y: H / 2 });
-      subParts.push({ subId: 'acc_t7_b_wall', codeName: 'T8 WING-B WALL', width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, 102, slotW)], holes: [], engrave: [] });
+      subParts.push({ subId: 'acc_t7_b_wall', codeName: 'T8 WING-B WALL', width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, 100 + slotW, slotW)], holes: [], engrave: [] });
 
       const wingBCapMidX = (armXLeft + armXRight) / 2;
       const cbTabLX = 0 - wingBCapMidX;
