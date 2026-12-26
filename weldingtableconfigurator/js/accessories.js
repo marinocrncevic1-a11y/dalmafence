@@ -110,8 +110,8 @@
       kind: '3d',
       nameHr: 'Mali 3D Box Kutnik 100×100×50 (BPT)',
       nameEn: 'Compact 3D Box Square 100×100×50 (BPT)',
-      funcHr: 'Kompaktni 4-dijelni BPT box kutnik 100×100×50 mm s punim 90° vrhom, 5 bočnih rupa po stranici (25 mm korak), prozorom za stegu + 50 mm C2C longo prorezima.',
-      funcEn: 'Compact 4-part BPT 100×100×50 mm vertical box square with full 90° apex, 5 side-flange holes/face (25 mm pitch), clamp window & 50 mm C2C slots.',
+      funcHr: 'Kompaktni 4-dijelni BPT box kutnik 100×100×50 mm s punim 90° vrhom, kutnom rupom + 2 bočna longo proreza (50 mm od kuta), prozorom za stegu + 50 mm C2C baznim i zidnim longo prorezima.',
+      funcEn: 'Compact 4-part BPT 100×100×50 mm vertical box square with full 90° apex, corner pin hole + 2 side-flange longo slots (50 mm reach), clamp window & 50 mm C2C base/wall slots.',
       subPartsCount: 4,
       dimsLabel: (d) => `100 × 100 × ${d.w50Dual} mm (4 dij.)`,
     },
@@ -584,7 +584,26 @@
       seenFH.add(k);
       flangeHoles.push({ x: hx, y: hy, d: holeDia, kind: 'fixture' });
     };
-    if (openApex) {
+    const fCutouts = [];
+    if (isSmall && !openApex) {
+      // T8 (Mali Box 100×100×50): corner reference pin hole + 2 crisp side-flange LONGO slots (reaching exact 50 mm from corner hole!)
+      pushFH(fColX, fRowY);
+      const slotMin = Math.max(fColX + 25, fColX + holeDia + 7);
+      const slotMax = Math.min(
+        fColX + 50,
+        hypConst - fRowY - (slotW / 2 + 4.5) * Math.SQRT2,
+        L / 2 - slotW / 2 - 4.5
+      );
+      if (slotMax - slotMin >= 8) {
+        const sc = (slotMin + slotMax) / 2;
+        const sl = (slotMax - slotMin) + slotW;
+        fCutouts.push(buildPillSlotPrimitives(sc, fRowY, sl, slotW));
+        fCutouts.push(buildVertPillSlotPrimitives(fColX, sc, slotW, sl));
+      } else {
+        pushFH(slotMax, fRowY);
+        pushFH(fColX, slotMax);
+      }
+    } else if (openApex) {
       const startBotX = -L / 2 + apexCut + holeDia / 2 + (isSmall ? 5 : 6);
       for (let hx = startBotX; hx <= L / 2 - holeDia / 2 - 4.5; hx += fStep) pushFH(hx, fRowY);
       const startLeftY = -H / 2 + apexCut + holeDia / 2 + (isSmall ? 5 : 6);
@@ -594,7 +613,6 @@
       for (let hy = fRowY + fStep; hy <= H / 2 - holeDia / 2 - 4.5; hy += fStep) pushFH(fColX, hy);
     }
 
-    const fCutouts = [];
     const winPad = Math.max(railOff + holeDia / 2 + (isSmall ? 6 : 7), openApex ? (apexCut + 8) : 38);
     const wAx = -L / 2 + winPad;
     const wAy = -H / 2 + winPad;
