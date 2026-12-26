@@ -60,12 +60,12 @@
       code: 'T4',
       tier: 'simple',
       kind: '3d',
-      nameHr: 'Veliki 3D L-Kutnik 250×200×50 (Krak 50 mm)',
-      nameEn: 'Large 3D L-Square 250×200×50 (50 mm Arms)',
-      funcHr: '5-dijelni 90° kutnik okruglih mjera 250×200×50 mm s krakovima 50 mm, vanjskim + unutarnjim zidovima i otvorenim OBA 90° kuta za 45° gerunge dužih okvira.',
-      funcEn: '5-part round-size 250×200×50 mm 90° square with 50 mm arms, outer & inner walls, and BOTH 90° corners open for 45° mitered frames.',
+      nameHr: 'Veliki 3D L-Kutnik 200×200×50 (Krak 50 mm)',
+      nameEn: 'Large 3D L-Square 200×200×50 (50 mm Arms)',
+      funcHr: '5-dijelni 90° kutnik okruglih mjera 200×200×50 mm s krakovima 50 mm, vanjskim + unutarnjim zidovima i otvorenim OBA 90° kuta za 45° gerunge dužih okvira.',
+      funcEn: '5-part round-size 200×200×50 mm 90° square with 50 mm arms, outer & inner walls, and BOTH 90° corners open for 45° mitered frames.',
       subPartsCount: 5,
-      dimsLabel: (d) => `250 × 200 × ${d.wall3DH} mm · krak ${d.w50Dual} mm (5 dij.)`,
+      dimsLabel: (d) => `200 × 200 × ${d.wall3DH} mm · krak ${d.w50Dual} mm (5 dij.)`,
     },
     {
       id: 'v_block_50',
@@ -542,19 +542,19 @@
     const lCutouts = [];
     const anchorHole = [cx0, cy0];
 
-    if (L >= 220) {
-      // T4 (250×200): long horizontal 200 mm C2C slot from shared corner (0) -> +200; shorter vertical 100 mm C2C slot (+50..+150)!
-      lCutouts.push(buildPillSlotPrimitives(cx0 + 100, cy0, 200 + slotW, slotW));
+    if (L >= 180) {
+      // T4 (200×200): long horizontal 150 mm C2C slot from shared corner (0) -> +150 (4 holes); shorter vertical 100 mm C2C slot (+50..+150, 3 holes)!
+      lCutouts.push(buildPillSlotPrimitives(cx0 + 75, cy0, 150 + slotW, slotW));
       lCutouts.push(buildVertPillSlotPrimitives(cx0, cy0 + 100, slotW, 100 + slotW));
     } else {
-      // T3 (150×150): long horizontal 100 mm C2C slot from shared corner (0) -> +100; shorter vertical 50 mm C2C slot (+50..+100)!
+      // T3 (150×150): long horizontal 100 mm C2C slot from shared corner (0) -> +100 (3 holes); shorter vertical 50 mm C2C slot (+50..+100, 2 holes)!
       lCutouts.push(buildPillSlotPrimitives(cx0 + 50, cy0, 100 + slotW, slotW));
       lCutouts.push(buildVertPillSlotPrimitives(cx0, cy0 + 75, slotW, 50 + slotW));
     }
 
     const outCut = 18; // Outer 90° corner open for 45° miter weld access!
     const inCut = 14;  // Inner 90° corner open for 45° miter weld access!
-    const tabW = L >= 220 ? 22 : 18;
+    const tabW = L >= 180 ? 20 : 18;
     const hNotch = (tabW + c) / 2;
     const notchD = t + c * 0.5;
     const yBody = -wall3DH / 2 + t;
@@ -562,7 +562,7 @@
     const olStart = -L / 2 + outCut;
     const olLen = L / 2 - olStart;
     const olMid = (olStart + L / 2) / 2;
-    const outerLongTabXs = L >= 220 ? [-62, 16, 86] : [-30, 36];
+    const outerLongTabXs = L >= 180 ? [-28, 44] : [-30, 36];
 
     const osStart = -H / 2 + outCut;
     const osLen = H / 2 - osStart;
@@ -572,7 +572,7 @@
     const ilStart = xIn + inCut;
     const ilLen = L / 2 - ilStart;
     const ilMid = (ilStart + L / 2) / 2;
-    const innerLongTabXs = ilLen >= 130 ? [ilStart + ilLen * 0.28, ilStart + ilLen * 0.72] : [ilMid];
+    const innerLongTabXs = ilLen >= 115 ? [ilStart + ilLen * 0.28, ilStart + ilLen * 0.72] : [ilMid];
 
     const isStart = yIn + inCut;
     const isLen = H / 2 - isStart;
@@ -895,7 +895,7 @@
       const res = buildDualWallLSquare({ idPref: 'acc_t2', codePref: 'T3', L: 150, H: 150 }, p, helpers);
       subParts = res.subParts; assembly3D = res.assembly3D; anchorHole = res.anchorHole;
     } else if (toolId === 'corner_sq_250') {
-      const res = buildDualWallLSquare({ idPref: 'acc_t3', codePref: 'T4', L: 250, H: 200 }, p, helpers);
+      const res = buildDualWallLSquare({ idPref: 'acc_t3', codePref: 'T4', L: 200, H: 200 }, p, helpers);
       subParts = res.subParts; assembly3D = res.assembly3D; anchorHole = res.anchorHole;
     } else if (toolId === 'v_block_50') {
       // ======================================================================
