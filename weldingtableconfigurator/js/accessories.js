@@ -158,8 +158,8 @@
       kind: '3d',
       nameHr: 'Mali 3D Zupčasti U-Graničnik 100×100×50 (korak 5 mm)',
       nameEn: 'Compact 3D V-Tooth Indexing U-Stop 100×100×50 (5 mm Step)',
-      funcHr: 'Kompaktni 5-dijelni laserski sustav bez savijanja: ravna U-ploča (krak 10 cm, 4 fiksne rupe na 10×5 cm, 20 položenih 5 mm V-zuba + gravura 0–9 cm) + 4-dijelni V-graničnik 50×100×50 s 50 mm C2C prorezima i 2 poveznice.',
-      funcEn: 'Compact 5-part zero-bend laser-cut indexing stop: flat U-plate (10 cm arms, 4 fixed holes on 10×5 cm grid, 20 in-plane 5 mm V-teeth + laser-engraved 0–9 cm scale) + 4-part 50×100×50 V-stop with 50 mm C2C slots & 2 gussets.',
+      funcHr: 'Kompaktni 5-dijelni laserski sustav bez savijanja: ravna U-ploča 150×150 mm (krak 10 cm, 6 fiksnih rupa na 50 mm mreži, 20 položenih 5 mm V-zuba + gravura 0–9 cm) + 4-dijelni V-graničnik 50×100×50 s 50 mm C2C prorezima i 2 poveznice.',
+      funcEn: 'Compact 5-part zero-bend laser-cut indexing stop: flat 150×150 mm U-plate (10 cm arms, 6 fixed holes on 50 mm grid, 20 in-plane 5 mm V-teeth + laser-engraved 0–9 cm scale) + 4-part 50×100×50 V-stop with 50 mm C2C slots & 2 gussets.',
       subPartsCount: 5,
       dimsLabel: (d) => `${d.u100.width} × ${d.u100.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
@@ -170,8 +170,8 @@
       kind: '3d',
       nameHr: 'Veliki 3D Zupčasti U-Graničnik 150×150×50 (korak 5 mm)',
       nameEn: 'Large 3D V-Tooth Indexing U-Stop 150×150×50 (5 mm Step)',
-      funcHr: '5-dijelni laserski sustav bez savijanja i glodanja: ravna U-ploča (krak 15 cm, 4 fiksne rupe na 10×10 cm, 30 V-zuba na 5 mm u tlocrtu + laserska gravura 0–14 cm) + 4-dijelni V-graničnik 50×150×50 s 100 mm longo prorezima i 2 poveznice.',
-      funcEn: '5-part zero-bend laser-cut indexing stop: flat U-plate (15 cm arms, 4 fixed holes on 10×10 cm grid, 30 in-plane 5 mm V-teeth + laser-engraved 0–14 cm scale) + 4-part 50×150×50 V-stop with 100 mm C2C slots & 2 gussets.',
+      funcHr: '5-dijelni laserski sustav bez savijanja i glodanja: ravna U-ploča 150×175 mm (krak 15 cm, 4 fiksne rupe na 10×10 cm, 30 V-zuba na 5 mm u tlocrtu + laserska gravura 0–14 cm) + 4-dijelni V-graničnik 50×150×50 s 100 mm longo prorezima i 2 poveznice.',
+      funcEn: '5-part zero-bend laser-cut indexing stop: flat 150×175 mm U-plate (15 cm arms, 4 fixed holes on 10×10 cm grid, 30 in-plane 5 mm V-teeth + laser-engraved 0–14 cm scale) + 4-part 50×150×50 V-stop with 100 mm C2C slots & 2 gussets.',
       subPartsCount: 5,
       dimsLabel: (d) => `${d.u150.width} × ${d.u150.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
@@ -311,16 +311,16 @@
       const minHoleX = halfC + holeDia / 2 + 12;
       const holeX = Math.max(pitch, Math.ceil(minHoleX / pitch) * pitch);
       const xOut = holeX + Math.max(25, Math.ceil(holeDia / 2 + 12));
-      const botBar = 22;
+      const botBar = isSmallU ? 50 : 25; // Exact round U-plate heights: T12 = 150×150 mm (100+50), T13 = 150×175 mm (150+25)!
       const baseArm = isSmallU ? 100 : 150;
       const targetC2C = isSmallU ? (pitch <= 50 ? 50 : 0) : 100;
       const neededArm = targetC2C > 0
         ? Math.ceil((targetC2C + slotW + 2 * t + 8) / 10) * 10
         : Math.ceil((slotW + 2 * t + 28) / 10) * 10;
       const armLen = Math.max(baseArm, neededArm);
-      const holeRowYs = (isSmallU && pitch > 50)
-        ? [armLen / 2]
-        : [armLen / 2 - (isSmallU ? 25 : 50), armLen / 2 + (isSmallU ? 25 : 50)];
+      const holeRowYs = isSmallU
+        ? (pitch > 50 ? [armLen / 2] : [armLen / 2 - 75, armLen / 2 - 25, armLen / 2 + 25])
+        : [armLen / 2 - 50, armLen / 2 + 50];
       return { wChan, halfC, holeX, xOut, botBar, armLen, holeRowYs, targetC2C, width: xOut * 2, height: armLen + botBar };
     };
     const u100 = computeURack(true);
