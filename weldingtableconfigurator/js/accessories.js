@@ -176,20 +176,32 @@
       dimsLabel: (d) => `${d.u150.width} × ${d.u150.height} × ${d.wall3DH} mm · korak 5 mm (5 dij.)`,
     },
     {
-      id: 'hybrid_angle_3d',
+      id: 'hybrid_angle_150',
       code: 'T14',
       tier: 'innovative',
       kind: '3d',
-      nameHr: 'Hybrid 3D Podesivi Kutnik + Pomično Mjerilo (45°–180°, korak 5 mm)',
-      nameEn: 'Hybrid 3D Adjustable Protractor + Sliding V-Stop (45°–180°, 5 mm Step)',
-      funcHr: '9-dijelni laserski hibrid bez savijanja: fiksni V-nosač (2 rupe na 10 cm, bez longo rupe) + pomični 45°–180° kutomjer s ugrađenim 5 mm V-kanalom, skalom 10→0 na slobodnoj strani, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
-      funcEn: '9-part zero-bend laser hybrid: fixed V-bar (2 holes on 10 cm pitch) + sliding 45°–180° protractor with inline 5 mm V-channel, 10→0 scale on flat open side, engraved angle dial, and 0 mm common-line sheet nesting.',
+      nameHr: 'Mali Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 150×150×50 (korak 5 mm)',
+      nameEn: 'Compact Hybrid 3D Adjustable Protractor + Sliding V-Stop 150×150×50 (5 mm)',
+      funcHr: 'Kompaktni 9-dijelni laserski hibrid bez savijanja: fiksni V-nosač (2 rupe na mreži stola) + mali 150 mm kutomjer 45°–180° s ugrađenim 5 mm V-kanalom, skalom 5→0, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
+      funcEn: 'Compact 9-part zero-bend laser hybrid: fixed V-bar (2 holes on table grid) + compact 150 mm 45°–180° protractor with inline 5 mm V-channel, 5→0 scale on open side, engraved angle dial, and 0 mm common-line nesting.',
+      subPartsCount: 9,
+      dimsLabel: (d) => `270 × 150 × ${d.wall3DH} mm · 45°–180° + 5 cm (9 dij.)`,
+    },
+    {
+      id: 'hybrid_angle_3d',
+      code: 'T15',
+      tier: 'innovative',
+      kind: '3d',
+      nameHr: 'Veliki Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 200×200×50 (korak 5 mm)',
+      nameEn: 'Large Hybrid 3D Adjustable Protractor + Sliding V-Stop 200×200×50 (5 mm)',
+      funcHr: '9-dijelni laserski hibrid bez savijanja: fiksni V-nosač (2 rupe na 10 cm, bez longo rupe) + veliki 200 mm kutomjer 45°–180° s ugrađenim 5 mm V-kanalom, skalom 10→0 na slobodnoj strani, graviranim krugom i zajedničkim rezom u nestingu (0 mm).',
+      funcEn: '9-part zero-bend laser hybrid: fixed V-bar (2 holes on 10 cm pitch) + large 200 mm 45°–180° protractor with inline 5 mm V-channel, 10→0 scale on flat open side, engraved angle dial, and 0 mm common-line sheet nesting.',
       subPartsCount: 9,
       dimsLabel: (d) => `320 × 200 × ${d.wall3DH} mm · 45°–180° + 10 cm (9 dij.)`,
     },
     {
       id: 'vice_side_mount',
-      code: 'T15',
+      code: 'T16',
       tier: 'vice',
       kind: '3d',
       mountOnSideSkirt: true,
@@ -224,6 +236,7 @@
         box_sq_100: 2,
         adj_angle_150: 1,
         u_rack_stop_100: 1,
+        hybrid_angle_150: 1,
       },
     },
     pro: {
@@ -244,6 +257,7 @@
         adj_angle_3d: 1,
         u_rack_stop_100: 1,
         u_rack_stop_150: 1,
+        hybrid_angle_150: 1,
         hybrid_angle_3d: 1,
       },
     },
@@ -265,6 +279,7 @@
         adj_angle_3d: 1,
         u_rack_stop_100: 1,
         u_rack_stop_150: 1,
+        hybrid_angle_150: 1,
         hybrid_angle_3d: 1,
         vice_side_mount: 1,
       },
@@ -1217,21 +1232,21 @@
       assembly3D.push({ subId: `${idPref}_wall`,   orient: 'wallYZ', pos: [xR - t / 2, armLen / 2 + yOff, wallH / 2], explode: [ 24,  14, 42] });
       assembly3D.push({ subId: `${idPref}_gusset`, orient: 'wallXZ', pos: [0, t / 2 + yOff, wallH / 2],               explode: [ 10, -18, 42] });
       assembly3D.push({ subId: `${idPref}_gusset`, orient: 'wallXZ', pos: [0, armLen - t / 2 + yOff, wallH / 2],      explode: [ 10,  34, 42] });
-    } else if (toolId === 'hybrid_angle_3d') {
+    } else if (toolId === 'hybrid_angle_150' || toolId === 'hybrid_angle_3d') {
       // ======================================================================
-      // T14: HYBRID 3D ADJUSTABLE PROTRACTOR + SLIDING 5 mm V-TOOTH ARM (9-Part Zero-Bend!)
-      //   - Fixed V-bar (2 round holes spaced EXACTLY 100 mm / 10 cm apart at (-200,0) & (-100,0),
-      //     NO longo slot!) + flush 50 mm working wall & end-cap at far-left tip (-250..-200)
+      // T14 (150×150×50, 5→0) & T15 (200×200×50, 10→0): HYBRID 3D ADJUSTABLE PROTRACTORS + SLIDING 5 mm V-TOOTH ARM!
+      //   - Fixed V-bar (2 round holes on exact table grid, NO longo slot!) + flush 50 mm working wall & end-cap
       //   - Wing A with inline 5 mm V-tooth channel right where longo slot was, flush straight ends
-      //     (ZERO half-teeth!), laser-engraved 10->0 scale (10 cm exact starting at right end of fixed
-      //     bar -75, NO vertical inner wall behind 0!) + r=50 mm curved arc-slot + 45°-180° hard stops
+      //     (ZERO half-teeth!), laser-engraved 5->0 or 10->0 scale starting at right end of fixed bar (-75),
+      //     NO vertical inner wall behind 0 + r=50 mm curved arc-slot + 45°-180° hard stops
       //   - Common-line nested in 2D & DXF (fbar nested directly inside Wing A at 0 mm gap!)
       // ======================================================================
-      const idPref = 'acc_t14';
-      const codePref = 'T14';
+      const isSmallHyb = toolId === 'hybrid_angle_150';
+      const idPref = isSmallHyb ? 'acc_t14s' : 'acc_t14';
+      const codePref = isSmallHyb ? 'T14' : 'T15';
       const H = p.wall3DH;
       const notchD = t + c * 0.5;
-      const armReach = 200;
+      const armReach = isSmallHyb ? 150 : 200;
       const armW = p.w50Single;
       const vPitch = 5.0;
       const vDepth = 2.5;
@@ -1254,10 +1269,13 @@
       const yBody = -H / 2 + t;
       const cornerZLo = yBody + 8, cornerZHi = Math.min(H / 2 - 6, yBody + 26);
 
-      const chanX0 = -75;  // Right end of fixed blue bar & "0" mark (clear of rOut & Hole 2 at -100!)
-      const chanX1 = -200; // Left edge of Wing A (25 mm past "10" at -175 -> 5 full teeth engaged at +10 cm!)
-      const fixXTip = -250;
-      const scaleTenX = -175;
+      const chanX0 = -75;        // Right end of fixed bar & "0" mark (clear of rOut & Hole 2 at -100!)
+      const chanX1 = -armReach;  // Left edge of Wing A (-150 or -200 -> 25 mm past scale end = 5 full teeth engaged!)
+      const scaleCm = isSmallHyb ? 5 : 10;
+      const scaleMaxX = chanX0 - scaleCm * 10; // -125 ("5") on T14, -175 ("10") on T15!
+      const fixHole1X = (isSmallHyb && pitch <= 50) ? -150 : -200;
+      const fixHole2X = -100;
+      const fixXTip = isSmallHyb ? (pitch <= 50 ? -200 : -225) : -250;
 
       const thA = Math.atan2(armYTop, -wallJoin);
       const thB = Math.atan2(wallJoin, armXLeft);
@@ -1270,7 +1288,7 @@
 
       const wallXMin = -armReach + t;
       const wallClearLen = (-wallJoin) - wallXMin;
-      const tabW = Math.min(22, Math.max(12, Math.floor(wallClearLen * 0.22)));
+      const tabW = Math.min(isSmallHyb ? 16 : 22, Math.max(12, Math.floor(wallClearLen * 0.22)));
       const wingATabXs = [wallXMin + wallClearLen * 0.25, wallXMin + wallClearLen * 0.75];
       const wingBTabYs = [-wingATabXs[1], -wingATabXs[0]];
       const hTabNotch = (tabW + c) / 2;
@@ -1315,13 +1333,14 @@
         ? [buildArcSlotPrimitives(0, 0, rRingMid, slotW / 2, arcSlotStart, arcSlotEnd)]
         : [];
 
-      // Laser-engraved EXACT 10 cm scale (10 -> 0): "0" right at end of fixed bar (-75), "10" at -175 on flat open bottom strip!
+      // Laser-engraved exact 5 cm (5->0) or 10 cm (10->0) scale: "0" right at end of fixed bar (-75) on flat open bottom strip!
       const wingAEngrave = [];
       const sf = global.WTG && global.WTG.StrokeFont;
       const scaleDigH = 3.6;
-      for (let s = 0; s <= 20; s++) {
-        const xt = scaleTenX + s * vPitch;
-        const valStepsFromZero = 20 - s;
+      const maxScaleSteps = scaleCm * 2;
+      for (let s = 0; s <= maxScaleSteps; s++) {
+        const xt = scaleMaxX + s * vPitch;
+        const valStepsFromZero = maxScaleSteps - s;
         const isWhole = valStepsFromZero % 2 === 0;
         const y0 = chanYBot - 0.5;
         const y1 = chanYBot - (isWhole ? 4.8 : 2.8);
@@ -1335,10 +1354,10 @@
       }
       subParts.push({ subId: `${idPref}_a_base`, codeName: `${codePref} HYBRID WING-A`, width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.56, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: wingAEngrave });
 
-      // 2) Wing A Vertical Working Wall (open at left end -200, NO end-cap & NO inner gusset behind 0!)
+      // 2) Wing A Vertical Working Wall (open at left end, NO end-cap & NO inner gusset behind 0!)
       const wallALen = armReach - wallJoin;
       const wallAMidX = (-armReach + (-wallJoin)) / 2;
-      const wallSlotTotalLen = Math.max(slotW + 8, Math.min(100 + slotW, wallClearLen - 12));
+      const wallSlotTotalLen = Math.max(slotW + 8, Math.min((isSmallHyb ? 50 : 100) + slotW, wallClearLen - 12));
       const waPts = [{ x: -wallALen / 2, y: yBody }];
       for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - tabW / 2, yBody, tx - wallAMidX + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       waPts.push({ x: wallALen / 2, y: yBody }, { x: wallALen / 2, y: H / 2 }, { x: -wallALen / 2, y: H / 2 });
@@ -1377,8 +1396,8 @@
       pushOpenNotchedLinePrims(fbarOuter, chanX1 - vClear, armYTop, fixXTip, armYTop, [{ lo: (chanX1 - vClear) - fWallMidX - hfWallNotch, hi: (chanX1 - vClear) - fWallMidX + hfWallNotch }], notchD);
       pushOpenNotchedLinePrims(fbarOuter, fixXTip, armYTop, fixXTip, yBotPeak, [{ lo: armYTop - fCapMidY - hfCapNotch, hi: armYTop - fCapMidY + hfCapNotch }], notchD);
       const fbarHoles = [
-        { x: -200, y: 0, d: holeDia, kind: 'fixture' },
-        { x: -100, y: 0, d: holeDia, kind: 'fixture' },
+        { x: fixHole1X, y: 0, d: holeDia, kind: 'fixture' },
+        { x: fixHole2X, y: 0, d: holeDia, kind: 'fixture' },
       ];
       subParts.push({ subId: `${idPref}_fbar`, codeName: `${codePref} FIXED V-BAR`, width: chanX0 - fixXTip, height: armYTop - yBotPeak, perToolQty: 1, areaFactor: 0.72, nestInsideHostId: `${idPref}_a_base`, outer: fbarOuter, cutouts: [], holes: fbarHoles, engrave: [] });
 
@@ -1402,9 +1421,9 @@
       );
       subParts.push({ subId: `${idPref}_fcap`, codeName: `${codePref} FIXED CAP`, width: fCapW, height: H, perToolQty: 1, outer: polygonToPrimitives(fcPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
-      // 6–8) Wing B Base + Wall + Cap (exact 200 mm rotating arm with 45°-180° hard stops, identical to T11!)
-      const wingSlotC2C = holeDia <= 22 ? 100 : 50;
-      const wingSlotCtr = holeDia <= 22 ? 100 : 125;
+      // 6–8) Wing B Base + Wall + Cap (exact 150/200 mm rotating arm with 45°-180° hard stops!)
+      const wingSlotC2C = isSmallHyb ? 50 : (holeDia <= 22 ? 100 : 50);
+      const wingSlotCtr = isSmallHyb ? (holeDia <= 22 ? 75 : 95) : (holeDia <= 22 ? 100 : 125);
       const wingBBaseOuter = [];
       pushOpenNotchedLinePrims(wingBBaseOuter, armXLeft, armReach, armXLeft, wallJoin, [...wingBTabYs].reverse().map(ty => ({ lo: armReach - ty - hTabNotch, hi: armReach - ty + hTabNotch })), notchD);
       wingBBaseOuter.push(
@@ -1472,7 +1491,7 @@
       }
       subParts.push({ subId: `${idPref}_disc`, codeName: `${codePref} DIAL DISC`, width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: discEngrave });
 
-      const sx = 50, sy = -48;
+      const sx = isSmallHyb ? 40 : 50, sy = isSmallHyb ? -36 : -48;
       anchorHole = [sx, sy]; // Snaps pivot (0,0), fixed holes (-100,0) & (-200,0), AND arc-slot (0,-50) dead-center onto real table holes!
       assembly3D.push({ subId: `${idPref}_a_base`, orient: 'flat',   pos: [sx, sy, t / 2],                                  explode: [-12, -16, 8] });
       assembly3D.push({ subId: `${idPref}_a_wall`, orient: 'wallXZ', pos: [sx + wallAMidX, sy + armYTop - t / 2, H / 2],    explode: [-16,  10, 32] });

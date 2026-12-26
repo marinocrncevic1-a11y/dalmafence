@@ -1174,15 +1174,20 @@
 
         // 1) Tabletop tools snapped to real Top Plate holes
         if (topTools.length > 0) {
-          const marginX = topTools.length >= 12
-            ? Math.min(135, L * 0.075)
-            : (topTools.length >= 8 ? Math.min(185, L * 0.11) : Math.min(230, L * 0.14));
-          const marginZ = Math.min(195, W * 0.21);
+          const use3Rows = topTools.length >= 14 && W >= 950;
+          const marginX = use3Rows
+            ? Math.min(175, L * 0.095)
+            : (topTools.length >= 12
+              ? Math.min(135, L * 0.075)
+              : (topTools.length >= 8 ? Math.min(185, L * 0.11) : Math.min(230, L * 0.14)));
+          const marginZ = use3Rows ? Math.min(135, W * 0.135) : Math.min(195, W * 0.21);
           const usableL = Math.max(240, L - 2 * marginX);
           const usableW = Math.max(200, W - 2 * marginZ);
-          const cols = topTools.length >= 7
-            ? Math.max(2, Math.min(topTools.length, Math.ceil(topTools.length / 2)))
-            : Math.max(2, Math.min(topTools.length, Math.floor(usableL / 310) + 1));
+          const cols = use3Rows
+            ? Math.max(2, Math.min(topTools.length, Math.ceil(topTools.length / 3)))
+            : (topTools.length >= 7
+              ? Math.max(2, Math.min(topTools.length, Math.ceil(topTools.length / 2)))
+              : Math.max(2, Math.min(topTools.length, Math.floor(usableL / 310) + 1)));
           const rows = Math.max(1, Math.ceil(topTools.length / cols));
 
           const tableTopHoles = [];
