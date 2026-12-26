@@ -16,7 +16,7 @@
   const STEEL_DENSITY_KG_PER_MM3 = 7.85e-6;
 
   // ==========================================================================
-  // 9-Tool Approved Zero-Bend Catalog (Exact Round 50/100 mm Standard + T4 V50 + T9 Side Vice Mount)
+  // 10-Tool Approved Zero-Bend Catalog (Exact Round 50/100 mm Standard + T4 V50 + T10 Side Vice Mount)
   // ==========================================================================
   const CATALOG = [
     {
@@ -26,8 +26,8 @@
       kind: '3d',
       nameHr: '3D Ukrućeni L-Graničnik 200×50×50',
       nameEn: '3D Gusseted L-Fence Stop 200×50×50',
-      funcHr: '4-dijelni samoukrućeni 3D graničnik okruglih mjera 200×50×50 mm s glatkom čelnom plohom, longo prorezom u bazi i zidu + 2 trokutasta rebra (0 savijanja).',
-      funcEn: '4-part self-gusseted round-size 200×50×50 mm 3D stop with smooth front face, slotted base & wall + 2 end gussets (zero bends).',
+      funcHr: '4-dijelni samoukrućeni 3D graničnik okruglih mjera 200×50×50 mm s glatkom čelnom plohom, 100 mm C2C longo prorezom u bazi i zidu + 2 rebra (0 savijanja).',
+      funcEn: '4-part self-gusseted round-size 200×50×50 mm 3D stop with smooth front face, 100 mm C2C hole-to-hole slots in base & wall + 2 gussets.',
       subPartsCount: 4,
       dimsLabel: (d) => `200 × ${d.w50Single} × ${d.wall3DH} mm (4 dij.)`,
     },
@@ -74,8 +74,8 @@
       kind: '3d',
       nameHr: 'Mali Otvoreni "Mutant" 3D Kutnik 100×100×50',
       nameEn: 'Compact Open-Corner "Mutant" Square 100×100×50',
-      funcHr: '4-dijelni kompaktni kutnik okrugle mjere 100×100×50 mm s otvorenim 90° vrhom (26×26 mm), bočnim redovima rupa po obje stranice + donji i vertikalni longo prorez.',
-      funcEn: '4-part compact round-size 100×100×50 mm vertical square with 26×26 mm open 90° apex, side-flange fixture holes + base & vertical longo slots.',
+      funcHr: '4-dijelni kompaktni kutnik okrugle mjere 100×100×50 mm s otvorenim 90° vrhom (22×22 mm), BPT bočnim rupama + 50 mm C2C longo prorezima.',
+      funcEn: '4-part compact round-size 100×100×50 mm vertical square with 22×22 mm open 90° apex, BPT side holes + 50 mm C2C hole-to-hole slots.',
       subPartsCount: 4,
       dimsLabel: (d) => `100 × 100 × ${d.w50Dual} mm (4 dij.)`,
     },
@@ -86,8 +86,8 @@
       kind: '3d',
       nameHr: 'Veliki Otvoreni "Mutant" 3D Kutnik 200×200×50',
       nameEn: 'Large Open-Corner "Mutant" Square 200×200×50',
-      funcHr: '4-dijelni vertikalni kutnik okrugle mjere 200×200×50 mm s otvorenim 90° vrhom (50×50 mm), bočnim redovima rupa (25 mm korak) + donji i vertikalni longo prorez.',
-      funcEn: '4-part round-size 200×200×50 mm vertical square with 50×50 mm open 90° apex, BPT 25 mm side-flange hole rows + base & vertical longo slots.',
+      funcHr: '4-dijelni vertikalni kutnik okrugle mjere 200×200×50 mm s otvorenim 90° vrhom (50×50 mm), bočnim redovima rupa (25 mm korak) + 100 mm C2C longo prorezima.',
+      funcEn: '4-part round-size 200×200×50 mm vertical square with 50×50 mm open 90° apex, BPT 25 mm side-flange hole rows + 100 mm C2C slots.',
       subPartsCount: 4,
       dimsLabel: (d) => `200 × 200 × ${d.w50Dual} mm (4 dij.)`,
     },
@@ -98,26 +98,38 @@
       kind: '3d',
       nameHr: 'Klasični 3D Box Kutnik 200×200×50 (BPT)',
       nameEn: 'Classic 3D Box Square 200×200×50 (BPT)',
-      funcHr: '4-dijelni BPT box kutnik okrugle mjere 200×200×50 mm s punim 90° vrhom, 11 bočnih rupa po stranici (25 mm korak), prozorom za stege + donja i vertikalna longo rupa.',
-      funcEn: '4-part BPT round-size 200×200×50 mm vertical box square with full 90° apex, 11 side-flange holes/face (25 mm pitch), clamp window + base & vertical longo slots.',
+      funcHr: '4-dijelni BPT box kutnik okrugle mjere 200×200×50 mm s punim 90° vrhom, 11 bočnih rupa po stranici (25 mm korak) + rupa i 100 mm C2C longo prorez.',
+      funcEn: '4-part BPT round-size 200×200×50 mm vertical box square with full 90° apex, 11 side-flange holes/face + pin hole & 100 mm C2C slots.',
       subPartsCount: 4,
       dimsLabel: (d) => `200 × 200 × ${d.w50Dual} mm (4 dij.)`,
     },
     {
-      id: 'adj_angle_3d',
+      id: 'adj_angle_150',
       code: 'T8',
       tier: 'innovative',
       kind: '3d',
-      nameHr: '3D Podesivi Kutnik 200×200×50 (Otvoreni & Zatvoreni)',
-      nameEn: '3D Adjustable Angle Square 200×200×50 (Acute/Obtuse)',
-      funcHr: '7-dijelni mehanizam okruglih mjera 200×200×50 mm (krila 50 mm, 0 savijanja): 2 koncentrična krila s lučnom 134° longo rupom — zaključava svaki kut <90° i >90°.',
-      funcEn: '7-part round-size 200×200×50 mm zero-bend mechanism (50 mm wings): 2 concentric wings with continuous 134° curved arc-slot — locks any angle <90° or >90°.',
+      nameHr: 'Mali 3D Podesivi Kutnik 150×150×50 (Kutomjer)',
+      nameEn: 'Compact 3D Adjustable Square 150×150×50',
+      funcHr: 'Kompaktni 7-dijelni podesivi kutnik 150×150×50 mm (krila 50 mm, 0 savijanja): 134° lučna longo rupa + točni 50 mm C2C longo prorezi (50→100 mm od pina).',
+      funcEn: 'Compact 7-part 150×150×50 mm zero-bend adjustable square (50 mm wings): 134° curved arc-slot + exact 50 mm C2C hole-to-hole slots.',
+      subPartsCount: 7,
+      dimsLabel: (d) => `150 × 150 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
+    },
+    {
+      id: 'adj_angle_3d',
+      code: 'T9',
+      tier: 'innovative',
+      kind: '3d',
+      nameHr: 'Veliki 3D Podesivi Kutnik 200×200×50 (Kutomjer)',
+      nameEn: 'Large 3D Adjustable Square 200×200×50',
+      funcHr: '7-dijelni mehanizam okruglih mjera 200×200×50 mm (krila 50 mm, 0 savijanja): 134° lučna longo rupa + točni 100 mm C2C longo prorezi (50→150 mm od pina).',
+      funcEn: '7-part round-size 200×200×50 mm zero-bend adjustable square (50 mm wings): 134° curved arc-slot + exact 100 mm C2C hole-to-hole slots.',
       subPartsCount: 7,
       dimsLabel: (d) => `200 × 200 × ${d.wall3DH} mm · krila ${d.w50Single} mm (7 dij.)`,
     },
     {
       id: 'vice_side_mount',
-      code: 'T9',
+      code: 'T10',
       tier: 'vice',
       kind: '3d',
       mountOnSideSkirt: true,
@@ -150,7 +162,7 @@
         v_block_50: 2,
         mutant_sq_100: 2,
         box_sq_160: 2,
-        adj_angle_3d: 1,
+        adj_angle_150: 1,
       },
     },
     pro: {
@@ -165,7 +177,8 @@
         mutant_sq_100: 2,
         mutant_sq_160: 2,
         box_sq_160: 2,
-        adj_angle_3d: 2,
+        adj_angle_150: 1,
+        adj_angle_3d: 1,
       },
     },
     master: {
@@ -180,7 +193,8 @@
         mutant_sq_100: 2,
         mutant_sq_160: 2,
         box_sq_160: 2,
-        adj_angle_3d: 2,
+        adj_angle_150: 1,
+        adj_angle_3d: 1,
         vice_side_mount: 1,
       },
     },
@@ -766,23 +780,27 @@
     } else if (toolId === 'box_sq_160') {
       const res = buildVerticalBoxSquare({ idPref: 'acc_t7b', prefix: 'T7 BOX200', L: 200, openApex: false }, p, helpers);
       subParts = res.subParts; assembly3D = res.assembly3D; anchorHole = res.anchorHole;
-    } else if (toolId === 'adj_angle_3d') {
+    } else if (toolId === 'adj_angle_150' || toolId === 'adj_angle_3d') {
       // ======================================================================
-      // T8: 3D ADJUSTABLE ANGLE SQUARE — ROUND 200×200×50 mm (7-Part Zero-Bend!)
-      //   Continuous 134° curved longo arc-slot + 50 mm wide wings + lock disc
+      // T8 (150×150×50) & T9 (200×200×50): 3D ADJUSTABLE ANGLE SQUARES (7-Part Zero-Bend!)
+      //   Continuous 134° curved longo arc-slot + 50 mm wide wings + exact hole-to-hole slots!
       // ======================================================================
+      const isSmallAdj = toolId === 'adj_angle_150';
+      const idPref = isSmallAdj ? 'acc_t8s' : 'acc_t7';
+      const codePref = isSmallAdj ? 'T8' : 'T9';
       const H = p.wall3DH; // Exact 50 mm tall!
       const notchD = t + c * 0.5;
-      const rIn = 32;
+      const rIn = isSmallAdj ? 30 : 32;
       const rInHole = rIn + Math.max(0.2, c);
-      const rOut = Math.max(70, Math.ceil(rInHole + slotW + 20));
+      const rOut = Math.max(isSmallAdj ? 66 : 70, Math.ceil(rInHole + slotW + (isSmallAdj ? 18 : 20)));
       const rRingMid = (rInHole + rOut) / 2;
-      const armReach = 200; // Exact round 200 mm reach!
-      const armW = p.w50Single; // Exact 50 mm wide wings!
+      const armReach = isSmallAdj ? 150 : 200; // Exact round 150 mm or 200 mm!
+      const armW = p.w50Single;                // Exact 50 mm wide wings!
       const armYTop = Math.round(armW / 2 + t / 2);
       const armYBot = armYTop - armW;
       const armXLeft = -armYTop;
       const armXRight = armXLeft + armW;
+      const wallJoin = isSmallAdj ? 34 : 36;
       const yBody = -H / 2 + t;
       const cornerZLo = yBody + 8, cornerZHi = Math.min(H / 2 - 6, yBody + 26);
 
@@ -791,8 +809,9 @@
       if (aOutBot < 0) aOutBot += Math.PI * 2;
       const aRingEnd = (6 * Math.PI) / 180;
       const aInLeft = (172 * Math.PI) / 180;
-      const wingATabXs = [-152, -80];
-      const hTabNotch = (22 + c) / 2;
+      const wingATabXs = isSmallAdj ? [-116, -64] : [-152, -80];
+      const tabW = isSmallAdj ? 20 : 22;
+      const hTabNotch = (tabW + c) / 2;
       const hCapNotch = (18 + c) / 2;
 
       const wingABaseOuter = [
@@ -800,86 +819,87 @@
         { type: 'ARC',  cx: 0, cy: 0, r: rOut, startAngle: aOutBot, endAngle: aRingEnd, ccw: true },
         { type: 'LINE', x1: rOut * Math.cos(aRingEnd), y1: rOut * Math.sin(aRingEnd), x2: rInHole * Math.cos(aRingEnd), y2: rInHole * Math.sin(aRingEnd) },
         { type: 'ARC',  cx: 0, cy: 0, r: rInHole, startAngle: aRingEnd, endAngle: aInLeft, ccw: false },
-        { type: 'LINE', x1: rInHole * Math.cos(aInLeft), y1: rInHole * Math.sin(aInLeft), x2: -36, y2: armYTop },
+        { type: 'LINE', x1: rInHole * Math.cos(aInLeft), y1: rInHole * Math.sin(aInLeft), x2: -wallJoin, y2: armYTop },
       ];
-      pushOpenNotchedLinePrims(wingABaseOuter, -36, armYTop, -armReach, armYTop, [...wingATabXs].reverse().map(tx => ({ lo: -36 - tx - hTabNotch, hi: -36 - tx + hTabNotch })), notchD);
+      pushOpenNotchedLinePrims(wingABaseOuter, -wallJoin, armYTop, -armReach, armYTop, [...wingATabXs].reverse().map(tx => ({ lo: -wallJoin - tx - hTabNotch, hi: -wallJoin - tx + hTabNotch })), notchD);
       pushOpenNotchedLinePrims(wingABaseOuter, -armReach, armYTop, -armReach, armYBot, [{ lo: armYTop - hCapNotch, hi: armYTop + hCapNotch }], notchD);
 
       // Exact HOLE-TO-HOLE base longo slot aligned to pivot (0,0):
-      // - For Ø16 / Ø22: 100 mm C2C from (-150, 0) through (-100, 0) to (-50, 0)
-      // - For Ø28: 50 mm C2C from (-150, 0) to (-100, 0) so inner ring margin stays >= 12 mm!
-      const wingSlotC2C = holeDia <= 22 ? 100 : 50;
-      const wingSlotCtr = holeDia <= 22 ? 100 : 125;
+      // - Small 150×150: 50 mm C2C from 50 mm to 100 mm (ctr = 75 mm; shifted cleanly to 95 mm only if Ø28)
+      // - Large 200×200: 100 mm C2C from 50 mm to 150 mm (ctr = 100 mm; 50 mm C2C 100..150 if Ø28)
+      const wingSlotC2C = isSmallAdj ? 50 : (holeDia <= 22 ? 100 : 50);
+      const wingSlotCtr = isSmallAdj ? (holeDia <= 22 ? 75 : 95) : (holeDia <= 22 ? 100 : 125);
+      const wallSlotC2C = isSmallAdj ? 50 : 100;
       const wingACutouts = [
         buildPillSlotPrimitives(-wingSlotCtr, 0, wingSlotC2C + slotW, slotW),
         buildArcSlotPrimitives(0, 0, rRingMid, slotW / 2, (218 * Math.PI) / 180, (352 * Math.PI) / 180),
       ];
-      subParts.push({ subId: 'acc_t7_a_base', codeName: 'T8 WING-A BASE', width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.60, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_a_base`, codeName: `${codePref} WING-A BASE`, width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.60, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: [] });
 
-      const wallALen = armReach - 36;
-      const wallAMidX = (-armReach + (-36)) / 2;
+      const wallALen = armReach - wallJoin;
+      const wallAMidX = (-armReach + (-wallJoin)) / 2;
       const waPts = [{ x: -wallALen / 2 + t, y: yBody }];
-      for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - 11, yBody, tx - wallAMidX + 11, yBody, p.tabProtrusion, p.tabChamfer);
+      for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - tabW / 2, yBody, tx - wallAMidX + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       waPts.push({ x: wallALen / 2, y: yBody }, { x: wallALen / 2, y: H / 2 }, { x: -wallALen / 2 + t, y: H / 2 });
       pushAccChamferedTab(waPts, -wallALen / 2 + t, cornerZHi, -wallALen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
-      subParts.push({ subId: 'acc_t7_a_wall', codeName: 'T8 WING-A WALL', width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, 100 + slotW, slotW)], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotC2C + slotW, slotW)], holes: [], engrave: [] });
 
       const wingACapMidY = (armYBot + armYTop) / 2;
       const caTabLX = 0 - wingACapMidY;
       const caPts = [{ x: -armW / 2, y: yBody }];
       pushAccChamferedTab(caPts, caTabLX - 9, yBody, caTabLX + 9, yBody, p.tabProtrusion, p.tabChamfer);
       caPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: cornerZLo - c / 2 }, { x: armW / 2 - notchD, y: cornerZLo - c / 2 }, { x: armW / 2 - notchD, y: cornerZHi + c / 2 }, { x: armW / 2, y: cornerZHi + c / 2 }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 });
-      subParts.push({ subId: 'acc_t7_a_cap', codeName: 'T8 WING-A CAP', width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(caPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_a_cap`, codeName: `${codePref} WING-A CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(caPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       const yBJoinR = Math.sqrt(Math.max(25, rIn * rIn - armXRight * armXRight));
       const aBRight = Math.atan2(yBJoinR, armXRight);
       const aBLeft = (146 * Math.PI) / 180;
-      const wingBTabYs = [80, 152];
+      const wingBTabYs = isSmallAdj ? [64, 116] : [80, 152];
       const wingBBaseOuter = [];
-      pushOpenNotchedLinePrims(wingBBaseOuter, armXLeft, armReach, armXLeft, 36, [...wingBTabYs].reverse().map(ty => ({ lo: armReach - ty - hTabNotch, hi: armReach - ty + hTabNotch })), notchD);
+      pushOpenNotchedLinePrims(wingBBaseOuter, armXLeft, armReach, armXLeft, wallJoin, [...wingBTabYs].reverse().map(ty => ({ lo: armReach - ty - hTabNotch, hi: armReach - ty + hTabNotch })), notchD);
       wingBBaseOuter.push(
-        { type: 'LINE', x1: armXLeft, y1: 36, x2: rIn * Math.cos(aBLeft), y2: rIn * Math.sin(aBLeft) },
+        { type: 'LINE', x1: armXLeft, y1: wallJoin, x2: rIn * Math.cos(aBLeft), y2: rIn * Math.sin(aBLeft) },
         { type: 'ARC',  cx: 0, cy: 0, r: rIn, startAngle: aBLeft, endAngle: aBRight, ccw: true },
         { type: 'LINE', x1: armXRight, y1: yBJoinR, x2: armXRight, y2: armReach }
       );
       pushOpenNotchedLinePrims(wingBBaseOuter, armXRight, armReach, armXLeft, armReach, [{ lo: armXRight - hCapNotch, hi: armXRight + hCapNotch }], notchD);
-      subParts.push({ subId: 'acc_t7_b_base', codeName: 'T8 WING-B BASE', width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
+      subParts.push({ subId: `${idPref}_b_base`, codeName: `${codePref} WING-B BASE`, width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
 
-      const wallBLen = armReach - 36;
-      const wallBMidY = (36 + armReach) / 2;
+      const wallBLen = armReach - wallJoin;
+      const wallBMidY = (wallJoin + armReach) / 2;
       const wbPts = [{ x: -wallBLen / 2, y: yBody }];
-      for (const ty of wingBTabYs) pushAccChamferedTab(wbPts, ty - wallBMidY - 11, yBody, ty - wallBMidY + 11, yBody, p.tabProtrusion, p.tabChamfer);
+      for (const ty of wingBTabYs) pushAccChamferedTab(wbPts, ty - wallBMidY - tabW / 2, yBody, ty - wallBMidY + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       wbPts.push({ x: wallBLen / 2 - t, y: yBody });
       pushAccChamferedTab(wbPts, wallBLen / 2 - t, cornerZLo, wallBLen / 2 - t, cornerZHi, p.tabProtrusion, p.tabChamfer);
       wbPts.push({ x: wallBLen / 2 - t, y: H / 2 }, { x: -wallBLen / 2, y: H / 2 });
-      subParts.push({ subId: 'acc_t7_b_wall', codeName: 'T8 WING-B WALL', width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, 100 + slotW, slotW)], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotC2C + slotW, slotW)], holes: [], engrave: [] });
 
       const wingBCapMidX = (armXLeft + armXRight) / 2;
       const cbTabLX = 0 - wingBCapMidX;
       const cbPts = [{ x: -armW / 2, y: yBody }];
       pushAccChamferedTab(cbPts, cbTabLX - 9, yBody, cbTabLX + 9, yBody, p.tabProtrusion, p.tabChamfer);
       cbPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 }, { x: -armW / 2, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZLo - c / 2 }, { x: -armW / 2, y: cornerZLo - c / 2 });
-      subParts.push({ subId: 'acc_t7_b_cap', codeName: 'T8 WING-B CAP', width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
-      const rDisc = Math.min(41, Math.floor(rRingMid - slotW / 2 - 1.5));
+      const rDisc = Math.min(isSmallAdj ? 38 : 41, Math.floor(rRingMid - slotW / 2 - 1.5));
       const discOuter = [
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: 0, endAngle: Math.PI, ccw: true },
         { type: 'ARC', cx: 0, cy: 0, r: rDisc, startAngle: Math.PI, endAngle: Math.PI * 2, ccw: true },
       ];
-      subParts.push({ subId: 'acc_t7_disc', codeName: 'T8 LOCK DISC', width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
+      subParts.push({ subId: `${idPref}_disc`, codeName: `${codePref} LOCK DISC`, width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
 
-      const sx = 48, sy = -48;
+      const sx = isSmallAdj ? 36 : 48, sy = isSmallAdj ? -36 : -48;
       anchorHole = [sx, sy];
-      assembly3D.push({ subId: 'acc_t7_a_base', orient: 'flat',   pos: [sx, sy, t / 2],                                explode: [-16, -16, 8] });
-      assembly3D.push({ subId: 'acc_t7_a_wall', orient: 'wallXZ', pos: [sx + wallAMidX, sy + armYTop - t / 2, H / 2],  explode: [-24,  10, 32] });
-      assembly3D.push({ subId: 'acc_t7_a_cap',  orient: 'wallYZ', pos: [sx - armReach + t / 2, sy + wingACapMidY, H / 2], explode: [-42, -10, 32] });
-      assembly3D.push({ subId: 'acc_t7_b_base', orient: 'flat',   pos: [sx, sy, t / 2],                                explode: [ 16,  16, 14] });
-      assembly3D.push({ subId: 'acc_t7_b_wall', orient: 'wallYZ', pos: [sx + armXLeft + t / 2, sy + wallBMidY, H / 2], explode: [-10,  24, 38] });
-      assembly3D.push({ subId: 'acc_t7_b_cap',  orient: 'wallXZ', pos: [sx + wingBCapMidX, sy + armReach - t / 2, H / 2], explode: [ 10,  42, 38] });
-      assembly3D.push({ subId: 'acc_t7_disc',   orient: 'flat',   pos: [sx, sy, t * 1.52],                             explode: [  0,   0, 62] });
+      assembly3D.push({ subId: `${idPref}_a_base`, orient: 'flat',   pos: [sx, sy, t / 2],                                explode: [-16, -16, 8] });
+      assembly3D.push({ subId: `${idPref}_a_wall`, orient: 'wallXZ', pos: [sx + wallAMidX, sy + armYTop - t / 2, H / 2],  explode: [-24,  10, 32] });
+      assembly3D.push({ subId: `${idPref}_a_cap`,  orient: 'wallYZ', pos: [sx - armReach + t / 2, sy + wingACapMidY, H / 2], explode: [-42, -10, 32] });
+      assembly3D.push({ subId: `${idPref}_b_base`, orient: 'flat',   pos: [sx, sy, t / 2],                                explode: [ 16,  16, 14] });
+      assembly3D.push({ subId: `${idPref}_b_wall`, orient: 'wallYZ', pos: [sx + armXLeft + t / 2, sy + wallBMidY, H / 2], explode: [-10,  24, 38] });
+      assembly3D.push({ subId: `${idPref}_b_cap`,  orient: 'wallXZ', pos: [sx + wingBCapMidX, sy + armReach - t / 2, H / 2], explode: [ 10,  42, 38] });
+      assembly3D.push({ subId: `${idPref}_disc`,   orient: 'flat',   pos: [sx, sy, t * 1.52],                             explode: [  0,   0, 62] });
     } else if (toolId === 'vice_side_mount') {
       // ======================================================================
-      // T9: SIDE-MOUNT CANTILEVER 3D BENCH VICE BRACKET — FLUSH TOP (UNTOUCHED!)
+      // T10: SIDE-MOUNT CANTILEVER 3D BENCH VICE BRACKET — FLUSH TOP (UNTOUCHED!)
       //   4-Part Zero-Bend Cantilever Bracket mounted directly onto the table's
       //   side skirt (280 × 230 × skirtH mm):
       //   - Back plate (280 × (skirtH - t)): 6 mounting holes aligned 1:1 to exact
@@ -998,9 +1018,9 @@
       }
       gPts.push({ x: gFrontY, y: gTopY });
 
-      subParts.push({ subId: 'acc_t8_back',   codeName: 'T9 VICE BACK',   width: Wb, height: backH, perToolQty: 1, outer: polygonToPrimitives(backPts, reliefR), cutouts: backCutouts, holes: backHoles, engrave: [] });
-      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T9 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.90, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: [{ x: 0, y: yMid, d: 24, kind: 'fixture' }], engrave: [] });
-      subParts.push({ subId: 'acc_t8_gusset', codeName: 'T9 VICE GUSSET', width: Math.round(gBackY - gFrontY), height: backH, perToolQty: 2, areaFactor: 0.56, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: 'acc_t8_back',   codeName: 'T10 VICE BACK',   width: Wb, height: backH, perToolQty: 1, outer: polygonToPrimitives(backPts, reliefR), cutouts: backCutouts, holes: backHoles, engrave: [] });
+      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T10 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.90, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: [{ x: 0, y: yMid, d: 24, kind: 'fixture' }], engrave: [] });
+      subParts.push({ subId: 'acc_t8_gusset', codeName: 'T10 VICE GUSSET', width: Math.round(gBackY - gFrontY), height: backH, perToolQty: 2, areaFactor: 0.56, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       assembly3D.push({ subId: 'acc_t8_back',   orient: 'wallXZ', pos: [0, -t / 2, backH / 2], explode: [  0,  22,  0] });
       assembly3D.push({ subId: 'acc_t8_shelf',  orient: 'flat',   pos: [0, 0, Hb - t / 2],     explode: [  0, -28, 34] });
@@ -1143,7 +1163,8 @@
           });
         }
 
-        const showCount = Math.min(qty, meta.id === 'v_block_50' ? 2 : 1);
+        const activeTopTypes = CATALOG.reduce((acc, m) => acc + (!m.mountOnSideSkirt && (parseInt(qtyMap[m.id], 10) || 0) > 0 ? 1 : 0), 0);
+        const showCount = Math.min(qty, (meta.id === 'v_block_50' && activeTopTypes <= 8) ? 2 : 1);
         for (let k = 0; k < showCount; k++) {
           active3DTools.push({
             toolId: meta.id,
