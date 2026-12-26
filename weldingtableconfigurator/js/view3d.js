@@ -1174,7 +1174,9 @@
 
         // 1) Tabletop tools snapped to real Top Plate holes
         if (topTools.length > 0) {
-          const marginX = topTools.length >= 8 ? Math.min(185, L * 0.11) : Math.min(230, L * 0.14);
+          const marginX = topTools.length >= 12
+            ? Math.min(135, L * 0.075)
+            : (topTools.length >= 8 ? Math.min(185, L * 0.11) : Math.min(230, L * 0.14));
           const marginZ = Math.min(195, W * 0.21);
           const usableL = Math.max(240, L - 2 * marginX);
           const usableW = Math.max(200, W - 2 * marginZ);
