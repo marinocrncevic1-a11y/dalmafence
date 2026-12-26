@@ -1292,7 +1292,8 @@
           const mountZ = W / 2; // Outer face of Front Long Skirt!
           for (let sIdx = 0; sIdx < sideTools.length; sIdx++) {
             const tool = sideTools[sIdx];
-            const xOff = mountX - sIdx * 320;
+            const ax = (tool.anchorHole && typeof tool.anchorHole[0] === 'number') ? tool.anchorHole[0] : 0;
+            const xOff = mountX - ax - sIdx * 320;
             for (const piece of tool.assembly3D) {
               const spPart = model.parts.find(p => p.id === piece.subId);
               if (!spPart) continue;

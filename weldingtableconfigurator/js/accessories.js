@@ -219,10 +219,10 @@
       mountOnSideSkirt: true,
       nameHr: 'Bočni Konzolni 3D Nosač za Moršu (u ravnini stola)',
       nameEn: 'Side-Mount Cantilever 3D Bench Vice Bracket (Flush)',
-      funcHr: '4-dijelna teška bočna konzola bez savijanja: 6 rupa točno na mreži bočne stranice stola, polica u ravnini ploče sa 45° X-longo rupama za SVAKU moršu + 2 vanjska rebra.',
-      funcEn: '4-part heavy zero-bend side cantilever bracket: 6 holes matching exact table side-skirt grid, flush shelf with 45° X-longo slots for ANY vice + 2 outer gussets.',
+      funcHr: '4-dijelna kompaktna bočna konzola 200×200 mm bez savijanja: zadnja ploča 200×200 mm s rupama na mreži bočne stranice stola, polica 200×200 mm u ravnini ploče sa 45° X-longo rupama za SVAKU moršu + 2 rebra.',
+      funcEn: '4-part compact 200×200 mm zero-bend side cantilever bracket: 200×200 mm back plate matching exact table side-skirt grid, flush 200×200 mm shelf with 45° X-longo slots for ANY vice + 2 outer gussets.',
       subPartsCount: 4,
-      dimsLabel: (d) => `280 × 230 × ${d.skirtH} mm (4 dij., s boka)`,
+      dimsLabel: (d) => `200 × 200 × ${d.skirtH} mm (4 dij., s boka)`,
     },
   ];
 
@@ -1555,26 +1555,29 @@
       assembly3D.push({ subId: `${idPref}_disc`,   orient: 'flat',   pos: [sx, sy, t * 1.52],                               explode: [  0,   0, 62] });
     } else if (toolId === 'vice_side_mount') {
       // ======================================================================
-      // T10: SIDE-MOUNT CANTILEVER 3D BENCH VICE BRACKET — FLUSH TOP (UNTOUCHED!)
+      // T17: SIDE-MOUNT CANTILEVER 3D BENCH VICE BRACKET — EXACT 200×200×H mm!
       //   4-Part Zero-Bend Cantilever Bracket mounted directly onto the table's
-      //   side skirt (280 × 230 × skirtH mm):
-      //   - Back plate (280 × (skirtH - t)): 6 mounting holes aligned 1:1 to exact
-      //     table side-skirt rows (z = skirtH/2 + skRowYs) at x = -100, 0, +100!
-      //   - Top universal vice shelf (280 × 230 mm) FLUSH with welding tabletop:
-      //     4 radial 45° X-longo slots + 2 side slots + Ø24 center -> fits ANY vice!
-      //   - 2 heavy triangular cantilever gussets at x = ±128 mm (100% CLEAR of
-      //     all ±100 mm mounting holes AND all radial vice bolt slots!)
+      //   side skirt:
+      //   - Back plate: EXACT 200 × skirtH mm (200×200 mm on 200 mm skirt!),
+      //     with mounting holes aligned 1:1 to exact table side-skirt grid
+      //     (x = -50, 0, +50 on 50 mm pitch; x = -50, +50 on 100 mm pitch!)
+      //   - Top universal vice shelf: EXACT 200 × 200 mm FLUSH with tabletop,
+      //     tabbed into Back Plate's top open notches + 4 radial 45° X-longo
+      //     slots + 2 axis slots + Ø24 center -> fits ANY vice!
+      //   - 2 heavy triangular cantilever gussets at x = ±86 mm (100% CLEAR of
+      //     all mounting holes AND all radial vice bolt slots!)
       // ======================================================================
-      const Wb = 280;
-      const D = 230;
+      const Wb = 200;
+      const D = 200;
       const Hb = skirtH;
-      const backH = Hb - t; // Back plate tops out right under the flush shelf!
-      const gx = 128;       // Gussets at ±128 mm -> >= 12..20 mm clear of ±100 mm holes even on Ø28!
-      const shelfTabXs = [-56, 56], shelfTabW = 28;
+      const backH = Hb;     // Exact 200×200 mm Back Plate on standard 200 mm skirt!
+      const gussetH = Hb - t;
+      const gx = 86;        // Gussets at ±86 mm -> 14..24 mm clear of ±50 mm holes & all vice slots!
+      const shelfTabXs = [-38, 38], shelfTabW = 24;
       const hShelfNotch = (shelfTabW + c) / 2;
       const notchD = t + c * 0.5;
-      const gTopTabYs = [-164, -64], gTopTabLen = 28;
-      const gBackTabZs = [Math.round(backH * 0.28), Math.round(backH * 0.72)], gBackTabH = 26;
+      const gTopTabYs = [-t - 144, -t - 54], gTopTabLen = 24;
+      const gBackTabZs = [Math.round(gussetH * 0.28), Math.round(gussetH * 0.72)], gBackTabH = 24;
 
       // Compute exact table side-skirt hole row Z heights (matches geometry.js 1:1!)
       const usableH = Hb - 2 * edgeMargin;
@@ -1584,34 +1587,34 @@
         const spanY = (nRows - 1) * pitch;
         for (let r = 0; r < nRows; r++) {
           const zRow = Hb / 2 + (-spanY / 2 + r * pitch);
-          if (zRow >= holeDia / 2 + 10 && zRow <= backH - holeDia / 2 - 12) {
+          if (zRow >= holeDia / 2 + 10 && zRow <= gussetH - holeDia / 2 - 12) {
             skirtRowZs.push(zRow);
           }
         }
       }
-      // Pick up to 2 well-spaced rows (bottom-most & top-most accessible rows for maximum lever arm!)
       const activeRows = skirtRowZs.length >= 2
         ? [skirtRowZs[0], skirtRowZs[skirtRowZs.length - 1]]
-        : (skirtRowZs.length === 1 ? [skirtRowZs[0]] : [backH * 0.25, backH * 0.75]);
+        : (skirtRowZs.length === 1 ? [skirtRowZs[0]] : [gussetH * 0.25, gussetH * 0.75]);
 
-      // 1) Back Mounting Plate (wallXZ, local y in [-backH/2 .. +backH/2], maps to z in [0 .. backH])
-      const backPts = [{ x: -Wb / 2, y: -backH / 2 }, { x: Wb / 2, y: -backH / 2 }, { x: Wb / 2, y: backH / 2 }];
-      // Top edge (right -> left) with 2 upward chamfered tabs locking into Flush Shelf rear notches!
-      for (const tx of [...shelfTabXs].reverse()) {
-        pushAccChamferedTab(backPts, tx + shelfTabW / 2, backH / 2, tx - shelfTabW / 2, backH / 2, p.tabProtrusion, p.tabChamfer);
-      }
-      backPts.push({ x: -Wb / 2, y: backH / 2 });
+      // 1) Back Mounting Plate: EXACT 200 × skirtH mm (wallXZ, local y in [-backH/2 .. +backH/2], maps to z in [0 .. backH])
+      const backPts = [{ x: -Wb / 2, y: -backH / 2 }, { x: Wb / 2, y: -backH / 2 }];
+      // Top edge (right -> left) with 2 clean OPEN notches receiving Flush Shelf rearward tabs!
+      appendOpenNotchedEdgePts(
+        backPts, Wb / 2, backH / 2, -Wb / 2, backH / 2,
+        [...shelfTabXs].reverse().map(tx => ({ lo: Wb / 2 - tx - hShelfNotch, hi: Wb / 2 - tx + hShelfNotch })),
+        notchD
+      );
 
+      const backHoleXs = pitch <= 60 ? [-50, 0, 50] : [-50, 50];
+      anchorHole = pitch <= 60 ? [0, 0] : [-50, 0];
       const backHoles = [];
       for (const rz of activeRows) {
         const ly = rz - backH / 2;
-        backHoles.push(
-          { x: -100, y: ly, d: holeDia, kind: 'fixture' },
-          { x:    0, y: ly, d: holeDia, kind: 'fixture' },
-          { x:  100, y: ly, d: holeDia, kind: 'fixture' }
-        );
+        for (const bx of backHoleXs) {
+          backHoles.push({ x: bx, y: ly, d: holeDia, kind: 'fixture' });
+        }
       }
-      // Gusset rear vertical through-slots at x = ±128 mm (100% outside ±100 mm mounting holes!)
+      // Gusset rear vertical through-slots at x = ±86 mm (100% outside ±50 mm mounting holes!)
       const backCutouts = [];
       for (const gz of gBackTabZs) {
         const ly = gz - backH / 2;
@@ -1621,50 +1624,48 @@
         );
       }
 
-      // 2) Horizontal Universal Vice Shelf (flat at z = Hb - t/2, fy in [-D .. 0] projecting outward!)
-      const chF = 14;
+      // 2) Horizontal Universal Vice Shelf: EXACT 200 × 200 mm (flat at z = Hb - t/2, y in [-D - t .. -t] projecting forward!)
+      const chF = 12;
       const shPts = [
-        { x: -Wb / 2 + chF, y: -D }, { x: Wb / 2 - chF, y: -D },
-        { x: Wb / 2, y: -D + chF }, { x: Wb / 2, y: 0 },
+        { x: -Wb / 2 + chF, y: -D - t }, { x: Wb / 2 - chF, y: -D - t },
+        { x: Wb / 2, y: -D - t + chF }, { x: Wb / 2, y: -t },
       ];
-      // Rear edge (fy = 0, right -> left) with 2 clean OPEN notches for Back Plate upward tabs!
-      appendOpenNotchedEdgePts(
-        shPts, Wb / 2, 0, -Wb / 2, 0,
-        [...shelfTabXs].reverse().map(tx => ({ lo: Wb / 2 - tx - hShelfNotch, hi: Wb / 2 - tx + hShelfNotch })),
-        notchD
-      );
-      shPts.push({ x: -Wb / 2, y: -D + chF });
+      // Rear edge (y = -t, right -> left) with 2 rearward chamfered tabs locking into Back Plate's top open notches!
+      for (const tx of [...shelfTabXs].reverse()) {
+        pushAccChamferedTab(shPts, tx + shelfTabW / 2, -t, tx - shelfTabW / 2, -t, p.tabProtrusion, p.tabChamfer);
+      }
+      shPts.push({ x: -Wb / 2, y: -t }, { x: -Wb / 2, y: -D - t + chF });
 
-      const yMid = -(D + t) / 2; // centered at -119 mm
+      const yMid = -t - D / 2; // centered at -108 mm
       const viceSlotW = 14;
       const shCutouts = [
-        // Gusset upward tab slots at x = ±128 mm
+        // Gusset upward tab slots at x = ±86 mm
         buildRectSlotPrimitives(-gx, gTopTabYs[0], t + c, gTopTabLen + c, reliefR),
         buildRectSlotPrimitives(-gx, gTopTabYs[1], t + c, gTopTabLen + c, reliefR),
         buildRectSlotPrimitives( gx, gTopTabYs[0], t + c, gTopTabLen + c, reliefR),
         buildRectSlotPrimitives( gx, gTopTabYs[1], t + c, gTopTabLen + c, reliefR),
         // 2 axis slots for 3-bolt vises
-        buildVertPillSlotPrimitives(0, yMid - 76, viceSlotW, 32),
-        buildVertPillSlotPrimitives(0, yMid + 76, viceSlotW, 32),
+        buildVertPillSlotPrimitives(0, yMid - 62, viceSlotW, 26),
+        buildVertPillSlotPrimitives(0, yMid + 62, viceSlotW, 26),
       ];
       for (const deg of [45, 135, 225, 315]) {
         const a = (deg * Math.PI) / 180;
-        shCutouts.push(buildAngledPillSlotPrimitives(76 * Math.cos(a), yMid + 76 * Math.sin(a), 44, viceSlotW, a));
+        shCutouts.push(buildAngledPillSlotPrimitives(54 * Math.cos(a), yMid + 54 * Math.sin(a), 34, viceSlotW, a));
       }
 
-      // 3) 2× Heavy Triangular Cantilever Gussets (wallYZ at x = ±128 mm, local x = flat y in [-D+16 .. -t], local y in [-backH/2 .. +backH/2])
-      const gFrontY = -D + 16;
+      // 3) 2× Heavy Triangular Cantilever Gussets (wallYZ at x = ±86 mm, local x = flat y in [-D-t+16 .. -t], local y in [-gussetH/2 .. +gussetH/2])
+      const gFrontY = -D - t + 16;
       const gBackY = -t;
-      const gBotY = -backH / 2 + 8;
-      const gTopY = backH / 2;
+      const gBotY = -gussetH / 2 + 8;
+      const gTopY = gussetH / 2;
       const gPts = [
-        { x: gFrontY, y: gTopY - 16 },
-        { x: gBackY - 16, y: gBotY },
+        { x: gFrontY, y: gTopY - 14 },
+        { x: gBackY - 14, y: gBotY },
         { x: gBackY, y: gBotY },
       ];
       // Rear vertical edge (bottom -> top) with 2 rearward chamfered tabs into Back Plate!
       for (const gz of gBackTabZs) {
-        const ly = gz - backH / 2;
+        const ly = gz - gussetH / 2;
         pushAccChamferedTab(gPts, gBackY, ly - gBackTabH / 2, gBackY, ly + gBackTabH / 2, p.tabProtrusion, p.tabChamfer);
       }
       gPts.push({ x: gBackY, y: gTopY });
@@ -1674,14 +1675,14 @@
       }
       gPts.push({ x: gFrontY, y: gTopY });
 
-      subParts.push({ subId: 'acc_t8_back',   codeName: 'T14 VICE BACK',   width: Wb, height: backH, perToolQty: 1, outer: polygonToPrimitives(backPts, reliefR), cutouts: backCutouts, holes: backHoles, engrave: [] });
-      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T14 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.90, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: [{ x: 0, y: yMid, d: 24, kind: 'fixture' }], engrave: [] });
-      subParts.push({ subId: 'acc_t8_gusset', codeName: 'T14 VICE GUSSET', width: Math.round(gBackY - gFrontY), height: backH, perToolQty: 2, areaFactor: 0.56, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
+      subParts.push({ subId: 'acc_t8_back',   codeName: 'T17 VICE BACK',   width: Wb, height: backH, perToolQty: 1, outer: polygonToPrimitives(backPts, reliefR), cutouts: backCutouts, holes: backHoles, engrave: [] });
+      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T17 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.90, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: [{ x: 0, y: yMid, d: 24, kind: 'fixture' }], engrave: [] });
+      subParts.push({ subId: 'acc_t8_gusset', codeName: 'T17 VICE GUSSET', width: Math.round(gBackY - gFrontY), height: gussetH, perToolQty: 2, areaFactor: 0.56, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
-      assembly3D.push({ subId: 'acc_t8_back',   orient: 'wallXZ', pos: [0, -t / 2, backH / 2], explode: [  0,  22,  0] });
-      assembly3D.push({ subId: 'acc_t8_shelf',  orient: 'flat',   pos: [0, 0, Hb - t / 2],     explode: [  0, -28, 34] });
-      assembly3D.push({ subId: 'acc_t8_gusset', orient: 'wallYZ', pos: [-gx, 0, backH / 2],    explode: [-32, -14,  8] });
-      assembly3D.push({ subId: 'acc_t8_gusset', orient: 'wallYZ', pos: [ gx, 0, backH / 2],    explode: [ 32, -14,  8] });
+      assembly3D.push({ subId: 'acc_t8_back',   orient: 'wallXZ', pos: [0, -t / 2, backH / 2],   explode: [  0,  22,  0] });
+      assembly3D.push({ subId: 'acc_t8_shelf',  orient: 'flat',   pos: [0, 0, Hb - t / 2],       explode: [  0, -28, 34] });
+      assembly3D.push({ subId: 'acc_t8_gusset', orient: 'wallYZ', pos: [-gx, 0, gussetH / 2],    explode: [-32, -14,  8] });
+      assembly3D.push({ subId: 'acc_t8_gusset', orient: 'wallYZ', pos: [ gx, 0, gussetH / 2],    explode: [ 32, -14,  8] });
     }
 
     // Compute exact per-tool steel weight, cut length, holes
