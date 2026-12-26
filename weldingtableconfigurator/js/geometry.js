@@ -83,6 +83,7 @@
     metalThickness: 8,
     tabWidth: 50,
     jointClearance: 0.2,
+    uStopClearance: 0.1, // Per-side sliding clearance (mm) between V-stop and U-plate (T12/T13) — Admin editable
     enableRelief: true,
     reliefDiameter: 2,
     enableLegMounts: false,

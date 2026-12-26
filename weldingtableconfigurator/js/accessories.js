@@ -284,6 +284,9 @@
   function getAccessoryParams(cfg) {
     const t = Math.max(2, Math.min(30, Number(cfg.metalThickness) || 8));
     const c = Math.max(0, Math.min(2.5, Number(cfg.jointClearance) || 0.2));
+    const uStopClearance = (cfg.uStopClearance != null && !isNaN(Number(cfg.uStopClearance)))
+      ? Math.max(0, Math.min(2.0, Number(cfg.uStopClearance)))
+      : 0.1;
     const reliefR = Math.max(0.5, (Number(cfg.reliefDiameter) || 2) / 2);
     const holeDia = Math.max(6, Math.min(40, Number(cfg.holeDiameter) || 16));
     const pitch = Math.max(25, Math.min(200, Number(cfg.pitch) || 50));
@@ -301,7 +304,7 @@
     const computeURack = (isSmallU) => {
       const notchD = t + c * 0.5;
       // Centered V-stop slot (x=0, ±slotW/2) must clear BOTH right wall weld notches (notchD) AND left V-teeth
-      const minHalfC = Math.ceil(slotW / 2 + notchD + 5.5);
+      const minHalfC = Math.ceil(slotW / 2 + notchD + uStopClearance + 5.5);
       const wChan = Math.max(w50Single, minHalfC * 2);
       const halfC = wChan / 2;
       // holeX is ALWAYS an exact integer multiple of table pitch so (-holeX, 0, +holeX) ALL land dead-center on table holes!
@@ -322,7 +325,7 @@
     };
     const u100 = computeURack(true);
     const u150 = computeURack(false);
-    return { t, c, reliefR, holeDia, pitch, edgeMargin, skirtH, slotW, w50Single, w50Dual, v50Size, tabRecess, tabProtrusion, tabChamfer, wall3DH, u100, u150 };
+    return { t, c, uStopClearance, reliefR, holeDia, pitch, edgeMargin, skirtH, slotW, w50Single, w50Dual, v50Size, tabRecess, tabProtrusion, tabChamfer, wall3DH, u100, u150 };
   }
 
   function pushAccChamferedTab(pts, ax, ay, bx, by, depth, chamfer) {
@@ -1090,14 +1093,15 @@
       const xOut = uDims.xOut;
       const vPitch = 5.0;
       const vDepth = 2.5;
-      const vClear = Math.max(0.15, Math.min(0.25, c * 0.75));
+      const vClear = p.uStopClearance; // Default 0.10 mm/side (Admin-editable): right rail, left V-teeth, AND bottom seat!
       const notchD = t + c * 0.5;
       const yOff = -(armLen - botBar) / 2; // Centers assembly cleanly in 3D tabletop row!
 
       // 1) Flat U-Plate (y in [-botBar .. armLen], x in [-xOut .. +xOut])
+      // Inner channel bottom sits at y = -vClear so position 0 has exact vClear clearance without distorting V-stop!
       const uPts = [
         { x: -xOut, y: -botBar }, { x: xOut, y: -botBar }, { x: xOut, y: armLen },
-        { x: halfC, y: armLen }, { x: halfC, y: 0 }, { x: -halfC, y: 0 },
+        { x: halfC, y: armLen }, { x: halfC, y: -vClear }, { x: -halfC, y: -vClear },
       ];
       // Sharp 90° in-plane 5 mm V-teeth along OPEN left arm (y = 0 -> armLen)
       for (let y = 0; y < armLen - 0.1; y += vPitch) {

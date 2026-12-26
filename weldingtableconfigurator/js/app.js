@@ -178,6 +178,12 @@
     setNum('inpTabWidth', state.tabWidth, isIn ? 2 : 0, 5, 0.25);
     setNum('inpClearance', state.jointClearance, isIn ? 3 : 2, 0.05, 0.002);
     $('maxClearanceHint').textContent = t('maxClearance', I18N.fmtNum(2.5, u, isIn ? 3 : 1), uLbl);
+    if (state.uStopClearance == null || isNaN(Number(state.uStopClearance))) {
+      state.uStopClearance = 0.1;
+    }
+    const uStopTolVal = Math.round(Math.max(0, Math.min(2.0, Number(state.uStopClearance))) * 100) / 100;
+    if ($('inpUStopClearance')) $('inpUStopClearance').value = String(uStopTolVal);
+    if ($('admUStopClearance')) $('admUStopClearance').value = String(uStopTolVal);
 
     // Dog-bone reliefs (checked by default like ribs, freely toggleable & billed when checked)
     $('chkRelief').checked = !!state.enableRelief;
@@ -1281,6 +1287,24 @@
     };
     bindLegTubeTolInput('inpLegTubeTolPerSide', 'admLegTubeTolPerSide');
     bindLegTubeTolInput('admLegTubeTolPerSide', 'inpLegTubeTolPerSide');
+
+    // Admin-only sliding V-tooth U-stop (T12/T13) clearance per side in mm (default 0.10 mm)
+    const bindUStopClearanceInput = (srcId, twinId) => {
+      const el = $(srcId);
+      if (!el) return;
+      el.addEventListener('input', (e) => {
+        const raw = parseFloat(e.target.value);
+        if (isNaN(raw)) return;
+        const perSide = Math.round(Math.max(0, Math.min(2.0, raw)) * 100) / 100;
+        state.uStopClearance = perSide;
+        if ($(twinId) && document.activeElement !== $(twinId)) {
+          $(twinId).value = String(perSide);
+        }
+        scheduleRebuild();
+      });
+    };
+    bindUStopClearanceInput('inpUStopClearance', 'admUStopClearance');
+    bindUStopClearanceInput('admUStopClearance', 'inpUStopClearance');
 
     // Portrait Sheet Nesting Format Switcher, Custom Stock Inventory & Cutting Gap
     document.querySelectorAll('#sheetFormatPresets .preset-btn').forEach(btn => {
