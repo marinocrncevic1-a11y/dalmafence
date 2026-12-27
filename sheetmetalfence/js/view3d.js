@@ -287,111 +287,113 @@
       addSheetMesh(faceGeo);
 
       if (isHorizontal) {
-        // 2. LEFT & RIGHT 40 MM BENT FLANGES WITH TRUE R_in / R_out RADII (full height H, bent FIRST!)
-        // Shape coords (u = X_w, v = -Z_w), extruded along +Z then rotateX(-PI/2) -> (u, z_ext, -v)
+        // 2. LEFT & RIGHT 40 MM FLANGES (EXACT SolidWorks SharpBend2 + Convert-Solid1 joint!):
+        //    - Flat side wall (x = 0..t, z = -D/2 .. D/2 - rOut) runs FULL outer height H!
+        //    - Vertical R_in/R_out bend arc runs between y = -H/2 + rOut .. +H/2 - rOut so it
+        //      stops cleanly under the Top/Bottom R_out=4 bends (exact SW corner notch!).
+        const bendSpanY = Math.max(0.01, H - 2 * rOut);
         const buildSideFlange = (isRight) => {
-          const s = new THREE.Shape();
           const uOuter = isRight ? W / 2 : -W / 2;
           const uInner = isRight ? (W / 2 - t) : (-W / 2 + t);
           const uc = isRight ? (W / 2 - rOut) : (-W / 2 + rOut);
           const vc = -D / 2 + rOut;
 
+          // 2a. Flat vertical side wall (FULL height H, stops at front bend tangent z = D/2 - rOut!)
+          const wallShape = new THREE.Shape();
           if (!isRight) {
-            // Left flange (CCW in u, v)
-            s.moveTo(uOuter, D / 2);
-            s.lineTo(uInner, D / 2);
-            s.lineTo(uInner, vc);
-            s.absarc(uc, vc, rIn, Math.PI, Math.PI * 1.5, false);
-            s.lineTo(uc, -D / 2);
-            s.absarc(uc, vc, rOut, Math.PI * 1.5, Math.PI, true);
-            s.closePath();
+            wallShape.moveTo(uOuter, D / 2);
+            wallShape.lineTo(uInner, D / 2);
+            wallShape.lineTo(uInner, vc);
+            wallShape.lineTo(uOuter, vc);
+            wallShape.closePath();
           } else {
-            // Right flange (CCW in u, v)
-            s.moveTo(uInner, D / 2);
-            s.lineTo(uOuter, D / 2);
-            s.lineTo(uOuter, vc);
-            s.absarc(uc, vc, rOut, 0, -Math.PI / 2, true);
-            s.lineTo(uc, -D / 2 + t);
-            s.absarc(uc, vc, rIn, -Math.PI / 2, 0, false);
-            s.closePath();
+            wallShape.moveTo(uInner, D / 2);
+            wallShape.lineTo(uOuter, D / 2);
+            wallShape.lineTo(uOuter, vc);
+            wallShape.lineTo(uInner, vc);
+            wallShape.closePath();
           }
+          const wallGeo = new THREE.ExtrudeGeometry(wallShape, { depth: H, bevelEnabled: false, curveSegments: 2 });
+          wallGeo.rotateX(-Math.PI / 2);
+          wallGeo.translate(0, -H / 2, 0);
+          addSheetMesh(wallGeo);
 
-          const geo = new THREE.ExtrudeGeometry(s, { depth: H, bevelEnabled: false, curveSegments: arcSegs });
-          geo.rotateX(-Math.PI / 2);
-          geo.translate(0, -H / 2, 0);
-          addSheetMesh(geo);
+          // 2b. Vertical 90° bend arc (height = H - 2*rOut, stops cleanly below Top/Bottom bends!)
+          const arcShape = new THREE.Shape();
+          if (!isRight) {
+            arcShape.moveTo(uInner, vc);
+            arcShape.absarc(uc, vc, rIn, Math.PI, Math.PI * 1.5, false);
+            arcShape.lineTo(uc, -D / 2);
+            arcShape.absarc(uc, vc, rOut, Math.PI * 1.5, Math.PI, true);
+            arcShape.closePath();
+          } else {
+            arcShape.moveTo(uOuter, vc);
+            arcShape.absarc(uc, vc, rOut, 0, -Math.PI / 2, true);
+            arcShape.lineTo(uc, -D / 2 + t);
+            arcShape.absarc(uc, vc, rIn, -Math.PI / 2, 0, false);
+            arcShape.closePath();
+          }
+          const arcGeo = new THREE.ExtrudeGeometry(arcShape, { depth: bendSpanY, bevelEnabled: false, curveSegments: arcSegs });
+          arcGeo.rotateX(-Math.PI / 2);
+          arcGeo.translate(0, -bendSpanY / 2, 0);
+          addSheetMesh(arcGeo);
         };
         buildSideFlange(false);
         buildSideFlange(true);
 
-        // 3. TOP & BOTTOM 90° BEND ARCS (spanning between Left & Right inner bend tangents, ZERO overlap!)
-        // Shape coords (u = -Z_w, v = Y_w), extruded along +Z then rotateY(+PI/2) -> (z_ext, v, -u)
-        const bendSpanX = Math.max(0.01, W - 2 * rOut);
-        const topArcShape = new THREE.Shape();
+        // 3. TOP 40 + 20 MM LED FLANGE AS ONE CONTINUOUS PROFILE (x ∈ [-W/2 + inset .. +W/2 - inset]!):
+        //    Includes front R_in/R_out bend (Edge-Flange1), 40 mm roof, back R_in/R_out bend, and 20 mm LED lip!
+        //    Tucks cleanly INSIDE Left & Right walls with exact 0.5 mm Tear seam right to the front bend!
+        const innerSpanX = Math.max(0.01, W - 2 * inset);
         const ucFront = -D / 2 + rOut;
         const vcTop = H / 2 - rOut;
-        topArcShape.moveTo(ucFront, H / 2 - t);
-        topArcShape.lineTo(ucFront, H / 2);
-        topArcShape.absarc(ucFront, vcTop, rOut, Math.PI / 2, Math.PI, false);
-        topArcShape.lineTo(-D / 2 + t, vcTop);
-        topArcShape.absarc(ucFront, vcTop, rIn, Math.PI, Math.PI / 2, true);
-        topArcShape.closePath();
-        const topArcGeo = new THREE.ExtrudeGeometry(topArcShape, { depth: bendSpanX, bevelEnabled: false, curveSegments: arcSegs });
-        topArcGeo.rotateY(Math.PI / 2);
-        topArcGeo.translate(-W / 2 + rOut, 0, 0);
-        addSheetMesh(topArcGeo);
-
-        const botArcShape = new THREE.Shape();
         const vcBot = -H / 2 + rOut;
-        botArcShape.moveTo(-D / 2, vcBot);
-        botArcShape.absarc(ucFront, vcBot, rOut, Math.PI, Math.PI * 1.5, false);
-        botArcShape.lineTo(ucFront, -H / 2 + t);
-        botArcShape.absarc(ucFront, vcBot, rIn, Math.PI * 1.5, Math.PI, true);
-        botArcShape.closePath();
-        const botArcGeo = new THREE.ExtrudeGeometry(botArcShape, { depth: bendSpanX, bevelEnabled: false, curveSegments: arcSegs });
-        botArcGeo.rotateY(Math.PI / 2);
-        botArcGeo.translate(-W / 2 + rOut, 0, 0);
-        addSheetMesh(botArcGeo);
 
-        // 4. TOP 40 MM ROOF + REAL 2nd BEND (R_in/R_out) + 20 MM LED LIP (tucked INSIDE Left & Right by inset = 2.5 mm!)
-        const innerSpanX = Math.max(0.01, W - 2 * inset);
-        const topLegShape = new THREE.Shape();
+        const topShape = new THREE.Shape();
         if (lip > rOut + 0.001) {
           const ucBack = D / 2 - rOut;
-          topLegShape.moveTo(ucFront, H / 2 - t);
-          topLegShape.lineTo(ucBack, H / 2 - t);
-          topLegShape.absarc(ucBack, vcTop, rIn, Math.PI / 2, 0, true);
-          topLegShape.lineTo(D / 2 - t, H / 2 - lip);
-          topLegShape.lineTo(D / 2, H / 2 - lip);
-          topLegShape.lineTo(D / 2, vcTop);
-          topLegShape.absarc(ucBack, vcTop, rOut, 0, Math.PI / 2, false);
-          topLegShape.lineTo(ucFront, H / 2);
-          topLegShape.closePath();
+          topShape.moveTo(-D / 2, vcTop);
+          topShape.lineTo(-D / 2 + t, vcTop);
+          topShape.absarc(ucFront, vcTop, rIn, Math.PI, Math.PI / 2, true);
+          topShape.lineTo(ucBack, H / 2 - t);
+          topShape.absarc(ucBack, vcTop, rIn, Math.PI / 2, 0, true);
+          topShape.lineTo(D / 2 - t, H / 2 - lip);
+          topShape.lineTo(D / 2, H / 2 - lip);
+          topShape.lineTo(D / 2, vcTop);
+          topShape.absarc(ucBack, vcTop, rOut, 0, Math.PI / 2, false);
+          topShape.lineTo(ucFront, H / 2);
+          topShape.absarc(ucFront, vcTop, rOut, Math.PI / 2, Math.PI, false);
+          topShape.closePath();
         } else {
-          topLegShape.moveTo(ucFront, H / 2 - t);
-          topLegShape.lineTo(D / 2, H / 2 - t);
-          topLegShape.lineTo(D / 2, H / 2);
-          topLegShape.lineTo(ucFront, H / 2);
-          topLegShape.closePath();
+          topShape.moveTo(-D / 2, vcTop);
+          topShape.lineTo(-D / 2 + t, vcTop);
+          topShape.absarc(ucFront, vcTop, rIn, Math.PI, Math.PI / 2, true);
+          topShape.lineTo(D / 2, H / 2 - t);
+          topShape.lineTo(D / 2, H / 2);
+          topShape.lineTo(ucFront, H / 2);
+          topShape.absarc(ucFront, vcTop, rOut, Math.PI / 2, Math.PI, false);
+          topShape.closePath();
         }
-        const topLegGeo = new THREE.ExtrudeGeometry(topLegShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: arcSegs });
-        topLegGeo.rotateY(Math.PI / 2);
-        topLegGeo.translate(-W / 2 + inset, 0, 0);
-        addSheetMesh(topLegGeo);
+        const topGeo = new THREE.ExtrudeGeometry(topShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: arcSegs });
+        topGeo.rotateY(Math.PI / 2);
+        topGeo.translate(-W / 2 + inset, 0, 0);
+        addSheetMesh(topGeo);
 
-        // 5. BOTTOM 40 MM LEG ONLY (NO 20 mm lip, tucked INSIDE Left & Right by inset = 2.5 mm!)
-        const botLegShape = new THREE.Shape();
-        botLegShape.moveTo(ucFront, -H / 2);
-        botLegShape.lineTo(D / 2, -H / 2);
-        botLegShape.lineTo(D / 2, -H / 2 + t);
-        botLegShape.lineTo(ucFront, -H / 2 + t);
-        botLegShape.closePath();
-        const botLegGeo = new THREE.ExtrudeGeometry(botLegShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: 2 });
-        botLegGeo.rotateY(Math.PI / 2);
-        botLegGeo.translate(-W / 2 + inset, 0, 0);
-        addSheetMesh(botLegGeo);
+        // 4. BOTTOM 40 MM FLANGE AS ONE CONTINUOUS PROFILE (x ∈ [-W/2 + inset .. +W/2 - inset], NO 20 mm lip!):
+        const botShape = new THREE.Shape();
+        botShape.moveTo(-D / 2, vcBot);
+        botShape.absarc(ucFront, vcBot, rOut, Math.PI, Math.PI * 1.5, false);
+        botShape.lineTo(D / 2, -H / 2);
+        botShape.lineTo(D / 2, -H / 2 + t);
+        botShape.lineTo(ucFront, -H / 2 + t);
+        botShape.absarc(ucFront, vcBot, rIn, Math.PI * 1.5, Math.PI, true);
+        botShape.closePath();
+        const botGeo = new THREE.ExtrudeGeometry(botShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: arcSegs });
+        botGeo.rotateY(Math.PI / 2);
+        botGeo.translate(-W / 2 + inset, 0, 0);
+        addSheetMesh(botGeo);
 
-        // 6. 4× Ø9 MM SIDE MOUNTING HOLES ON LEFT & RIGHT 40 MM FLANGES (80 mm from top/bottom, 21 mm from front face!)
+        // 5. 4× Ø9 MM SIDE MOUNTING HOLES ON LEFT & RIGHT 40 MM FLANGES (80 mm from top/bottom, 21 mm from front face!)
         const holeR = (m.panelHoleDia * 0.5) * S;
         const hEdgeY = Math.min(H * 0.35, m.holeFromEdge * S);
         const hZ = D / 2 - m.holeFromFront * S;
@@ -912,22 +914,22 @@
         this.controls.target.set(tx, ty, tz);
         this.camera.position.set(tx + 1.05, ty + 0.45, tz + 1.48);
       } else if (preset === 'corner') {
-        // Macro zoom straight onto the top-left 3D sheet-metal corner (R_in=2 / R_out=4 + 0.5 mm Tear seam + 20 mm LED lip!)
+        // Macro zoom straight onto the front-top-left 3D corner (exact SolidWorks Edge-Flange1 / SharpBend2 Tear angle!)
         const seg0 = this.lastModel.segments[0];
         const pan0 = seg0 && seg0.panels && seg0.panels[0];
         if (pan0) {
           const ux = Math.cos(seg0.dirRad), uz = Math.sin(seg0.dirRad);
           const nx = -uz, nz = ux; // front (+Z) normal
           const halfW = (pan0.width * 0.5) * S;
-          const cx = pan0.cx * S - ux * (halfW - 0.015);
-          const cz = pan0.cz * S - uz * (halfW - 0.015);
-          const cyTop = baseY + pan0.cyBase * S + m.bottomClearance * S + pan0.height * S - 0.022;
+          const cx = pan0.cx * S - ux * (halfW - 0.010);
+          const cz = pan0.cz * S - uz * (halfW - 0.010);
+          const cyTop = baseY + pan0.cyBase * S + m.bottomClearance * S + pan0.height * S - 0.014;
           this.controls.target.set(cx, cyTop, cz);
-          // View from back-inner-above so both R_out=4 bends, 20 mm LED return lip & 0.5 mm Tear gap are crystal clear!
+          // View from front-right-above looking toward the left corner (avoiding post occlusion while showing R4 + Tear!)
           this.camera.position.set(
-            cx + ux * 0.095 - nx * 0.145,
+            cx + ux * 0.085 + nx * 0.135,
             cyTop + 0.055,
-            cz + uz * 0.095 - nz * 0.145
+            cz + uz * 0.085 + nz * 0.135
           );
         }
       }
