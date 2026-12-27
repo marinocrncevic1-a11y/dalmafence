@@ -1220,9 +1220,11 @@
           for (let si = 0; si < segs.length; si++) uEngrave.push(segs[si]);
         }
       }
-      // Laser-engraved part-set letter (A / B / C) centered on bottom bar so parts sort instantly off the laser bed!
-      uEngrave.push(...makeLetterStamp(sf, idLetter, 0, -botBar / 2, 7.0));
-      subParts.push({ subId: `${idPref}_uplate`, codeName: `${codePref} U-PLATE ${armLen}`, width: xOut * 2, height: armLen + botBar, perToolQty: 1, areaFactor: 0.72, outer: polygonToPrimitives(uPts, 0), cutouts: [], holes: uHoles, engrave: uEngrave });
+      // Per-copy laser-engraved pair mark (1A/2A, 1B/2B, 1C/2C) ONLY on the two mating bottom plates!
+      const uBaseEngrave = [...uEngrave];
+      const uStamp = { letter: idLetter, x: 0, y: -botBar / 2, h: 7.0 };
+      uEngrave.push(...makeLetterStamp(sf, `1${idLetter}`, uStamp.x, uStamp.y, uStamp.h));
+      subParts.push({ subId: `${idPref}_uplate`, codeName: `${codePref} U-PLATE ${armLen}`, width: xOut * 2, height: armLen + botBar, perToolQty: 1, areaFactor: 0.72, outer: polygonToPrimitives(uPts, 0), cutouts: [], holes: uHoles, engrave: uEngrave, _baseEngrave: uBaseEngrave, pairStamp: uStamp });
 
       // 2) V-Toothed Base Plate (wChan × armLen, same chamfered tab-and-slot joints as T1/T2!)
       const xR = halfC - vClear;
@@ -1253,8 +1255,9 @@
       const slotTotalLen = (desiredSlotLen <= clearSpan - 8) ? desiredSlotLen : Math.max(slotW + 8, clearSpan - 8);
       const t1BaseCutouts = isMiniU ? [] : [buildVertPillSlotPrimitives(0, armLen / 2, slotW, slotTotalLen)];
       const t1BaseHoles = isMiniU ? [{ x: 0, y: armLen / 2, d: holeDia, kind: 'fixture' }] : [];
-      const t1BaseEngrave = makeLetterStamp(sf, idLetter, (xLVal - slotW / 2) / 2, armLen / 2, 5.5);
-      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, nestInsideHostId: `${idPref}_uplate`, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: t1BaseHoles, engrave: t1BaseEngrave });
+      const t1Stamp = { letter: idLetter, x: (xLVal - slotW / 2) / 2, y: armLen / 2, h: 4.6 };
+      const t1BaseEngrave = makeLetterStamp(sf, `1${idLetter}`, t1Stamp.x, t1Stamp.y, t1Stamp.h);
+      subParts.push({ subId: `${idPref}_base`, codeName: `${codePref} V-STOP BASE`, width: wChan, height: armLen, perToolQty: 1, nestInsideHostId: `${idPref}_uplate`, outer: polygonToPrimitives(t1BasePts, 0), cutouts: t1BaseCutouts, holes: t1BaseHoles, engrave: t1BaseEngrave, _baseEngrave: [], pairStamp: t1Stamp });
 
       // 3) Right Vertical Working Wall (armLen × 50 mm, wallYZ at x = xR - t/2, chamfered tabs into Base & both Gussets!)
       const yBody = -wallH / 2 + t;
@@ -1271,10 +1274,7 @@
       pushAccChamferedTab(wPts, -armLen / 2 + t, cZHi, -armLen / 2 + t, cZLo, p.tabProtrusion, p.tabChamfer);
       const wallCutouts = (!isMiniU && wallH - t - slotW >= 8) ? [buildPillSlotPrimitives(0, wallSlotY, slotTotalLen, slotW)] : [];
       const wallHoles = (isMiniU && wallH - t - holeDia >= 8 && clearSpan - holeDia >= 8) ? [{ x: 0, y: wallSlotY, d: holeDia, kind: 'fixture' }] : [];
-      const wallTopBand = (wallH / 2) - (wallSlotY + slotW / 2);
-      const wallLetterH = Math.min(5.5, Math.max(3.6, wallTopBand * 0.52));
-      const wallEngrave = makeLetterStamp(sf, idLetter, 0, (wallSlotY + slotW / 2 + wallH / 2) / 2, wallLetterH);
-      subParts.push({ subId: `${idPref}_wall`, codeName: `${codePref} V-STOP WALL`, width: armLen, height: wallH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: wallHoles, engrave: wallEngrave });
+      subParts.push({ subId: `${idPref}_wall`, codeName: `${codePref} V-STOP WALL`, width: armLen, height: wallH, perToolQty: 1, outer: polygonToPrimitives(wPts, reliefR), cutouts: wallCutouts, holes: wallHoles, engrave: [] });
 
       // 4) 2× Triangular End Gussets ("poveznice", wallXZ at y = t/2 & y = armLen - t/2, tabbed to Base & notched for Wall!)
       const gLeftX = Math.max(-halfC + vDepth + 6, gTabX - 14);
@@ -1285,8 +1285,7 @@
         { x: xR - notchD, y: cZHi + c / 2 }, { x: xR, y: cZHi + c / 2 },
         { x: xR, y: wallH / 2 }, { x: xR - t - 4, y: wallH / 2 }, { x: gLeftX, y: yBody + 10 }
       );
-      const gussetEngrave = makeLetterStamp(sf, idLetter, (gLeftX + xR - notchD) / 2, yBody + 9, 5.0);
-      subParts.push({ subId: `${idPref}_gusset`, codeName: `${codePref} V-STOP GUSSET`, width: Math.round(xR - gLeftX), height: wallH, perToolQty: 2, areaFactor: 0.62, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: gussetEngrave });
+      subParts.push({ subId: `${idPref}_gusset`, codeName: `${codePref} V-STOP GUSSET`, width: Math.round(xR - gLeftX), height: wallH, perToolQty: 2, areaFactor: 0.62, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       // Anchor (-holeX, holeRowYs[0] + yOff) snaps ALL U-plate holes AND V-stop center slot dead-center onto real table holes across 50 & 100 mm pitches!
       anchorHole = [-holeX, uDims.holeRowYs[0] + yOff];
@@ -1416,9 +1415,11 @@
           for (let si = 0; si < segs.length; si++) wingAEngrave.push(segs[si]);
         }
       }
-      // Part-set letter (D / E) on solid bridge between 0 mark (-75) and pivot ring (-20)
-      wingAEngrave.push(...makeLetterStamp(sf, idLetter, -46, 0, 7.0));
-      subParts.push({ subId: `${idPref}_a_base`, codeName: `${codePref} HYBRID WING-A`, width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.56, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: wingAEngrave });
+      // Per-copy pair mark (1D/2D, 1E/2E) ONLY on the two mating bottom plates (Wing A + Fixed V-Bar)!
+      const wingABaseEngrave = [...wingAEngrave];
+      const wingAStamp = { letter: idLetter, x: -46, y: 0, h: 6.5 };
+      wingAEngrave.push(...makeLetterStamp(sf, `1${idLetter}`, wingAStamp.x, wingAStamp.y, wingAStamp.h));
+      subParts.push({ subId: `${idPref}_a_base`, codeName: `${codePref} HYBRID WING-A`, width: armReach + rOut, height: rOut + armYTop, perToolQty: 1, areaFactor: 0.56, outer: wingABaseOuter, cutouts: wingACutouts, holes: [], engrave: wingAEngrave, _baseEngrave: wingABaseEngrave, pairStamp: wingAStamp });
 
       // 2) Wing A Vertical Working Wall (open at left end, NO end-cap & NO inner gusset behind 0!)
       const wallALen = armReach - wallJoin;
@@ -1427,10 +1428,7 @@
       const waPts = [{ x: -wallALen / 2, y: yBody }];
       for (const tx of wingATabXs) pushAccChamferedTab(waPts, tx - wallAMidX - tabW / 2, yBody, tx - wallAMidX + tabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       waPts.push({ x: wallALen / 2, y: yBody }, { x: wallALen / 2, y: H / 2 }, { x: -wallALen / 2, y: H / 2 });
-      const hybWallBand = (H / 2) - (5 + slotW / 2);
-      const hybWallLetterH = Math.min(5.2, Math.max(3.5, hybWallBand * 0.52));
-      const hybWallLetterY = (5 + slotW / 2 + H / 2) / 2;
-      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotTotalLen, slotW)], holes: [], engrave: makeLetterStamp(sf, idLetter, 0, hybWallLetterY, hybWallLetterH) });
+      subParts.push({ subId: `${idPref}_a_wall`, codeName: `${codePref} WING-A WALL`, width: wallALen, height: H, perToolQty: 1, outer: polygonToPrimitives(waPts, reliefR), cutouts: [buildPillSlotPrimitives(0, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
 
       // 3) Fixed V-Bar (2 fixed round holes spaced EXACTLY 10 cm apart at (-200,0) & (-100,0), common-line nested inside Wing A!)
       const yTop = chanYTop - vClear;
@@ -1468,8 +1466,9 @@
         { x: fixHole1X, y: 0, d: holeDia, kind: 'fixture' },
         { x: fixHole2X, y: 0, d: holeDia, kind: 'fixture' },
       ];
-      const fbarEngrave = makeLetterStamp(sf, idLetter, (fixHole1X + fixHole2X) / 2, 0, 6.5);
-      subParts.push({ subId: `${idPref}_fbar`, codeName: `${codePref} FIXED V-BAR`, width: chanX0 - fixXTip, height: armYTop - yBotPeak, perToolQty: 1, areaFactor: 0.72, nestInsideHostId: `${idPref}_a_base`, outer: fbarOuter, cutouts: [], holes: fbarHoles, engrave: fbarEngrave });
+      const fbarStamp = { letter: idLetter, x: (fixHole1X + fixHole2X) / 2, y: 0, h: isSmallHyb ? 5.5 : 6.0 };
+      const fbarEngrave = makeLetterStamp(sf, `1${idLetter}`, fbarStamp.x, fbarStamp.y, fbarStamp.h);
+      subParts.push({ subId: `${idPref}_fbar`, codeName: `${codePref} FIXED V-BAR`, width: chanX0 - fixXTip, height: armYTop - yBotPeak, perToolQty: 1, areaFactor: 0.72, nestInsideHostId: `${idPref}_a_base`, outer: fbarOuter, cutouts: [], holes: fbarHoles, engrave: fbarEngrave, _baseEngrave: [], pairStamp: fbarStamp });
 
       // 4) Fixed Bar Flush Working Wall (50 mm long at far-left tip -250..-200, 100% flush with Wing A's working face!)
       const fWallLen = (chanX1 - vClear) - fixXTip;
@@ -1478,7 +1477,7 @@
       pushAccChamferedTab(fwPts, (fWallMidX - fWallCtrX) - fWallTabW / 2, yBody, (fWallMidX - fWallCtrX) + fWallTabW / 2, yBody, p.tabProtrusion, p.tabChamfer);
       fwPts.push({ x: fWallLen / 2, y: yBody }, { x: fWallLen / 2, y: H / 2 }, { x: -fWallLen / 2 + t, y: H / 2 });
       pushAccChamferedTab(fwPts, -fWallLen / 2 + t, cornerZHi, -fWallLen / 2 + t, cornerZLo, p.tabProtrusion, p.tabChamfer);
-      subParts.push({ subId: `${idPref}_fwall`, codeName: `${codePref} FIXED WALL`, width: fWallLen, height: H, perToolQty: 1, outer: polygonToPrimitives(fwPts, reliefR), cutouts: [], holes: [], engrave: makeLetterStamp(sf, idLetter, t / 2, (yBody + H / 2) / 2, 6.5) });
+      subParts.push({ subId: `${idPref}_fwall`, codeName: `${codePref} FIXED WALL`, width: fWallLen, height: H, perToolQty: 1, outer: polygonToPrimitives(fwPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       // 5) Fixed Bar End-Cap / Length-Stop Wall at x = -250
       const fCapW = armYTop - yBotPeak;
@@ -1489,7 +1488,7 @@
         { x: fCapW / 2 - notchD, y: cornerZHi + c / 2 }, { x: fCapW / 2, y: cornerZHi + c / 2 },
         { x: fCapW / 2, y: H / 2 }, { x: -fCapW / 2, y: H / 2 }
       );
-      subParts.push({ subId: `${idPref}_fcap`, codeName: `${codePref} FIXED CAP`, width: fCapW, height: H, perToolQty: 1, outer: polygonToPrimitives(fcPts, reliefR), cutouts: [], holes: [], engrave: makeLetterStamp(sf, idLetter, -t / 2, (yBody + H / 2) / 2, 6.0) });
+      subParts.push({ subId: `${idPref}_fcap`, codeName: `${codePref} FIXED CAP`, width: fCapW, height: H, perToolQty: 1, outer: polygonToPrimitives(fcPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       // 6–8) Wing B Base + Wall + Cap (exact 150/200 mm rotating arm with 45°-180° hard stops!)
       const wingSlotC2C = isSmallHyb ? 50 : (holeDia <= 22 ? 100 : 50);
@@ -1503,9 +1502,7 @@
         { type: 'LINE', x1: armXRight, y1: yOutB, x2: armXRight, y2: armReach }
       );
       pushOpenNotchedLinePrims(wingBBaseOuter, armXRight, armReach, armXLeft, armReach, [{ lo: armXRight - hCapNotch, hi: armXRight + hCapNotch }], notchD);
-      const wingBSlotBot = wingSlotCtr - wingSlotC2C / 2 - slotW / 2;
-      const wingBLetterY = (rDisc + wingBSlotBot) / 2;
-      subParts.push({ subId: `${idPref}_b_base`, codeName: `${codePref} WING-B BASE`, width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: makeLetterStamp(sf, idLetter, 0, wingBLetterY, 5.5) });
+      subParts.push({ subId: `${idPref}_b_base`, codeName: `${codePref} WING-B BASE`, width: armW + rIn, height: armReach + rIn, perToolQty: 1, areaFactor: 0.62, outer: wingBBaseOuter, cutouts: [buildVertPillSlotPrimitives(0, wingSlotCtr, slotW, wingSlotC2C + slotW)], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: [] });
 
       const wallBLen = armReach - wallJoin;
       const wallBMidY = (wallJoin + armReach) / 2;
@@ -1514,14 +1511,14 @@
       wbPts.push({ x: wallBLen / 2 - t, y: yBody });
       pushAccChamferedTab(wbPts, wallBLen / 2 - t, cornerZLo, wallBLen / 2 - t, cornerZHi, p.tabProtrusion, p.tabChamfer);
       wbPts.push({ x: wallBLen / 2 - t, y: H / 2 }, { x: -wallBLen / 2, y: H / 2 });
-      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(-t / 2, 5, wallSlotTotalLen, slotW)], holes: [], engrave: makeLetterStamp(sf, idLetter, -t / 2, hybWallLetterY, hybWallLetterH) });
+      subParts.push({ subId: `${idPref}_b_wall`, codeName: `${codePref} WING-B WALL`, width: wallBLen, height: H, perToolQty: 1, outer: polygonToPrimitives(wbPts, reliefR), cutouts: [buildPillSlotPrimitives(-t / 2, 5, wallSlotTotalLen, slotW)], holes: [], engrave: [] });
 
       const wingBCapMidX = (armXLeft + armXRight) / 2;
       const cbTabLX = 0 - wingBCapMidX;
       const cbPts = [{ x: -armW / 2, y: yBody }];
       pushAccChamferedTab(cbPts, cbTabLX - 9, yBody, cbTabLX + 9, yBody, p.tabProtrusion, p.tabChamfer);
       cbPts.push({ x: armW / 2, y: yBody }, { x: armW / 2, y: H / 2 }, { x: -armW / 2, y: H / 2 }, { x: -armW / 2, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZHi + c / 2 }, { x: -armW / 2 + notchD, y: cornerZLo - c / 2 }, { x: -armW / 2, y: cornerZLo - c / 2 });
-      subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: makeLetterStamp(sf, idLetter, t / 2, (yBody + H / 2) / 2, 6.0) });
+      subParts.push({ subId: `${idPref}_b_cap`, codeName: `${codePref} WING-B CAP`, width: armW, height: H, perToolQty: 1, outer: polygonToPrimitives(cbPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       // 9) Pure round central Ø52 Protractor Dial (45·90·135·180 + 5° ticks!)
       const discOuter = [
@@ -1561,8 +1558,6 @@
           }
         }
       }
-      // Stamp part-set letter (D / E) on the empty bottom half (6 o'clock) of the Ø52 dial disc
-      discEngrave.push(...makeLetterStamp(sf, idLetter, 0, -rTxt, Math.max(4.0, digitH * 1.15)));
       subParts.push({ subId: `${idPref}_disc`, codeName: `${codePref} DIAL DISC`, width: rDisc * 2, height: rDisc * 2, perToolQty: 1, areaFactor: 0.785, outer: discOuter, cutouts: [], holes: [{ x: 0, y: 0, d: holeDia, kind: 'fixture' }], engrave: discEngrave });
 
       const sx = isSmallHyb ? 40 : 50, sy = isSmallHyb ? -36 : -48;
@@ -1863,30 +1858,67 @@
         totalHolesCount += tpl.unitHolesCount * qty;
         activeById[meta.id] = { meta, tpl, qty };
 
+        const sf = global.WTG && global.WTG.StrokeFont;
         for (const sp of tpl.subParts) {
           const spQty = sp.perToolQty * qty;
           totalLaserParts += spQty;
-          activeParts.push({
-            id: sp.subId,
-            codeName: sp.codeName,
-            isAccessory: true,
-            accessoryId: meta.id,
-            accessoryNameHr: meta.nameHr,
-            accessoryNameEn: meta.nameEn,
-            nestInsideHostId: sp.nestInsideHostId || null,
-            width: sp.width,
-            height: sp.height,
-            qty: spQty,
-            outer: sp.outer,
-            cutouts: sp.cutouts,
-            holes: sp.holes,
-            engrave: sp.engrave ? [...sp.engrave] : [],
-            netAreaMm2: sp.netAreaMm2,
-            unitWeightKg: sp.unitWeightKg,
-            totalWeightKg: sp.unitWeightKg * spQty,
-            unitCutLengthMm: sp.unitCutLengthMm,
-            unitEngraveMm: sp.unitEngraveMm || 0,
-          });
+          if (sp.pairStamp) {
+            // Emit a unique 1:1 per-copy bottom plate for every added measuring tool (e.g. 1C, 2C, 3C...)
+            // so each mating pair carries its own unique laser mark AND nests together at 0 mm common-line!
+            const baseEng = sp._baseEngrave || [];
+            for (let copyNum = 1; copyNum <= qty; copyNum++) {
+              const pairTag = `${copyNum}${sp.pairStamp.letter}`;
+              const copyEng = [...baseEng, ...makeLetterStamp(sf, pairTag, sp.pairStamp.x, sp.pairStamp.y, sp.pairStamp.h)];
+              let copyEngMm = 0;
+              for (let ei = 0; ei < copyEng.length; ei++) {
+                const eg = copyEng[ei];
+                copyEngMm += Math.hypot(eg.x2 - eg.x1, eg.y2 - eg.y1);
+              }
+              activeParts.push({
+                id: `${sp.subId}_p${copyNum}`,
+                codeName: `${sp.codeName} [${pairTag}]`,
+                isAccessory: true,
+                accessoryId: meta.id,
+                accessoryNameHr: meta.nameHr,
+                accessoryNameEn: meta.nameEn,
+                nestInsideHostId: sp.nestInsideHostId ? `${sp.nestInsideHostId}_p${copyNum}` : null,
+                width: sp.width,
+                height: sp.height,
+                qty: sp.perToolQty,
+                outer: sp.outer,
+                cutouts: sp.cutouts,
+                holes: sp.holes,
+                engrave: copyEng,
+                netAreaMm2: sp.netAreaMm2,
+                unitWeightKg: sp.unitWeightKg,
+                totalWeightKg: sp.unitWeightKg * sp.perToolQty,
+                unitCutLengthMm: sp.unitCutLengthMm,
+                unitEngraveMm: copyEngMm,
+              });
+            }
+          } else {
+            activeParts.push({
+              id: sp.subId,
+              codeName: sp.codeName,
+              isAccessory: true,
+              accessoryId: meta.id,
+              accessoryNameHr: meta.nameHr,
+              accessoryNameEn: meta.nameEn,
+              nestInsideHostId: sp.nestInsideHostId || null,
+              width: sp.width,
+              height: sp.height,
+              qty: spQty,
+              outer: sp.outer,
+              cutouts: sp.cutouts,
+              holes: sp.holes,
+              engrave: sp.engrave ? [...sp.engrave] : [],
+              netAreaMm2: sp.netAreaMm2,
+              unitWeightKg: sp.unitWeightKg,
+              totalWeightKg: sp.unitWeightKg * spQty,
+              unitCutLengthMm: sp.unitCutLengthMm,
+              unitEngraveMm: sp.unitEngraveMm || 0,
+            });
+          }
         }
       }
     }
@@ -1925,6 +1957,13 @@
       const { meta, tpl, qty } = activeById[tid];
       const copyIdx = copyCounters[tid] || 0;
       copyCounters[tid] = copyIdx + 1;
+      const copyNum = copyIdx + 1;
+      const stampedSubIds = new Set(tpl.subParts.filter(sp => sp.pairStamp).map(sp => sp.subId));
+      const copyAssembly3D = stampedSubIds.size > 0
+        ? tpl.assembly3D.map(piece => (stampedSubIds.has(piece.subId)
+            ? Object.assign({}, piece, { subId: `${piece.subId}_p${copyNum}` })
+            : piece))
+        : tpl.assembly3D;
       active3DTools.push({
         toolId: meta.id,
         code: meta.code,
@@ -1935,7 +1974,7 @@
         copyIdx,
         orderedQty: qty,
         subParts: tpl.subParts,
-        assembly3D: tpl.assembly3D,
+        assembly3D: copyAssembly3D,
         anchorHole: tpl.anchorHole || [0, 0],
       });
     }
