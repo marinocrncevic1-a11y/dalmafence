@@ -57,11 +57,11 @@
               fill="rgba(196,164,100,0.42)" stroke="#e5c870" stroke-width="1.5" stroke-linejoin="round"/>
         ${svgDimArrow(ox - 16, oy, ox - 16, oy + dh, `${H}`, '#d6bc86', 14, true)}
         ${svgDimArrow(ox, oy + dh + 15, ox + dw, oy + dh + 15, `${F} mm`, '#d6bc86', 12, false)}
-        <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">L-${H}×${F}×${t} mm (1×90°)</text>
+        <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">L-${H}×${F}×${t} mm (Auto)</text>
         <text x="138" y="52" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">R_un=${m.bendRadius} / R_v=${m.outerBendRadius} • K=${m.kFactor}</text>
         <text x="138" y="69" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BA = ${m.bendAllowance90} mm</text>
         <text x="138" y="86" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BD = ${m.bendDeduction90} mm</text>
-        <text x="138" y="105" fill="${m.stringerFitOk ? '#55c48c' : '#e06c6c'}" font-size="10.5" font-weight="700">${m.stringerFitOk ? `✓ Rezerva +${m.stringerClearanceMm} mm` : `⚠ Premala obrazina!`}</text>
+        <text x="132" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Uz špic (grlo +${Math.round(m.stringerClearanceMm)} mm)</text>
       </svg>`;
   }
 
@@ -103,16 +103,17 @@
       <text x="${(slabX + slabW / 2).toFixed(1)}" y="${(slabY + slabH / 2 + 3).toFixed(1)}" fill="#76b8ad" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">${m.topSlabThickness} mm</text>
     `;
 
-    // C-Channel Stringer band along slope
+    // L-Profile Stringer band: TOP EDGE kisses exact theoretical sharp front nosing line of every step!
     const alpha = fl.angleRad;
     const nx = -Math.sin(alpha), ny = Math.cos(alpha);
-    const halfH = m.stringerHeight / 2;
-    const shiftY = fl.riserHeight * 0.32;
-    const x0 = 0, y0 = shiftY, x1 = run, y1 = rise + shiftY;
-    const pTop0 = [sx(x0 + nx * halfH), sy(y0 + ny * halfH)];
-    const pTop1 = [sx(x1 + nx * halfH), sy(y1 + ny * halfH)];
-    const pBot1 = [sx(x1 - nx * halfH), sy(y1 - ny * halfH)];
-    const pBot0 = [sx(x0 - nx * halfH), sy(y0 - ny * halfH)];
+    const nos = m.treadNosing || 0;
+    const strH = m.stringerHeight;
+    const xTop0 = -nos, yTop0 = fl.riserHeight;
+    const xTop1 = run - nos, yTop1 = fl.riserHeight + run * Math.tan(alpha);
+    const pTop0 = [sx(xTop0), sy(yTop0)];
+    const pTop1 = [sx(xTop1), sy(yTop1)];
+    const pBot1 = [sx(xTop1 - nx * strH), sy(Math.max(0, yTop1 - ny * strH))];
+    const pBot0 = [sx(xTop0 - nx * strH), sy(Math.max(0, yTop0 - ny * strH))];
 
     partsSvg += `
       <polygon points="${pTop0.join(',')} ${pTop1.join(',')} ${pBot1.join(',')} ${pBot0.join(',')}"
@@ -124,16 +125,16 @@
     const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
     for (let i = 1; i < segs.length - 1; i++) {
       const s = segs[i];
-      const cx = s * cosA, cy = s * sinA + shiftY;
-      const a = [sx(cx + nx * halfH), sy(cy + ny * halfH)];
-      const b = [sx(cx - nx * halfH), sy(cy - ny * halfH)];
+      const cx = xTop0 + s * cosA, cy = yTop0 + s * sinA;
+      const a = [sx(cx), sy(cy)];
+      const b = [sx(cx - nx * strH), sy(Math.max(0, cy - ny * strH))];
       partsSvg += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="#ff7fbf" stroke-width="1.8" stroke-dasharray="5 3"/>`;
     }
     if (showMarks) {
       for (let i = 0; i < segs.length - 1; i++) {
         const sm = (segs[i] + segs[i + 1]) / 2;
-        const cx = sm * cosA - nx * (halfH + 170);
-        const cy = sm * sinA + shiftY - ny * (halfH + 170);
+        const cx = xTop0 + sm * cosA - nx * (strH + 140);
+        const cy = Math.max(25, yTop0 + sm * sinA - ny * (strH + 140));
         const segLen = Math.round(segs[i + 1] - segs[i]);
         partsSvg += `
           <rect x="${(sx(cx) - 27).toFixed(1)}" y="${(sy(cy) - 9).toFixed(1)}" width="54" height="17" rx="4" fill="#131c1a" stroke="#c4a464" stroke-width="1"/>
@@ -176,8 +177,8 @@
       const dimX = flip ? 34 : (W - 36);
       partsSvg += svgDimArrow(dimX, by, dimX, sy(rise), `Y = ${Math.round(rise)} mm`, '#d6bc86', flip ? -14 : 14, true);
       // Slope length callout
-      const sp0 = [sx(x0 + nx * (halfH + 140)), sy(y0 + ny * (halfH + 140))];
-      const sp1 = [sx(x1 + nx * (halfH + 140)), sy(y1 + ny * (halfH + 140))];
+      const sp0 = [sx(xTop0 + nx * 140), sy(yTop0 + ny * 140)];
+      const sp1 = [sx(xTop1 + nx * 140), sy(yTop1 + ny * 140)];
       partsSvg += svgDimArrow(sp0[0], sp0[1], sp1[0], sp1[1], `Kosina = ${Math.round(fl.slopeLength)} mm  (α = ${fl.angleDeg}°)`, '#76b8ad', -11, true);
     }
 
@@ -293,20 +294,22 @@
     const sx = (x) => ox + x * scale;
     const sy = (y) => oy - y * scale;
 
+    // Stringer band behind 2 steps: TOP EDGE passes EXACTLY through theoretical sharp corners (-nos, 0) & (g - nos, r)!
     const alpha = fl.angleRad;
     const nx = -Math.sin(alpha), ny = Math.cos(alpha);
-    const halfH = m.stringerHeight / 2;
-    const sh = r * 0.34;
-
-    // Stringer band behind 2 steps
-    const ax0 = -90, ay0 = -90 * Math.tan(alpha) + sh;
-    const ax1 = 2 * g + 90, ay1 = (2 * g + 90) * Math.tan(alpha) + sh;
+    const strH = m.stringerHeight;
+    const ax0 = -nos - 70, ay0 = -70 * Math.tan(alpha);
+    const ax1 = 2 * g - nos + 60, ay1 = (2 * g + 60) * Math.tan(alpha);
     const strPts = [
-      [sx(ax0 + nx * halfH), sy(ay0 + ny * halfH)],
-      [sx(ax1 + nx * halfH), sy(ay1 + ny * halfH)],
-      [sx(ax1 - nx * halfH), sy(ay1 - ny * halfH)],
-      [sx(ax0 - nx * halfH), sy(ay0 - ny * halfH)],
+      [sx(ax0), sy(ay0)],
+      [sx(ax1), sy(ay1)],
+      [sx(ax1 - nx * strH), sy(ay1 - ny * strH)],
+      [sx(ax0 - nx * strH), sy(ay0 - ny * strH)],
     ].map(p => p.join(',')).join(' ');
+    const sharpMarker = `
+      <circle cx="${sx(-nos).toFixed(1)}" cy="${sy(0).toFixed(1)}" r="3.2" fill="#e5c870"/>
+      <circle cx="${sx(g - nos).toFixed(1)}" cy="${sy(r).toFixed(1)}" r="3.2" fill="#e5c870"/>
+    `;
 
     const drawStepProfile = (xOff, yOff) => {
       const lip = m.stepFrontLip, t = m.thickness, rIn = m.bendRadius, rOut = rIn + t;
@@ -342,9 +345,10 @@
 
     const svg = `
       <svg viewBox="0 0 ${W} ${H}" class="tech-svg" xmlns="http://www.w3.org/2000/svg">
-        <polygon points="${strPts}" fill="rgba(196,164,100,0.12)" stroke="#d6bc86" stroke-width="1.4" stroke-dasharray="6 3"/>
+        <polygon points="${strPts}" fill="rgba(196,164,100,0.12)" stroke="#d6bc86" stroke-width="1.5"/>
         ${drawStepProfile(0, 0)}
         ${drawStepProfile(g, r)}
+        ${sharpMarker}
 
         <!-- Dimensions G (Going), R (Riser), Lip 50 -->
         ${svgDimArrow(sx(0), sy(0) - 22, sx(g), sy(0) - 22, `G = ${g.toFixed(1)} mm${nos > 0 ? ` (+${nos})` : ''}`, '#34d399', -10)}

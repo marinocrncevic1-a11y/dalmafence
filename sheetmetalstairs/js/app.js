@@ -74,24 +74,10 @@
     $('crossSectionHost').innerHTML = SVG.renderCrossSectionSvg(currentModel);
 
     const alertHost = $('clearanceAlertHost');
-    if (!m.stringerFitOk) {
-      alertHost.innerHTML = `
-        <div class="alert-banner">
-          <span>⚠ Gazište viri iz ${m.stringerHeight} mm obrazine (preporučeno ${m.minRecommendedStringerH} mm).</span>
-          <button type="button" id="btnApplyFixH" class="mini-btn">Primijeni ${m.minRecommendedStringerH} mm</button>
-        </div>`;
-      $('btnApplyFixH').onclick = () => {
-        state.stringerHeight = Math.min(400, m.minRecommendedStringerH);
-        syncInputsFromState();
-        recalculate(false);
-        showToast(`Visina obrazine automatski povećana na ${state.stringerHeight} mm`);
-      };
-    } else {
-      alertHost.innerHTML = `
-        <div class="alert-banner ok-banner">
-          <span>✓ Gazište stane unutar ${m.stringerHeight} mm obrazine s +${m.stringerClearanceMm} mm rezerve.</span>
-        </div>`;
-    }
+    alertHost.innerHTML = `
+      <div class="alert-banner ok-banner">
+        <span>✓ Auto visina L-profila: <strong>${m.stringerHeight} mm</strong> — gornji rub poljubljen uz špic gazišta (nosivo grlo +${m.stringerClearanceMm} mm).</span>
+      </div>`;
 
     // 2. Overview SVGs (Plan for L/U + Side Elevation)
     const ovOpts = {
@@ -363,6 +349,7 @@
     $('inpTabClearance').value = state.tabClearance;
     $('inpReliefRatio').value = state.reliefRatio;
     $('inpStepLip').value = state.stepFrontLip;
+    if ($('inpStrThroat')) $('inpStrThroat').value = state.stringerThroat;
     $('inpStepReturn').value = state.stepReturnLip;
     $('inpMaxSeg').value = state.maxSegmentLen;
     $('inpPartSpacing').value = state.partSpacing;
@@ -561,6 +548,7 @@
     bindNumRange('inpTabClearance', null, 'tabClearance');
     bindNumRange('inpReliefRatio', null, 'reliefRatio');
     bindNumRange('inpStepLip', null, 'stepFrontLip');
+    bindNumRange('inpStrThroat', null, 'stringerThroat');
     bindNumRange('inpStepReturn', null, 'stepReturnLip');
     bindNumRange('inpMaxSeg', null, 'maxSegmentLen');
     bindNumRange('inpPartSpacing', null, 'partSpacing');

@@ -68,7 +68,8 @@
     bendRadius: 4.0,              // Inner bend radius (mm)
     kFactor: 0.50,
     reliefRatio: 0.50,
-    stringerHeight: 300,          // L-profile web height (mm)
+    stringerThroat: 110,          // Structural throat depth below rear lip of tread -> auto-computes L-height!
+    stringerHeight: 300,          // Auto-computed from step geometry + stringerThroat
     stringerFlange: 80,           // L-profile bottom inward flange (mm)
     stepFrontLip: 50,             // Folded tread front lip (mm)
     stepReturnLip: 20,            // Folded tread lower return (mm)
@@ -435,14 +436,16 @@
     const slotH = t + 2 * m.tabClearance;
 
     const treadMidS = [];
+    const nNose = (flight.riserHeight + m.treadNosing * Math.tan(alpha)) * cosA;
     for (let i = 1; i <= flight.treads; i++) {
-      const xCenter = (i - 0.5) * flight.going - m.treadNosing / 2;
-      const yTop = i * flight.riserHeight;
+      // Exact position of step i relative to the theoretical sharp nosing line (top edge of L-profile!)
+      const xFront = (i - 1) * flight.going - m.treadNosing;
+      const xCenter = xFront + flight.treadPlateDepth / 2;
+      const yTop = i * flight.riserHeight - t / 2;
       const sCenter = xCenter * cosA + yTop * sinA;
-      const nCenter = -xCenter * sinA + yTop * cosA;
-      treadMidS.push({ idx: i, sCenter, nCenter });
+      const nVal = -xCenter * sinA + yTop * cosA;
+      treadMidS.push({ idx: i, sCenter, distBelowTopEdge: nNose - nVal });
     }
-    const avgN = treadMidS.length > 0 ? treadMidS.reduce((a, p) => a + p.nCenter, 0) / treadMidS.length : 0;
 
     const prefix = flight.tag ? `${flight.tag}_` : '';
     const titlePrefix = flight.labelHr ? ` (${flight.labelHr})` : '';
@@ -467,17 +470,18 @@
 
       const cutouts = [];
       const holes = [];
-      const webMidY = yBendBot + webFlat / 2;
 
+      // Exact slot mapping: L-profile top edge = yBendTop (flatH), bottom bend = yBendBot
+      // Every point at distance `distBelowTop` below the theoretical nosing line maps to y = yBendTop - distBelowTop!
       for (const st of treadMidS) {
         const halfP = flight.treadPlateDepth / 2;
         const tabOffs = treadPart.tabsYLocal.map(([a, b]) => ((a + b) / 2) - halfP);
         for (const u of tabOffs) {
           const sx = st.sCenter + u * cosA;
-          const ny = (st.nCenter - avgN) - u * sinA;
+          const distBelowTop = st.distBelowTopEdge + u * sinA;
           const localX = sx - s0;
-          const localY = webMidY + ny;
-          if (localX > 18 && localX < segLen - 18 && localY > yBendBot + 14 && localY < yBendTop - 14) {
+          const localY = yBendTop - distBelowTop;
+          if (localX > 18 && localX < segLen - 18 && localY > yBendBot + 10 && localY < yBendTop - 6) {
             cutouts.push({
               kind: 'slot', cx: round(localX, 2), cy: round(localY, 2),
               w: round(slotW, 2), h: round(slotH, 2), angleRad: -alpha,
@@ -671,7 +675,7 @@
     cfg.kFactor = clamp(Number(cfg.kFactor) || 0.5, 0.25, 0.55);
     cfg.reliefRatio = clamp(Number(cfg.reliefRatio) || 0.5, 0.1, 1.5);
     cfg.bendRadius = cfg.autoBendRadius ? round(cfg.thickness * 1.0, 2) : clamp(Number(cfg.bendRadius) || 4, 1.5, 16);
-    cfg.stringerHeight = clamp(Number(cfg.stringerHeight) || 300, 200, 420);
+    cfg.stringerThroat = clamp(Number(cfg.stringerThroat) || 110, 60, 200);
     cfg.stringerFlange = clamp(Number(cfg.stringerFlange) || 80, 50, 130);
     cfg.stepFrontLip = clamp(Number(cfg.stepFrontLip) || 50, 30, 80);
     cfg.stepReturnLip = clamp(Number(cfg.stepReturnLip) || 20, 12, 45);
@@ -868,10 +872,19 @@
       complianceDetailHr = terrainHint;
     }
 
-    // Stringer fit check
-    const stepPerpProjection = treadPlateDepth * Math.sin(angleRad) + cfg.stepFrontLip * Math.cos(angleRad);
-    const stringerClearanceMm = round(cfg.stringerHeight - stepPerpProjection - 2 * cfg.thickness, 1);
-    const minRecommendedStringerH = Math.ceil((stepPerpProjection + 2 * cfg.thickness + 36) / 20) * 20;
+    // AUTO-COMPUTED L-PROFILE HEIGHT (Top edge kisses theoretical sharp nosing corner of every step!)
+    // Exact perpendicular distance from theoretical front nosing corner down to rear bottom lip of tread:
+    //   deltaN = (R + stepFrontLip) * cos(alpha) + nosing * sin(alpha)
+    // Plus structural throat below rear lip (`stringerThroat`, default 110 mm) -> auto-gives ~300 mm on SW default!
+    let maxTreadPerpDepth = 0;
+    for (const fl of flights) {
+      const dPerp = (fl.riserHeight + cfg.stepFrontLip) * Math.cos(fl.angleRad) + cfg.treadNosing * Math.sin(fl.angleRad);
+      if (dPerp > maxTreadPerpDepth) maxTreadPerpDepth = dPerp;
+    }
+    const autoStringerHeight = Math.ceil((maxTreadPerpDepth + cfg.stringerThroat) / 5) * 5;
+    cfg.stringerHeight = autoStringerHeight;
+    const stringerClearanceMm = round(autoStringerHeight - maxTreadPerpDepth - cfg.thickness, 1);
+    const minRecommendedStringerH = autoStringerHeight;
     const headroomMm = round(cfg.totalHeight - cfg.topSlabThickness - riserHeight * 1.5, 0);
 
     const statusOf = (val, okLo, okHi, warnLo, warnHi) => {
@@ -922,9 +935,11 @@
       goingStatus: statusOf(going, std.gPrefMin, std.gPrefMax, std.gMin, std.gMax),
       angleStatus: statusOf(angleDeg, std.aMin, std.aMax, std.aMin - 4, std.aMax + 5),
       stringerClearanceMm,
-      stringerFitOk: stringerClearanceMm >= 20,
+      stringerFitOk: true,
       minRecommendedStringerH,
       headroomMm,
+      stringerThroat: cfg.stringerThroat,
+      treadPerpDepthMm: round(maxTreadPerpDepth, 1),
       stringerHeight: cfg.stringerHeight,
       stringerFlange: cfg.stringerFlange,
       stepFrontLip: cfg.stepFrontLip,

@@ -42,6 +42,7 @@
       this.camera.position.set(-4.2, 4.1, 4.8);
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+      this.renderer.localClippingEnabled = true;
       this.renderer.setSize(w, h);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.shadowMap.enabled = true;
@@ -297,27 +298,29 @@
         }
       }
 
-      // 2. Modular C-Channel Stringer Segments (Left & Right)
-      const pitchShiftY = h * 0.32;
+      // 2. Modular L-Profile Stringer Segments (Left & Right)
+      // EXACT GEOMETRY: TOP EDGE (y_local = 0) passes through (-nos, h) at step 1 and rises at angle alpha = atan2(R, G),
+      // so it kisses the EXACT theoretical sharp front nosing corner ("nevidljivi špic") of EVERY step!
+      const nosM = (m.treadNosing || 0) * SCALE;
+      const floorClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.0005); // Clean horizontal floor cut at y = 0!
+      const stringerMat = mats.steel.clone();
+      stringerMat.clippingPlanes = [floorClipPlane];
+      stringerMat.clipShadows = true;
+
       for (const side of ['L', 'R']) {
         const zSign = side === 'L' ? -1 : 1;
-        const webZ = zSign * (halfW - t / 2);
-        const flangeZ = zSign * (halfW - flW / 2);
 
         for (let si = 0; si < segBounds.length - 1; si++) {
           const s0 = segBounds[si], s1 = segBounds[si + 1];
           const len = (s1 - s0) * SCALE;
           const seg = new THREE.Group();
 
-          // TRUE SOLID extruded L-Profile stringer (vertical outer web + bottom inward flange with R6 bend!)
+          // TRUE SOLID extruded L-Profile stringer:
+          // yTop = 0 (kisses theoretical sharp front corner of every step!), yBot = -webH!
           const rIn = Math.min(m.bendRadius * SCALE, flW * 0.35);
           const rOut = rIn + t;
-          // Build L-section in local (Z_section, Y_section) and extrude along X (segment length)
-          // For zSign = -1 (Left at -halfW): outer wall at z = -halfW, flange extends +Z to -halfW + flW
-          // For zSign = +1 (Right at +halfW): outer wall at z = +halfW, flange extends -Z to +halfW - flW
           const lShape = new THREE.Shape();
-          const yBot = -webH / 2, yTop = webH / 2;
-          // Build standard L in (u = inward distance 0..flW, v = yBot..yTop), then map u -> zSign*(halfW - u)
+          const yBot = -webH, yTop = 0;
           lShape.moveTo(0, yTop);
           lShape.lineTo(t, yTop);
           lShape.lineTo(t, yBot + t + rIn);
@@ -329,49 +332,50 @@
           lShape.closePath();
 
           const lGeo = new THREE.ExtrudeGeometry(lShape, { depth: len - 0.002, bevelEnabled: false, curveSegments: 8 });
-          // Currently ExtrudeGeometry extrudes along +Z, with shape in (X=u, Y=v).
-          // Rotate so extrusion depth runs along +X, and u maps inward along Z!
-          lGeo.rotateY(Math.PI / 2); // now depth is +X, shape X(u) is -Z, shape Y(v) is +Y
+          lGeo.rotateY(Math.PI / 2);
           if (zSign === -1) {
-            // Left side: need u to go +Z starting from -halfW -> mirror Z and shift to -halfW
             lGeo.scale(1, 1, -1);
             lGeo.translate(0, 0, -halfW);
           } else {
-            // Right side: shape X(u) is already -Z (inward!), just shift to +halfW
             lGeo.translate(0, 0, halfW);
           }
           lGeo.computeVertexNormals();
-          const lMesh = new THREE.Mesh(lGeo, mats.steel);
+          const lMesh = new THREE.Mesh(lGeo, stringerMat);
           lMesh.castShadow = true;
           lMesh.receiveShadow = true;
           seg.add(lMesh);
 
           if (s0 > 1) {
-            const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, webH + 0.004, 0.004), mats.seam);
-            seam.position.set(0.001, 0, zSign * (halfW + 0.001));
+            const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, webH, 0.004), mats.seam);
+            seam.position.set(0.001, -webH / 2, zSign * (halfW + 0.001));
             seg.add(seam);
           }
 
-          // Tab & Slot outer weld pockets
+          // Tab & Slot outer weld pockets mapped accurately below the top edge (yTop = 0)
           const tabL = (m.tabLength + 2 * m.tabClearance) * SCALE;
           const slotH = (m.thickness + 2 * m.tabClearance) * SCALE;
+          const plateD = fl.treadPlateDepth;
           for (let i = 1; i <= fl.treads; i++) {
-            const sCenter = ((i - 0.5) * fl.treadDepth) * cosA + (i * fl.riserHeight) * sinA;
-            if (sCenter < s0 - 120 || sCenter > s1 + 120) continue;
-            const halfG = fl.treadDepth / 2;
+            const xFront = (i - 1) * fl.going - (m.treadNosing || 0);
+            const sNose = (i - 1) * Math.hypot(fl.going, fl.riserHeight);
+            if (sNose < s0 - 300 || sNose > s1 + 150) continue;
             for (let k = 0; k < m.tabCount; k++) {
-              const u = m.tabCount === 1 ? 0 : (-halfG + m.tabEdgeOffset + m.tabLength / 2) + (k / (m.tabCount - 1)) * (fl.treadDepth - 2 * m.tabEdgeOffset - m.tabLength);
-              const localX = (sCenter + u * cosA - s0) * SCALE;
-              if (localX > 0.015 && localX < len - 0.015) {
+              const distFromFront = m.tabCount === 1
+                ? plateD / 2
+                : (m.tabEdgeOffset + m.tabLength / 2) + (k / (m.tabCount - 1)) * Math.max(10, plateD - 2 * m.tabEdgeOffset - m.tabLength);
+              const localX = (sNose + distFromFront * cosA - s0) * SCALE;
+              const localY = -(distFromFront * sinA + (m.thickness / 2) * cosA) * SCALE;
+              if (localX > 0.015 && localX < len - 0.015 && localY > -webH + 0.015 && localY < -0.004) {
                 const slot = new THREE.Mesh(new THREE.BoxGeometry(tabL, slotH, 0.0025), mats.slot);
-                slot.position.set(localX, (-u * sinA) * SCALE, zSign * (halfW + 0.001));
+                slot.position.set(localX, localY, zSign * (halfW + 0.001));
                 slot.rotation.z = -alpha;
                 seg.add(slot);
               }
             }
           }
 
-          const basePos = new THREE.Vector3((s0 * SCALE) * cosA, (s0 * SCALE) * sinA + pitchShiftY, 0);
+          // Origin of segment s0 on the exact theoretical nosing line starting at (-nosM, h)
+          const basePos = new THREE.Vector3(-nosM + (s0 * SCALE) * cosA, h + (s0 * SCALE) * sinA, 0);
           seg.position.copy(basePos);
           seg.rotation.z = alpha;
           fGrp.add(seg);
