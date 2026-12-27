@@ -373,30 +373,76 @@
     const fx0 = extSide, fy0 = extBot;
     const fx1 = fx0 + effW, fy1 = fy0 + H;
 
-    // Exact SolidWorks bending order & Tear relief (NO 45° miter!):
-    //  1. Left & Right flanges (full outer height [fy0..fy1], single 40 mm bend) are bent FIRST.
-    //  2. Top (40 + 20 mm LED lip) & Bottom (40 mm) are inset by (t + ripGap) on both ends so they
-    //     tuck cleanly INSIDE between the bent Left & Right flanges, with straight Tear corners!
+    // Exact SolidWorks Convert-Solid Tear corner relief & bending order (NO 45° miter!):
+    //  1. Left & Right 40 mm flanges (full outer height H = 900 mm) are bent FIRST.
+    //  2. Top (40 + 20 mm LED lip) & Bottom (40 mm) are inset by (t + ripGap) to tuck INSIDE.
+    //  3. At all 4 corners, SolidWorks Flat-Pattern generates the angled Tear flare across the
+    //     bend allowance zone (BA) down to the exact inner bend-tangent intersection vertex
+    //     (xFlare, yIn), followed by the 4 mm relief step back up to the side flange edge!
+    const ba = m.bendAllowance90;
+    const halfBA = ba * 0.5;
     const ripGap = Math.max(0.2, Number(m.cornerRipGap != null ? m.cornerRipGap : 0.5));
-    const inset = t + ripGap; // 2.0 + 0.5 = 2.5 mm inset from outer bend line (fx0, fx1)
+    const inset = t + ripGap; // 2.0 + 0.5 = 2.5 mm inset from virtual outer corner
 
+    // True physical bend centerlines & outer/inner bend tangents:
+    const bxL = fl - bd * 0.5;
+    const bxR = flatW - bxL;
+    const byB = fl - bd * 0.5;
+    const byT = byB + (H - bd);
+    const byLED = byT + flFlat;
+
+    const xOutL = bxL - halfBA;          // 36.000 mm (40 - OSSB)
+    const xInL  = bxL + halfBA;          // 40.712 mm (inner bend tangent)
+    const xInR  = bxR - halfBA;
+    const xOutR = bxR + halfBA;
+
+    const yOutB = byB - halfBA;          // 36.000 mm
+    const yInB  = byB + halfBA;          // 40.712 mm
+    const yInT  = byT - halfBA;          // 932.712 mm
+    const yOutT = byT + halfBA;          // 937.425 mm
+
+    const ySideB = fy0;                  // 36.712 mm (exact H = 900.0 mm side height!)
+    const ySideT = fy1;                  // 936.712 mm
+
+    const xTopL = fx0 + inset;           // 39.212 mm
+    const xTopR = fx1 - inset;
+    const xFlareL = Math.max(xInL, xTopL + 0.4); // 40.712 mm (Flat-Pattern inner tangent vertex!)
+    const xFlareR = Math.min(xInR, xTopR - 0.4);
+
+    // 24-vertex exact SolidWorks Flat-Pattern Tear corner contour (CCW):
     const outerPts = [
-      // Bottom 40 mm flange (tucks inside between Left & Right!)
-      [fx0 + inset, 0],
-      [fx1 - inset, 0],
-      [fx1 - inset, fy0],
-      // Right 40 mm flange (full outer height fy0..fy1, bent FIRST)
-      [flatW, fy0],
-      [flatW, fy1],
-      // Top 40 mm + 20 mm LED flange (tucks inside between Left & Right, NO 45° miter!)
-      [fx1 - inset, fy1],
-      [fx1 - inset, flatH],
-      [fx0 + inset, flatH],
-      [fx0 + inset, fy1],
-      // Left 40 mm flange (full outer height fy0..fy1, bent FIRST)
-      [0, fy1],
-      [0, fy0],
-      [fx0 + inset, fy0],
+      // Bottom 40 mm flange outer edge
+      [xTopL, 0],
+      [xTopR, 0],
+      // Bottom-Right SolidWorks Tear corner
+      [xTopR, yOutB],
+      [xFlareR, yInB],
+      [fx1, yInB],
+      [xOutR, ySideB],
+      // Right 40 mm flange outer edge (full outer height H)
+      [flatW, ySideB],
+      [flatW, ySideT],
+      // Top-Right SolidWorks Tear corner
+      [xOutR, ySideT],
+      [fx1, yInT],
+      [xFlareR, yInT],
+      [xTopR, yOutT],
+      // Top 40 + 20 mm LED flange outer edge
+      [xTopR, flatH],
+      [xTopL, flatH],
+      // Top-Left SolidWorks Tear corner (exact Flat-Pattern5 orange vertex at [xFlareL, yInT]!)
+      [xTopL, yOutT],
+      [xFlareL, yInT],
+      [fx0, yInT],
+      [xOutL, ySideT],
+      // Left 40 mm flange outer edge (full outer height H)
+      [0, ySideT],
+      [0, ySideB],
+      // Bottom-Left SolidWorks Tear corner
+      [xOutL, ySideB],
+      [fx0, yInB],
+      [xFlareL, yInB],
+      [xTopL, yOutB],
     ];
 
     const outer = [];
@@ -407,27 +453,27 @@
       outerCutMm += Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
 
-    // Exact 5 SolidWorks bend lines (SharpBend1..4 + EdgeBend1 on TOP only!):
+    // Exact 5 SolidWorks bend centerlines (SharpBend1..4 + EdgeBend1 on TOP only!):
     const bendLines = [
-      { x1: fx0, y1: fy0, x2: fx0, y2: fy1, label: `1. Lijeva 90° (${fl}mm)` },
-      { x1: fx1, y1: fy0, x2: fx1, y2: fy1, label: `2. Desna 90° (${fl}mm)` },
-      { x1: fx0 + inset, y1: fy0, x2: fx1 - inset, y2: fy0, label: `4. Donja 90° (${fl}mm)` },
-      { x1: fx0 + inset, y1: fy1, x2: fx1 - inset, y2: fy1, label: `5. Gornja 90° (${fl}mm)` },
+      { x1: bxL, y1: ySideB, x2: bxL, y2: ySideT, label: `1. Lijeva 90° (${fl}mm)` },
+      { x1: bxR, y1: ySideB, x2: bxR, y2: ySideT, label: `2. Desna 90° (${fl}mm)` },
+      { x1: xTopL, y1: byB, x2: xTopR, y2: byB, label: `4. Donja 90° (${fl}mm)` },
+      { x1: xTopL, y1: byT, x2: xTopR, y2: byT, label: `5. Gornja 90° (${fl}mm)` },
     ];
     if (lipFlat > 0) {
       bendLines.push(
-        { x1: fx0 + inset, y1: fy1 + flFlat, x2: fx1 - inset, y2: fy1 + flFlat, label: `3. Gornji LED rub 90° (${lip}mm)` },
+        { x1: xTopL, y1: byLED, x2: xTopR, y2: byLED, label: `3. Gornji LED rub 90° (${lip}mm)` },
       );
     }
 
     const hEdge = clamp(m.holeFromEdge, 35, H * 0.35);
-    const hFront = clamp(m.holeFromFront - bd * 0.5, 10, flFlat - 6);
     const rHole = m.panelHoleDia / 2;
+    const hFromOuter = clamp(fl - m.holeFromFront, rHole + 3, Math.max(rHole + 4, xOutL - rHole - 1));
     const holes = [
-      { cx: fx0 - hFront, cy: fy0 + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
-      { cx: fx0 - hFront, cy: fy1 - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
-      { cx: fx1 + hFront, cy: fy0 + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
-      { cx: fx1 + hFront, cy: fy1 - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+      { cx: hFromOuter,         cy: ySideB + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+      { cx: hFromOuter,         cy: ySideT - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+      { cx: flatW - hFromOuter, cy: ySideB + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+      { cx: flatW - hFromOuter, cy: ySideT - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
     ];
 
     const panelLoopsLocal = scalePatternLoops(pattern, effW, H, m.frameMargin);
