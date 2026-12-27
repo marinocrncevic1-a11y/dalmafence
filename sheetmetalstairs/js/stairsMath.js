@@ -107,6 +107,19 @@
     ral9003:    { labelHr: 'Plastifikacija RAL 9003 Bijela',  color: 0xebeef0, metalness: 0.16, roughness: 0.44, eurPerM2: 30 },
   };
 
+  const DEFAULT_ADMIN_PRICING = {
+    steelEurPerKg: 1.65,         // €/kg raw S235/S355 sheet steel (gross nested sheets)
+    laserEurPerM4mm: 1.45,       // €/m outsourced fiber-laser cut rate at 4 mm (scales for 5 / 6 mm)
+    pierceEur: 0.08,             // €/pierce outsourced laser pierce fee
+    engraveEurPerM: 0.45,        // €/m laser marking / bend-tick engraving
+    laserVendorSetupFee: 0,      // € flat subcontractor setup/program fee per order
+    laserVendorHourlyCost: 65,   // €/h estimated subcontractor operating cost (4–6 kW fiber laser + O2 + power + operator)
+    laserVendorVatPct: 25,       // % VAT charged by external laser shop (d.o.o.)
+    bendEurBase: 1.40,           // €/bend at 4 mm (scales +28% at 5–6 mm)
+    marginPct: 65,               // % markup on direct cost (1.32 × 1.25 = 1.65x -> keeps same final price while 0% VAT stays in profit!)
+    vatPct: 0,                   // % our VAT (0% = izvan sustava PDV-a)
+  };
+
   const SHEET_FORMATS = [
     { id: '2000x1000', label: '2000 × 1000 mm (Mali format)',    w: 2000, h: 1000 },
     { id: '2500x1250', label: '2500 × 1250 mm (Srednji format)', w: 2500, h: 1250 },
@@ -1018,7 +1031,7 @@
 
     parts.push(...buildMountingPlates(metrics, flights[flights.length - 1].angleRad, flights[0].going));
 
-    let totalPieces = 0, totalNetWeightKg = 0, totalAreaM2 = 0, totalCutLengthM = 0, totalPierces = 0, totalBends = 0;
+    let totalPieces = 0, totalNetWeightKg = 0, totalAreaM2 = 0, totalCutLengthM = 0, totalPierces = 0, totalBends = 0, totalEngraveLengthM = 0;
     for (const p of parts) {
       totalPieces += p.qty;
       totalNetWeightKg += p.massKgEach * p.qty;
@@ -1026,6 +1039,7 @@
       totalCutLengthM += (p.cutLengthMm / 1000) * p.qty;
       totalPierces += p.pierces * p.qty;
       totalBends += p.bends * p.qty;
+      totalEngraveLengthM += (0.18 + (p.bends || 0) * 0.04) * p.qty;
     }
 
     const landingPostWeightKg = landing ? round(((landing.elevationY / 1000) * 2 * 9.4), 1) : 0;
@@ -1040,16 +1054,54 @@
     const grossWeightKg = nesting ? nesting.grossWeightKg : totalNetWeightKg * 1.28;
     const finishInfo = FINISH_CATALOG[cfg.finish] || FINISH_CATALOG.ral9005;
 
-    const steelEurPerKg = 1.65;
-    const laserEurPerM = cfg.thickness === 4 ? 1.45 : (cfg.thickness === 5 ? 1.75 : 2.15);
-    const pierceEur = 0.08;
-    const bendEur = cfg.thickness >= 5 ? 1.80 : 1.40;
+    const pr = Object.assign({}, DEFAULT_ADMIN_PRICING, cfg.adminPricing || {});
+    const steelEurPerKg = Math.max(0, Number(pr.steelEurPerKg));
+    const laserBase4 = Math.max(0, Number(pr.laserEurPerM4mm));
+    const laserThicknessScale = cfg.thickness === 4 ? 1.0 : (cfg.thickness === 5 ? 1.207 : 1.483);
+    const laserEurPerM = round(laserBase4 * laserThicknessScale, 2);
+    const pierceEur = Math.max(0, Number(pr.pierceEur));
+    const engraveEurPerM = Math.max(0, Number(pr.engraveEurPerM));
+    const laserVendorSetupFee = Math.max(0, Number(pr.laserVendorSetupFee) || 0);
+    const laserVendorHourlyCost = Math.max(10, Number(pr.laserVendorHourlyCost) || 65);
+    const laserVendorVatPct = clamp(Number(pr.laserVendorVatPct ?? 25), 0, 50);
+    const bendBase = Math.max(0, Number(pr.bendEurBase));
+    const bendEur = round(cfg.thickness >= 5 ? bendBase * 1.285 : bendBase, 2);
+    const marginPct = clamp(Number(pr.marginPct ?? 65), 0, 400);
+    const vatPct = clamp(Number(pr.vatPct ?? 0), 0, 50);
+
     const landingWeldBonus = landing ? 240 : 0;
     const totalStringerSegments = flightSegBounds.reduce((s, b) => s + (b.length - 1), 0);
     const weldAssemblyEur = 220 + totalVisibleTreads * 14 + Math.max(0, totalStringerSegments - 1) * 35 + landingWeldBonus;
 
     const materialCost = (grossWeightKg + landingPostWeightKg) * steelEurPerKg;
-    const laserCost = totalCutLengthM * laserEurPerM + totalPierces * pierceEur;
+
+    // Separate Outsourced Laser-Cutting Subcontract Cost (Vanjsko lasersko rezanje — kooperant)
+    const laserSubcontractCutCost = round(totalCutLengthM * laserEurPerM, 2);
+    const laserSubcontractPierceCost = round(totalPierces * pierceEur, 2);
+    const laserSubcontractEngraveCost = round(totalEngraveLengthM * engraveEurPerM, 2);
+    const laserSubcontractSetupCost = round(laserVendorSetupFee, 2);
+    const laserSubcontractTotal = round(
+      laserSubcontractCutCost + laserSubcontractPierceCost + laserSubcontractEngraveCost + laserSubcontractSetupCost,
+      2
+    );
+    const laserSubcontractGross = round(laserSubcontractTotal * (1 + laserVendorVatPct / 100), 2);
+    const laserCost = laserSubcontractTotal;
+
+    // Estimated Laser Subcontractor Real Operating Cost & Profit (4–6 kW Fiber Laser, O2 mild steel)
+    const nestedSheetsCount = nesting ? Math.max(1, nesting.totalSheets || 1) : 1;
+    const cutSpeedMMin = Math.max(0.35, 2.2 * Math.pow(8 / Math.max(2, cfg.thickness), 0.88));
+    const pierceSecEach = 0.68 * Math.pow(Math.max(2, cfg.thickness) / 8, 1.10);
+    const sheetsHandlingMin = 12 + nestedSheetsCount * 4;
+    const laserRunMinutes = round(
+      (totalCutLengthM / cutSpeedMMin) + ((totalPierces * pierceSecEach) / 60) + (totalEngraveLengthM / 12) + sheetsHandlingMin,
+      1
+    );
+    const laserRunHours = round(laserRunMinutes / 60, 3);
+    const laserVendorInternalCost = round(laserRunHours * laserVendorHourlyCost, 2);
+    const laserVendorProfit = round(laserSubcontractTotal - laserVendorInternalCost, 2);
+    const laserVendorMarginPct = laserSubcontractTotal > 0 ? round((laserVendorProfit / laserSubcontractTotal) * 100, 1) : 0;
+    const laserEffectiveHourlyRate = laserRunHours > 0 ? round(laserSubcontractTotal / laserRunHours, 2) : 0;
+
     const bendingCost = totalBends * bendEur;
     const surfaceAreaBothSidesM2 = totalAreaM2 * 2;
     const finishCost = surfaceAreaBothSidesM2 * finishInfo.eurPerM2;
@@ -1063,21 +1115,34 @@
     if (cfg.treadSurface === 'checkered') treadSurfaceCost = totalVisibleTreads * 12 + (landing ? 65 : 0);
     if (cfg.treadSurface === 'wood_inlay') treadSurfaceCost = totalVisibleTreads * 48 + (landing ? 190 : 0);
 
-    const directCost = materialCost + laserCost + bendingCost + weldAssemblyEur + finishCost + railingCost + treadSurfaceCost;
-    // Dalmafence nije u sustavu PDV-a: zadržavamo ukupnu prodajnu razinu (1.32 * 1.25 = 1.65x na direktne troškove), PDV = 0%
-    const priceFinal = Math.round((directCost * 1.65) / 10) * 10;
-    const priceNet = priceFinal;
-    const vatPct = 0;
-    const vatAmount = 0;
-    const priceGross = priceFinal;
-    const marginEur = round(priceFinal - directCost, 2);
+    const fabAndFinishCost = round(bendingCost + weldAssemblyEur + finishCost + railingCost + treadSurfaceCost, 2);
+    const directCost = round(materialCost + laserSubcontractTotal + fabAndFinishCost, 2);
+    const directCostWithVendorVat = round(materialCost + laserSubcontractGross + fabAndFinishCost, 2);
+
+    // Dalmafence nije u sustavu PDV-a (vatPct = 0): zadržavamo ukupnu prodajnu razinu (1.65x), sav iznos ostaje u prihodu/profitu
+    const priceNet = Math.round((directCost * (1 + marginPct / 100)) / 10) * 10;
+    const vatAmount = round(priceNet * (vatPct / 100), 2);
+    const priceGross = round(priceNet + vatAmount, 2);
+    const profit = round(priceNet - directCost, 2);
+    const profitAfterVendorVat = round(priceNet - directCostWithVendorVat, 2);
+    const profitMarginOnRevenuePct = priceNet > 0 ? round((profit / priceNet) * 100, 1) : 0;
 
     const quote = {
-      materialCost: round(materialCost, 2), laserCost: round(laserCost, 2),
+      materialCost: round(materialCost, 2),
+      laserCost: round(laserCost, 2),
+      laserEurPerM, pierceEur, engraveEurPerM,
+      totalEngraveLengthM: round(totalEngraveLengthM, 2),
+      laserSubcontractCutCost, laserSubcontractPierceCost, laserSubcontractEngraveCost,
+      laserSubcontractSetupCost, laserSubcontractTotal, laserSubcontractGross, laserVendorVatPct,
+      cutSpeedMMin: round(cutSpeedMMin, 2),
+      laserRunMinutes, laserRunHours, laserVendorHourlyCost,
+      laserVendorInternalCost, laserVendorProfit, laserVendorMarginPct, laserEffectiveHourlyRate,
       bendingCost: round(bendingCost, 2), weldAssemblyEur: round(weldAssemblyEur, 2),
       finishCost: round(finishCost, 2), railingCost: round(railingCost, 2),
-      treadSurfaceCost: round(treadSurfaceCost, 2), directCost: round(directCost, 2),
-      marginEur, priceNet, vatPct, vatAmount, priceGross,
+      treadSurfaceCost: round(treadSurfaceCost, 2), fabAndFinishCost,
+      directCost, directCostWithVendorVat,
+      marginPct, profit, profitAfterVendorVat, profitMarginOnRevenuePct,
+      marginEur: profit, priceNet, vatPct, vatAmount, priceGross,
       netWeightKg: round(totalNetWeightKg + landingPostWeightKg + railingWeightKg, 1),
       sheetNetWeightKg: round(totalNetWeightKg, 1),
       grossWeightKg: round(grossWeightKg, 1),
@@ -1097,7 +1162,7 @@
 
   global.SMS = global.SMS || {};
   global.SMS.Math = {
-    STANDARDS, DEFAULT_CONFIG, FINISH_CATALOG, SHEET_FORMATS, STEEL_DENSITY_KG_M3,
+    STANDARDS, DEFAULT_CONFIG, DEFAULT_ADMIN_PRICING, FINISH_CATALOG, SHEET_FORMATS, STEEL_DENSITY_KG_M3,
     solveOptimalRises, solveAutoRises: solveOptimalRises,
     computeIdealRunForHeight, suggestIdealDistribution, computeStairsModel, round, clamp,
   };

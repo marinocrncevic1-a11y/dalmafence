@@ -754,6 +754,72 @@ table.bom-table td.num, table.bom-table th.num { text-align: right; }
 .toast.show { opacity: 1; transform: translateY(0); }
 .toast.error { border-color: var(--bad); color: #ffd6d6; }
 
+/* Admin Mode — Cost, Outsourced Laser Subcontractor & Profit */
+.admin-only-block { display: none; }
+body.admin-unlocked .admin-only-block { display: block; }
+.admin-only-inline { display: none; }
+body.admin-unlocked .admin-only-inline { display: inline-flex; align-items: center; gap: 5px; }
+body.admin-unlocked #btnAdmin { border-color: var(--gold); color: var(--gold-bright); background: var(--gold-soft); }
+
+.card-admin {
+  border-color: var(--border-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25), inset 0 0 0 1px rgba(212, 175, 55, 0.14);
+}
+.admin-live-pill {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.7px;
+  background: var(--gold); color: #10201d;
+}
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 9px;
+  margin-bottom: 12px;
+}
+.admin-kpi {
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.admin-kpi > span { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; }
+.admin-kpi > strong { font-size: 16px; font-family: var(--font-mono); color: var(--text); }
+.admin-kpi > small { font-size: 11px; color: var(--text-soft); line-height: 1.35; }
+.admin-kpi.kpi-laser { border-color: rgba(118, 184, 173, 0.45); background: rgba(118, 184, 173, 0.07); }
+.admin-kpi.kpi-laser > strong { color: #76b8ad; }
+.admin-kpi.kpi-vendor-profit { border-color: rgba(224, 173, 83, 0.45); background: rgba(224, 173, 83, 0.08); }
+.admin-kpi.kpi-vendor-profit > strong { color: var(--gold-bright); }
+.admin-kpi.kpi-vendor-profit.kpi-vendor-low { border-color: rgba(217, 83, 79, 0.55); background: rgba(217, 83, 79, 0.08); }
+.admin-kpi.kpi-vendor-profit.kpi-vendor-low > strong { color: #f08080; }
+.admin-kpi.kpi-profit { border-color: rgba(85, 196, 140, 0.50); background: rgba(85, 196, 140, 0.09); }
+.admin-kpi.kpi-profit > strong { color: #55c48c; font-size: 18px; }
+.admin-kpi.kpi-offer { border-color: var(--border-strong); background: var(--gold-soft); }
+.admin-kpi.kpi-offer > strong { color: var(--gold-bright); }
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.admin-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-muted); }
+.admin-field input {
+  width: 100%; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--bg-sub); color: var(--text); font-family: var(--font-mono); font-size: 12px; font-weight: 700;
+}
+.admin-field input:focus { outline: none; border-color: var(--border-strong); }
+.pin-input-wrap { position: relative; display: flex; align-items: center; }
+.pin-input-wrap input { flex: 1; padding-right: 40px; }
+.pin-eye-btn {
+  position: absolute; right: 8px; background: transparent; border: none; color: var(--text-muted);
+  cursor: pointer; font-size: 14px; padding: 4px;
+}
+.admin-pin-error { color: #f08080; font-size: 12px; font-weight: 600; display: none; }
+
 /* Print CSS for Assembly PDF Export */
 @media print {
   .top-header, .subnav-bar, .toast, .modal-backdrop { display: none !important; }

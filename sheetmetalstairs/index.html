@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227k" />
+  <link rel="stylesheet" href="styles.css?v=20261227l" />
 </head>
 <body>
 
@@ -31,6 +31,8 @@
       </div>
       <button type="button" id="btnHeaderZip" class="btn-secondary">⬇ DXF + Nesting ZIP</button>
       <button type="button" id="btnHeaderQuote" class="btn-primary">✉ Zatraži ponudu</button>
+      <button type="button" id="btnLockAdmin" class="mini-btn admin-only-inline" title="Zaključaj Admin prikaz">ADMIN ✓ ✕</button>
+      <button type="button" id="btnAdmin" class="icon-btn" title="Admin način — trošak, vanjski laser i profit (Ctrl+Shift+A)">🔒</button>
       <button type="button" id="btnTheme" class="icon-btn" title="Promijeni svijetlu / tamnu temu">☀</button>
     </div>
   </header>
@@ -373,6 +375,90 @@
         </div>
       </div>
 
+      <!-- ADMIN ONLY: OUTSOURCED LASER SUBCONTRACTOR COST, VENDOR PROFIT & OUR NET PROFIT -->
+      <div class="card card-admin admin-only-block" id="adminProfitCard">
+        <div class="card-head">
+          <span class="card-title">Trošak, Vanjski Laser (Kooperant) &amp; Profit</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button type="button" id="btnAdminResetPricing" class="mini-btn" title="Vrati zadane cijene">↺ Zadano</button>
+            <span class="admin-live-pill">ADMIN</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="admin-kpi-grid">
+            <div class="admin-kpi">
+              <span>Naš ukupni trošak</span>
+              <strong id="admTotalCost">—</strong>
+              <small id="admCostDetail">—</small>
+            </div>
+            <div class="admin-kpi kpi-laser">
+              <span>Vanjsko lasersko rezanje (kooperant)</span>
+              <strong id="admLaserSubCost">—</strong>
+              <small id="admLaserSubDetail">—</small>
+              <small id="admLaserSubRuntime">—</small>
+            </div>
+            <div class="admin-kpi kpi-vendor-profit" id="admVendorProfitCard">
+              <span>Procijenjeni profit kooperanta (laser)</span>
+              <strong id="admLaserVendorProfit">—</strong>
+              <small id="admLaserVendorDetail">—</small>
+            </div>
+            <div class="admin-kpi kpi-profit">
+              <span>NAŠ ČISTI PROFIT</span>
+              <strong id="admProfit">—</strong>
+              <small id="admMarginInfo">—</small>
+            </div>
+            <div class="admin-kpi kpi-offer">
+              <span>Ponuda klijentu</span>
+              <strong id="admOfferNet">—</strong>
+              <small id="admOfferGross">—</small>
+            </div>
+          </div>
+
+          <div class="admin-form-grid">
+            <label class="admin-field">
+              <span>Čelik (€/kg)</span>
+              <input type="number" id="admSteelKg" step="0.05" min="0" />
+            </label>
+            <label class="admin-field">
+              <span>Laser 4mm (€/m)</span>
+              <input type="number" id="admLaserM4" step="0.05" min="0" title="Za 5mm ×1.21, za 6mm ×1.48" />
+            </label>
+            <label class="admin-field">
+              <span>Probijanje (€/kom)</span>
+              <input type="number" id="admPierce" step="0.01" min="0" />
+            </label>
+            <label class="admin-field">
+              <span>Graviranje (€/m)</span>
+              <input type="number" id="admEngraveM" step="0.05" min="0" />
+            </label>
+            <label class="admin-field">
+              <span>Laser setup (€)</span>
+              <input type="number" id="admLaserSetupFee" step="5" min="0" title="Fiksna naknada kooperanta za pripremu/program lasera" />
+            </label>
+            <label class="admin-field">
+              <span>Trošak sata lasera (€/h)</span>
+              <input type="number" id="admLaserHourlyCost" step="5" min="10" max="300" title="Interni trošak sata rada 4–6 kW lasera (stroj, O2 plin, struja, operater)" />
+            </label>
+            <label class="admin-field">
+              <span>PDV kooperanta (%)</span>
+              <input type="number" id="admLaserVendorVat" step="1" min="0" max="50" />
+            </label>
+            <label class="admin-field">
+              <span>Savijanje 4mm (€/kom)</span>
+              <input type="number" id="admBendEur" step="0.10" min="0" />
+            </label>
+            <label class="admin-field">
+              <span>Naša marža / profit (%)</span>
+              <input type="number" id="admMarginPct" step="1" min="0" max="400" />
+            </label>
+            <label class="admin-field">
+              <span>Naš PDV (%)</span>
+              <input type="number" id="admVatPct" step="1" min="0" max="50" />
+            </label>
+          </div>
+        </div>
+      </div>
+
       <!-- STEP 1 -> STEP 2 CTA BAR -->
       <div class="cta-generate-bar">
         <div>
@@ -490,6 +576,16 @@
     <!-- SUBTAB 5: MATERIALS, BOM & COST -->
     <div id="subPaneBom" class="pane-scroll" style="display:none;">
       <div class="bom-shell">
+        <div id="bomAdminStrip" class="card card-admin admin-only-block">
+          <div class="card-head">
+            <span class="card-title">Admin Pregled — Vanjski Laser (Kooperant) &amp; Profit</span>
+            <span class="admin-live-pill">ADMIN</span>
+          </div>
+          <div class="card-body">
+            <div id="bomAdminKpiHost" class="admin-kpi-grid" style="margin-bottom:0;"></div>
+          </div>
+        </div>
+
         <div class="cost-grid">
           <div class="card">
             <div class="card-head">
@@ -550,17 +646,38 @@
     </div>
   </div>
 
+  <!-- ==================== ADMIN PIN MODAL ==================== -->
+  <div id="adminModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-head">
+        <h3>🔒 Dalmafence Admin Pristup</h3>
+        <button type="button" id="btnCloseAdminModal" class="icon-btn">✕</button>
+      </div>
+      <p style="font-size:12px; color:var(--text-muted); margin-bottom:12px; line-height:1.5;">
+        Unesite Dalmafence Admin PIN za otključavanje kalkulacije troškova, vanjskog lasera (kooperanta), profita kooperanta i vašeg čistog profita.
+      </p>
+      <div class="modal-form">
+        <div class="pin-input-wrap">
+          <input id="inpAdminPinCheck" class="text-input" type="password" placeholder="Admin PIN" autocomplete="current-password" />
+          <button type="button" id="btnTogglePinEye" class="pin-eye-btn" title="Prikaži / sakrij PIN">👁</button>
+        </div>
+        <div id="adminPinError" class="admin-pin-error"></div>
+        <button type="button" id="btnUnlockAdmin" class="btn-primary">Otključaj Admin način</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227k"></script>
-  <script src="js/stairsMath.js?v=20261227k"></script>
-  <script src="js/svgDrawings.js?v=20261227k"></script>
-  <script src="js/dxf.js?v=20261227k"></script>
-  <script src="js/view3d.js?v=20261227k"></script>
-  <script src="js/view2d.js?v=20261227k"></script>
-  <script src="js/app.js?v=20261227k"></script>
+  <script src="js/nesting.js?v=20261227l"></script>
+  <script src="js/stairsMath.js?v=20261227l"></script>
+  <script src="js/svgDrawings.js?v=20261227l"></script>
+  <script src="js/dxf.js?v=20261227l"></script>
+  <script src="js/view3d.js?v=20261227l"></script>
+  <script src="js/view2d.js?v=20261227l"></script>
+  <script src="js/app.js?v=20261227l"></script>
 </body>
 </html>
