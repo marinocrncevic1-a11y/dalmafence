@@ -3,351 +3,501 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Sheet Metal Stairs + DXF Nesting)</title>
+  <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
 
-    <!-- ==================== LEFT PARAMETRIC SIDEBAR ==================== -->
-    <aside class="sidebar">
-      <header class="sidebar-header">
-        <a href="../" class="brand-wrap" title="Povratak na dalmafence.com">
-          <img src="../weldingtableconfigurator/assets/dalmafence-logo.png" alt="DALMAFENCE" class="brand-logo" />
-          <span class="brand-sub">Sheet Metal Stairs 3D</span>
-        </a>
-        <div class="header-actions">
-          <a href="../" class="icon-btn" title="Povratak na Dalmafence naslovnicu">← Početna</a>
-          <button type="button" id="btnTheme" class="icon-btn" title="Promijeni svijetlu / tamnu temu">☀</button>
+  <!-- ==================== TOP HEADER & 2-STEP WORKFLOW ==================== -->
+  <header class="top-header">
+    <div class="brand-group">
+      <a href="../" class="brand-link" title="Povratak na dalmafence.com">
+        <img src="../weldingtableconfigurator/assets/dalmafence-logo.png" alt="DALMAFENCE" class="brand-logo" />
+        <span class="brand-tag">Sheet Metal Stairs</span>
+      </a>
+      <a href="../" class="icon-btn">← Početna</a>
+    </div>
+
+    <!-- SteelCalcPro 2-Step Guided Switcher -->
+    <nav class="step-switcher" aria-label="Koraci konfiguratora">
+      <button type="button" class="step-btn active" data-step="1">1 · Unos i Proračun</button>
+      <button type="button" class="step-btn" data-step="2">2 · Nacrti, 3D &amp; DXF</button>
+    </nav>
+
+    <div class="header-right">
+      <div class="header-price-pill">
+        <small>Ponuda s PDV:</small>
+        <strong id="hdrPriceGross">— €</strong>
+      </div>
+      <button type="button" id="btnHeaderZip" class="btn-secondary">⬇ DXF + Nesting ZIP</button>
+      <button type="button" id="btnHeaderQuote" class="btn-primary">✉ Zatraži ponudu</button>
+      <button type="button" id="btnTheme" class="icon-btn" title="Promijeni svijetlu / tamnu temu">☀</button>
+    </div>
+  </header>
+
+  <!-- ==================== STEP 1: INPUTS + LIVE CALCULATION ==================== -->
+  <section id="step1View" class="step1-container">
+
+    <!-- LEFT COLUMN: INPUTS -->
+    <div class="col-inputs">
+
+      <!-- 1. STAIR SHAPE (Straight / L-Shaped / U-Shaped) -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">1. Oblik i geometrija skala</span>
+          <button type="button" id="btnResetSw" class="mini-btn" title="Vrati na originalne dimenzije SolidWorks modela">↺ SW Original</button>
         </div>
-      </header>
-
-      <div class="sidebar-scroll">
-
-        <!-- 1. GLAVNE DIMENZIJE -->
-        <section class="acc-card">
-          <div class="acc-head">
-            <span class="acc-title">1. Glavne dimenzije skala</span>
-            <span class="acc-chev">▼</span>
+        <div class="card-body">
+          <div class="shape-grid">
+            <button type="button" class="shape-card active" data-shape="straight">
+              <svg viewBox="0 0 48 36" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 30h8v-6h8v-6h8v-6h8V6h4"/>
+                <line x1="6" y1="30" x2="42" y2="10" stroke-dasharray="3 3" opacity="0.6"/>
+              </svg>
+              <span>Ravne (I)</span>
+            </button>
+            <button type="button" class="shape-card" data-shape="l_shaped">
+              <svg viewBox="0 0 48 36" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 31V9h28"/>
+                <rect x="6" y="5" width="12" height="12" rx="1.5" fill="rgba(212,175,55,0.2)"/>
+                <path d="M18 9h20M10 17v14" stroke-dasharray="3 3"/>
+              </svg>
+              <span>L-Oblik (90°)</span>
+            </button>
+            <button type="button" class="shape-card" data-shape="u_shaped">
+              <svg viewBox="0 0 48 36" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 28h28V8H8"/>
+                <rect x="30" y="6" width="12" height="24" rx="1.5" fill="rgba(212,175,55,0.2)"/>
+              </svg>
+              <span>U-Oblik (180°)</span>
+            </button>
           </div>
-          <div class="acc-body">
-            <div class="field">
-              <div class="field-row">
-                <label for="inpHeight">Visina kata (H)</label>
-                <div class="num-unit"><input id="inpHeight" type="number" min="900" max="5000" step="10" value="2918" /><span>mm</span></div>
-              </div>
-              <input id="rngHeight" type="range" min="1000" max="4500" step="10" value="2918" />
-            </div>
+        </div>
+      </div>
 
+      <!-- 2. SHEET METAL STRINGER PROFILE -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">2. Profil lima i obrazine (C-Profil)</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <label>Debljina čeličnog lima (t) <span class="help-dot" title="Savijeni čelični lim S235/S355 — birajte 4, 5 ili 6 mm; radijus savijanja automatski prati 1.5×t">?</span></label>
+            <div class="pill-row cols-3">
+              <button type="button" class="pill-btn active" data-thickness="4">4 mm</button>
+              <button type="button" class="pill-btn" data-thickness="5">5 mm</button>
+              <button type="button" class="pill-btn" data-thickness="6">6 mm</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Visina obrazine (h) <span class="help-dot" title="Visina bočnog C-nosača (SolidWorks original: 300 mm)">?</span></label>
+            <div class="pill-row cols-5">
+              <button type="button" class="pill-btn" data-strh="240">240</button>
+              <button type="button" class="pill-btn" data-strh="260">260</button>
+              <button type="button" class="pill-btn" data-strh="280">280</button>
+              <button type="button" class="pill-btn active" data-strh="300">300</button>
+              <button type="button" class="pill-btn" data-strh="320">320</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Širina prirubnice C-profila</label>
+            <div class="pill-row cols-3">
+              <button type="button" class="pill-btn" data-strf="60">60 mm</button>
+              <button type="button" class="pill-btn active" data-strf="80">80 mm</button>
+              <button type="button" class="pill-btn" data-strf="100">100 mm</button>
+            </div>
+          </div>
+
+          <!-- Live Cross Section SVG -->
+          <div id="crossSectionHost"></div>
+          <!-- Auto-Fix Clearance Alert -->
+          <div id="clearanceAlertHost"></div>
+        </div>
+      </div>
+
+      <!-- 3. DIMENSIONS (mm) -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">3. Dimenzije otvora (mm)</span>
+        </div>
+        <div class="card-body">
+          <div class="field">
+            <div class="field-row">
+              <label for="inpHeight">Visina kata (Y) <span class="help-dot" title="Ukupna visina od gotovog donjeg poda do gotovog gornjeg poda">?</span></label>
+              <div class="num-unit"><input id="inpHeight" type="number" min="900" max="5000" step="10" value="2918" /><span>mm</span></div>
+            </div>
+            <input id="rngHeight" type="range" min="1000" max="4500" step="10" value="2918" />
+          </div>
+
+          <!-- Straight-only X & Step Count -->
+          <div id="straightDimsBox" style="display:flex; flex-direction:column; gap:10px;">
             <div class="field">
               <div class="field-row">
-                <label for="inpRun">Horizontalna duljina (L)</label>
-                <div class="num-unit"><input id="inpRun" type="number" min="1000" max="9000" step="10" value="4542" /><span>mm</span></div>
+                <label for="inpRun">Duljina otvora (X) <span class="help-dot" title="Ukupna horizontalna projekcija skala od početka prvog koraka do gornje ploče">?</span></label>
+                <div class="num-unit"><input id="inpRun" type="number" min="1200" max="9000" step="10" value="4542" /><span>mm</span></div>
               </div>
               <input id="rngRun" type="range" min="1500" max="7500" step="10" value="4542" />
             </div>
 
             <div class="field">
               <div class="field-row">
-                <label for="inpWidth">Vanjska širina skala (W)</label>
-                <div class="num-unit"><input id="inpWidth" type="number" min="600" max="1800" step="10" value="1000" /><span>mm</span></div>
-              </div>
-              <input id="rngWidth" type="range" min="650" max="1600" step="10" value="1000" />
-            </div>
-
-            <div class="field">
-              <label>Debljina čeličnog lima (t)</label>
-              <div class="pill-group">
-                <button type="button" class="pill-btn active" data-thickness="4">4 mm</button>
-                <button type="button" class="pill-btn" data-thickness="5">5 mm</button>
-                <button type="button" class="pill-btn" data-thickness="6">6 mm</button>
-              </div>
-            </div>
-
-            <div class="btn-row">
-              <button type="button" id="btnAutoBlondel" class="subtle-btn" title="Izračunaj optimalnu duljinu po Blondelu (2h+g ≈ 620 mm)">⚡ Auto Blondel (L)</button>
-              <button type="button" id="btnResetSw" class="subtle-btn" title="Vrati na originalne dimenzije iz SolidWorks modela">↺ SW Original</button>
-            </div>
-          </div>
-        </section>
-
-        <!-- 2. GAZIŠTA & KONSTRUKCIJA -->
-        <section class="acc-card">
-          <div class="acc-head">
-            <span class="acc-title">2. Gazišta, obrazine &amp; opcije</span>
-            <span class="acc-chev">▼</span>
-          </div>
-          <div class="acc-body">
-            <div class="field">
-              <label for="selStepMode">Izračun broja gazišta (SW Equations)</label>
-              <select id="selStepMode">
-                <option value="auto">Automatski (korak 170–190 mm)</option>
-                <option value="manual">Ručni odabir broja uspona</option>
-              </select>
-            </div>
-            <div id="autoStepsBadge" class="info-tag">SW Auto: 17 uspona / 16 gazišta</div>
-
-            <div id="manualRisesWrap" class="field" style="display:none;">
-              <div class="field-row">
-                <label for="inpManualRises">Broj vertikalnih koraka</label>
+                <label for="inpManualRises">Broj koraka uspona (C) <span class="help-dot" title="Ukupan broj vertikalnih visina; ako se gornji pod koristi kao zadnja stepenica, vidljivih gazišta je C-1">?</span></label>
                 <div class="num-unit"><input id="inpManualRises" type="number" min="4" max="28" step="1" value="17" /><span>kor.</span></div>
               </div>
             </div>
 
+            <div class="grid-2">
+              <button type="button" id="btnSuggestSteps" class="btn-secondary">⚡ Predloži idealan C</button>
+              <button type="button" id="btnAutoBlondel" class="btn-secondary">⚡ Auto Blondel (X)</button>
+            </div>
+          </div>
+
+          <!-- L / U-Shaped Plan Dimensions & Tread Distribution -->
+          <div id="luDimsBox" style="display:none; flex-direction:column; gap:10px;">
+            <div class="grid-2">
+              <div class="field">
+                <label for="inpPlanA">Plan duljina (A)</label>
+                <div class="num-unit"><input id="inpPlanA" type="number" min="1800" max="7500" step="20" value="3400" /><span>mm</span></div>
+              </div>
+              <div class="field">
+                <label for="inpPlanB">Plan dubina (B)</label>
+                <div class="num-unit"><input id="inpPlanB" type="number" min="1800" max="6500" step="20" value="2400" /><span>mm</span></div>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="inpLowTreads">Donji krak gazišta</label>
+                <div class="num-unit"><input id="inpLowTreads" type="number" min="2" max="16" step="1" value="6" /><span>kom</span></div>
+              </div>
+              <div class="field">
+                <label for="inpUpTreads">Gornji krak gazišta</label>
+                <div class="num-unit"><input id="inpUpTreads" type="number" min="2" max="16" step="1" value="9" /><span>kom</span></div>
+              </div>
+            </div>
+            <button type="button" id="btnSuggestLU" class="btn-secondary">⚡ Predloži idealnu raspodjelu gazišta</button>
+          </div>
+
+          <!-- Shared Width & Top Concrete Slab -->
+          <div class="field">
+            <div class="field-row">
+              <label for="inpWidth">Vanjska širina skala (W) <span class="help-dot" title="Vanjska širina od obraza do obraza; čista širina gazišta je W - 2×t">?</span></label>
+              <div class="num-unit"><input id="inpWidth" type="number" min="600" max="1600" step="10" value="1000" /><span>mm</span></div>
+            </div>
+            <input id="rngWidth" type="range" min="650" max="1500" step="10" value="1000" />
+          </div>
+
+          <div class="field-row">
+            <label for="inpTopSlab">Debljina gornje AB ploče <span class="help-dot" title="Debljina gornje međukatne ploče za provjeru prolazne visine i gornjeg prihvata">?</span></label>
+            <div class="num-unit"><input id="inpTopSlab" type="number" min="100" max="400" step="10" value="220" /><span>mm</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. OPTIONS -->
+      <div class="card">
+        <div class="card-head"><span class="card-title">4. Opcije i izvedba</span></div>
+        <div class="card-body">
+          <label class="check-row"><input id="chkUpperFloor" type="checkbox" checked /><span>Koristi gornji pod kao zadnju stepenicu</span></label>
+          <label class="check-row"><input id="chkFlipLR" type="checkbox" /><span>Zrcali skale lijevo–desno (Flip L–R)</span></label>
+          <label class="check-row"><input id="chkSplit" type="checkbox" checked /><span>Modularno rezanje obrazine za laser/abkant (≤1980 mm)</span></label>
+
+          <div class="field">
+            <label for="selFinish">Završna obrada čelika</label>
+            <select id="selFinish">
+              <option value="ral9005">Plastifikacija RAL 9005 (Crna mat)</option>
+              <option value="ral7016">Plastifikacija RAL 7016 (Antracit)</option>
+              <option value="ral7035">Plastifikacija RAL 7035 (Svijetlo siva)</option>
+              <option value="ral9003">Plastifikacija RAL 9003 (Bijela)</option>
+              <option value="galvanized">Vruće cinčanje (HDG)</option>
+              <option value="raw">Sirovi čelik S235/S355</option>
+            </select>
+          </div>
+          <div class="grid-2">
             <div class="field">
-              <label for="selFinish">Završna obrada čelika</label>
-              <select id="selFinish">
-                <option value="ral9005">Plastifikacija RAL 9005 (Crna mat)</option>
-                <option value="ral7016">Plastifikacija RAL 7016 (Antracit)</option>
-                <option value="ral7035">Plastifikacija RAL 7035 (Svijetlo siva)</option>
-                <option value="ral9003">Plastifikacija RAL 9003 (Bijela)</option>
-                <option value="galvanized">Vruće cinčanje (HDG)</option>
-                <option value="raw">Sirovi čelik S235/S355</option>
+              <label for="selTreadSurface">Površina gazišta</label>
+              <select id="selTreadSurface">
+                <option value="smooth">Glatki savijeni lim</option>
+                <option value="checkered">Protuklizni suza-lim</option>
+                <option value="wood_inlay">Hrast obloga (+30 mm)</option>
               </select>
             </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label for="selTreadSurface">Površina gazišta</label>
-                <select id="selTreadSurface">
-                  <option value="smooth">Glatki savijeni lim</option>
-                  <option value="checkered">Protuklizni suza-lim</option>
-                  <option value="wood_inlay">Hrast obloga (+30 mm)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="selRailing">Ograda / Rukohvat</label>
-                <select id="selRailing">
-                  <option value="none">Bez ograde</option>
-                  <option value="left">Lijeva strana</option>
-                  <option value="right">Desna strana</option>
-                  <option value="both">Obostrana ograda</option>
-                </select>
-              </div>
+            <div class="field">
+              <label for="selRailing">Ograda / Rukohvat</label>
+              <select id="selRailing">
+                <option value="none">Bez ograde</option>
+                <option value="left">Lijeva strana</option>
+                <option value="right">Desna strana</option>
+                <option value="both">Obostrana ograda</option>
+              </select>
             </div>
           </div>
-        </section>
+        </div>
+      </div>
 
-        <!-- 3. SHEET METAL SAVIJANJE & TOLERANCIJE -->
-        <section class="acc-card">
-          <div class="acc-head">
-            <span class="acc-title">3. Savijanje (K-Faktor) &amp; Tolerancije</span>
-            <span class="acc-chev">▼</span>
-          </div>
-          <div class="acc-body">
-            <div class="grid-2">
-              <div class="field">
-                <label for="inpKFactor">K-Faktor</label>
-                <div class="num-unit"><input id="inpKFactor" type="number" min="0.25" max="0.55" step="0.01" value="0.50" /><span>K</span></div>
-              </div>
-              <div class="field">
-                <label for="inpBendRadius">Radijus savijanja (R)</label>
-                <div class="num-unit"><input id="inpBendRadius" type="number" min="2" max="16" step="0.5" value="6" disabled /><span>mm</span></div>
-              </div>
+      <!-- 5. ADVANCED: K-FACTOR, TOLERANCES & NESTING -->
+      <div class="card collapsed">
+        <div class="card-head acc-head">
+          <span class="card-title">5. Napredno — K-Faktor, Tolerancije &amp; Nesting</span>
+          <span class="acc-chev">▼</span>
+        </div>
+        <div class="card-body">
+          <div class="grid-2">
+            <div class="field">
+              <label for="inpKFactor">K-Faktor</label>
+              <div class="num-unit"><input id="inpKFactor" type="number" min="0.25" max="0.55" step="0.01" value="0.50" /><span>K</span></div>
             </div>
-
-            <label class="check-row">
-              <input id="chkAutoRadius" type="checkbox" checked />
-              <span>Automatski radijus savijanja (R = 1.5 × t)</span>
-            </label>
-
-            <div class="grid-2">
-              <div class="field">
-                <label for="inpTabClearance">Tab &amp; Slot zazor</label>
-                <div class="num-unit"><input id="inpTabClearance" type="number" min="0.05" max="0.5" step="0.05" value="0.20" /><span>mm</span></div>
-              </div>
-              <div class="field">
-                <label for="inpReliefRatio">Relief omjer (Rect)</label>
-                <div class="num-unit"><input id="inpReliefRatio" type="number" min="0.1" max="1.5" step="0.1" value="0.5" /><span>×t</span></div>
-              </div>
-            </div>
-
-            <div class="spec-grid">
-              <div class="spec-cell"><span>Bend Allowance (90°)</span><strong id="valBA">12.566 mm</strong></div>
-              <div class="spec-cell"><span>Bend Deduction (90°)</span><strong id="valBD">7.434 mm</strong></div>
-              <div class="spec-cell"><span>OSSB (R + t)</span><strong id="valOSSB">10.000 mm</strong></div>
-              <div class="spec-cell"><span>Auto-Relief</span><strong id="valRelief">2.0 mm (Rect)</strong></div>
-              <div class="spec-cell"><span>Utor Tab &amp; Slot</span><strong id="valTabSlot">30.4×4.4 mm</strong></div>
-              <div class="spec-cell"><span>Čista širina gazišta</span><strong id="valClearW">992 mm</strong></div>
+            <div class="field">
+              <label for="inpBendRadius">Radijus savijanja (R)</label>
+              <div class="num-unit"><input id="inpBendRadius" type="number" min="2" max="16" step="0.5" value="6" disabled /><span>mm</span></div>
             </div>
           </div>
-        </section>
-
-        <!-- 4. PROFILI & MODULARNA SEGMENTACIJA -->
-        <section class="acc-card collapsed">
-          <div class="acc-head">
-            <span class="acc-title">4. Profil obrazine &amp; Segmentiranje</span>
-            <span class="acc-chev">▼</span>
-          </div>
-          <div class="acc-body">
-            <div class="grid-2">
-              <div class="field">
-                <label for="inpStringerH">Visina obrazine</label>
-                <div class="num-unit"><input id="inpStringerH" type="number" min="200" max="420" step="10" value="300" /><span>mm</span></div>
-              </div>
-              <div class="field">
-                <label for="inpStringerFlange">Prirubnica (C-profil)</label>
-                <div class="num-unit"><input id="inpStringerFlange" type="number" min="50" max="130" step="5" value="80" /><span>mm</span></div>
-              </div>
-              <div class="field">
-                <label for="inpStepLip">Čelo gazišta</label>
-                <div class="num-unit"><input id="inpStepLip" type="number" min="30" max="80" step="5" value="50" /><span>mm</span></div>
-              </div>
-              <div class="field">
-                <label for="inpStepReturn">Povratni rub</label>
-                <div class="num-unit"><input id="inpStepReturn" type="number" min="12" max="45" step="2" value="20" /><span>mm</span></div>
-              </div>
+          <label class="check-row"><input id="chkAutoRadius" type="checkbox" checked /><span>Automatski radijus savijanja (R = 1.5 × t)</span></label>
+          <div class="grid-2">
+            <div class="field">
+              <label for="inpTabClearance">Tab &amp; Slot zazor</label>
+              <div class="num-unit"><input id="inpTabClearance" type="number" min="0.05" max="0.5" step="0.05" value="0.20" /><span>mm</span></div>
             </div>
-
-            <label class="check-row">
-              <input id="chkSplit" type="checkbox" checked />
-              <span>Modularno rezanje obrazine za laser/abkant</span>
-            </label>
-
-            <div class="field-row">
-              <label for="inpMaxSeg">Max duljina segmenta</label>
+            <div class="field">
+              <label for="inpReliefRatio">Auto-Relief omjer</label>
+              <div class="num-unit"><input id="inpReliefRatio" type="number" min="0.1" max="1.5" step="0.1" value="0.5" /><span>×t</span></div>
+            </div>
+            <div class="field">
+              <label for="inpStepLip">Čelo gazišta</label>
+              <div class="num-unit"><input id="inpStepLip" type="number" min="30" max="80" step="5" value="50" /><span>mm</span></div>
+            </div>
+            <div class="field">
+              <label for="inpStepReturn">Povratni rub</label>
+              <div class="num-unit"><input id="inpStepReturn" type="number" min="12" max="45" step="2" value="20" /><span>mm</span></div>
+            </div>
+            <div class="field">
+              <label for="inpMaxSeg">Max segment obrazine</label>
               <div class="num-unit"><input id="inpMaxSeg" type="number" min="1000" max="2980" step="20" value="1980" /><span>mm</span></div>
             </div>
-            <div class="spec-grid">
-              <div class="spec-cell" style="grid-column: span 2;"><span>Segmenti obrazine</span><strong id="valSegments">3×/strani (≤1980 mm)</strong></div>
+            <div class="field">
+              <label for="inpPartSpacing">Razmak u nestingu</label>
+              <div class="num-unit"><input id="inpPartSpacing" type="number" min="2" max="25" step="1" value="8" /><span>mm</span></div>
             </div>
           </div>
-        </section>
-
-        <!-- 5. LASER NESTING & CYPCUT DXF -->
-        <section class="acc-card">
-          <div class="acc-head">
-            <span class="acc-title">5. Laser Nesting &amp; CypCut DXF</span>
-            <span class="acc-chev">▼</span>
-          </div>
-          <div class="acc-body">
+          <div class="grid-2">
             <div class="field">
               <label for="selSheetFormat">Format table lima</label>
               <select id="selSheetFormat">
                 <option value="auto">Automatski (najmanji otpad)</option>
-                <option value="2000x1000">2000 × 1000 mm (Mali format)</option>
-                <option value="2500x1250">2500 × 1250 mm (Srednji format)</option>
-                <option value="3000x1500">3000 × 1500 mm (Veliki format)</option>
+                <option value="2000x1000">2000 × 1000 mm</option>
+                <option value="2500x1250">2500 × 1250 mm</option>
+                <option value="3000x1500">3000 × 1500 mm</option>
               </select>
             </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label for="inpPartSpacing">Razmak dijelova</label>
-                <div class="num-unit"><input id="inpPartSpacing" type="number" min="2" max="25" step="1" value="8" /><span>mm</span></div>
-              </div>
-              <div class="field">
-                <label for="selDxfMode">DXF Layeri</label>
-                <select id="selDxfMode">
-                  <option value="cypcut2">CypCut (CUT + ENGRAVE)</option>
-                  <option value="cad3">CAD 3 (CUT + BEND + ENG)</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="spec-grid">
-              <div class="spec-cell"><span>Potrebno tabli</span><strong id="nestFormatVal">—</strong></div>
-              <div class="spec-cell"><span>Iskorištenost</span><strong id="nestUtilVal" class="badge-ok">—</strong></div>
-              <div class="spec-cell"><span>Otpad lima</span><strong id="nestScrapVal">—</strong></div>
-              <div class="spec-cell"><span>Bruto masa tabli</span><strong id="nestGrossVal">—</strong></div>
-              <div class="spec-cell"><span>Rezna duljina</span><strong id="nestCutVal">—</strong></div>
-              <div class="spec-cell"><span>Ukupno savijanja</span><strong id="nestBendVal">—</strong></div>
+            <div class="field">
+              <label for="selDxfMode">DXF Layeri</label>
+              <select id="selDxfMode">
+                <option value="cypcut2">CypCut (CUT + ENGRAVE)</option>
+                <option value="cad3">CAD 3 (CUT + BEND + ENG)</option>
+              </select>
             </div>
           </div>
-        </section>
-
-      </div>
-
-      <!-- STICKY PRICE & EXPORT FOOTER -->
-      <footer class="sidebar-footer">
-        <div class="price-row">
-          <span class="price-label">Informativna cijena (s PDV 25%)</span>
-          <span id="priceGrossVal" class="price-gross">— €</span>
-        </div>
-        <div class="price-sub">
-          <span>Bez PDV: <strong id="priceNetVal">— €</strong></span>
-          <span id="priceMetaVal">— kg</span>
-        </div>
-        <div class="footer-btns">
-          <button type="button" id="btnDownloadZip" class="btn-secondary">⬇ DXF + Nesting ZIP</button>
-          <button type="button" id="btnOpenQuote" class="btn-primary">✉ Zatraži ponudu</button>
-        </div>
-      </footer>
-    </aside>
-
-    <!-- ==================== RIGHT MAIN WORKSPACE ==================== -->
-    <main class="main-area">
-      <div class="topbar">
-        <div class="view-tabs">
-          <button type="button" class="view-tab active" data-tab="3d">3D Prikaz</button>
-          <button type="button" class="view-tab" data-tab="nesting">2D Nesting (Laser)</button>
-          <button type="button" class="view-tab" data-tab="flat">Razvijeni lim &amp; Savijanje</button>
-          <button type="button" class="view-tab" data-tab="bom">Cut-List / BOM</button>
-        </div>
-
-        <div class="hud-strip">
-          <div class="hud-item"><small>Nagib</small><span id="hudAngle" class="hud-val">32.7°</span></div>
-          <div class="hud-item"><small>Korak (h)</small><span id="hudRiser" class="hud-val">171.6 mm</span></div>
-          <div class="hud-item"><small>Gazište (g)</small><span id="hudTread" class="hud-val">267.2 mm</span></div>
-          <div class="hud-item"><small>Blondel 2h+g</small><span id="hudBlondel" class="hud-val">610.5 mm</span></div>
-          <div class="hud-item"><small>Broj</small><span id="hudSteps" class="hud-val">16 gazišta</span></div>
-          <div class="hud-item"><small>Masa neto</small><span id="hudWeight" class="hud-val">265 kg</span></div>
         </div>
       </div>
+    </div>
 
-      <!-- PANE 1: 3D VIEWPORT -->
-      <div id="pane3d" class="pane">
-        <div id="viewport3d"></div>
-        <div class="viewport-toolbar">
-          <button type="button" class="cam-btn" data-cam="iso">Izometrija</button>
-          <button type="button" class="cam-btn" data-cam="side">Bok</button>
-          <button type="button" class="cam-btn" data-cam="front">Sprijeda</button>
-          <button type="button" class="cam-btn" data-cam="top">Odozgo</button>
-          <button type="button" class="cam-btn" data-cam="detail">Tab &amp; Slot</button>
-          <span class="tb-sep"></span>
-          <label class="explode-wrap">
-            <span>Rastavi:</span>
-            <input id="rngExplode" type="range" min="0" max="100" value="0" />
-            <strong id="explodePct" class="mono">0%</strong>
-          </label>
-          <span class="tb-sep"></span>
-          <button type="button" id="btnToggleDims" class="cam-btn active">Kote</button>
-          <button type="button" id="btnToggleSlabs" class="cam-btn active">Kat</button>
-          <button type="button" id="btnWireframe" class="cam-btn">Žičani</button>
-        </div>
-      </div>
+    <!-- RIGHT COLUMN: LIVE 2D CALCULATION & DIAGRAMS (SteelCalcPro style) -->
+    <div class="col-calc">
 
-      <!-- PANE 2: 2D NESTING & FLAT PATTERNS -->
-      <div id="pane2d" class="pane pane-2d" style="display:none;">
-        <div id="sheetTabsRow" class="sub-toolbar">
-          <div id="sheetTabsBar" class="sub-tabs"></div>
-          <button type="button" id="btnDownloadActiveSheetDxf" class="subtle-btn">⬇ Preuzmi DXF ovog lima (CypCut)</button>
-        </div>
-        <div id="partTabsRow" class="sub-toolbar" style="display:none;">
-          <div id="partTabsBar" class="sub-tabs"></div>
-          <button type="button" id="btnDownloadActivePartDxf" class="subtle-btn">⬇ Preuzmi DXF ovog dijela</button>
-        </div>
-        <div class="canvas-wrap">
-          <canvas id="canvas2d"></canvas>
-          <div id="canvasTooltip" class="canvas-tooltip"></div>
-        </div>
-        <div class="legend-bar">
-          <span><i class="dot-leg" style="background:#34d399;"></i>CUT — Vanjska kontura (ACI 3 Zelena)</span>
-          <span><i class="dot-leg" style="background:#fb7185;"></i>CUT — Tab &amp; Slot utori (±0.20 mm)</span>
-          <span><i class="dot-leg" style="background:#5eead4;"></i>CUT — Montažne rupe Ø13 (M12)</span>
-          <span><i class="dot-leg" style="background:#ff7fbf;"></i>ENGRAVE — Linije savijanja &amp; oznake (ACI 211 Roza)</span>
-        </div>
-      </div>
-
-      <!-- PANE 3: BOM & CUT-LIST -->
-      <div id="paneBom" class="pane pane-bom" style="display:none;">
-        <div class="bom-header">
-          <h2>Cut-List / Specifikacija razvijenih limova (BOM)</h2>
-          <div style="display:flex; gap:8px;">
-            <button type="button" id="btnDownloadCsv" class="subtle-btn">⬇ Preuzmi CSV (Excel)</button>
+      <!-- OVERVIEW CARD -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title" id="overviewTitle">Pregled geometrije — Bočni nacrt (Elevation)</span>
+          <div class="svg-controls">
+            <label class="check-row"><input id="chkOvDims" type="checkbox" checked /><span>Kote</span></label>
+            <label class="check-row"><input id="chkOvMarks" type="checkbox" checked /><span>Oznake</span></label>
+            <label class="check-row"><input id="chkOvAngles" type="checkbox" checked /><span>Kutovi</span></label>
           </div>
         </div>
-        <div id="bomSummaryCards" class="bom-summary-grid"></div>
+        <div class="card-body">
+          <div id="planOverviewWrap" class="svg-stage" style="display:none;"></div>
+          <div id="elevOverviewWrap" class="svg-stage"></div>
+        </div>
+      </div>
+
+      <!-- STEP DETAIL + BLONDEL COMFORT BAR -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Detalj koraka, savijanja i Tab &amp; Slot spoja (Step Detail)</span>
+          <div id="flightSwitchBar" style="display:none; gap:6px;">
+            <button type="button" class="mini-btn" data-fldetail="0">Donji krak</button>
+            <button type="button" class="mini-btn" data-fldetail="1">Gornji krak</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="stepDetailWrap" class="svg-stage"></div>
+          <div class="comfort-bar-box">
+            <div class="comfort-head">
+              <span>Udobnost po Blondelu (2R + G):</span>
+              <span id="comfortText" class="mono badge-ok">610.5 mm — Idealno (600–640 mm)</span>
+            </div>
+            <div class="comfort-track">
+              <div id="comfortNeedle" class="comfort-needle" style="left:50%;"></div>
+            </div>
+            <div class="comfort-ticks">
+              <span>540 mm (strme)</span>
+              <span>600 mm</span>
+              <span>620 mm (ideal)</span>
+              <span>640 mm</span>
+              <span>700 mm (plitke)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESULTS SUMMARY GRID -->
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Rezultati proračuna i proizvodnje</span>
+        </div>
+        <div class="card-body">
+          <div id="resultsGridHost" class="results-grid"></div>
+        </div>
+      </div>
+
+      <!-- STEP 1 -> STEP 2 CTA BAR -->
+      <div class="cta-generate-bar">
+        <div>
+          <strong class="gold-text" style="font-size:14px;">Spremno za 3D pregled, radioničke nacrte i CypCut laser!</strong>
+          <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Sve dimenzije, 3D model, razvijeni limovi i nesting tabli dostupni su odmah bez ograničenja.</div>
+        </div>
+        <button type="button" id="btnGoStep2" class="btn-primary" style="padding:12px 20px; font-size:13.5px;">Generiraj 3D, Nacrti &amp; DXF Nesting →</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== STEP 2: DRAWINGS, 3D, NESTING & COST ==================== -->
+  <section id="step2View" class="step2-container" style="display:none;">
+    <div class="subnav-bar">
+      <div class="subnav-tabs">
+        <button type="button" class="subnav-tab active" data-subtab="3d">3D Prikaz</button>
+        <button type="button" class="subnav-tab" data-subtab="assembly">Montažni nacrti (Assembly)</button>
+        <button type="button" class="subnav-tab" data-subtab="parts">Pojedinačni dijelovi (Razvijeni lim)</button>
+        <button type="button" class="subnav-tab" data-subtab="nesting">Laser Nesting (CypCut)</button>
+        <button type="button" class="subnav-tab" data-subtab="bom">Materijali / Trošak (BOM)</button>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="btnBackStep1" class="icon-btn">← Nazad na Unos</button>
+        <button type="button" id="btnPrintPdf" class="icon-btn">🖨 Ispis / PDF Nacrt</button>
+        <button type="button" id="btnStep2Zip" class="btn-secondary">⬇ DXF + Nesting ZIP</button>
+      </div>
+    </div>
+
+    <!-- SUBTAB 1: 3D VIEWPORT -->
+    <div id="subPane3d" class="pane-full">
+      <div id="viewport3d"></div>
+      <div class="viewport-toolbar">
+        <button type="button" class="cam-btn" data-cam="iso">Izometrija</button>
+        <button type="button" class="cam-btn" data-cam="side">Bok</button>
+        <button type="button" class="cam-btn" data-cam="front">Sprijeda</button>
+        <button type="button" class="cam-btn" data-cam="top">Odozgo</button>
+        <button type="button" class="cam-btn" data-cam="detail">Tab &amp; Slot</button>
+        <span class="tb-sep"></span>
+        <label class="explode-wrap">
+          <span>Rastavi:</span>
+          <input id="rngExplode" type="range" min="0" max="100" value="0" />
+          <strong id="explodePct" class="mono">0%</strong>
+        </label>
+        <span class="tb-sep"></span>
+        <button type="button" id="btnToggleTreads" class="cam-btn active">Gazišta</button>
+        <button type="button" id="btnToggleDims" class="cam-btn active">Kote</button>
+        <button type="button" id="btnToggleSlabs" class="cam-btn active">Kat</button>
+        <button type="button" id="btnWireframe" class="cam-btn">Žičani</button>
+      </div>
+    </div>
+
+    <!-- SUBTAB 2: ASSEMBLY FABRICATION DRAWINGS -->
+    <div id="subPaneAssembly" class="pane-scroll" style="display:none;">
+      <div class="assembly-grid">
+        <div class="card span-2">
+          <div class="card-head">
+            <span class="card-title">List 1 — Bočni montažni nacrt (S1..Sn segmenti, kutovi rezanja i pozicije)</span>
+            <div class="svg-controls">
+              <label class="check-row"><input id="chkAsmTreads" type="checkbox" checked /><span>Gazišta</span></label>
+              <label class="check-row"><input id="chkAsmDims" type="checkbox" checked /><span>Kote</span></label>
+              <label class="check-row"><input id="chkAsmAngles" type="checkbox" checked /><span>Kutovi</span></label>
+              <label class="check-row"><input id="chkAsmMarks" type="checkbox" checked /><span>Oznake</span></label>
+            </div>
+          </div>
+          <div class="card-body"><div id="asmElevHost" class="svg-stage"></div></div>
+        </div>
+
+        <div class="card span-2">
+          <div class="card-head"><span class="card-title">List 2 — Tlocrt i raspored gazišta (Plan View)</span></div>
+          <div class="card-body"><div id="asmPlanHost" class="svg-stage"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="card-title">List 3 — Gornja priključna ploča (PL_GORNJA · 4×Ø13 M12)</span></div>
+          <div class="card-body"><div id="asmTopPlateHost" class="svg-stage"></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><span class="card-title">List 4 — Donja podna sidrena ploča (PL_DONJA · 2×Ø13 M12)</span></div>
+          <div class="card-body"><div id="asmBotPlateHost" class="svg-stage"></div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SUBTAB 3 & 4: SHARED 2D CANVAS (SINGLE PARTS + LASER NESTING) -->
+    <div id="subPane2d" class="pane-full pane-2d" style="display:none;">
+      <div id="sheetTabsRow" class="sub-toolbar">
+        <div id="sheetTabsBar" class="sub-tabs"></div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="selSheetFormat2" style="width:auto; padding:5px 8px;">
+            <option value="auto">Format: Auto</option>
+            <option value="2000x1000">2000 × 1000 mm</option>
+            <option value="2500x1250">2500 × 1250 mm</option>
+            <option value="3000x1500">3000 × 1500 mm</option>
+          </select>
+          <button type="button" id="btnDownloadActiveSheetDxf" class="btn-secondary">⬇ Preuzmi DXF ovog lima (CypCut)</button>
+        </div>
+      </div>
+      <div id="partTabsRow" class="sub-toolbar" style="display:none;">
+        <div id="partTabsBar" class="sub-tabs"></div>
+        <button type="button" id="btnDownloadActivePartDxf" class="btn-secondary">⬇ Preuzmi DXF ovog dijela</button>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="canvas2d"></canvas>
+        <div id="canvasTooltip" class="canvas-tooltip"></div>
+      </div>
+      <div class="legend-bar">
+        <span><i class="dot-leg" style="background:#34d399;"></i>CUT — Vanjska kontura (ACI 3 Zelena)</span>
+        <span><i class="dot-leg" style="background:#fb7185;"></i>CUT — Tab &amp; Slot utori (±0.20 mm)</span>
+        <span><i class="dot-leg" style="background:#5eead4;"></i>CUT — Montažne rupe Ø13 (M12)</span>
+        <span><i class="dot-leg" style="background:#ff7fbf;"></i>ENGRAVE — Linije savijanja &amp; oznake (ACI 211 Roza)</span>
+      </div>
+    </div>
+
+    <!-- SUBTAB 5: MATERIALS, BOM & COST -->
+    <div id="subPaneBom" class="pane-scroll" style="display:none;">
+      <div class="bom-shell">
+        <div class="cost-grid">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Sažetak materijala i laser nestinga</span>
+              <button type="button" id="btnDownloadCsv" class="mini-btn">⬇ Preuzmi CSV (Excel)</button>
+            </div>
+            <div class="card-body">
+              <div id="bomSummaryCards" class="results-grid"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Struktura troška i informativna ponuda (EUR)</span>
+              <button type="button" id="btnBomQuote" class="mini-btn">✉ Pošalji upit</button>
+            </div>
+            <div class="card-body" id="costBreakdownHost"></div>
+          </div>
+        </div>
+
         <div class="bom-table-wrap">
           <table class="bom-table">
             <thead>
@@ -367,8 +517,8 @@
           </table>
         </div>
       </div>
-    </main>
-  </div>
+    </div>
+  </section>
 
   <!-- ==================== QUOTE MODAL ==================== -->
   <div id="quoteModal" class="modal-backdrop">
@@ -390,11 +540,12 @@
 
   <div id="toast" class="toast"></div>
 
-  <!-- Shared Local Three.js Vendor + Configurator Modules -->
+  <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
   <script src="js/nesting.js"></script>
   <script src="js/stairsMath.js"></script>
+  <script src="js/svgDrawings.js"></script>
   <script src="js/dxf.js"></script>
   <script src="js/view3d.js"></script>
   <script src="js/view2d.js"></script>

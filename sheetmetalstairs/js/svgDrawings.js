@@ -1,0 +1,397 @@
+/* ============================================================================
+ * svgDrawings.js — Crisp SteelCalcPro-Style 2D Vector SVG Technical Drawings
+ * Generates:
+ *   1. Stringer C-Channel Cross-Section SVG (sidebar profile preview)
+ *   2. Overview SVG (Side Elevation for Straight; Top Plan + Elevation for L & U)
+ *   3. Zoomed Step Detail SVG (G, R, 50mm lip, 20mm return, Tab & Slot ±0.2, h, α)
+ *   4. Fabrication Assembly Drawings (Elevation + Marks/Angles, Plan, PL-G, PL-D)
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  function svgDimArrow(x1, y1, x2, y2, label, color = '#d6bc86', textOff = -7, rotate = false) {
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    if (len < 2) return '';
+    const ux = dx / len, uy = dy / len;
+    const nx = -uy, ny = ux;
+    const ah = 5, aw = 2.6;
+    const p1a = `${(x1 + ux * ah + nx * aw).toFixed(1)},${(y1 + uy * ah + ny * aw).toFixed(1)}`;
+    const p1b = `${(x1 + ux * ah - nx * aw).toFixed(1)},${(y1 + uy * ah - ny * aw).toFixed(1)}`;
+    const p2a = `${(x2 - ux * ah + nx * aw).toFixed(1)},${(y2 - uy * ah + ny * aw).toFixed(1)}`;
+    const p2b = `${(x2 - ux * ah - nx * aw).toFixed(1)},${(y2 - uy * ah - ny * aw).toFixed(1)}`;
+    const tx = mx + nx * textOff, ty = my + ny * textOff;
+    const ang = rotate ? Math.atan2(dy, dx) * 180 / Math.PI : 0;
+    const rotAttr = rotate ? ` transform="rotate(${ang.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})"` : '';
+    return `
+      <g class="svg-dim">
+        <line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${color}" stroke-width="1.1"/>
+        <polygon points="${x1.toFixed(1)},${y1.toFixed(1)} ${p1a} ${p1b}" fill="${color}"/>
+        <polygon points="${x2.toFixed(1)},${y2.toFixed(1)} ${p2a} ${p2b}" fill="${color}"/>
+        <text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="${color}" font-size="11" font-weight="700" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle" dominant-baseline="middle"${rotAttr}>${esc(label)}</text>
+      </g>`;
+  }
+
+  /**
+   * 1. Sidebar C-Channel Stringer Cross-Section SVG
+   */
+  function renderCrossSectionSvg(model) {
+    const m = model.metrics;
+    const H = m.stringerHeight, F = m.stringerFlange, t = m.thickness;
+    const scale = Math.min(82 / H, 54 / F);
+    const dw = F * scale, dh = H * scale, dt = Math.max(3, t * scale * 2.2);
+    const ox = 56, oy = 18;
+    return `
+      <svg viewBox="0 0 286 134" class="profile-svg" xmlns="http://www.w3.org/2000/svg">
+        <rect x="0" y="0" width="286" height="134" rx="8" fill="var(--bg-sub)"/>
+        <!-- C-channel folded section -->
+        <path d="M ${ox + dw} ${oy} L ${ox} ${oy} L ${ox} ${oy + dh} L ${ox + dw} ${oy + dh}
+                 L ${ox + dw} ${oy + dh - dt} L ${ox + dt} ${oy + dh - dt}
+                 L ${ox + dt} ${oy + dt} L ${ox + dw} ${oy + dt} Z"
+              fill="rgba(196,164,100,0.22)" stroke="#d6bc86" stroke-width="1.6" stroke-linejoin="round"/>
+        ${svgDimArrow(ox - 16, oy, ox - 16, oy + dh, `${H}`, '#d6bc86', 14, true)}
+        ${svgDimArrow(ox, oy + dh + 15, ox + dw, oy + dh + 15, `${F} mm`, '#d6bc86', 12, false)}
+        <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">C-${H}×${F}×${t} mm</text>
+        <text x="138" y="52" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">R = ${m.bendRadius} mm  •  K = ${m.kFactor}</text>
+        <text x="138" y="69" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BA = ${m.bendAllowance90} mm</text>
+        <text x="138" y="86" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BD = ${m.bendDeduction90} mm</text>
+        <text x="138" y="105" fill="${m.stringerFitOk ? '#55c48c' : '#e06c6c'}" font-size="10.5" font-weight="700">${m.stringerFitOk ? `✓ Rezerva +${m.stringerClearanceMm} mm` : `⚠ Premala obrazina!`}</text>
+      </svg>`;
+  }
+
+  /**
+   * 2A. Side Elevation Overview SVG (Straight or Selected Flight)
+   */
+  function renderElevationSvg(model, opts = {}) {
+    const showDims = opts.showDims !== false;
+    const showMarks = opts.showMarks !== false;
+    const showAngles = !!opts.showAngles;
+    const showTreads = opts.showTreads !== false;
+    const m = model.metrics;
+    const fl = opts.flight || model.flights[model.flights.length - 1];
+    const flip = !!model.cfg.flipLR;
+
+    const W = 680, H = 370;
+    const padL = 68, padR = 92, padT = 46, padB = 56;
+    const run = fl.run, rise = fl.riseTotal;
+    const scale = Math.min((W - padL - padR) / (run + 450), (H - padT - padB) / (rise + 250));
+
+    const bx = padL + 20;
+    const by = H - padB;
+    const sx = (x) => flip ? (W - padR - 40 - x * scale) : (bx + x * scale);
+    const sy = (y) => by - y * scale;
+
+    let partsSvg = '';
+
+    // Lower floor line & hatching
+    partsSvg += `<line x1="20" y1="${by}" x2="${W - 20}" y2="${by}" stroke="rgba(150,175,170,0.45)" stroke-width="1.5"/>`;
+
+    // Upper concrete slab (topSlabThickness)
+    const slabH = m.topSlabThickness * scale;
+    const slabW = 90;
+    const slabX = flip ? (sx(run) - slabW) : sx(run);
+    const slabY = sy(rise);
+    partsSvg += `
+      <rect x="${slabX.toFixed(1)}" y="${slabY.toFixed(1)}" width="${slabW}" height="${slabH.toFixed(1)}"
+            fill="rgba(118,184,173,0.16)" stroke="#76b8ad" stroke-width="1.4"/>
+      <text x="${(slabX + slabW / 2).toFixed(1)}" y="${(slabY + slabH / 2 + 3).toFixed(1)}" fill="#76b8ad" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">${m.topSlabThickness} mm</text>
+    `;
+
+    // C-Channel Stringer band along slope
+    const alpha = fl.angleRad;
+    const nx = -Math.sin(alpha), ny = Math.cos(alpha);
+    const halfH = m.stringerHeight / 2;
+    const shiftY = fl.riserHeight * 0.32;
+    const x0 = 0, y0 = shiftY, x1 = run, y1 = rise + shiftY;
+    const pTop0 = [sx(x0 + nx * halfH), sy(y0 + ny * halfH)];
+    const pTop1 = [sx(x1 + nx * halfH), sy(y1 + ny * halfH)];
+    const pBot1 = [sx(x1 - nx * halfH), sy(y1 - ny * halfH)];
+    const pBot0 = [sx(x0 - nx * halfH), sy(y0 - ny * halfH)];
+
+    partsSvg += `
+      <polygon points="${pTop0.join(',')} ${pTop1.join(',')} ${pBot1.join(',')} ${pBot0.join(',')}"
+               fill="rgba(196,164,100,0.14)" stroke="#d6bc86" stroke-width="1.6"/>
+    `;
+
+    // Modular split lines along stringer (every 1980 mm!)
+    const segs = opts.segBounds || model.segBounds || [0, fl.slopeLength];
+    const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
+    for (let i = 1; i < segs.length - 1; i++) {
+      const s = segs[i];
+      const cx = s * cosA, cy = s * sinA + shiftY;
+      const a = [sx(cx + nx * halfH), sy(cy + ny * halfH)];
+      const b = [sx(cx - nx * halfH), sy(cy - ny * halfH)];
+      partsSvg += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="#ff7fbf" stroke-width="1.8" stroke-dasharray="5 3"/>`;
+    }
+    if (showMarks) {
+      for (let i = 0; i < segs.length - 1; i++) {
+        const sm = (segs[i] + segs[i + 1]) / 2;
+        const cx = sm * cosA - nx * (halfH + 170);
+        const cy = sm * sinA + shiftY - ny * (halfH + 170);
+        const segLen = Math.round(segs[i + 1] - segs[i]);
+        partsSvg += `
+          <rect x="${(sx(cx) - 27).toFixed(1)}" y="${(sy(cy) - 9).toFixed(1)}" width="54" height="17" rx="4" fill="#131c1a" stroke="#c4a464" stroke-width="1"/>
+          <text x="${sx(cx).toFixed(1)}" y="${(sy(cy) + 3).toFixed(1)}" fill="#e5c870" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">S${i + 1} ${segLen}</text>
+        `;
+      }
+    }
+
+    // Folded Sheet Metal Treads + Step Numbers
+    if (showTreads) {
+      for (let i = 1; i <= fl.treads; i++) {
+        const tx0 = (i - 1) * fl.treadDepth;
+        const tx1 = i * fl.treadDepth;
+        const tyTop = i * fl.riserHeight;
+        const tyBot = tyTop - m.stepFrontLip;
+        const rx = Math.min(sx(tx0), sx(tx1));
+        const rw = Math.abs(sx(tx1) - sx(tx0));
+        const ry = sy(tyTop);
+        const rh = Math.max(4, Math.abs(sy(tyBot) - sy(tyTop)));
+
+        partsSvg += `
+          <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}"
+                fill="rgba(52,211,153,0.22)" stroke="#34d399" stroke-width="1.3"/>
+        `;
+        // Step number
+        partsSvg += `<text x="${(rx + rw / 2).toFixed(1)}" y="${(ry - 5).toFixed(1)}" fill="var(--text-muted)" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${i}</text>`;
+      }
+    }
+
+    // Top & Bottom Mounting Plates (PL-G & PL-D)
+    const plGX = sx(run);
+    partsSvg += `<rect x="${(plGX - 3).toFixed(1)}" y="${sy(rise).toFixed(1)}" width="6" height="${(245 * scale).toFixed(1)}" fill="#5eead4" stroke="#0c1312" stroke-width="0.6"/>`;
+    if (showMarks) {
+      partsSvg += `<text x="${(plGX + (flip ? -22 : 22)).toFixed(1)}" y="${(sy(rise) + 245 * scale + 12).toFixed(1)}" fill="#5eead4" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">PL-G</text>`;
+      partsSvg += `<text x="${sx(120).toFixed(1)}" y="${(by + 14).toFixed(1)}" fill="#5eead4" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">PL-D</text>`;
+    }
+
+    // Overall Dimension Arrows
+    if (showDims) {
+      partsSvg += svgDimArrow(sx(0), by + 30, sx(run), by + 30, `X = ${Math.round(run)} mm`, '#d6bc86', 13, false);
+      const dimX = flip ? 34 : (W - 36);
+      partsSvg += svgDimArrow(dimX, by, dimX, sy(rise), `Y = ${Math.round(rise)} mm`, '#d6bc86', flip ? -14 : 14, true);
+      // Slope length callout
+      const sp0 = [sx(x0 + nx * (halfH + 140)), sy(y0 + ny * (halfH + 140))];
+      const sp1 = [sx(x1 + nx * (halfH + 140)), sy(y1 + ny * (halfH + 140))];
+      partsSvg += svgDimArrow(sp0[0], sp0[1], sp1[0], sp1[1], `Kosina = ${Math.round(fl.slopeLength)} mm  (α = ${fl.angleDeg}°)`, '#76b8ad', -11, true);
+    }
+
+    if (showAngles) {
+      // Pitch angle arc at bottom
+      partsSvg += `<text x="${(sx(0) + (flip ? -52 : 52)).toFixed(1)}" y="${(by - 12).toFixed(1)}" fill="#ff7fbf" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">${fl.angleDeg}° / ${(90 - fl.angleDeg).toFixed(1)}°</text>`;
+    }
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="tech-svg" xmlns="http://www.w3.org/2000/svg">${partsSvg}</svg>`;
+  }
+
+  /**
+   * 2B. Top-Down Plan View SVG (for L-Shaped, U-Shaped, or Assembly Plan)
+   */
+  function renderPlanSvg(model, opts = {}) {
+    const m = model.metrics;
+    const flip = !!model.cfg.flipLR;
+    const W = 680, H = 330;
+    const pad = 58;
+
+    let planW, planH;
+    if (m.shape === 'straight') {
+      planW = m.totalRun;
+      planH = m.totalWidth;
+    } else if (m.shape === 'l_shaped') {
+      planW = m.planLengthA;
+      planH = m.planDepthB;
+    } else {
+      planW = m.planLengthA;
+      planH = m.planDepthB;
+    }
+
+    const scale = Math.min((W - pad * 2) / planW, (H - pad * 2) / planH);
+    const dw = planW * scale, dh = planH * scale;
+    const ox = (W - dw) / 2, oy = (H - dh) / 2;
+    const px = (x) => flip ? (ox + dw - x * scale) : (ox + x * scale);
+    const py = (y) => oy + y * scale;
+    const rectSvg = (x, y, w, h, fill, stroke, label) => {
+      const rx = flip ? (ox + dw - (x + w) * scale) : (ox + x * scale);
+      const ry = oy + y * scale;
+      const rw = w * scale, rh = h * scale;
+      return `
+        <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>
+        ${label ? `<text x="${(rx + rw / 2).toFixed(1)}" y="${(ry + rh / 2 + 3).toFixed(1)}" fill="var(--text)" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${esc(label)}</text>` : ''}
+      `;
+    };
+
+    let body = '';
+    const stW = m.totalWidth;
+
+    if (m.shape === 'straight') {
+      const fl = model.flights[0];
+      // Left & right stringer flanges
+      body += rectSvg(0, 0, fl.run, m.stringerFlange, 'rgba(196,164,100,0.20)', '#d6bc86');
+      body += rectSvg(0, stW - m.stringerFlange, fl.run, m.stringerFlange, 'rgba(196,164,100,0.20)', '#d6bc86');
+      for (let i = 1; i <= fl.treads; i++) {
+        body += rectSvg((i - 1) * fl.treadDepth, m.thickness, fl.treadDepth, m.clearWidth, 'rgba(52,211,153,0.12)', '#34d399', String(i));
+      }
+      body += svgDimArrow(ox, oy + dh + 20, ox + dw, oy + dh + 20, `X = ${Math.round(fl.run)} mm`, '#d6bc86', 12);
+      body += svgDimArrow(ox - 18, oy, ox - 18, oy + dh, `W = ${stW} mm`, '#d6bc86', -14, true);
+    } else if (m.shape === 'l_shaped') {
+      const flLow = model.flights[0], flUp = model.flights[1];
+      const L = model.landing;
+      // Landing at top-left (x: 0..W, y: 0..W)
+      body += rectSvg(0, 0, L.width, L.depth, 'rgba(118,184,173,0.20)', '#76b8ad', `PODEST +${Math.round(L.elevationY)}`);
+      // Lower flight going UP along -Y into landing (y from planDepthB down to L.depth)
+      for (let i = 1; i <= flLow.treads; i++) {
+        const yTop = m.planDepthB - i * flLow.treadDepth;
+        body += rectSvg(0, yTop, stW, flLow.treadDepth, 'rgba(52,211,153,0.14)', '#34d399', String(i));
+      }
+      // Upper flight going RIGHT along +X from landing (x from L.width to planLengthA)
+      for (let i = 1; i <= flUp.treads; i++) {
+        const x0 = L.width + (i - 1) * flUp.treadDepth;
+        body += rectSvg(x0, 0, flUp.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(flLow.treads + 1 + i));
+      }
+      body += svgDimArrow(ox, oy - 18, ox + dw, oy - 18, `A = ${Math.round(m.planLengthA)} mm`, '#d6bc86', -10);
+      body += svgDimArrow(ox - 20, oy, ox - 20, oy + dh, `B = ${Math.round(m.planDepthB)} mm`, '#d6bc86', -22, true);
+    } else {
+      // U-shaped: Landing on right side (x: planLengthA - W .. planLengthA, y: 0 .. planDepthB)
+      const flLow = model.flights[0], flUp = model.flights[1];
+      const L = model.landing;
+      const runLen = m.planLengthA - L.depth;
+      body += rectSvg(runLen, 0, L.depth, L.width, 'rgba(118,184,173,0.20)', '#76b8ad', `PODEST +${Math.round(L.elevationY)}`);
+      // Lower flight on bottom (y: planDepthB - W .. planDepthB, x: 0 -> runLen)
+      for (let i = 1; i <= flLow.treads; i++) {
+        body += rectSvg((i - 1) * flLow.treadDepth, L.width - stW, flLow.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(i));
+      }
+      // Upper flight on top returning left (y: 0 .. W, x: runLen -> 0)
+      for (let i = 1; i <= flUp.treads; i++) {
+        const x0 = runLen - i * flUp.treadDepth;
+        body += rectSvg(x0, 0, flUp.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(flLow.treads + 1 + i));
+      }
+      body += svgDimArrow(ox, oy - 18, ox + dw, oy - 18, `A = ${Math.round(m.planLengthA)} mm`, '#d6bc86', -10);
+      body += svgDimArrow(ox - 20, oy, ox - 20, oy + dh, `B = ${Math.round(m.planDepthB)} mm`, '#d6bc86', -22, true);
+    }
+
+    return `<svg viewBox="0 0 ${W} ${H}" class="tech-svg" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+  }
+
+  /**
+   * 3. Zoomed Step Detail SVG (exact SteelCalcPro Step Detail style!)
+   */
+  function renderStepDetailSvg(model, flightIdx = 0) {
+    const m = model.metrics;
+    const fl = model.flights[flightIdx] || model.flights[model.flights.length - 1];
+    const W = 680, H = 260;
+
+    // Draw 2 consecutive folded sheet metal steps sitting inside the C-channel stringer!
+    const g = fl.treadDepth, r = fl.riserHeight;
+    const scale = Math.min(200 / g, 110 / r);
+    const ox = 120, oy = 188;
+
+    const sx = (x) => ox + x * scale;
+    const sy = (y) => oy - y * scale;
+
+    const alpha = fl.angleRad;
+    const nx = -Math.sin(alpha), ny = Math.cos(alpha);
+    const halfH = m.stringerHeight / 2;
+    const sh = r * 0.34;
+
+    // Stringer band behind 2 steps
+    const ax0 = -90, ay0 = -90 * Math.tan(alpha) + sh;
+    const ax1 = 2 * g + 90, ay1 = (2 * g + 90) * Math.tan(alpha) + sh;
+    const strPts = [
+      [sx(ax0 + nx * halfH), sy(ay0 + ny * halfH)],
+      [sx(ax1 + nx * halfH), sy(ay1 + ny * halfH)],
+      [sx(ax1 - nx * halfH), sy(ay1 - ny * halfH)],
+      [sx(ax0 - nx * halfH), sy(ay0 - ny * halfH)],
+    ].map(p => p.join(',')).join(' ');
+
+    const drawStepProfile = (xOff, yOff) => {
+      const lip = m.stepFrontLip, ret = m.stepReturnLip, t = Math.max(4, m.thickness);
+      // Folded U/C-section of tread in side profile
+      return `
+        <path d="M ${sx(xOff + ret).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
+                 L ${sx(xOff).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
+                 L ${sx(xOff).toFixed(1)} ${sy(yOff).toFixed(1)}
+                 L ${sx(xOff + g).toFixed(1)} ${sy(yOff).toFixed(1)}
+                 L ${sx(xOff + g).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
+                 L ${sx(xOff + g - ret).toFixed(1)} ${sy(yOff - lip).toFixed(1)}"
+              fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="2.6" stroke-linejoin="round"/>
+        <!-- Tab & Slot weld pockets -->
+        <rect x="${sx(xOff + m.tabEdgeOffset).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
+        <rect x="${sx(xOff + g - m.tabEdgeOffset - m.tabLength).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
+      `;
+    };
+
+    const svg = `
+      <svg viewBox="0 0 ${W} ${H}" class="tech-svg" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="${strPts}" fill="rgba(196,164,100,0.12)" stroke="#d6bc86" stroke-width="1.4" stroke-dasharray="6 3"/>
+        ${drawStepProfile(0, 0)}
+        ${drawStepProfile(g, r)}
+
+        <!-- Dimensions G (Going), R (Riser), Lip 50, Return 20, Stringer h -->
+        ${svgDimArrow(sx(0), sy(0) - 22, sx(g), sy(0) - 22, `G = ${fl.treadDepth.toFixed(1)} mm`, '#34d399', -10)}
+        ${svgDimArrow(sx(g) + 18, sy(0), sx(g) + 18, sy(r), `R = ${fl.riserHeight.toFixed(1)} mm`, '#d6bc86', 44)}
+        ${svgDimArrow(sx(0) - 18, sy(0), sx(0) - 18, sy(-m.stepFrontLip), `${m.stepFrontLip}`, '#76b8ad', -16)}
+
+        <!-- Technical callout box on right -->
+        <g transform="translate(465, 22)">
+          <rect x="0" y="0" width="198" height="196" rx="10" fill="rgba(15,24,22,0.88)" stroke="rgba(212,175,55,0.35)" stroke-width="1"/>
+          <text x="12" y="22" fill="#e5c870" font-size="11" font-weight="700">DETALJ LIMA &amp; TAB-SLOT</text>
+          <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Lim: t=${m.thickness}mm  R=${m.bendRadius}mm  K=${m.kFactor}</text>
+          <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: čelo ${m.stepFrontLip} / povrat ${m.stepReturnLip}</text>
+          <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: ${m.stringerHeight}×${m.stringerFlange} mm (C)</text>
+          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Jezičci: ${m.tabCount}×${m.tabLength}mm (dub. ${m.tabDepth}mm)</text>
+          <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Zazor laser: ±${m.tabClearance.toFixed(2)} mm</text>
+          <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
+          <text x="12" y="158" fill="${m.stringerFitOk ? '#55c48c' : '#e06c6c'}" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">Rezerva obraz.: ${m.stringerClearanceMm} mm</text>
+          <text x="12" y="178" fill="#76b8ad" font-size="10.5" font-family="JetBrains Mono, monospace">BA=${m.bendAllowance90}  BD=${m.bendDeduction90}</text>
+        </g>
+      </svg>`;
+    return svg;
+  }
+
+  /**
+   * 4. Mounting Plate Technical Detail SVG (PL_GORNJA & PL_DONJA)
+   */
+  function renderPlateDetailSvg(part, m) {
+    const W = 320, H = 260;
+    const pad = 42;
+    const scale = Math.min((W - pad * 2) / part.flatW, (H - pad * 2) / part.flatH);
+    const dw = part.flatW * scale, dh = part.flatH * scale;
+    const ox = (W - dw) / 2, oy = (H - dh) / 2;
+    const rPx = Math.min(m.cornerFillet * scale, dw * 0.2);
+
+    const holesSvg = (part.holes || []).map(h => {
+      const cx = ox + h.cx * scale;
+      const cy = oy + (part.flatH - h.cy) * scale;
+      const hr = Math.max(4, h.r * scale);
+      return `
+        <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${hr.toFixed(1)}" fill="rgba(94,234,212,0.18)" stroke="#5eead4" stroke-width="1.4"/>
+        <line x1="${(cx - hr - 3).toFixed(1)}" y1="${cy.toFixed(1)}" x2="${(cx + hr + 3).toFixed(1)}" y2="${cy.toFixed(1)}" stroke="#ff7fbf" stroke-width="0.8"/>
+        <line x1="${cx.toFixed(1)}" y1="${(cy - hr - 3).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(cy + hr + 3).toFixed(1)}" stroke="#ff7fbf" stroke-width="0.8"/>
+      `;
+    }).join('');
+
+    return `
+      <svg viewBox="0 0 ${W} ${H}" class="tech-svg" xmlns="http://www.w3.org/2000/svg">
+        <rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${dw.toFixed(1)}" height="${dh.toFixed(1)}" rx="${rPx.toFixed(1)}"
+              fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.8"/>
+        ${holesSvg}
+        ${svgDimArrow(ox, oy + dh + 18, ox + dw, oy + dh + 18, `${part.flatW} mm`, '#d6bc86', 11)}
+        ${svgDimArrow(ox - 18, oy, ox - 18, oy + dh, `${part.flatH} mm`, '#d6bc86', -14, true)}
+        <text x="${W / 2}" y="18" fill="#e5c870" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${esc(part.id)} • t=${part.thickness}mm • ${part.holes.length}×Ø${m.mountingHoleDia} (M12) • R${m.cornerFillet}</text>
+      </svg>`;
+  }
+
+  global.SMS = global.SMS || {};
+  global.SMS.SVG = {
+    renderCrossSectionSvg,
+    renderElevationSvg,
+    renderPlanSvg,
+    renderStepDetailSvg,
+    renderPlateDetailSvg,
+  };
+})(window);

@@ -1,5 +1,8 @@
 /* ============================================================================
- * app.js — DALMAFENCE Sheet Metal Stairs 3D Configurator Application Controller
+ * app.js — DALMAFENCE Sheet Metal Stairs Configurator Controller (SteelCalcPro UX)
+ * Drives 2-step workflow:
+ *   Step 1: Inputs (Shape, Sheet Profile, Dimensions, Options, Advanced) + Live SVG Calc
+ *   Step 2: Drawings & 3D (3D WebGL, Assembly SVGs, Single Parts, Laser Nesting, BOM/Cost)
  * ========================================================================== */
 (function (global) {
   'use strict';
@@ -8,7 +11,9 @@
   let currentModel = null;
   let view3d = null;
   let view2d = null;
-  let activeTab = '3d'; // '3d' | 'nesting' | 'flat' | 'bom'
+  let activeStep = 1;           // 1 | 2
+  let activeSubTab = '3d';      // '3d' | 'assembly' | 'parts' | 'nesting' | 'bom'
+  let detailFlightIdx = 0;
   let theme = 'dark';
 
   const $ = (id) => document.getElementById(id);
@@ -17,10 +22,8 @@
     return `${Number(v).toLocaleString('hr-HR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })} €`;
   }
 
-  function statusBadgeClass(s) {
-    if (s === 'ok') return 'badge-ok';
-    if (s === 'warn') return 'badge-warn';
-    return 'badge-bad';
+  function statusCls(s) {
+    return s === 'ok' ? 'badge-ok' : (s === 'warn' ? 'badge-warn' : 'badge-bad');
   }
 
   function showToast(msg, isError = false) {
@@ -32,86 +35,199 @@
     t._timer = setTimeout(() => { t.className = 'toast'; }, 3600);
   }
 
-  /* ==================== RECOMPUTE & SYNC ALL VIEWS ==================== */
+  /* ==================== RECALCULATE & SYNC ALL VIEWS ==================== */
   function recalculate(resetCamera = false) {
     currentModel = global.SMS.Math.computeStairsModel(state);
-    updateReadouts();
-    if (view3d) view3d.updateModel(currentModel, resetCamera);
-    if (view2d) view2d.setModel(currentModel);
-    renderSheetTabs();
-    renderPartTabs();
-    renderBomTable();
+    if (detailFlightIdx >= currentModel.flights.length) detailFlightIdx = currentModel.flights.length - 1;
+
+    renderStep1Panels();
+    renderHeaderPrice();
+    renderAssemblyDrawings();
+    renderBomAndCost();
+
+    if (view3d && activeStep === 2 && activeSubTab === '3d') {
+      view3d.updateModel(currentModel, resetCamera);
+    } else if (view3d) {
+      view3d.lastModel = currentModel;
+    }
+
+    if (view2d) {
+      view2d.setModel(currentModel);
+      renderSheetTabs();
+      renderPartTabs();
+    }
   }
 
-  function updateReadouts() {
+  function renderHeaderPrice() {
+    $('hdrPriceGross').textContent = fmtEur(currentModel.quote.priceGross);
+    if (state.autoBendRadius) $('inpBendRadius').value = currentModel.metrics.bendRadius;
+    $('inpManualRises').value = currentModel.metrics.rises;
+  }
+
+  function renderStep1Panels() {
+    const m = currentModel.metrics;
+    const q = currentModel.quote;
+    const n = currentModel.nesting;
+    const SVG = global.SMS.SVG;
+
+    // 1. Cross-section SVG + Clearance check alert (SteelCalcPro style!)
+    $('crossSectionHost').innerHTML = SVG.renderCrossSectionSvg(currentModel);
+
+    const alertHost = $('clearanceAlertHost');
+    if (!m.stringerFitOk) {
+      alertHost.innerHTML = `
+        <div class="alert-banner">
+          <span>⚠ Gazište viri iz ${m.stringerHeight} mm obrazine (preporučeno ${m.minRecommendedStringerH} mm).</span>
+          <button type="button" id="btnApplyFixH" class="mini-btn">Primijeni ${m.minRecommendedStringerH} mm</button>
+        </div>`;
+      $('btnApplyFixH').onclick = () => {
+        state.stringerHeight = Math.min(400, m.minRecommendedStringerH);
+        syncInputsFromState();
+        recalculate(false);
+        showToast(`Visina obrazine automatski povećana na ${state.stringerHeight} mm`);
+      };
+    } else {
+      alertHost.innerHTML = `
+        <div class="alert-banner ok-banner">
+          <span>✓ Gazište stane unutar ${m.stringerHeight} mm obrazine s +${m.stringerClearanceMm} mm rezerve.</span>
+        </div>`;
+    }
+
+    // 2. Overview SVGs (Plan for L/U + Side Elevation)
+    const ovOpts = {
+      showDims: $('chkOvDims').checked,
+      showMarks: $('chkOvMarks').checked,
+      showAngles: $('chkOvAngles').checked,
+      showTreads: true,
+    };
+    const planWrap = $('planOverviewWrap');
+    if (m.shape === 'straight') {
+      planWrap.style.display = 'none';
+      $('overviewTitle').textContent = 'Pregled geometrije — Bočni nacrt (Ravne skale)';
+      $('elevOverviewWrap').innerHTML = SVG.renderElevationSvg(currentModel, ovOpts);
+    } else {
+      planWrap.style.display = 'block';
+      $('overviewTitle').textContent = m.shape === 'l_shaped'
+        ? 'Pregled geometrije — Tlocrt & Bočni nacrt (L-Oblik 90°)'
+        : 'Pregled geometrije — Tlocrt & Bočni nacrt (U-Oblik 180°)';
+      planWrap.innerHTML = SVG.renderPlanSvg(currentModel, ovOpts);
+      const flIdx = detailFlightIdx < currentModel.flights.length ? detailFlightIdx : 0;
+      $('elevOverviewWrap').innerHTML = SVG.renderElevationSvg(currentModel, Object.assign({}, ovOpts, {
+        flight: currentModel.flights[flIdx],
+        segBounds: currentModel.flightSegBounds[flIdx],
+      }));
+    }
+
+    // 3. Zoomed Step Detail SVG + Flight switcher + Blondel Comfort Bar
+    const fsBar = $('flightSwitchBar');
+    fsBar.style.display = currentModel.flights.length > 1 ? 'flex' : 'none';
+    $('stepDetailWrap').innerHTML = SVG.renderStepDetailSvg(currentModel, detailFlightIdx);
+
+    const activeFl = currentModel.flights[detailFlightIdx] || currentModel.flights[0];
+    const bl = activeFl.blondel;
+    const pct = Math.max(2, Math.min(98, ((bl - 540) / (700 - 540)) * 100));
+    $('comfortNeedle').style.left = `${pct}%`;
+    const blLabel = bl >= 600 && bl <= 640 ? 'Idealno (600–640 mm)' : (bl < 600 ? 'Izvan raspona (strmije)' : 'Izvan raspona (pliće)');
+    $('comfortText').textContent = `${bl} mm — ${blLabel}`;
+    $('comfortText').className = `mono ${statusCls(m.blondelStatus)}`;
+
+    // 4. Results Metric Cards
+    const shapeLabel = m.shape === 'straight' ? 'Ravne' : (m.shape === 'l_shaped' ? 'L-Oblik (90°)' : 'U-Oblik (180°)');
+    $('resultsGridHost').innerHTML = `
+      <div class="res-cell"><span>Broj uspona / gazišta</span><strong>${m.rises} uspona / ${m.visibleTreads} gaz.</strong></div>
+      <div class="res-cell"><span>Visina koraka (R)</span><strong class="${statusCls(m.riserStatus)}">${m.riserHeight} mm</strong></div>
+      <div class="res-cell"><span>Dubina gazišta (G)</span><strong>${m.treadDepth} mm</strong></div>
+      <div class="res-cell"><span>Nagib skala (α)</span><strong class="${statusCls(m.angleStatus)}">${m.angleDeg}°</strong></div>
+      <div class="res-cell"><span>Čista širina gazišta</span><strong>${m.clearWidth} mm</strong></div>
+      <div class="res-cell"><span>Duljina obrazine</span><strong>${Math.round(m.slopeLength)} mm (${q.stringerSegmentsPerSide} seg.)</strong></div>
+      <div class="res-cell"><span>Savijanje 90° (K=${m.kFactor}, R=${m.bendRadius})</span><strong>BA ${m.bendAllowance90} / BD ${m.bendDeduction90}</strong></div>
+      <div class="res-cell"><span>Tab &amp; Slot laser utor</span><strong>${(m.tabLength + 2 * m.tabClearance).toFixed(1)}×${(m.thickness + 2 * m.tabClearance).toFixed(1)} (±${m.tabClearance})</strong></div>
+      <div class="res-cell"><span>Laser Nesting tabli</span><strong class="badge-ok">${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
+      <div class="res-cell"><span>Neto / Bruto masa</span><strong>${q.netWeightKg} / ${q.grossWeightKg} kg</strong></div>
+      <div class="res-cell"><span>Prolazna visina (procjena)</span><strong class="${m.headroomMm >= 2000 ? 'badge-ok' : 'badge-warn'}">~${m.headroomMm} mm</strong></div>
+      <div class="res-cell"><span>Informativna ponuda (${shapeLabel})</span><strong class="gold-text">${fmtEur(q.priceGross)} s PDV</strong></div>
+    `;
+  }
+
+  function renderAssemblyDrawings() {
+    const SVG = global.SMS.SVG;
+    const opts = {
+      showTreads: $('chkAsmTreads').checked,
+      showDims: $('chkAsmDims').checked,
+      showAngles: $('chkAsmAngles').checked,
+      showMarks: $('chkAsmMarks').checked,
+    };
+    $('asmElevHost').innerHTML = SVG.renderElevationSvg(currentModel, opts);
+    $('asmPlanHost').innerHTML = SVG.renderPlanSvg(currentModel, opts);
+
+    const topPl = currentModel.parts.find(p => p.id === 'PL_GORNJA');
+    const botPl = currentModel.parts.find(p => p.id === 'PL_DONJA');
+    if (topPl) $('asmTopPlateHost').innerHTML = SVG.renderPlateDetailSvg(topPl, currentModel.metrics);
+    if (botPl) $('asmBotPlateHost').innerHTML = SVG.renderPlateDetailSvg(botPl, currentModel.metrics);
+  }
+
+  function renderBomAndCost() {
     const m = currentModel.metrics;
     const q = currentModel.quote;
     const n = currentModel.nesting;
 
-    // Sync auto bend radius input display
-    if (state.autoBendRadius) {
-      const rIn = $('inpBendRadius');
-      if (rIn) rIn.value = m.bendRadius;
-    }
+    $('bomSummaryCards').innerHTML = `
+      <div class="res-cell"><span>Ukupno pozicija</span><strong>${q.totalPieces} kom</strong></div>
+      <div class="res-cell"><span>Neto masa čelika</span><strong>${q.netWeightKg} kg</strong></div>
+      <div class="res-cell"><span>Bruto masa tabli</span><strong>${q.grossWeightKg} kg</strong></div>
+      <div class="res-cell"><span>Nesting tabli</span><strong class="badge-ok">${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
+      <div class="res-cell"><span>Rezanje / Proboji</span><strong>${q.totalCutLengthM} m / ${q.totalPierces} prob.</strong></div>
+      <div class="res-cell"><span>Savijanja na abkantu</span><strong>${q.totalBends} sav. (R${m.bendRadius}, K=${m.kFactor})</strong></div>
+    `;
 
-    // Top HUD metrics
-    $('hudAngle').textContent = `${m.angleDeg}°`;
-    $('hudAngle').className = `hud-val ${statusBadgeClass(m.angleStatus)}`;
-    $('hudRiser').textContent = `${m.riserHeight} mm`;
-    $('hudRiser').className = `hud-val ${statusBadgeClass(m.riserStatus)}`;
-    $('hudTread').textContent = `${m.treadDepth} mm`;
-    $('hudBlondel').textContent = `${m.blondel} mm`;
-    $('hudBlondel').className = `hud-val ${statusBadgeClass(m.blondelStatus)}`;
-    $('hudSteps').textContent = `${m.visibleTreads} gazišta (${m.rises} kor.)`;
-    $('hudWeight').textContent = `${q.netWeightKg} kg`;
+    $('costBreakdownHost').innerHTML = `
+      <div class="cost-row"><span>Čelični lim S235/S355 (${q.grossWeightKg} kg bruto)</span><strong class="mono">${fmtEur(q.materialCost)}</strong></div>
+      <div class="cost-row"><span>Fiber-laser rezanje (${q.totalCutLengthM} m, ${q.totalPierces} prob.)</span><strong class="mono">${fmtEur(q.laserCost)}</strong></div>
+      <div class="cost-row"><span>CNC abkant savijanje (${q.totalBends} savijanja)</span><strong class="mono">${fmtEur(q.bendingCost)}</strong></div>
+      <div class="cost-row"><span>Sklapanje Tab &amp; Slot, zavarivanje i brušenje</span><strong class="mono">${fmtEur(q.weldAssemblyEur)}</strong></div>
+      <div class="cost-row"><span>Završna obrada (${currentModel.finishInfo.labelHr})</span><strong class="mono">${fmtEur(q.finishCost)}</strong></div>
+      ${q.treadSurfaceCost > 0 ? `<div class="cost-row"><span>Dodatak površina gazišta</span><strong class="mono">${fmtEur(q.treadSurfaceCost)}</strong></div>` : ''}
+      ${q.railingCost > 0 ? `<div class="cost-row"><span>Čelična ograda / rukohvat</span><strong class="mono">${fmtEur(q.railingCost)}</strong></div>` : ''}
+      <div class="cost-row"><span>Cijena bez PDV-a (s inženjeringom)</span><strong class="mono">${fmtEur(q.priceNet)}</strong></div>
+      <div class="cost-row"><span>PDV (${q.vatPct}%)</span><strong class="mono">${fmtEur(q.vatAmount)}</strong></div>
+      <div class="cost-row total"><span>UKUPNO S PDV-om</span><span class="mono">${fmtEur(q.priceGross)}</span></div>
+    `;
 
-    // Sheet metal bending readouts
-    $('valBA').textContent = `${m.bendAllowance90} mm`;
-    $('valBD').textContent = `${m.bendDeduction90} mm`;
-    $('valOSSB').textContent = `${m.ossb90} mm`;
-    $('valRelief').textContent = `${m.reliefWidth} mm (Rect)`;
-    $('valTabSlot').textContent = `${(m.tabLength + 2 * m.tabClearance).toFixed(1)}×${(m.thickness + 2 * m.tabClearance).toFixed(1)} mm (±${m.tabClearance})`;
-    $('valClearW').textContent = `${m.clearWidth} mm`;
-    $('valSegments').textContent = `${q.stringerSegmentsPerSide}×/strani (≤${m.enableSplit ? m.maxSegmentLen : Math.round(m.slopeLength)} mm)`;
+    const tbody = $('bomTableBody');
+    tbody.innerHTML = currentModel.parts.map((p, idx) => `
+      <tr>
+        <td class="mono gold-text">${p.id}</td>
+        <td>${p.nameHr}</td>
+        <td class="num">${p.qty} kom</td>
+        <td class="num mono">${p.thickness} mm</td>
+        <td class="num mono">${p.flatW} × ${p.flatH} mm</td>
+        <td class="num">${p.bends > 0 ? `${p.bends}× 90° (R${m.bendRadius})` : '—'}</td>
+        <td class="num mono">${(p.cutLengthMm / 1000).toFixed(2)} m</td>
+        <td class="num mono">${(p.massKgEach * p.qty).toFixed(1)} kg</td>
+        <td class="num"><button class="mini-btn" data-dxf-part="${idx}">DXF</button></td>
+      </tr>
+    `).join('');
 
-    // Nesting summary
-    if (n && n.feasible !== false) {
-      $('nestFormatVal').textContent = n.formatSummary;
-      $('nestUtilVal').textContent = `${n.utilizationPct}%`;
-      $('nestScrapVal').textContent = `${n.scrapPct}%`;
-      $('nestGrossVal').textContent = `${n.grossWeightKg} kg`;
-      $('nestCutVal').textContent = `${q.totalCutLengthM} m (${q.totalPierces} prob.)`;
-      $('nestBendVal').textContent = `${q.totalBends} sav.`;
-    }
-
-    // Price summary footer
-    $('priceNetVal').textContent = fmtEur(q.priceNet);
-    $('priceGrossVal').textContent = fmtEur(q.priceGross);
-    $('priceMetaVal').textContent = `${q.netWeightKg} kg • ${n ? n.totalSheets : '-'} lim(a) • t=${m.thickness} mm`;
-
-    // Manual step count box visibility
-    const manualBox = $('manualRisesWrap');
-    if (manualBox) manualBox.style.display = state.stepCountMode === 'manual' ? 'block' : 'none';
-    const autoStepsBadge = $('autoStepsBadge');
-    if (autoStepsBadge) {
-      autoStepsBadge.textContent = `SW Auto: ${m.rises} uspona / ${m.visibleTreads} gazišta`;
-    }
+    tbody.querySelectorAll('[data-dxf-part]').forEach(btn => {
+      btn.onclick = () => {
+        const p = currentModel.parts[Number(btn.dataset.dxfPart)];
+        if (!p) return;
+        global.SMS.DXF.triggerDownload(global.SMS.DXF.generatePartDxf(p, currentModel), `${p.id}_${m.thickness}mm_CypCut.dxf`);
+        showToast(`Preuzet DXF: ${p.id}_${m.thickness}mm_CypCut.dxf`);
+      };
+    });
   }
 
   function renderSheetTabs() {
     const wrap = $('sheetTabsBar');
     if (!wrap || !currentModel || !currentModel.nesting) return;
-    const sheets = currentModel.nesting.sheets || [];
     wrap.innerHTML = '';
-    sheets.forEach((sh, i) => {
+    (currentModel.nesting.sheets || []).forEach((sh, i) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sub-tab' + (view2d && view2d.activeSheetIndex === i ? ' active' : '');
       btn.innerHTML = `Lim #${sh.index} <span class="sub-tag">${sh.utilizationPct}%</span>`;
-      btn.onclick = () => {
-        if (view2d) view2d.setSheetIndex(i);
-        renderSheetTabs();
-      };
+      btn.onclick = () => { view2d.setSheetIndex(i); renderSheetTabs(); };
       wrap.appendChild(btn);
     });
   }
@@ -125,248 +241,336 @@
       btn.type = 'button';
       btn.className = 'sub-tab' + (view2d && view2d.activePartIndex === i ? ' active' : '');
       btn.innerHTML = `${p.id} <span class="sub-tag">×${p.qty}</span>`;
-      btn.onclick = () => {
-        if (view2d) view2d.setPartIndex(i);
-        renderPartTabs();
-      };
+      btn.onclick = () => { view2d.setPartIndex(i); renderPartTabs(); };
       wrap.appendChild(btn);
     });
   }
 
-  function renderBomTable() {
-    const tbody = $('bomTableBody');
-    if (!tbody || !currentModel) return;
-    const m = currentModel.metrics;
-    const q = currentModel.quote;
-    const n = currentModel.nesting;
-
-    tbody.innerHTML = currentModel.parts.map((p, idx) => `
-      <tr>
-        <td class="mono gold-text">${p.id}</td>
-        <td>${p.nameHr}</td>
-        <td class="num">${p.qty} kom</td>
-        <td class="num mono">${p.thickness} mm</td>
-        <td class="num mono">${p.flatW} × ${p.flatH} mm</td>
-        <td class="num">${p.bends > 0 ? `${p.bends}× 90° (R${m.bendRadius})` : '—'}</td>
-        <td class="num mono">${(p.cutLengthMm / 1000).toFixed(2)} m</td>
-        <td class="num mono">${(p.massKgEach * p.qty).toFixed(1)} kg</td>
-        <td class="num">
-          <button class="mini-btn" data-dxf-part="${idx}" title="Preuzmi pojedinačni DXF">DXF</button>
-        </td>
-      </tr>
-    `).join('');
-
-    tbody.querySelectorAll('[data-dxf-part]').forEach(btn => {
-      btn.onclick = () => {
-        const p = currentModel.parts[Number(btn.dataset.dxfPart)];
-        if (!p) return;
-        const dxfStr = global.SMS.DXF.generatePartDxf(p, currentModel);
-        global.SMS.DXF.triggerDownload(dxfStr, `${p.id}_${m.thickness}mm_CypCut.dxf`);
-        showToast(`Preuzet DXF: ${p.id}_${m.thickness}mm_CypCut.dxf`);
-      };
-    });
-
-    const summaryEl = $('bomSummaryCards');
-    if (summaryEl) {
-      summaryEl.innerHTML = `
-        <div class="bom-stat"><span>Ukupno pozicija</span><strong>${q.totalPieces} kom</strong></div>
-        <div class="bom-stat"><span>Neto masa (čelik 7850)</span><strong>${q.netWeightKg} kg</strong></div>
-        <div class="bom-stat"><span>Bruto masa tabli</span><strong>${q.grossWeightKg} kg</strong></div>
-        <div class="bom-stat"><span>Nesting tabli</span><strong>${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
-        <div class="bom-stat"><span>Ukupno rezanje laser</span><strong>${q.totalCutLengthM} m / ${q.totalPierces} prob.</strong></div>
-        <div class="bom-stat"><span>Ukupno savijanja abkant</span><strong>${q.totalBends} savijanja (K=${m.kFactor}, R=${m.bendRadius})</strong></div>
-      `;
+  /* ==================== NAVIGATION (STEP 1 <-> STEP 2) ==================== */
+  function setStep(step) {
+    activeStep = step;
+    document.querySelectorAll('.step-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.step) === step));
+    $('step1View').style.display = step === 1 ? 'grid' : 'none';
+    $('step2View').style.display = step === 2 ? 'flex' : 'none';
+    if (step === 2) {
+      setSubTab(activeSubTab);
     }
   }
 
-  /* ==================== TAB & VIEW SWITCHING ==================== */
-  function setActiveTab(tab) {
-    activeTab = tab;
-    document.querySelectorAll('.view-tab').forEach(b => {
-      b.classList.toggle('active', b.dataset.tab === tab);
-    });
-    $('pane3d').style.display = tab === '3d' ? 'block' : 'none';
-    $('pane2d').style.display = (tab === 'nesting' || tab === 'flat') ? 'flex' : 'none';
-    $('paneBom').style.display = tab === 'bom' ? 'block' : 'none';
+  function setSubTab(tab) {
+    activeSubTab = tab;
+    document.querySelectorAll('.subnav-tab').forEach(b => b.classList.toggle('active', b.dataset.subtab === tab));
+    $('subPane3d').style.display = tab === '3d' ? 'block' : 'none';
+    $('subPaneAssembly').style.display = tab === 'assembly' ? 'block' : 'none';
+    $('subPane2d').style.display = (tab === 'nesting' || tab === 'parts') ? 'flex' : 'none';
+    $('subPaneBom').style.display = tab === 'bom' ? 'block' : 'none';
 
-    if (tab === 'nesting') {
+    if (tab === '3d') {
+      if (!view3d) {
+        view3d = new global.SMS.View3D($('viewport3d'));
+        view3d.setTheme(theme);
+      }
+      view3d.resize();
+      view3d.updateModel(currentModel, true);
+    } else if (tab === 'nesting') {
       $('sheetTabsRow').style.display = 'flex';
       $('partTabsRow').style.display = 'none';
-      if (view2d) view2d.setMode('nesting');
-    } else if (tab === 'flat') {
+      view2d.setMode('nesting');
+    } else if (tab === 'parts') {
       $('sheetTabsRow').style.display = 'none';
       $('partTabsRow').style.display = 'flex';
-      if (view2d) view2d.setMode('part');
-    } else if (tab === '3d' && view3d) {
-      view3d.resize();
+      view2d.setMode('part');
     }
   }
 
-  /* ==================== BIND CONTROLS ==================== */
-  function bindNumberAndRange(numId, rangeId, key, transform) {
-    const numEl = $(numId);
-    const rngEl = $(rangeId);
-    const apply = (raw) => {
-      const v = transform ? transform(raw) : Number(raw);
+  /* ==================== INPUT BINDINGS ==================== */
+  function syncInputsFromState() {
+    document.querySelectorAll('[data-shape]').forEach(b => b.classList.toggle('active', b.dataset.shape === state.shape));
+    $('straightDimsBox').style.display = state.shape === 'straight' ? 'flex' : 'none';
+    $('luDimsBox').style.display = state.shape === 'straight' ? 'none' : 'flex';
+
+    document.querySelectorAll('[data-thickness]').forEach(b => b.classList.toggle('active', Number(b.dataset.thickness) === state.thickness));
+    document.querySelectorAll('[data-strh]').forEach(b => b.classList.toggle('active', Number(b.dataset.strh) === state.stringerHeight));
+    document.querySelectorAll('[data-strf]').forEach(b => b.classList.toggle('active', Number(b.dataset.strf) === state.stringerFlange));
+
+    $('inpHeight').value = state.totalHeight;
+    $('rngHeight').value = state.totalHeight;
+    $('inpRun').value = state.totalRun;
+    $('rngRun').value = state.totalRun;
+    $('inpWidth').value = state.totalWidth;
+    $('rngWidth').value = state.totalWidth;
+    $('inpTopSlab').value = state.topSlabThickness;
+    $('inpPlanA').value = state.planLengthA;
+    $('inpPlanB').value = state.planDepthB;
+    $('inpLowTreads').value = state.lowerFlightTreads;
+    $('inpUpTreads').value = state.upperFlightTreads;
+
+    $('chkUpperFloor').checked = state.useUpperFloorAsTopStep;
+    $('chkFlipLR').checked = state.flipLR;
+    $('chkSplit').checked = state.enableSplit;
+    $('selFinish').value = state.finish;
+    $('selTreadSurface').value = state.treadSurface;
+    $('selRailing').value = state.railing;
+
+    $('inpKFactor').value = state.kFactor;
+    $('chkAutoRadius').checked = state.autoBendRadius;
+    $('inpBendRadius').disabled = state.autoBendRadius;
+    $('inpBendRadius').value = state.bendRadius;
+    $('inpTabClearance').value = state.tabClearance;
+    $('inpReliefRatio').value = state.reliefRatio;
+    $('inpStepLip').value = state.stepFrontLip;
+    $('inpStepReturn').value = state.stepReturnLip;
+    $('inpMaxSeg').value = state.maxSegmentLen;
+    $('inpPartSpacing').value = state.partSpacing;
+    $('selSheetFormat').value = state.sheetFormat;
+    $('selSheetFormat2').value = state.sheetFormat;
+    $('selDxfMode').value = state.dxfLayerMode;
+  }
+
+  function bindNumRange(numId, rngId, key) {
+    const nEl = $(numId), rEl = rngId ? $(rngId) : null;
+    const apply = (val) => {
+      const v = Number(val);
       if (Number.isFinite(v)) {
         state[key] = v;
-        if (numEl && Number(numEl.value) !== v) numEl.value = v;
-        if (rngEl && Number(rngEl.value) !== v) rngEl.value = v;
+        if (nEl && Number(nEl.value) !== v) nEl.value = v;
+        if (rEl && Number(rEl.value) !== v) rEl.value = v;
         recalculate(false);
       }
     };
-    if (numEl) numEl.addEventListener('input', () => apply(numEl.value));
-    if (rngEl) rngEl.addEventListener('input', () => apply(rngEl.value));
+    if (nEl) nEl.addEventListener('input', () => apply(nEl.value));
+    if (rEl) rEl.addEventListener('input', () => apply(rEl.value));
   }
 
-  function bindControls() {
-    // Primary dimensions
-    bindNumberAndRange('inpHeight', 'rngHeight', 'totalHeight');
-    bindNumberAndRange('inpRun', 'rngRun', 'totalRun');
-    bindNumberAndRange('inpWidth', 'rngWidth', 'totalWidth');
+  function downloadZip() {
+    const pkg = global.SMS.DXF.buildProductionZipBlob(currentModel);
+    global.SMS.DXF.triggerDownload(pkg.blob, pkg.filename, 'application/zip');
+    showToast(`Preuzet kompletan DXF Nesting ZIP (${pkg.fileCount} datoteka)`);
+  }
 
-    // Thickness pills (4 / 5 / 6 mm)
-    document.querySelectorAll('[data-thickness]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('[data-thickness]').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.thickness = Number(btn.dataset.thickness);
-        recalculate(false);
-      });
-    });
+  function openQuoteModal() {
+    const m = currentModel.metrics, q = currentModel.quote;
+    const shapeHr = m.shape === 'straight' ? 'Ravne' : (m.shape === 'l_shaped' ? 'L-Oblik 90°' : 'U-Oblik 180°');
+    $('quoteSummaryBox').innerHTML = `
+      <div><strong>Oblik &amp; Dimenzije:</strong> ${shapeHr} • Y=${m.totalHeight} × ${m.shape === 'straight' ? `X=${m.totalRun}` : `A=${m.planLengthA}×B=${m.planDepthB}`} × W=${m.totalWidth} mm (${m.angleDeg}°)</div>
+      <div><strong>Lim &amp; Savijanje:</strong> t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, ${m.visibleTreads} gazišta (R=${m.riserHeight} mm)</div>
+      <div><strong>Nesting &amp; Masa:</strong> ${currentModel.nesting.formatSummary} (${currentModel.nesting.utilizationPct}%), ${q.netWeightKg} kg neto</div>
+      <div class="quote-total-line"><strong>Informativna ponuda s PDV:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(${fmtEur(q.priceNet)} + PDV)</small></div>
+    `;
+    $('quoteModal').classList.add('open');
+  }
 
-    // Auto Blondel button: calculates ideal horizontal run for current height (2h + g = 620 mm)
-    const btnBlondel = $('btnAutoBlondel');
-    if (btnBlondel) {
-      btnBlondel.addEventListener('click', () => {
-        const rises = global.SMS.Math.solveAutoRises(state.totalHeight);
-        const h = state.totalHeight / rises;
-        const idealG = Math.max(240, Math.min(310, 620 - 2 * h));
-        const newL = Math.round((idealG * rises) / 10) * 10;
-        state.totalRun = newL;
-        $('inpRun').value = newL;
-        $('rngRun').value = newL;
-        recalculate(false);
-        showToast(`Optimalna duljina po Blondelu: L = ${newL} mm`);
-      });
+  async function submitQuote(e) {
+    e.preventDefault();
+    const btn = $('btnSendQuoteSubmit');
+    const name = $('qName').value.trim(), email = $('qEmail').value.trim();
+    if (!name || !email) return showToast('Molimo unesite ime i email adresu.', true);
+
+    btn.disabled = true; btn.textContent = 'Šaljem ponudu + DXF ZIP...';
+    try {
+      const m = currentModel.metrics, q = currentModel.quote, n = currentModel.nesting;
+      const pkg = global.SMS.DXF.buildProductionZipBlob(currentModel);
+      const quoteId = 'SMS-' + Date.now().toString(36).toUpperCase().slice(-6);
+      const fd = new FormData();
+      fd.append('_subject', `Upit za Limene Skale [${quoteId}] — ${name} — ${m.shape.toUpperCase()} Y=${m.totalHeight} (${q.priceGross} €)`);
+      fd.append('_template', 'table'); fd.append('_captcha', 'false'); fd.append('_replyto', email);
+      fd.append('Broj_Ponude', quoteId); fd.append('Klijent', name); fd.append('Email_Klijenta', email);
+      fd.append('Telefon', $('qPhone').value.trim() || '—'); fd.append('Napomena', $('qNotes').value.trim() || '—');
+      fd.append('Oblik_i_Dimenzije', `${m.shape} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
+      fd.append('Lim_Savijanje', `t=${m.thickness}mm, R=${m.bendRadius}mm, K=${m.kFactor}, BA=${m.bendAllowance90}, BD=${m.bendDeduction90}`);
+      fd.append('Nesting_CypCut', `${n.formatSummary} (${n.utilizationPct}%) | Masa ${q.netWeightKg} kg neto`);
+      fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${q.priceGross} €`);
+      fd.append('recipient', 'dalmafence@gmail.com');
+      fd.append('attachment', pkg.blob, pkg.filename);
+
+      const endpoint = /(^|\.)dalmafence\.com$/i.test(window.location.hostname || '')
+        ? '/api/send-quote' : 'https://dalmafence.com/api/send-quote';
+      const resp = await fetch(endpoint, { method: 'POST', body: fd, headers: { Accept: 'application/json' } });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      $('quoteModal').classList.remove('open');
+      $('quoteForm').reset();
+      showToast(`Upit [${quoteId}] i DXF nesting paket su poslani na dalmafence@gmail.com!`);
+    } catch (_) {
+      downloadZip();
+      showToast('Preuzet je lokalni DXF ZIP paket — pošaljite ga na dalmafence@gmail.com.', true);
+    } finally {
+      btn.disabled = false; btn.textContent = 'Pošalji upit + DXF Nesting paket';
     }
+  }
 
-    // Reset to SolidWorks Master button
-    const btnResetSw = $('btnResetSw');
-    if (btnResetSw) {
-      btnResetSw.addEventListener('click', () => {
-        Object.assign(state, global.SMS.Math.DEFAULT_CONFIG);
-        syncInputsFromState();
-        recalculate(true);
-        showToast('Vraćeno na originalni SolidWorks model (2918×4542×1000, t=4 mm)');
-      });
-    }
+  function bindAll() {
+    // Primary step switchers
+    document.querySelectorAll('.step-btn').forEach(b => b.addEventListener('click', () => setStep(Number(b.dataset.step))));
+    $('btnGoStep2').addEventListener('click', () => setStep(2));
+    $('btnBackStep1').addEventListener('click', () => setStep(1));
+    document.querySelectorAll('.subnav-tab').forEach(b => b.addEventListener('click', () => setSubTab(b.dataset.subtab)));
 
-    // Step count mode
-    $('selStepMode').addEventListener('change', (e) => {
-      state.stepCountMode = e.target.value;
+    // Shape cards
+    document.querySelectorAll('[data-shape]').forEach(b => b.addEventListener('click', () => {
+      state.shape = b.dataset.shape;
+      if (state.shape === 'l_shaped') { state.planLengthA = 3400; state.planDepthB = 2400; }
+      if (state.shape === 'u_shaped') { state.planLengthA = 3200; state.planDepthB = 2160; }
+      if (state.shape !== 'straight') {
+        const sug = global.SMS.Math.suggestIdealDistribution(state);
+        state.lowerFlightTreads = sug.lowerFlightTreads;
+        state.upperFlightTreads = sug.upperFlightTreads;
+      }
+      detailFlightIdx = 0;
+      syncInputsFromState();
+      recalculate(true);
+    }));
+
+    // Thickness, stringer height, flange pills
+    document.querySelectorAll('[data-thickness]').forEach(b => b.addEventListener('click', () => {
+      state.thickness = Number(b.dataset.thickness);
+      syncInputsFromState(); recalculate(false);
+    }));
+    document.querySelectorAll('[data-strh]').forEach(b => b.addEventListener('click', () => {
+      state.stringerHeight = Number(b.dataset.strh);
+      syncInputsFromState(); recalculate(false);
+    }));
+    document.querySelectorAll('[data-strf]').forEach(b => b.addEventListener('click', () => {
+      state.stringerFlange = Number(b.dataset.strf);
+      syncInputsFromState(); recalculate(false);
+    }));
+
+    // Dimensions
+    bindNumRange('inpHeight', 'rngHeight', 'totalHeight');
+    bindNumRange('inpRun', 'rngRun', 'totalRun');
+    bindNumRange('inpWidth', 'rngWidth', 'totalWidth');
+    bindNumRange('inpTopSlab', null, 'topSlabThickness');
+    bindNumRange('inpPlanA', null, 'planLengthA');
+    bindNumRange('inpPlanB', null, 'planDepthB');
+    bindNumRange('inpLowTreads', null, 'lowerFlightTreads');
+    bindNumRange('inpUpTreads', null, 'upperFlightTreads');
+
+    $('inpManualRises').addEventListener('input', (e) => {
+      state.stepCountMode = 'manual';
+      state.manualRises = Math.round(Number(e.target.value)) || 17;
       recalculate(false);
     });
-    bindNumberAndRange('inpManualRises', null, 'manualRises', v => Math.round(Number(v)));
 
-    // Sheet metal & bend params
-    $('inpKFactor').addEventListener('input', (e) => {
-      state.kFactor = Number(e.target.value) || 0.5;
+    $('btnSuggestSteps').addEventListener('click', () => {
+      state.stepCountMode = 'auto';
+      const r = global.SMS.Math.solveAutoRises(state.totalHeight);
+      state.manualRises = r;
       recalculate(false);
+      showToast(`Idealno za Y=${state.totalHeight} mm: ${r} uspona (korak ${(state.totalHeight / r).toFixed(1)} mm)`);
     });
+
+    $('btnAutoBlondel').addEventListener('click', () => {
+      const r = state.stepCountMode === 'auto' ? global.SMS.Math.solveAutoRises(state.totalHeight) : state.manualRises;
+      const h = state.totalHeight / r;
+      const idealG = Math.max(240, Math.min(310, 620 - 2 * h));
+      state.totalRun = Math.round((idealG * r) / 10) * 10;
+      syncInputsFromState(); recalculate(false);
+      showToast(`Optimalna duljina po Blondelu: X = ${state.totalRun} mm`);
+    });
+
+    $('btnSuggestLU').addEventListener('click', () => {
+      const sug = global.SMS.Math.suggestIdealDistribution(state);
+      state.lowerFlightTreads = sug.lowerFlightTreads;
+      state.upperFlightTreads = sug.upperFlightTreads;
+      syncInputsFromState(); recalculate(false);
+      showToast(`Idealna raspodjela: ${sug.lowerFlightTreads} donji + podest + ${sug.upperFlightTreads} gornji`);
+    });
+
+    $('btnResetSw').addEventListener('click', () => {
+      Object.assign(state, global.SMS.Math.DEFAULT_CONFIG);
+      detailFlightIdx = 0;
+      syncInputsFromState(); recalculate(true);
+      showToast('Vraćeno na SolidWorks Master (Ravne 2918×4542×1000, t=4 mm)');
+    });
+
+    // Options & Finish
+    $('chkUpperFloor').addEventListener('change', (e) => { state.useUpperFloorAsTopStep = e.target.checked; recalculate(false); });
+    $('chkFlipLR').addEventListener('change', (e) => { state.flipLR = e.target.checked; recalculate(false); });
+    $('chkSplit').addEventListener('change', (e) => { state.enableSplit = e.target.checked; recalculate(false); });
+    $('selFinish').addEventListener('change', (e) => { state.finish = e.target.value; recalculate(false); });
+    $('selTreadSurface').addEventListener('change', (e) => { state.treadSurface = e.target.value; recalculate(false); });
+    $('selRailing').addEventListener('change', (e) => { state.railing = e.target.value; recalculate(false); });
+
+    // Advanced
+    bindNumRange('inpKFactor', null, 'kFactor');
     $('chkAutoRadius').addEventListener('change', (e) => {
       state.autoBendRadius = e.target.checked;
       $('inpBendRadius').disabled = state.autoBendRadius;
       recalculate(false);
     });
     $('inpBendRadius').addEventListener('input', (e) => {
-      state.autoBendRadius = false;
-      $('chkAutoRadius').checked = false;
-      state.bendRadius = Number(e.target.value) || 6;
-      recalculate(false);
+      state.autoBendRadius = false; $('chkAutoRadius').checked = false;
+      state.bendRadius = Number(e.target.value) || 6; recalculate(false);
     });
-    $('inpTabClearance').addEventListener('input', (e) => {
-      state.tabClearance = Number(e.target.value) || 0.2;
-      recalculate(false);
-    });
-    $('inpReliefRatio').addEventListener('input', (e) => {
-      state.reliefRatio = Number(e.target.value) || 0.5;
-      recalculate(false);
-    });
+    bindNumRange('inpTabClearance', null, 'tabClearance');
+    bindNumRange('inpReliefRatio', null, 'reliefRatio');
+    bindNumRange('inpStepLip', null, 'stepFrontLip');
+    bindNumRange('inpStepReturn', null, 'stepReturnLip');
+    bindNumRange('inpMaxSeg', null, 'maxSegmentLen');
+    bindNumRange('inpPartSpacing', null, 'partSpacing');
 
-    // Profile dimensions
-    bindNumberAndRange('inpStringerH', null, 'stringerHeight');
-    bindNumberAndRange('inpStringerFlange', null, 'stringerFlange');
-    bindNumberAndRange('inpStepLip', null, 'stepFrontLip');
-    bindNumberAndRange('inpStepReturn', null, 'stepReturnLip');
-    $('chkSplit').addEventListener('change', (e) => {
-      state.enableSplit = e.target.checked;
-      recalculate(false);
-    });
-    $('inpMaxSeg').addEventListener('input', (e) => {
-      state.maxSegmentLen = Number(e.target.value) || 1980;
-      recalculate(false);
-    });
-
-    // Surface, railing, finish
-    $('selTreadSurface').addEventListener('change', (e) => {
-      state.treadSurface = e.target.value;
-      recalculate(false);
-    });
-    $('selRailing').addEventListener('change', (e) => {
-      state.railing = e.target.value;
-      recalculate(false);
-    });
-    $('selFinish').addEventListener('change', (e) => {
-      state.finish = e.target.value;
-      recalculate(false);
-    });
-
-    // Nesting & DXF settings
-    $('selSheetFormat').addEventListener('change', (e) => {
-      state.sheetFormat = e.target.value;
+    const syncSheetFmt = (val) => {
+      state.sheetFormat = val;
+      $('selSheetFormat').value = val;
+      $('selSheetFormat2').value = val;
       if (view2d) view2d.activeSheetIndex = 0;
       recalculate(false);
-    });
-    $('inpPartSpacing').addEventListener('input', (e) => {
-      state.partSpacing = Number(e.target.value) || 8;
-      recalculate(false);
-    });
-    $('selDxfMode').addEventListener('change', (e) => {
-      state.dxfLayerMode = e.target.value;
-      recalculate(false);
-    });
+    };
+    $('selSheetFormat').addEventListener('change', (e) => syncSheetFmt(e.target.value));
+    $('selSheetFormat2').addEventListener('change', (e) => syncSheetFmt(e.target.value));
+    $('selDxfMode').addEventListener('change', (e) => { state.dxfLayerMode = e.target.value; recalculate(false); });
 
-    // Main View Tabs
-    document.querySelectorAll('.view-tab').forEach(btn => {
-      btn.addEventListener('click', () => setActiveTab(btn.dataset.tab));
-    });
+    // Overview & Assembly SVG toggles
+    ['chkOvDims', 'chkOvMarks', 'chkOvAngles'].forEach(id => $(id).addEventListener('change', renderStep1Panels));
+    ['chkAsmTreads', 'chkAsmDims', 'chkAsmAngles', 'chkAsmMarks'].forEach(id => $(id).addEventListener('change', renderAssemblyDrawings));
+    document.querySelectorAll('[data-fldetail]').forEach(b => b.addEventListener('click', () => {
+      detailFlightIdx = Number(b.dataset.fldetail);
+      renderStep1Panels();
+    }));
 
-    // 3D Viewport toolbar
-    document.querySelectorAll('[data-cam]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (view3d) view3d.setCameraPreset(btn.dataset.cam);
-      });
-    });
+    // 3D Toolbar
+    document.querySelectorAll('[data-cam]').forEach(b => b.addEventListener('click', () => { if (view3d) view3d.setCameraPreset(b.dataset.cam); }));
     $('rngExplode').addEventListener('input', (e) => {
-      const v = Number(e.target.value) / 100;
       $('explodePct').textContent = `${e.target.value}%`;
-      if (view3d) view3d.setExplode(v);
+      if (view3d) view3d.setExplode(Number(e.target.value) / 100);
     });
-    $('btnWireframe').addEventListener('click', (e) => {
-      e.currentTarget.classList.toggle('active');
-      if (view3d) view3d.setWireframe(e.currentTarget.classList.contains('active'));
+    $('btnToggleTreads').addEventListener('click', (e) => { e.currentTarget.classList.toggle('active'); if (view3d) view3d.setShowTreads(e.currentTarget.classList.contains('active')); });
+    $('btnToggleDims').addEventListener('click', (e) => { e.currentTarget.classList.toggle('active'); if (view3d) view3d.setShowDimensions(e.currentTarget.classList.contains('active')); });
+    $('btnToggleSlabs').addEventListener('click', (e) => { e.currentTarget.classList.toggle('active'); if (view3d) view3d.setShowSlabs(e.currentTarget.classList.contains('active')); });
+    $('btnWireframe').addEventListener('click', (e) => { e.currentTarget.classList.toggle('active'); if (view3d) view3d.setWireframe(e.currentTarget.classList.contains('active')); });
+
+    // Exports & Print
+    $('btnHeaderZip').addEventListener('click', downloadZip);
+    $('btnStep2Zip').addEventListener('click', downloadZip);
+    $('btnPrintPdf').addEventListener('click', () => {
+      setStep(2); setSubTab('assembly');
+      setTimeout(() => window.print(), 180);
     });
-    $('btnToggleDims').addEventListener('click', (e) => {
-      e.currentTarget.classList.toggle('active');
-      if (view3d) view3d.setShowDimensions(e.currentTarget.classList.contains('active'));
+    $('btnDownloadActiveSheetDxf').addEventListener('click', () => {
+      const sh = currentModel.nesting.sheets[view2d.activeSheetIndex] || currentModel.nesting.sheets[0];
+      const fname = `NEST_LIM_${sh.index}_${sh.formatId}_${currentModel.metrics.thickness}mm_CypCut.dxf`;
+      global.SMS.DXF.triggerDownload(global.SMS.DXF.generateSheetDxf(sh, currentModel), fname);
+      showToast(`Preuzet CypCut DXF: ${fname}`);
     });
-    $('btnToggleSlabs').addEventListener('click', (e) => {
-      e.currentTarget.classList.toggle('active');
-      if (view3d) view3d.setShowSlabs(e.currentTarget.classList.contains('active'));
+    $('btnDownloadActivePartDxf').addEventListener('click', () => {
+      const p = currentModel.parts[view2d.activePartIndex] || currentModel.parts[0];
+      const fname = `${p.id}_${currentModel.metrics.thickness}mm_CypCut.dxf`;
+      global.SMS.DXF.triggerDownload(global.SMS.DXF.generatePartDxf(p, currentModel), fname);
+      showToast(`Preuzet DXF dijela: ${fname}`);
+    });
+    $('btnDownloadCsv').addEventListener('click', () => {
+      const m = currentModel.metrics;
+      global.SMS.DXF.triggerDownload(global.SMS.DXF.buildCutListCsv(currentModel), `DALMAFENCE_CutList_${m.shape}_${m.totalHeight}.csv`, 'text/csv;charset=utf-8');
+      showToast('Preuzet Cut-List BOM (CSV za Excel)');
     });
 
-    // Theme toggle
+    // Quote modal
+    $('btnHeaderQuote').addEventListener('click', openQuoteModal);
+    $('btnBomQuote').addEventListener('click', openQuoteModal);
+    $('btnCloseQuote').addEventListener('click', () => $('quoteModal').classList.remove('open'));
+    $('quoteModal').addEventListener('click', (e) => { if (e.target === $('quoteModal')) $('quoteModal').classList.remove('open'); });
+    $('quoteForm').addEventListener('submit', submitQuote);
+
+    // Theme & Accordion
     $('btnTheme').addEventListener('click', () => {
       theme = theme === 'dark' ? 'light' : 'dark';
       document.documentElement.setAttribute('data-theme', theme);
@@ -374,182 +578,17 @@
       if (view3d) view3d.setTheme(theme);
       if (view2d) view2d.setTheme(theme);
     });
-
-    // Export Buttons
-    $('btnDownloadZip').addEventListener('click', () => {
-      const pkg = global.SMS.DXF.buildProductionZipBlob(currentModel);
-      global.SMS.DXF.triggerDownload(pkg.blob, pkg.filename, 'application/zip');
-      showToast(`Preuzet kompletan DXF Nesting ZIP (${pkg.fileCount} datoteka)`);
-    });
-
-    $('btnDownloadActiveSheetDxf').addEventListener('click', () => {
-      if (!currentModel || !currentModel.nesting || !currentModel.nesting.sheets.length) return;
-      const idx = view2d ? view2d.activeSheetIndex : 0;
-      const sh = currentModel.nesting.sheets[idx] || currentModel.nesting.sheets[0];
-      const dxf = global.SMS.DXF.generateSheetDxf(sh, currentModel);
-      const fname = `NEST_LIM_${sh.index}_${sh.formatId}_${currentModel.metrics.thickness}mm_CypCut.dxf`;
-      global.SMS.DXF.triggerDownload(dxf, fname);
-      showToast(`Preuzet CypCut DXF: ${fname}`);
-    });
-
-    $('btnDownloadActivePartDxf').addEventListener('click', () => {
-      if (!currentModel || !currentModel.parts.length) return;
-      const idx = view2d ? view2d.activePartIndex : 0;
-      const p = currentModel.parts[idx] || currentModel.parts[0];
-      const dxf = global.SMS.DXF.generatePartDxf(p, currentModel);
-      const fname = `${p.id}_${currentModel.metrics.thickness}mm_CypCut.dxf`;
-      global.SMS.DXF.triggerDownload(dxf, fname);
-      showToast(`Preuzet DXF dijela: ${fname}`);
-    });
-
-    $('btnDownloadCsv').addEventListener('click', () => {
-      const csv = global.SMS.DXF.buildCutListCsv(currentModel);
-      const m = currentModel.metrics;
-      global.SMS.DXF.triggerDownload(csv, `DALMAFENCE_CutList_${m.totalHeight}x${m.totalRun}x${m.totalWidth}.csv`, 'text/csv;charset=utf-8');
-      showToast('Preuzet Cut-List BOM (CSV za Excel)');
-    });
-
-    // Quote Modal
-    $('btnOpenQuote').addEventListener('click', () => {
-      const m = currentModel.metrics;
-      const q = currentModel.quote;
-      $('quoteSummaryBox').innerHTML = `
-        <div><strong>Dimenzije:</strong> H=${m.totalHeight} × L=${m.totalRun} × W=${m.totalWidth} mm (nagib ${m.angleDeg}°)</div>
-        <div><strong>Lim &amp; savijanje:</strong> t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, ${m.visibleTreads} gazišta (korak ${m.riserHeight} mm)</div>
-        <div><strong>Nesting &amp; masa:</strong> ${currentModel.nesting.formatSummary} (${currentModel.nesting.utilizationPct}%), ${q.netWeightKg} kg neto</div>
-        <div class="quote-total-line"><strong>Informativna ponuda s PDV:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(${fmtEur(q.priceNet)} + PDV)</small></div>
-      `;
-      $('quoteModal').classList.add('open');
-    });
-
-    $('btnCloseQuote').addEventListener('click', () => $('quoteModal').classList.remove('open'));
-    $('quoteModal').addEventListener('click', (e) => {
-      if (e.target === $('quoteModal')) $('quoteModal').classList.remove('open');
-    });
-
-    $('quoteForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      await submitQuote();
-    });
-
-    // Collapsible sections
-    document.querySelectorAll('.acc-head').forEach(h => {
-      h.addEventListener('click', () => {
-        h.parentElement.classList.toggle('collapsed');
-      });
-    });
-
+    document.querySelectorAll('.acc-head').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('collapsed')));
     window.addEventListener('resize', () => {
-      if (view2d && (activeTab === 'nesting' || activeTab === 'flat')) view2d.render();
+      if (view2d && activeStep === 2 && (activeSubTab === 'nesting' || activeSubTab === 'parts')) view2d.render();
     });
   }
 
-  function syncInputsFromState() {
-    $('inpHeight').value = state.totalHeight;
-    $('rngHeight').value = state.totalHeight;
-    $('inpRun').value = state.totalRun;
-    $('rngRun').value = state.totalRun;
-    $('inpWidth').value = state.totalWidth;
-    $('rngWidth').value = state.totalWidth;
-    document.querySelectorAll('[data-thickness]').forEach(b => {
-      b.classList.toggle('active', Number(b.dataset.thickness) === state.thickness);
-    });
-    $('selStepMode').value = state.stepCountMode;
-    $('inpManualRises').value = state.manualRises;
-    $('inpKFactor').value = state.kFactor;
-    $('chkAutoRadius').checked = state.autoBendRadius;
-    $('inpBendRadius').disabled = state.autoBendRadius;
-    $('inpBendRadius').value = state.bendRadius;
-    $('inpTabClearance').value = state.tabClearance;
-    $('inpReliefRatio').value = state.reliefRatio;
-    $('inpStringerH').value = state.stringerHeight;
-    $('inpStringerFlange').value = state.stringerFlange;
-    $('inpStepLip').value = state.stepFrontLip;
-    $('inpStepReturn').value = state.stepReturnLip;
-    $('chkSplit').checked = state.enableSplit;
-    $('inpMaxSeg').value = state.maxSegmentLen;
-    $('selTreadSurface').value = state.treadSurface;
-    $('selRailing').value = state.railing;
-    $('selFinish').value = state.finish;
-    $('selSheetFormat').value = state.sheetFormat;
-    $('inpPartSpacing').value = state.partSpacing;
-    $('selDxfMode').value = state.dxfLayerMode;
-  }
-
-  async function submitQuote() {
-    const btn = $('btnSendQuoteSubmit');
-    const name = $('qName').value.trim();
-    const email = $('qEmail').value.trim();
-    const phone = $('qPhone').value.trim();
-    const notes = $('qNotes').value.trim();
-    if (!name || !email) {
-      showToast('Molimo unesite ime i email adresu.', true);
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = 'Šaljem ponudu + DXF ZIP...';
-
-    try {
-      const m = currentModel.metrics;
-      const q = currentModel.quote;
-      const n = currentModel.nesting;
-      const pkg = global.SMS.DXF.buildProductionZipBlob(currentModel);
-      const quoteId = 'SMS-' + Date.now().toString(36).toUpperCase().slice(-6);
-
-      const fd = new FormData();
-      fd.append('_subject', `Upit za Limene Skale [${quoteId}] — ${name} — ${m.totalHeight}×${m.totalRun}×${m.totalWidth} mm (${q.priceGross} €)`);
-      fd.append('_template', 'table');
-      fd.append('_captcha', 'false');
-      fd.append('_replyto', email);
-      fd.append('Broj_Ponude', quoteId);
-      fd.append('Klijent', name);
-      fd.append('Email_Klijenta', email);
-      fd.append('Telefon', phone || '—');
-      fd.append('Napomena', notes || '—');
-      fd.append('Dimenzije_Skala', `H=${m.totalHeight} × L=${m.totalRun} × W=${m.totalWidth} mm (nagib ${m.angleDeg}°)`);
-      fd.append('Lim_i_Savijanje', `t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, BA=${m.bendAllowance90} mm, BD=${m.bendDeduction90} mm`);
-      fd.append('Gazista_i_Korak', `${m.visibleTreads} gazišta (${m.rises} uspona), visina ${m.riserHeight} mm, dubina ${m.treadDepth} mm, Blondel ${m.blondel} mm`);
-      fd.append('Tab_and_Slot', `${m.tabCount}× ${m.tabLength} mm, zazor ±${m.tabClearance} mm, segmentacija obrazine ≤${m.maxSegmentLen} mm`);
-      fd.append('Nesting_CypCut', `${n.formatSummary} | Iskorištenost ${n.utilizationPct}% | Masa ${q.netWeightKg} kg neto / ${q.grossWeightKg} kg bruto`);
-      fd.append('PONUDA_BEZ_PDV_EUR', `${q.priceNet} €`);
-      fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${q.priceGross} €`);
-      fd.append('recipient', 'dalmafence@gmail.com');
-      fd.append('attachment', pkg.blob, pkg.filename);
-
-      const isDalmafence = /(^|\.)dalmafence\.com$/i.test(window.location.hostname || '');
-      const endpoint = isDalmafence ? '/api/send-quote' : 'https://dalmafence.com/api/send-quote';
-
-      const resp = await fetch(endpoint, {
-        method: 'POST',
-        body: fd,
-        headers: { Accept: 'application/json' },
-      });
-
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-      $('quoteModal').classList.remove('open');
-      $('quoteForm').reset();
-      showToast(`Upit [${quoteId}] i DXF nesting paket su uspješno poslani na dalmafence@gmail.com!`);
-    } catch (err) {
-      // Fallback: download ZIP locally and open mailto if offline/local
-      const pkg = global.SMS.DXF.buildProductionZipBlob(currentModel);
-      global.SMS.DXF.triggerDownload(pkg.blob, pkg.filename, 'application/zip');
-      showToast('Lokalni/offline način: preuzet je DXF ZIP paket — pošaljite ga na dalmafence@gmail.com.', true);
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'Pošalji upit + DXF Nesting paket';
-    }
-  }
-
-  /* ==================== INIT ==================== */
   document.addEventListener('DOMContentLoaded', () => {
-    view3d = new global.SMS.View3D($('viewport3d'));
     view2d = new global.SMS.View2D($('canvas2d'), $('canvasTooltip'));
-    bindControls();
+    bindAll();
     syncInputsFromState();
     recalculate(true);
-    setActiveTab('3d');
+    setStep(1);
   });
 })(window);
