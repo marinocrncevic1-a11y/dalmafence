@@ -1040,7 +1040,7 @@
       $('admLaserSubDetail').textContent = `Rez ${(q.laserSubcontractCutCost || 0).toFixed(0)}€ (${q.cutLengthM} m) + Prob. ${(q.laserSubcontractPierceCost || 0).toFixed(0)}€ (${q.holesCount}) + Grav. ${(q.laserSubcontractEngraveCost || 0).toFixed(0)}€${setupPart} • S ${vendorVatLbl}% PDV: ${Pricing.fmtEur(q.laserSubcontractGross || 0, cur)}`;
     }
     if ($('admLaserSubRuntime')) {
-      $('admLaserSubRuntime').textContent = `Vrijeme lasera ~${Math.round(q.laserRunMinutes || 0)} min (${(q.laserRunHours || 0).toFixed(2)} h) • Efektivna naplata ~${Math.round(q.laserEffectiveHourlyRate || 0)} €/h`;
+      $('admLaserSubRuntime').textContent = `3 kW fiber (O₂ kisik): ~${Math.round(q.laserRunMinutes || 0)} min (${(q.laserRunHours || 0).toFixed(2)} h) • Efektivno ~${Math.round(q.laserEffectiveHourlyRate || 0)} €/h`;
     }
     if ($('admLaserVendorProfit')) {
       const vp = q.laserVendorProfit || 0;
@@ -1050,7 +1050,7 @@
       if (vpCard) vpCard.classList.toggle('kpi-vendor-low', vp < 0);
     }
     if ($('admLaserVendorDetail')) {
-      $('admLaserVendorDetail').textContent = `Njegov direktni trošak ~${Pricing.fmtEur(q.laserVendorInternalCost || 0, cur)} (${(q.laserRunHours || 0).toFixed(2)} h × ${q.laserVendorHourlyCost || 65} €/h: stroj, O₂ plin, struja, operater)`;
+      $('admLaserVendorDetail').textContent = `Njegov trošak 3 kW O₂ ~${Pricing.fmtEur(q.laserVendorInternalCost || 0, cur)} (${(q.laserRunHours || 0).toFixed(2)} h × ${q.laserVendorHourlyCost || 45} €/h: stroj, kisik O₂, struja, operater)`;
     }
 
     $('admProfit').textContent = Pricing.fmtEur(q.profit, cur);
@@ -1181,7 +1181,7 @@
     if ($('admPierce')) $('admPierce').value = pricingCfg.piercePerHole;
     if ($('admEngraveM')) $('admEngraveM').value = pricingCfg.engravePerMeter;
     if ($('admLaserSetupFee')) $('admLaserSetupFee').value = pricingCfg.laserVendorSetupFee != null ? pricingCfg.laserVendorSetupFee : 0;
-    if ($('admLaserHourlyCost')) $('admLaserHourlyCost').value = pricingCfg.laserVendorHourlyCost != null ? pricingCfg.laserVendorHourlyCost : 65;
+    if ($('admLaserHourlyCost')) $('admLaserHourlyCost').value = pricingCfg.laserVendorHourlyCost != null ? pricingCfg.laserVendorHourlyCost : 45;
     if ($('admSetupFee')) $('admSetupFee').value = pricingCfg.setupAndPackFee;
     if ($('admMarginPct')) $('admMarginPct').value = pricingCfg.marginPercent;
     if ($('admVatPct')) $('admVatPct').value = pricingCfg.vatPercent;

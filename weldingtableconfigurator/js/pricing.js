@@ -4,8 +4,8 @@
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'wtg_dalmafence_pricing_v3';
-  const LEGACY_STORAGE_KEY = 'wtg_dalmafence_pricing_v2';
+  const STORAGE_KEY = 'wtg_dalmafence_pricing_v4';
+  const LEGACY_STORAGE_KEYS = ['wtg_dalmafence_pricing_v3', 'wtg_dalmafence_pricing_v2'];
 
   const DEFAULT_PRICING = {
     recipientEmail: 'dalmafence@gmail.com',
@@ -22,7 +22,7 @@
     piercePerHole: 0.06,         // €/hole laser piercing cost
     engravePerMeter: 0.45,       // €/m laser marking
     laserVendorSetupFee: 0,      // € optional flat subcontractor setup/program fee per order
-    laserVendorHourlyCost: 65,   // €/h estimated subcontractor operating cost (machine+gas+power+operator)
+    laserVendorHourlyCost: 45,   // €/h estimated 3 kW fiber laser (O2 oxygen) operating cost (machine+O2+power+consumables+operator)
     setupAndPackFee: 35,         // € CAD prep, nesting & packaging
     optionSkirtHolesFee: 15,     // € surcharge when side skirt holes enabled (+ cut & pierce)
     optionEngravingFee: 10,      // € surcharge when grid engraving enabled (+ meter rate)
@@ -44,15 +44,18 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         const base = Object.assign({}, DEFAULT_PRICING);
-        // Preserve recipient email & mail mode from previous storage version if present
-        try {
-          const oldRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
-          if (oldRaw) {
-            const oldParsed = JSON.parse(oldRaw);
-            if (oldParsed && oldParsed.recipientEmail) base.recipientEmail = oldParsed.recipientEmail;
-            if (oldParsed && oldParsed.mailMode) base.mailMode = oldParsed.mailMode;
-          }
-        } catch (_) {}
+        // Preserve recipient email & mail mode from previous storage versions if present
+        for (const oldKey of LEGACY_STORAGE_KEYS) {
+          try {
+            const oldRaw = localStorage.getItem(oldKey);
+            if (oldRaw) {
+              const oldParsed = JSON.parse(oldRaw);
+              if (oldParsed && oldParsed.recipientEmail) base.recipientEmail = oldParsed.recipientEmail;
+              if (oldParsed && oldParsed.mailMode) base.mailMode = oldParsed.mailMode;
+              break;
+            }
+          } catch (_) {}
+        }
         return base;
       }
       const parsed = JSON.parse(raw);
@@ -258,15 +261,17 @@
       ? `${nst.totalSheets} kom: ${nst.formatSummary} (iskor. ${nst.utilizationPct.toFixed(1)}%)`
       : '—';
 
-    // Estimated Laser Subcontractor Real Operating Cost & Profit (4–6 kW Fiber Laser, O2 mild steel)
-    const cutSpeedMMin = Math.max(0.35, 2.2 * Math.pow(8 / Math.max(2, t), 0.88));
-    const pierceSecEach = 0.68 * Math.pow(Math.max(2, t) / 8, 1.10);
+    // Estimated 3 kW Fiber Laser (O2 Oxygen on mild steel S235/S355) Runtime & Subcontractor Profit
+    // Real 3 kW O2 speeds: ~3.28 m/min @ 4mm, ~2.04 m/min @ 6mm, ~1.45 m/min @ 8mm, ~1.11 m/min @ 10mm, ~0.90 m/min @ 12mm
+    const cutSpeedMMin = Math.max(0.30, 1.45 * Math.pow(8 / Math.max(2, t), 1.18));
+    // Real 3 kW O2 multi-stage pierce + rapid move between holes (~0.95 s @ 8mm)
+    const pierceSecEach = 0.95 * Math.pow(Math.max(2, t) / 8, 1.25);
     const sheetsHandlingMin = 12 + Math.max(1, nestedSheetsCount) * 4;
     const laserRunMinutes = round2(
       (cutLengthM / cutSpeedMMin) + ((holesCount * pierceSecEach) / 60) + (engraveLengthM / 12) + sheetsHandlingMin
     );
     const laserRunHours = laserRunMinutes / 60;
-    const laserVendorHourlyCost = Math.max(10, Number(p.laserVendorHourlyCost) || 65);
+    const laserVendorHourlyCost = Math.max(10, Number(p.laserVendorHourlyCost) || 45);
     const laserVendorInternalCost = round2(laserRunHours * laserVendorHourlyCost);
     const laserVendorProfit = round2(laserSubcontractTotal - laserVendorInternalCost);
     const laserVendorMarginPct = laserSubcontractTotal > 0 ? round2((laserVendorProfit / laserSubcontractTotal) * 100) : 0;
