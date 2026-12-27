@@ -89,7 +89,7 @@
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x0b1211);
 
-      this.camera = new THREE.PerspectiveCamera(38, w / h, 0.05, 160);
+      this.camera = new THREE.PerspectiveCamera(38, w / h, 0.005, 160);
       this.camera.position.set(5.5, 3.0, 8.2);
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -106,8 +106,8 @@
       this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
       this.controls.enableDamping = true;
       this.controls.dampingFactor = 0.07;
-      this.controls.maxPolarAngle = Math.PI * 0.495;
-      this.controls.minDistance = 0.45;
+      this.controls.maxPolarAngle = Math.PI * 0.92;
+      this.controls.minDistance = 0.045;
       this.controls.maxDistance = 70;
 
       // Studio + Sunlight Rig
@@ -223,26 +223,46 @@
 
     /**
      * Build a folded sheet-metal laser-cut cassette prototype for a segment
-     * Supports both horizontal (slopeDeg == 0) and sloped staircase panels (slopeDeg != 0)!
+     * with TRUE smooth 90° bend radii (R_in = t, R_out = R_in + t),
+     * exact SolidWorks bending order (Left/Right 40 mm first, Top 40+20 LED
+     * & Bottom 40 tucked inside with visible ripGap Tear seam), and Ø9 mm holes!
      */
     _buildPanelPrototype(seg, m, steelMat, edgeMat) {
       const W = seg.panelWidth * S;
       const H = seg.panelHeight * S;
       const D = m.flangeDepth * S;
       const t = m.thickness * S;
+      const rIn = Math.max(0.0005, (m.bendRadius || m.thickness) * S);
+      const rOut = Math.min(D * 0.35, rIn + t);
       const lip = m.enableReturnLip ? m.returnLip * S : 0;
+      const ripGap = Math.max(0.0002, (m.cornerRipGap != null ? m.cornerRipGap : 0.5) * S);
+      const inset = t + ripGap; // 2.5 mm inset -> visible 0.5 mm Tear gap against Left/Right inner walls!
       const slopeRad = (seg.slopeDeg || 0) * DEG2RAD;
       const tanS = Math.tan(slopeRad);
       const halfRise = (W / 2) * tanS;
+      const isHorizontal = Math.abs(slopeRad) < 0.001;
+      const arcSegs = 8;
 
       const proto = new THREE.Group();
 
-      // 1. FRONT LASER-CUT SHEET (parallelogram if sloped, rectangle if horizontal)
+      const addSheetMesh = (geo) => {
+        const mesh = new THREE.Mesh(geo, steelMat);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        proto.add(mesh);
+        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 32), edgeMat);
+        proto.add(edges);
+        return mesh;
+      };
+
+      // 1. FRONT LASER-CUT SHEET (trimmed to bend tangents R_out on horizontal panels so bends join seamlessly!)
+      const fxPad = isHorizontal ? rOut : 0;
+      const fyPad = isHorizontal ? rOut : 0;
       const shape = new THREE.Shape();
-      shape.moveTo(-W / 2, -H / 2 - halfRise);
-      shape.lineTo(W / 2, -H / 2 + halfRise);
-      shape.lineTo(W / 2, H / 2 + halfRise);
-      shape.lineTo(-W / 2, H / 2 - halfRise);
+      shape.moveTo(-W / 2 + fxPad, -H / 2 + fyPad - halfRise);
+      shape.lineTo(W / 2 - fxPad, -H / 2 + fyPad + halfRise);
+      shape.lineTo(W / 2 - fxPad, H / 2 - fyPad + halfRise);
+      shape.lineTo(-W / 2 + fxPad, H / 2 - fyPad - halfRise);
       shape.closePath();
 
       const localLoops = (seg.panelPart && seg.panelPart.panelLoopsLocal) || [];
@@ -264,50 +284,161 @@
 
       const faceGeo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 5 });
       faceGeo.translate(0, 0, D / 2 - t);
-      const faceMesh = new THREE.Mesh(faceGeo, steelMat);
-      faceMesh.castShadow = true;
-      faceMesh.receiveShadow = true;
-      proto.add(faceMesh);
+      addSheetMesh(faceGeo);
 
-      // 2. LEFT & RIGHT VERTICAL 40 MM FLANGES (full outer height H, bent FIRST!)
-      const leftFlange = new THREE.Mesh(new THREE.BoxGeometry(t, H, D), steelMat);
-      leftFlange.position.set(-W / 2 + t / 2, -halfRise, 0);
-      leftFlange.castShadow = true;
-      proto.add(leftFlange);
+      if (isHorizontal) {
+        // 2. LEFT & RIGHT 40 MM BENT FLANGES WITH TRUE R_in / R_out RADII (full height H, bent FIRST!)
+        // Shape coords (u = X_w, v = -Z_w), extruded along +Z then rotateX(-PI/2) -> (u, z_ext, -v)
+        const buildSideFlange = (isRight) => {
+          const s = new THREE.Shape();
+          const uOuter = isRight ? W / 2 : -W / 2;
+          const uInner = isRight ? (W / 2 - t) : (-W / 2 + t);
+          const uc = isRight ? (W / 2 - rOut) : (-W / 2 + rOut);
+          const vc = -D / 2 + rOut;
 
-      const rightFlange = new THREE.Mesh(new THREE.BoxGeometry(t, H, D), steelMat);
-      rightFlange.position.set(W / 2 - t / 2, halfRise, 0);
-      rightFlange.castShadow = true;
-      proto.add(rightFlange);
+          if (!isRight) {
+            // Left flange (CCW in u, v)
+            s.moveTo(uOuter, D / 2);
+            s.lineTo(uInner, D / 2);
+            s.lineTo(uInner, vc);
+            s.absarc(uc, vc, rIn, Math.PI, Math.PI * 1.5, false);
+            s.lineTo(uc, -D / 2);
+            s.absarc(uc, vc, rOut, Math.PI * 1.5, Math.PI, true);
+            s.closePath();
+          } else {
+            // Right flange (CCW in u, v)
+            s.moveTo(uInner, D / 2);
+            s.lineTo(uOuter, D / 2);
+            s.lineTo(uOuter, vc);
+            s.absarc(uc, vc, rOut, 0, -Math.PI / 2, true);
+            s.lineTo(uc, -D / 2 + t);
+            s.absarc(uc, vc, rIn, -Math.PI / 2, 0, false);
+            s.closePath();
+          }
 
-      // 3. TOP & BOTTOM 40 MM FLANGES (tuck INSIDE between Left & Right flanges!)
-      const innerSpanW = Math.max(0.02, W - 2 * t);
-      const slopeLen = Math.hypot(innerSpanW, innerSpanW * tanS);
-      const topFlange = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, t, D), steelMat);
-      topFlange.position.set(0, H / 2 - t / 2, 0);
-      topFlange.rotation.z = slopeRad;
-      topFlange.castShadow = true;
-      proto.add(topFlange);
+          const geo = new THREE.ExtrudeGeometry(s, { depth: H, bevelEnabled: false, curveSegments: arcSegs });
+          geo.rotateX(-Math.PI / 2);
+          geo.translate(0, -H / 2, 0);
+          addSheetMesh(geo);
+        };
+        buildSideFlange(false);
+        buildSideFlange(true);
 
-      const botFlange = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, t, D), steelMat);
-      botFlange.position.set(0, -H / 2 + t / 2, 0);
-      botFlange.rotation.z = slopeRad;
-      botFlange.castShadow = true;
-      proto.add(botFlange);
+        // 3. TOP & BOTTOM 90° BEND ARCS (spanning between Left & Right inner bend tangents, ZERO overlap!)
+        // Shape coords (u = -Z_w, v = Y_w), extruded along +Z then rotateY(+PI/2) -> (z_ext, v, -u)
+        const bendSpanX = Math.max(0.01, W - 2 * rOut);
+        const topArcShape = new THREE.Shape();
+        const ucFront = -D / 2 + rOut;
+        const vcTop = H / 2 - rOut;
+        topArcShape.moveTo(ucFront, H / 2 - t);
+        topArcShape.lineTo(ucFront, H / 2);
+        topArcShape.absarc(ucFront, vcTop, rOut, Math.PI / 2, Math.PI, false);
+        topArcShape.lineTo(-D / 2 + t, vcTop);
+        topArcShape.absarc(ucFront, vcTop, rIn, Math.PI, Math.PI / 2, true);
+        topArcShape.closePath();
+        const topArcGeo = new THREE.ExtrudeGeometry(topArcShape, { depth: bendSpanX, bevelEnabled: false, curveSegments: arcSegs });
+        topArcGeo.rotateY(Math.PI / 2);
+        topArcGeo.translate(-W / 2 + rOut, 0, 0);
+        addSheetMesh(topArcGeo);
 
-      // 4. TOP-ONLY 20 MM DOWNWARD RETURN LIP (Edge-Flange1: rukohvat + skrivalo za LED traku!)
-      if (lip > 0.002) {
-        const backZ = -D / 2 + t / 2;
-        const topLip = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, lip, t), steelMat);
-        topLip.position.set(0, H / 2 - lip / 2, backZ);
-        topLip.rotation.z = slopeRad;
-        topLip.castShadow = true;
-        proto.add(topLip);
-      }
+        const botArcShape = new THREE.Shape();
+        const vcBot = -H / 2 + rOut;
+        botArcShape.moveTo(-D / 2, vcBot);
+        botArcShape.absarc(ucFront, vcBot, rOut, Math.PI, Math.PI * 1.5, false);
+        botArcShape.lineTo(ucFront, -H / 2 + t);
+        botArcShape.absarc(ucFront, vcBot, rIn, Math.PI * 1.5, Math.PI, true);
+        botArcShape.closePath();
+        const botArcGeo = new THREE.ExtrudeGeometry(botArcShape, { depth: bendSpanX, bevelEnabled: false, curveSegments: arcSegs });
+        botArcGeo.rotateY(Math.PI / 2);
+        botArcGeo.translate(-W / 2 + rOut, 0, 0);
+        addSheetMesh(botArcGeo);
 
-      // Perimeter CAD edges (for horizontal panels)
-      if (Math.abs(slopeRad) < 0.001) {
-        proto.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, H, D)), edgeMat));
+        // 4. TOP 40 MM ROOF + REAL 2nd BEND (R_in/R_out) + 20 MM LED LIP (tucked INSIDE Left & Right by inset = 2.5 mm!)
+        const innerSpanX = Math.max(0.01, W - 2 * inset);
+        const topLegShape = new THREE.Shape();
+        if (lip > rOut + 0.001) {
+          const ucBack = D / 2 - rOut;
+          topLegShape.moveTo(ucFront, H / 2 - t);
+          topLegShape.lineTo(ucBack, H / 2 - t);
+          topLegShape.absarc(ucBack, vcTop, rIn, Math.PI / 2, 0, true);
+          topLegShape.lineTo(D / 2 - t, H / 2 - lip);
+          topLegShape.lineTo(D / 2, H / 2 - lip);
+          topLegShape.lineTo(D / 2, vcTop);
+          topLegShape.absarc(ucBack, vcTop, rOut, 0, Math.PI / 2, false);
+          topLegShape.lineTo(ucFront, H / 2);
+          topLegShape.closePath();
+        } else {
+          topLegShape.moveTo(ucFront, H / 2 - t);
+          topLegShape.lineTo(D / 2, H / 2 - t);
+          topLegShape.lineTo(D / 2, H / 2);
+          topLegShape.lineTo(ucFront, H / 2);
+          topLegShape.closePath();
+        }
+        const topLegGeo = new THREE.ExtrudeGeometry(topLegShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: arcSegs });
+        topLegGeo.rotateY(Math.PI / 2);
+        topLegGeo.translate(-W / 2 + inset, 0, 0);
+        addSheetMesh(topLegGeo);
+
+        // 5. BOTTOM 40 MM LEG ONLY (NO 20 mm lip, tucked INSIDE Left & Right by inset = 2.5 mm!)
+        const botLegShape = new THREE.Shape();
+        botLegShape.moveTo(ucFront, -H / 2);
+        botLegShape.lineTo(D / 2, -H / 2);
+        botLegShape.lineTo(D / 2, -H / 2 + t);
+        botLegShape.lineTo(ucFront, -H / 2 + t);
+        botLegShape.closePath();
+        const botLegGeo = new THREE.ExtrudeGeometry(botLegShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: 2 });
+        botLegGeo.rotateY(Math.PI / 2);
+        botLegGeo.translate(-W / 2 + inset, 0, 0);
+        addSheetMesh(botLegGeo);
+
+        // 6. 4× Ø9 MM SIDE MOUNTING HOLES ON LEFT & RIGHT 40 MM FLANGES (80 mm from top/bottom, 21 mm from front face!)
+        const holeR = (m.panelHoleDia * 0.5) * S;
+        const hEdgeY = Math.min(H * 0.35, m.holeFromEdge * S);
+        const hZ = D / 2 - m.holeFromFront * S;
+        const holeMat = new THREE.MeshStandardMaterial({ color: 0x0b1010, metalness: 0.2, roughness: 0.9 });
+        const holeGeo = new THREE.CylinderGeometry(holeR, holeR, t + 0.0005, 18);
+        holeGeo.rotateZ(Math.PI / 2);
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            const hm = new THREE.Mesh(holeGeo, holeMat);
+            hm.position.set(sx * (W / 2 - t / 2), sy * (H / 2 - hEdgeY), hZ);
+            proto.add(hm);
+          }
+        }
+      } else {
+        // Sloped staircase panel flanges
+        const leftFlange = new THREE.Mesh(new THREE.BoxGeometry(t, H, D), steelMat);
+        leftFlange.position.set(-W / 2 + t / 2, -halfRise, 0);
+        leftFlange.castShadow = true;
+        proto.add(leftFlange);
+
+        const rightFlange = new THREE.Mesh(new THREE.BoxGeometry(t, H, D), steelMat);
+        rightFlange.position.set(W / 2 - t / 2, halfRise, 0);
+        rightFlange.castShadow = true;
+        proto.add(rightFlange);
+
+        const innerSpanW = Math.max(0.02, W - 2 * inset);
+        const slopeLen = Math.hypot(innerSpanW, innerSpanW * tanS);
+        const topFlange = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, t, D), steelMat);
+        topFlange.position.set(0, H / 2 - t / 2, 0);
+        topFlange.rotation.z = slopeRad;
+        topFlange.castShadow = true;
+        proto.add(topFlange);
+
+        const botFlange = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, t, D), steelMat);
+        botFlange.position.set(0, -H / 2 + t / 2, 0);
+        botFlange.rotation.z = slopeRad;
+        botFlange.castShadow = true;
+        proto.add(botFlange);
+
+        if (lip > 0.002) {
+          const backZ = -D / 2 + t / 2;
+          const topLip = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, lip, t), steelMat);
+          topLip.position.set(0, H / 2 - lip / 2, backZ);
+          topLip.rotation.z = slopeRad;
+          topLip.castShadow = true;
+          proto.add(topLip);
+        }
       }
 
       return proto;
@@ -780,6 +911,25 @@
         const tx = targetPt.x * S, tz = targetPt.z * S, ty = baseY + (targetPt.y || 0) * S + H * 0.42;
         this.controls.target.set(tx, ty, tz);
         this.camera.position.set(tx + 1.05, ty + 0.45, tz + 1.48);
+      } else if (preset === 'corner') {
+        // Macro zoom straight onto the top-left 3D sheet-metal corner (R_in=2 / R_out=4 + 0.5 mm Tear seam + 20 mm LED lip!)
+        const seg0 = this.lastModel.segments[0];
+        const pan0 = seg0 && seg0.panels && seg0.panels[0];
+        if (pan0) {
+          const ux = Math.cos(seg0.dirRad), uz = Math.sin(seg0.dirRad);
+          const nx = -uz, nz = ux; // front (+Z) normal
+          const halfW = (pan0.width * 0.5) * S;
+          const cx = pan0.cx * S - ux * (halfW - 0.015);
+          const cz = pan0.cz * S - uz * (halfW - 0.015);
+          const cyTop = baseY + pan0.cyBase * S + m.bottomClearance * S + pan0.height * S - 0.022;
+          this.controls.target.set(cx, cyTop, cz);
+          // View from back-inner-above so both R_out=4 bends, 20 mm LED return lip & 0.5 mm Tear gap are crystal clear!
+          this.camera.position.set(
+            cx + ux * 0.095 - nx * 0.145,
+            cyTop + 0.055,
+            cz + uz * 0.095 - nz * 0.145
+          );
+        }
       }
       this.controls.update();
     }
