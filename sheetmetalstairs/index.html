@@ -4,11 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227r" />
+  <link rel="stylesheet" href="styles.css?v=20261227s" />
 </head>
 <body>
 
-  <!-- ==================== TOP HEADER & 2-STEP WORKFLOW ==================== -->
+  <!-- ==================== TOP HEADER (SINGLE-SCREEN CAD WORKSPACE) ==================== -->
   <header class="top-header">
     <div class="brand-group">
       <a href="../" class="brand-link" title="Povratak na dalmafence.com">
@@ -17,12 +17,6 @@
       </a>
       <a href="../" class="icon-btn">← Početna</a>
     </div>
-
-    <!-- SteelCalcPro 2-Step Guided Switcher -->
-    <nav class="step-switcher" aria-label="Koraci konfiguratora">
-      <button type="button" class="step-btn active" data-step="1">1 · Unos i Proračun</button>
-      <button type="button" class="step-btn" data-step="2">2 · Nacrti, 3D &amp; DXF</button>
-    </nav>
 
     <div class="header-right">
       <div class="header-price-pill">
@@ -37,11 +31,12 @@
     </div>
   </header>
 
-  <!-- ==================== STEP 1: INPUTS + LIVE CALCULATION ==================== -->
-  <section id="step1View" class="step1-container">
+  <!-- ==================== UNIFIED SPLIT WORKSPACE: CONFIGURATOR (LEFT) + LIVE 3D & DRAWINGS (RIGHT) ==================== -->
+  <main class="app-workspace">
 
-    <!-- LEFT COLUMN: INPUTS -->
-    <div class="col-inputs">
+    <!-- LEFT SIDEBAR: ENTIRE CONFIGURATOR -->
+    <aside class="sidebar-pane">
+      <div class="col-inputs">
 
       <!-- 1. STAIR SHAPE (Straight / L-Shaped / U-Shaped) -->
       <div class="card">
@@ -329,79 +324,18 @@
           </div>
         </div>
       </div>
-    </div>
-
-    <!-- RIGHT COLUMN: LIVE 2D CALCULATION & DIAGRAMS (SteelCalcPro style) -->
-    <div class="col-calc">
-
-      <!-- OVERVIEW CARD -->
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title" id="overviewTitle">Pregled geometrije — Bočni nacrt (Elevation)</span>
-          <div class="svg-controls">
-            <label class="check-row"><input id="chkOvDims" type="checkbox" checked /><span>Kote</span></label>
-            <label class="check-row"><input id="chkOvMarks" type="checkbox" checked /><span>Oznake</span></label>
-            <label class="check-row"><input id="chkOvAngles" type="checkbox" checked /><span>Kutovi</span></label>
-          </div>
-        </div>
-        <div class="card-body">
-          <div id="planOverviewWrap" class="svg-stage" style="display:none;"></div>
-          <div id="elevOverviewWrap" class="svg-stage"></div>
-        </div>
-      </div>
-
-      <!-- STEP DETAIL + BLONDEL COMFORT BAR -->
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">Detalj koraka, savijanja i Tab &amp; Slot spoja (Step Detail)</span>
-          <div id="flightSwitchBar" style="display:none; gap:6px;">
-            <button type="button" class="mini-btn" data-fldetail="0">Donji krak</button>
-            <button type="button" class="mini-btn" data-fldetail="1">Gornji krak</button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div id="complianceBannerHost"></div>
-          <div id="stepDetailWrap" class="svg-stage"></div>
-          <div class="comfort-bar-box">
-            <div class="comfort-head">
-              <span>Udobnost po Blondelu (2R + G):</span>
-              <span id="comfortText" class="mono badge-ok">610.5 mm — Idealno (600–640 mm)</span>
-            </div>
-            <div class="comfort-track">
-              <div id="comfortNeedle" class="comfort-needle" style="left:50%;"></div>
-            </div>
-            <div class="comfort-ticks">
-              <span>540 mm (strme)</span>
-              <span>600 mm</span>
-              <span>620 mm (ideal)</span>
-              <span>640 mm</span>
-              <span>700 mm (plitke)</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- RESULTS SUMMARY GRID -->
-      <div class="card">
-        <div class="card-head">
-          <span class="card-title">Rezultati proračuna i proizvodnje</span>
-        </div>
-        <div class="card-body">
-          <div id="resultsGridHost" class="results-grid"></div>
-        </div>
-      </div>
 
       <!-- ADMIN ONLY: OUTSOURCED LASER SUBCONTRACTOR COST, VENDOR PROFIT & OUR NET PROFIT -->
       <div class="card card-admin admin-only-block" id="adminProfitCard">
         <div class="card-head">
-          <span class="card-title">Trošak, Vanjski Laser (Kooperant) &amp; Profit</span>
+          <span class="card-title">Trošak, Vanjski Laser (3 kW) &amp; Profit</span>
           <div style="display:flex; align-items:center; gap:8px;">
             <button type="button" id="btnAdminResetPricing" class="mini-btn" title="Vrati zadane cijene">↺ Zadano</button>
             <span class="admin-live-pill">ADMIN</span>
           </div>
         </div>
         <div class="card-body">
-          <div class="admin-kpi-grid">
+          <div class="admin-kpi-grid sidebar-admin-kpis">
             <div class="admin-kpi">
               <span>Naš ukupni trošak</span>
               <strong id="admTotalCost">—</strong>
@@ -430,7 +364,7 @@
             </div>
           </div>
 
-          <div class="admin-form-grid">
+          <div class="admin-form-grid sidebar-admin-form">
             <label class="admin-field">
               <span>Crni čelik (€/kg)</span>
               <input type="number" id="admSteelKg" step="0.05" min="0" />
@@ -486,57 +420,111 @@
           </div>
         </div>
       </div>
+      </div>
+    </aside>
 
-      <!-- STEP 1 -> STEP 2 CTA BAR -->
-      <div class="cta-generate-bar">
-        <div>
-          <strong class="gold-text" style="font-size:14px;">Spremno za 3D pregled, radioničke nacrte i CypCut laser!</strong>
-          <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">Sve dimenzije, 3D model, razvijeni limovi i nesting tabli dostupni su odmah bez ograničenja.</div>
+    <!-- RIGHT MAIN STAGE: LIVE 3D VIEWPORT (DEFAULT) + 2D DRAWINGS / NESTING / BOM TABS -->
+    <section class="stage-pane">
+      <div class="subnav-bar">
+        <div class="subnav-tabs">
+          <button type="button" class="subnav-tab active" data-subtab="3d">3D Prikaz</button>
+          <button type="button" class="subnav-tab" data-subtab="calc">2D Proračun &amp; Detalj</button>
+          <button type="button" class="subnav-tab" data-subtab="assembly">Montažni nacrti</button>
+          <button type="button" class="subnav-tab" data-subtab="parts">Razvijeni dijelovi</button>
+          <button type="button" class="subnav-tab" data-subtab="nesting">Laser Nesting</button>
+          <button type="button" class="subnav-tab" data-subtab="bom">BOM &amp; Ponuda</button>
         </div>
-        <button type="button" id="btnGoStep2" class="btn-primary" style="padding:12px 20px; font-size:13.5px;">Generiraj 3D, Nacrti &amp; DXF Nesting →</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" id="btnPrintPdf" class="icon-btn">🖨 PDF Nacrt</button>
+          <button type="button" id="btnStep2Zip" class="btn-secondary">⬇ DXF ZIP</button>
+        </div>
       </div>
-    </div>
-  </section>
 
-  <!-- ==================== STEP 2: DRAWINGS, 3D, NESTING & COST ==================== -->
-  <section id="step2View" class="step2-container" style="display:none;">
-    <div class="subnav-bar">
-      <div class="subnav-tabs">
-        <button type="button" class="subnav-tab active" data-subtab="3d">3D Prikaz</button>
-        <button type="button" class="subnav-tab" data-subtab="assembly">Montažni nacrti (Assembly)</button>
-        <button type="button" class="subnav-tab" data-subtab="parts">Pojedinačni dijelovi (Razvijeni lim)</button>
-        <button type="button" class="subnav-tab" data-subtab="nesting">Laser Nesting (CypCut)</button>
-        <button type="button" class="subnav-tab" data-subtab="bom">Materijali / Trošak (BOM)</button>
+      <!-- SUBTAB 1: LIVE 3D VIEWPORT (OPEN BY DEFAULT!) -->
+      <div id="subPane3d" class="pane-full">
+        <div id="viewport3d"></div>
+        <div id="liveHud3d" class="live-hud-3d"></div>
+        <div class="viewport-toolbar">
+          <button type="button" class="cam-btn" data-cam="iso">Izometrija</button>
+          <button type="button" class="cam-btn" data-cam="side">Bok</button>
+          <button type="button" class="cam-btn" data-cam="front">Sprijeda</button>
+          <button type="button" class="cam-btn" data-cam="top">Odozgo</button>
+          <button type="button" class="cam-btn" data-cam="detail">Tab &amp; Slot</button>
+          <span class="tb-sep"></span>
+          <label class="explode-wrap">
+            <span>Rastavi:</span>
+            <input id="rngExplode" type="range" min="0" max="100" value="0" />
+            <strong id="explodePct" class="mono">0%</strong>
+          </label>
+          <span class="tb-sep"></span>
+          <button type="button" id="btnToggleTreads" class="cam-btn active">Gazišta</button>
+          <button type="button" id="btnToggleDims" class="cam-btn active">Kote</button>
+          <button type="button" id="btnToggleSlabs" class="cam-btn active">Kat</button>
+          <button type="button" id="btnWireframe" class="cam-btn">Žičani</button>
+        </div>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" id="btnBackStep1" class="icon-btn">← Nazad na Unos</button>
-        <button type="button" id="btnPrintPdf" class="icon-btn">🖨 Ispis / PDF Nacrt</button>
-        <button type="button" id="btnStep2Zip" class="btn-secondary">⬇ DXF + Nesting ZIP</button>
-      </div>
-    </div>
 
-    <!-- SUBTAB 1: 3D VIEWPORT -->
-    <div id="subPane3d" class="pane-full">
-      <div id="viewport3d"></div>
-      <div class="viewport-toolbar">
-        <button type="button" class="cam-btn" data-cam="iso">Izometrija</button>
-        <button type="button" class="cam-btn" data-cam="side">Bok</button>
-        <button type="button" class="cam-btn" data-cam="front">Sprijeda</button>
-        <button type="button" class="cam-btn" data-cam="top">Odozgo</button>
-        <button type="button" class="cam-btn" data-cam="detail">Tab &amp; Slot</button>
-        <span class="tb-sep"></span>
-        <label class="explode-wrap">
-          <span>Rastavi:</span>
-          <input id="rngExplode" type="range" min="0" max="100" value="0" />
-          <strong id="explodePct" class="mono">0%</strong>
-        </label>
-        <span class="tb-sep"></span>
-        <button type="button" id="btnToggleTreads" class="cam-btn active">Gazišta</button>
-        <button type="button" id="btnToggleDims" class="cam-btn active">Kote</button>
-        <button type="button" id="btnToggleSlabs" class="cam-btn active">Kat</button>
-        <button type="button" id="btnWireframe" class="cam-btn">Žičani</button>
+      <!-- SUBTAB 2: 2D ENGINEERING CALCULATION, ELEVATION & STEP DETAIL -->
+      <div id="subPaneCalc" class="pane-scroll" style="display:none;">
+        <div class="col-calc" style="max-width:1180px; margin:0 auto;">
+          <!-- OVERVIEW CARD -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title" id="overviewTitle">Pregled geometrije — Bočni nacrt (Elevation)</span>
+              <div class="svg-controls">
+                <label class="check-row"><input id="chkOvDims" type="checkbox" checked /><span>Kote</span></label>
+                <label class="check-row"><input id="chkOvMarks" type="checkbox" checked /><span>Oznake</span></label>
+                <label class="check-row"><input id="chkOvAngles" type="checkbox" checked /><span>Kutovi</span></label>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="planOverviewWrap" class="svg-stage" style="display:none;"></div>
+              <div id="elevOverviewWrap" class="svg-stage"></div>
+            </div>
+          </div>
+
+          <!-- STEP DETAIL + BLONDEL COMFORT BAR -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Detalj koraka, savijanja i Tab &amp; Slot spoja (Step Detail)</span>
+              <div id="flightSwitchBar" style="display:none; gap:6px;">
+                <button type="button" class="mini-btn" data-fldetail="0">Donji krak</button>
+                <button type="button" class="mini-btn" data-fldetail="1">Gornji krak</button>
+              </div>
+            </div>
+            <div class="card-body">
+              <div id="complianceBannerHost"></div>
+              <div id="stepDetailWrap" class="svg-stage"></div>
+              <div class="comfort-bar-box">
+                <div class="comfort-head">
+                  <span>Udobnost po Blondelu (2R + G):</span>
+                  <span id="comfortText" class="mono badge-ok">610.5 mm — Idealno (600–640 mm)</span>
+                </div>
+                <div class="comfort-track">
+                  <div id="comfortNeedle" class="comfort-needle" style="left:50%;"></div>
+                </div>
+                <div class="comfort-ticks">
+                  <span>540 mm (strme)</span>
+                  <span>600 mm</span>
+                  <span>620 mm (ideal)</span>
+                  <span>640 mm</span>
+                  <span>700 mm (plitke)</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- RESULTS SUMMARY GRID -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Rezultati proračuna i proizvodnje</span>
+            </div>
+            <div class="card-body">
+              <div id="resultsGridHost" class="results-grid"></div>
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
 
     <!-- SUBTAB 2: ASSEMBLY FABRICATION DRAWINGS -->
     <div id="subPaneAssembly" class="pane-scroll" style="display:none;">
@@ -654,7 +642,8 @@
         </div>
       </div>
     </div>
-  </section>
+    </section>
+  </main>
 
   <!-- ==================== QUOTE MODAL ==================== -->
   <div id="quoteModal" class="modal-backdrop">
@@ -700,12 +689,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227r"></script>
-  <script src="js/stairsMath.js?v=20261227r"></script>
-  <script src="js/svgDrawings.js?v=20261227r"></script>
-  <script src="js/dxf.js?v=20261227r"></script>
-  <script src="js/view3d.js?v=20261227r"></script>
-  <script src="js/view2d.js?v=20261227r"></script>
-  <script src="js/app.js?v=20261227r"></script>
+  <script src="js/nesting.js?v=20261227s"></script>
+  <script src="js/stairsMath.js?v=20261227s"></script>
+  <script src="js/svgDrawings.js?v=20261227s"></script>
+  <script src="js/dxf.js?v=20261227s"></script>
+  <script src="js/view3d.js?v=20261227s"></script>
+  <script src="js/view2d.js?v=20261227s"></script>
+  <script src="js/app.js?v=20261227s"></script>
 </body>
 </html>

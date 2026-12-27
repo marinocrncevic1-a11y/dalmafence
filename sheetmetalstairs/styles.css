@@ -225,23 +225,65 @@ html, body {
 
 .btn-secondary:hover { filter: brightness(1.12); }
 
-/* ==================== STEP 1: INPUTS + LIVE CALCULATION ==================== */
-.step1-container {
-  max-width: 1460px;
-  margin: 0 auto;
-  padding: 16px 18px 36px;
+/* ==================== UNIFIED SPLIT WORKSPACE (LEFT CONFIG + RIGHT 3D STAGE) ==================== */
+.app-workspace {
   display: grid;
   grid-template-columns: 430px 1fr;
-  gap: 18px;
-  align-items: start;
+  height: calc(100vh - 52px);
+  width: 100%;
+  overflow: hidden;
+}
+
+.sidebar-pane {
+  height: 100%;
+  overflow-y: auto;
+  padding: 12px 13px 34px;
+  border-right: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.stage-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-app);
 }
 
 .col-inputs, .col-calc {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
+
+.live-hud-3d {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(16, 25, 23, 0.86);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(8px);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text);
+  z-index: 9;
+  pointer-events: none;
+  max-width: calc(100% - 28px);
+}
+[data-theme="light"] .live-hud-3d { background: rgba(250, 249, 246, 0.92); }
+.live-hud-3d .hud-sep { width: 1px; height: 13px; background: var(--border-strong); }
+.sidebar-admin-kpis { grid-template-columns: 1fr !important; }
+.sidebar-admin-form { grid-template-columns: 1fr 1fr !important; }
 
 /* Cards */
 .card {
@@ -822,16 +864,30 @@ body.admin-unlocked #btnAdmin { border-color: var(--gold); color: var(--gold-bri
 
 /* Print CSS for Assembly PDF Export */
 @media print {
-  .top-header, .subnav-bar, .toast, .modal-backdrop { display: none !important; }
+  .top-header, .sidebar-pane, .subnav-bar, .toast, .modal-backdrop { display: none !important; }
   body { background: #fff !important; color: #111 !important; }
-  .step2-container, .pane-scroll { height: auto !important; overflow: visible !important; padding: 0 !important; }
+  .app-workspace { display: block !important; height: auto !important; overflow: visible !important; }
+  .stage-pane, .pane-scroll { height: auto !important; overflow: visible !important; padding: 0 !important; }
   .card { break-inside: avoid; box-shadow: none !important; border: 1px solid #bbb !important; }
 }
 
 @media (max-width: 1024px) {
-  .step1-container { grid-template-columns: 1fr; }
+  .app-workspace {
+    display: flex;
+    flex-direction: column-reverse;
+    height: auto;
+    overflow: visible;
+  }
+  .sidebar-pane {
+    height: auto;
+    overflow: visible;
+    border-right: none;
+    border-top: 1px solid var(--border-strong);
+  }
+  .stage-pane {
+    height: 62vh;
+    min-height: 420px;
+  }
   .assembly-grid, .cost-grid { grid-template-columns: 1fr; }
   .assembly-grid .span-2 { grid-column: span 1; }
-  .step2-container { height: auto; min-height: 85vh; }
-  .pane-full { height: 70vh; }
 }

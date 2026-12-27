@@ -24,8 +24,7 @@
   let currentModel = null;
   let view3d = null;
   let view2d = null;
-  let activeStep = 1;           // 1 | 2
-  let activeSubTab = '3d';      // '3d' | 'assembly' | 'parts' | 'nesting' | 'bom'
+  let activeSubTab = '3d';      // '3d' | 'calc' | 'assembly' | 'parts' | 'nesting' | 'bom'
   let detailFlightIdx = 0;
   let theme = 'dark';
   let adminUnlocked = false;
@@ -61,7 +60,7 @@
     renderBomAndCost();
     updateAdminKpis();
 
-    if (view3d && activeStep === 2 && activeSubTab === '3d') {
+    if (view3d && activeSubTab === '3d') {
       view3d.updateModel(currentModel, resetCamera);
     } else if (view3d) {
       view3d.lastModel = currentModel;
@@ -94,6 +93,23 @@
       <div class="alert-banner ok-banner">
         <span>✓ L-profil automatski prati špic gazišta — donji razmak <strong>${m.stringerClearanceMm} mm</strong>.</span>
       </div>`;
+
+    const hud3d = $('liveHud3d');
+    if (hud3d) {
+      const okCls = statusCls(m.blondelStatus);
+      const normBadge = m.complianceMode === 'strict' || m.complianceMode === 'standard' ? '✓ Standard' : '⚡ Zlatna sredina';
+      hud3d.innerHTML = `
+        <span><strong>${m.rises}</strong> usp. / <strong>${m.visibleTreads}</strong> gaz.</span>
+        <span class="hud-sep"></span>
+        <span>R=<strong>${m.riserHeight}</strong> × G=<strong>${m.treadDepth}</strong> mm</span>
+        <span class="hud-sep"></span>
+        <span>α=<strong>${m.angleDeg}°</strong></span>
+        <span class="hud-sep"></span>
+        <span class="${okCls}"><strong>2R+G=${m.blondel}</strong> (${normBadge})</span>
+        <span class="hud-sep"></span>
+        <span>${m.thickness}mm ${m.assistGas === 'N2' ? 'Pocinč. N₂' : 'Crni O₂'}</span>
+      `;
+    }
 
     // 2. Overview SVGs (Plan for L/U + Side Elevation)
     const ovOpts = {
@@ -298,21 +314,12 @@
     });
   }
 
-  /* ==================== NAVIGATION (STEP 1 <-> STEP 2) ==================== */
-  function setStep(step) {
-    activeStep = step;
-    document.querySelectorAll('.step-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.step) === step));
-    $('step1View').style.display = step === 1 ? 'grid' : 'none';
-    $('step2View').style.display = step === 2 ? 'flex' : 'none';
-    if (step === 2) {
-      setSubTab(activeSubTab);
-    }
-  }
-
+  /* ==================== STAGE SUBTAB NAVIGATION ==================== */
   function setSubTab(tab) {
     activeSubTab = tab;
     document.querySelectorAll('.subnav-tab').forEach(b => b.classList.toggle('active', b.dataset.subtab === tab));
     $('subPane3d').style.display = tab === '3d' ? 'block' : 'none';
+    if ($('subPaneCalc')) $('subPaneCalc').style.display = tab === 'calc' ? 'block' : 'none';
     $('subPaneAssembly').style.display = tab === 'assembly' ? 'block' : 'none';
     $('subPane2d').style.display = (tab === 'nesting' || tab === 'parts') ? 'flex' : 'none';
     $('subPaneBom').style.display = tab === 'bom' ? 'block' : 'none';
@@ -323,7 +330,7 @@
         view3d.setTheme(theme);
       }
       view3d.resize();
-      view3d.updateModel(currentModel, true);
+      if (currentModel) view3d.updateModel(currentModel, false);
     } else if (tab === 'nesting') {
       $('sheetTabsRow').style.display = 'flex';
       $('partTabsRow').style.display = 'none';
@@ -458,10 +465,7 @@
   }
 
   function bindAll() {
-    // Primary step switchers
-    document.querySelectorAll('.step-btn').forEach(b => b.addEventListener('click', () => setStep(Number(b.dataset.step))));
-    $('btnGoStep2').addEventListener('click', () => setStep(2));
-    $('btnBackStep1').addEventListener('click', () => setStep(1));
+    // Stage subtabs (3D, 2D Calc, Assembly, Parts, Nesting, BOM)
     document.querySelectorAll('.subnav-tab').forEach(b => b.addEventListener('click', () => setSubTab(b.dataset.subtab)));
 
     // Shape cards
@@ -640,7 +644,7 @@
     $('btnHeaderZip').addEventListener('click', downloadZip);
     $('btnStep2Zip').addEventListener('click', downloadZip);
     $('btnPrintPdf').addEventListener('click', () => {
-      setStep(2); setSubTab('assembly');
+      setSubTab('assembly');
       setTimeout(() => window.print(), 180);
     });
     $('btnDownloadActiveSheetDxf').addEventListener('click', () => {
@@ -689,7 +693,7 @@
         syncAdminInputs();
         updateAdminKpis();
         const card = $('adminProfitCard');
-        if (card) { setStep(1); setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
+        if (card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
         return;
       }
       $('adminPinError').style.display = 'none';
@@ -738,7 +742,7 @@
           updateAdminKpis();
           showToast('Admin način otključan — vanjski laser, profit kooperanta i vaš čisti profit su vidljivi!');
           const card = $('adminProfitCard');
-          if (card && activeStep === 1) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 90);
+          if (card) setTimeout(() => card.scrollIntoView({ behavior: 'smooth', block: 'start' }), 90);
         } else if (res.status === 429 || (data && data.locked)) {
           const mins = (data && data.retryAfterMinutes) || 15;
           errEl.textContent = `Previše pogrešnih pokušaja. Pristup zaključan na ${mins} min.`;
@@ -812,7 +816,8 @@
 
     document.querySelectorAll('.acc-head').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('collapsed')));
     window.addEventListener('resize', () => {
-      if (view2d && activeStep === 2 && (activeSubTab === 'nesting' || activeSubTab === 'parts')) view2d.render();
+      if (view3d && activeSubTab === '3d') view3d.resize();
+      if (view2d && (activeSubTab === 'nesting' || activeSubTab === 'parts')) view2d.render();
     });
   }
 
@@ -881,10 +886,12 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     view2d = new global.SMS.View2D($('canvas2d'), $('canvasTooltip'));
+    view3d = new global.SMS.View3D($('viewport3d'));
+    view3d.setTheme(theme);
     bindAll();
     syncInputsFromState();
     syncAdminInputs();
     recalculate(true);
-    setStep(1);
+    setSubTab('3d');
   });
 })(window);
