@@ -64,6 +64,7 @@
 
     // Sheet Metal & L-Profile Stringer (SolidWorks master)
     thickness: 4,                 // 4 | 5 | 6 mm
+    sheetMaterial: 'black_steel', // 'black_steel' (S235/S355, O2) | 'galvanized_sheet' (DX51D 4 mm only, N2)
     autoBendRadius: true,         // R_in = 1.0 * t -> R_out = 2.0 * t (8 mm outer for 4 mm sheet!)
     bendRadius: 4.0,              // Inner bend radius (mm)
     kFactor: 0.50,
@@ -108,16 +109,19 @@
   };
 
   const DEFAULT_ADMIN_PRICING = {
-    steelEurPerKg: 1.65,         // €/kg raw S235/S355 sheet steel (gross nested sheets)
-    laserEurPerM4mm: 1.45,       // €/m outsourced fiber-laser cut rate at 4 mm (scales for 5 / 6 mm)
-    pierceEur: 0.08,             // €/pierce outsourced laser pierce fee
-    engraveEurPerM: 0.45,        // €/m laser marking / bend-tick engraving
-    laserVendorSetupFee: 0,      // € flat subcontractor setup/program fee per order
-    laserVendorHourlyCost: 65,   // €/h estimated subcontractor operating cost (4–6 kW fiber laser + O2 + power + operator)
-    laserVendorVatPct: 25,       // % VAT charged by external laser shop (d.o.o.)
-    bendEurBase: 1.40,           // €/bend at 4 mm (scales +28% at 5–6 mm)
-    marginPct: 65,               // % markup on direct cost (1.32 × 1.25 = 1.65x -> keeps same final price while 0% VAT stays in profit!)
-    vatPct: 0,                   // % our VAT (0% = izvan sustava PDV-a)
+    steelEurPerKg: 1.65,         // €/kg crni čelični lim S235/S355 (bruto table)
+    galvSteelEurPerKg: 1.95,     // €/kg pocinčani lim DX51D (4 mm)
+    laserEurPerM4mm: 1.45,       // €/m 3 kW fiber-laser kisik O2 na 4 mm (skalira za 5 / 6 mm)
+    laserN2SurchargePct: 32,     // % doplata na €/m kad se 4 mm pocinčani lim reže dušikom (N2)
+    pierceEur: 0.08,             // €/proboj
+    engraveEurPerM: 0.45,        // €/m graviranje oznaka/savijanja
+    laserVendorSetupFee: 0,      // € fiksna priprema/program kooperanta
+    laserVendorHourlyCost: 55,   // €/h interni trošak 3 kW fiber lasera s kisikom O2 (stroj+struja+O2+operater)
+    laserVendorN2GasEurH: 22,    // €/h dodatni trošak visokotlačnog dušika N2 (14–16 bar)
+    laserVendorVatPct: 25,       // % PDV koji kooperant (d.o.o.) zaračunava na fakturi
+    bendEurBase: 1.40,           // €/savijanje na 4 mm (skalira +28% za 5–6 mm)
+    marginPct: 65,               // % marža na direktne troškove (1.65x -> ista prodajna razina uz 0% PDV!)
+    vatPct: 0,                   // % naš PDV (0% = izvan sustava PDV-a)
   };
 
   const SHEET_FORMATS = [
@@ -707,6 +711,11 @@
     cfg.topSlabThickness = clamp(Number(cfg.topSlabThickness) || 220, 100, 400);
     cfg.treadNosing = clamp(Number(cfg.treadNosing) || 0, 0, 40);
     cfg.thickness = clamp(Number(cfg.thickness) || 4, 4, 6);
+    cfg.sheetMaterial = (cfg.sheetMaterial === 'galvanized_sheet' && cfg.thickness === 4) ? 'galvanized_sheet' : 'black_steel';
+    const isGalvSheet = cfg.sheetMaterial === 'galvanized_sheet';
+    const sheetMaterialLabel = isGalvSheet ? 'Pocinčani lim DX51D (4 mm)' : 'Crni čelik S235/S355';
+    const assistGas = isGalvSheet ? 'N2' : 'O2';
+    const assistGasLabel = isGalvSheet ? 'Dušik (N₂ · 14–16 bar)' : 'Kisik (O₂)';
     cfg.kFactor = clamp(Number(cfg.kFactor) || 0.5, 0.25, 0.55);
     cfg.reliefRatio = clamp(Number(cfg.reliefRatio) || 0.5, 0.1, 1.5);
     cfg.bendRadius = cfg.autoBendRadius ? round(cfg.thickness * 1.0, 2) : clamp(Number(cfg.bendRadius) || 4, 1.5, 16);
@@ -955,6 +964,11 @@
       topSlabThickness: cfg.topSlabThickness,
       treadNosing: cfg.treadNosing,
       thickness: cfg.thickness,
+      sheetMaterial: cfg.sheetMaterial,
+      sheetMaterialLabel,
+      assistGas,
+      assistGasLabel,
+      laserPowerKw: 3,
       bendRadius: cfg.bendRadius,
       outerBendRadius: round(cfg.bendRadius + cfg.thickness, 2),
       kFactor: cfg.kFactor,
@@ -1055,14 +1069,18 @@
     const finishInfo = FINISH_CATALOG[cfg.finish] || FINISH_CATALOG.ral9005;
 
     const pr = Object.assign({}, DEFAULT_ADMIN_PRICING, cfg.adminPricing || {});
-    const steelEurPerKg = Math.max(0, Number(pr.steelEurPerKg));
+    const steelEurPerKg = Math.max(0, Number(isGalvSheet ? pr.galvSteelEurPerKg : pr.steelEurPerKg));
     const laserBase4 = Math.max(0, Number(pr.laserEurPerM4mm));
     const laserThicknessScale = cfg.thickness === 4 ? 1.0 : (cfg.thickness === 5 ? 1.207 : 1.483);
-    const laserEurPerM = round(laserBase4 * laserThicknessScale, 2);
+    const laserN2SurchargePct = clamp(Number(pr.laserN2SurchargePct ?? 32), 0, 150);
+    const laserGasMult = isGalvSheet ? (1 + laserN2SurchargePct / 100) : 1.0;
+    const laserEurPerM = round(laserBase4 * laserThicknessScale * laserGasMult, 2);
     const pierceEur = Math.max(0, Number(pr.pierceEur));
     const engraveEurPerM = Math.max(0, Number(pr.engraveEurPerM));
     const laserVendorSetupFee = Math.max(0, Number(pr.laserVendorSetupFee) || 0);
-    const laserVendorHourlyCost = Math.max(10, Number(pr.laserVendorHourlyCost) || 65);
+    const laserVendorHourlyCost = Math.max(10, Number(pr.laserVendorHourlyCost) || 55);
+    const laserVendorN2GasEurH = Math.max(0, Number(pr.laserVendorN2GasEurH ?? 22));
+    const laserVendorEffectiveHourlyCost = round(laserVendorHourlyCost + (isGalvSheet ? laserVendorN2GasEurH : 0), 2);
     const laserVendorVatPct = clamp(Number(pr.laserVendorVatPct ?? 25), 0, 50);
     const bendBase = Math.max(0, Number(pr.bendEurBase));
     const bendEur = round(cfg.thickness >= 5 ? bendBase * 1.285 : bendBase, 2);
@@ -1075,7 +1093,7 @@
 
     const materialCost = (grossWeightKg + landingPostWeightKg) * steelEurPerKg;
 
-    // Separate Outsourced Laser-Cutting Subcontract Cost (Vanjsko lasersko rezanje — kooperant)
+    // Separate Outsourced 3 kW Fiber-Laser Subcontract Cost (O2 mild steel / N2 4 mm galvanized)
     const laserSubcontractCutCost = round(totalCutLengthM * laserEurPerM, 2);
     const laserSubcontractPierceCost = round(totalPierces * pierceEur, 2);
     const laserSubcontractEngraveCost = round(totalEngraveLengthM * engraveEurPerM, 2);
@@ -1087,24 +1105,30 @@
     const laserSubcontractGross = round(laserSubcontractTotal * (1 + laserVendorVatPct / 100), 2);
     const laserCost = laserSubcontractTotal;
 
-    // Estimated Laser Subcontractor Real Operating Cost & Profit (4–6 kW Fiber Laser, O2 mild steel)
+    // Estimated Laser Subcontractor Real Operating Cost & Profit (3 kW Fiber Laser: O2 for black steel, N2 for 4 mm galvanized)
     const nestedSheetsCount = nesting ? Math.max(1, nesting.totalSheets || 1) : 1;
-    const cutSpeedMMin = Math.max(0.35, 2.2 * Math.pow(8 / Math.max(2, cfg.thickness), 0.88));
-    const pierceSecEach = 0.68 * Math.pow(Math.max(2, cfg.thickness) / 8, 1.10);
+    const cutSpeedMMin = isGalvSheet
+      ? 1.75                                                              // 3 kW N2 high-pressure on 4 mm galvanized
+      : (cfg.thickness === 4 ? 2.80 : (cfg.thickness === 5 ? 2.30 : 1.90)); // 3 kW O2 on 4 / 5 / 6 mm mild steel
+    const pierceSecEach = isGalvSheet
+      ? 0.55
+      : (cfg.thickness === 4 ? 0.40 : (cfg.thickness === 5 ? 0.50 : 0.65));
     const sheetsHandlingMin = 12 + nestedSheetsCount * 4;
     const laserRunMinutes = round(
       (totalCutLengthM / cutSpeedMMin) + ((totalPierces * pierceSecEach) / 60) + (totalEngraveLengthM / 12) + sheetsHandlingMin,
       1
     );
     const laserRunHours = round(laserRunMinutes / 60, 3);
-    const laserVendorInternalCost = round(laserRunHours * laserVendorHourlyCost, 2);
+    const laserVendorN2GasCost = isGalvSheet ? round(laserRunHours * laserVendorN2GasEurH, 2) : 0;
+    const laserVendorInternalCost = round(laserRunHours * laserVendorEffectiveHourlyCost, 2);
     const laserVendorProfit = round(laserSubcontractTotal - laserVendorInternalCost, 2);
     const laserVendorMarginPct = laserSubcontractTotal > 0 ? round((laserVendorProfit / laserSubcontractTotal) * 100, 1) : 0;
     const laserEffectiveHourlyRate = laserRunHours > 0 ? round(laserSubcontractTotal / laserRunHours, 2) : 0;
 
     const bendingCost = totalBends * bendEur;
     const surfaceAreaBothSidesM2 = totalAreaM2 * 2;
-    const finishCost = surfaceAreaBothSidesM2 * finishInfo.eurPerM2;
+    const finishEurPerM2 = (isGalvSheet && cfg.finish === 'galvanized') ? 0 : finishInfo.eurPerM2;
+    const finishCost = surfaceAreaBothSidesM2 * finishEurPerM2;
 
     const railingSides = cfg.railing === 'both' ? 2 : (cfg.railing === 'none' ? 0 : 1);
     const railingLengthM = ((totalSlopeLength + (landing ? landing.width : 0)) / 1000) * railingSides;
@@ -1129,13 +1153,18 @@
 
     const quote = {
       materialCost: round(materialCost, 2),
+      steelEurPerKg,
+      sheetMaterial: cfg.sheetMaterial,
+      sheetMaterialLabel,
+      assistGas, assistGasLabel, laserPowerKw: 3,
       laserCost: round(laserCost, 2),
-      laserEurPerM, pierceEur, engraveEurPerM,
+      laserEurPerM, pierceEur, engraveEurPerM, laserN2SurchargePct,
       totalEngraveLengthM: round(totalEngraveLengthM, 2),
       laserSubcontractCutCost, laserSubcontractPierceCost, laserSubcontractEngraveCost,
       laserSubcontractSetupCost, laserSubcontractTotal, laserSubcontractGross, laserVendorVatPct,
       cutSpeedMMin: round(cutSpeedMMin, 2),
-      laserRunMinutes, laserRunHours, laserVendorHourlyCost,
+      laserRunMinutes, laserRunHours,
+      laserVendorHourlyCost, laserVendorN2GasEurH, laserVendorEffectiveHourlyCost, laserVendorN2GasCost,
       laserVendorInternalCost, laserVendorProfit, laserVendorMarginPct, laserEffectiveHourlyRate,
       bendingCost: round(bendingCost, 2), weldAssemblyEur: round(weldAssemblyEur, 2),
       finishCost: round(finishCost, 2), railingCost: round(railingCost, 2),

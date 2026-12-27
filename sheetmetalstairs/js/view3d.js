@@ -477,13 +477,18 @@
       const m = model.metrics, cfg = model.cfg, fin = model.finishInfo;
       const isLight = this.theme === 'light';
 
+      const isGalvRaw = m.sheetMaterial === 'galvanized_sheet' && cfg.finish === 'raw';
+      const baseColor = isGalvRaw ? 0xc2ccd4 : fin.color;
+      const baseMetal = isGalvRaw ? 0.78 : fin.metalness;
+      const baseRough = isGalvRaw ? 0.28 : fin.roughness;
+
       const steelMat = new THREE.MeshStandardMaterial({
-        color: fin.color, metalness: fin.metalness, roughness: fin.roughness, wireframe: this.wireframe, side: THREE.DoubleSide,
+        color: baseColor, metalness: baseMetal, roughness: baseRough, wireframe: this.wireframe, side: THREE.DoubleSide,
       });
       const treadTopMat = cfg.treadSurface === 'checkered'
         ? new THREE.MeshStandardMaterial({
-            color: 0xffffff, map: this._makeCheckeredTexture(fin.color),
-            metalness: Math.min(0.85, fin.metalness + 0.1), roughness: Math.max(0.25, fin.roughness - 0.08),
+            color: 0xffffff, map: this._makeCheckeredTexture(baseColor),
+            metalness: Math.min(0.85, baseMetal + 0.1), roughness: Math.max(0.25, baseRough - 0.08),
             wireframe: this.wireframe, side: THREE.DoubleSide,
           })
         : steelMat;

@@ -7,7 +7,7 @@
 (function (global) {
   'use strict';
 
-  const ADMIN_PRICING_KEY = 'sms_dalmafence_pricing_v1';
+  const ADMIN_PRICING_KEY = 'sms_dalmafence_pricing_v2';
   function loadAdminPricing() {
     const def = Object.assign({}, global.SMS.Math.DEFAULT_ADMIN_PRICING);
     try {
@@ -184,6 +184,7 @@
       <div class="res-cell"><span>Nagib skala (α)</span><strong class="${statusCls(m.angleStatus)}">${m.angleDeg}°</strong></div>
       <div class="res-cell"><span>Blondel / Sigurnost (R+G)</span><strong class="${statusCls(m.blondelStatus)}">${m.blondel} / ${m.safety} mm</strong></div>
       <div class="res-cell"><span>Čista širina / L-obrazina</span><strong>${m.clearWidth} mm (${q.stringerSegmentsPerSide} seg.)</strong></div>
+      <div class="res-cell"><span>Lim &amp; 3 kW laser plin</span><strong>${m.sheetMaterialLabel} • ${m.assistGas === 'N2' ? 'Dušik N₂' : 'Kisik O₂'}</strong></div>
       <div class="res-cell"><span>Savijanje 90° (R_un=${m.bendRadius} / R_v=${m.outerBendRadius}, K=${m.kFactor})</span><strong>BA ${m.bendAllowance90} / BD ${m.bendDeduction90}</strong></div>
       <div class="res-cell"><span>Tab &amp; Slot laser utor</span><strong>${(m.tabLength + 2 * m.tabClearance).toFixed(1)}×${(m.thickness + 2 * m.tabClearance).toFixed(1)} (±${m.tabClearance})</strong></div>
       <div class="res-cell"><span>Laser Nesting tabli</span><strong class="badge-ok">${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
@@ -225,9 +226,10 @@
     `;
 
     const hasVat = (Number(q.vatPct) || 0) > 0;
+    const gasShort = q.assistGas === 'N2' ? '3 kW · Dušik N₂' : '3 kW · Kisik O₂';
     $('costBreakdownHost').innerHTML = `
-      <div class="cost-row"><span>Čelični lim S235/S355 (${q.grossWeightKg} kg bruto)</span><strong class="mono">${fmtEur(q.materialCost)}</strong></div>
-      <div class="cost-row"><span>Vanjsko lasersko rezanje (kooperant — ${q.totalCutLengthM} m, ${q.totalPierces} prob.)</span><strong class="mono">${fmtEur(q.laserSubcontractTotal)}</strong></div>
+      <div class="cost-row"><span>${q.sheetMaterialLabel} (${q.grossWeightKg} kg bruto)</span><strong class="mono">${fmtEur(q.materialCost)}</strong></div>
+      <div class="cost-row"><span>Vanjsko lasersko rezanje (kooperant, ${gasShort} — ${q.totalCutLengthM} m, ${q.totalPierces} prob.)</span><strong class="mono">${fmtEur(q.laserSubcontractTotal)}</strong></div>
       <div class="cost-row"><span>CNC abkant savijanje (${q.totalBends} savijanja)</span><strong class="mono">${fmtEur(q.bendingCost)}</strong></div>
       <div class="cost-row"><span>Sklapanje Tab &amp; Slot, zavarivanje i brušenje</span><strong class="mono">${fmtEur(q.weldAssemblyEur)}</strong></div>
       <div class="cost-row"><span>Završna obrada (${currentModel.finishInfo.labelHr})</span><strong class="mono">${fmtEur(q.finishCost)}</strong></div>
@@ -340,6 +342,7 @@
     $('luDimsBox').style.display = state.shape === 'straight' ? 'none' : 'flex';
 
     document.querySelectorAll('[data-thickness]').forEach(b => b.classList.toggle('active', Number(b.dataset.thickness) === state.thickness));
+    document.querySelectorAll('[data-sheetmat]').forEach(b => b.classList.toggle('active', b.dataset.sheetmat === state.sheetMaterial));
     document.querySelectorAll('[data-strh]').forEach(b => b.classList.toggle('active', Number(b.dataset.strh) === state.stringerHeight));
     document.querySelectorAll('[data-strf]').forEach(b => b.classList.toggle('active', Number(b.dataset.strf) === state.stringerFlange));
 
@@ -407,7 +410,7 @@
     const shapeHr = m.shape === 'straight' ? 'Ravne' : (m.shape === 'l_shaped' ? 'L-Oblik 90°' : 'U-Oblik 180°');
     $('quoteSummaryBox').innerHTML = `
       <div><strong>Oblik &amp; Dimenzije:</strong> ${shapeHr} • Y=${m.totalHeight} × ${m.shape === 'straight' ? `X=${m.totalRun}` : `A=${m.planLengthA}×B=${m.planDepthB}`} × W=${m.totalWidth} mm (${m.angleDeg}°)</div>
-      <div><strong>Lim &amp; Savijanje:</strong> t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, ${m.visibleTreads} gazišta (R=${m.riserHeight} mm)</div>
+      <div><strong>Lim &amp; Savijanje:</strong> ${m.sheetMaterialLabel} (3 kW ${m.assistGas}), t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, ${m.visibleTreads} gazišta</div>
       <div><strong>Nesting &amp; Masa:</strong> ${currentModel.nesting.formatSummary} (${currentModel.nesting.utilizationPct}%), ${q.netWeightKg} kg neto</div>
       <div class="quote-total-line"><strong>Ukupna cijena ponude:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(PDV nije obračunat — nismo u sustavu PDV-a)</small></div>
     `;
@@ -431,7 +434,7 @@
       fd.append('Broj_Ponude', quoteId); fd.append('Klijent', name); fd.append('Email_Klijenta', email);
       fd.append('Telefon', $('qPhone').value.trim() || '—'); fd.append('Napomena', $('qNotes').value.trim() || '—');
       fd.append('Oblik_i_Dimenzije', `${m.shape} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
-      fd.append('Lim_Savijanje', `t=${m.thickness}mm, R=${m.bendRadius}mm, K=${m.kFactor}, BA=${m.bendAllowance90}, BD=${m.bendDeduction90}`);
+      fd.append('Lim_Savijanje', `${m.sheetMaterialLabel} | 3 kW ${m.assistGas} | t=${m.thickness}mm, R=${m.bendRadius}mm, K=${m.kFactor}, BA=${m.bendAllowance90}, BD=${m.bendDeduction90}`);
       fd.append('Nesting_CypCut', `${n.formatSummary} (${n.utilizationPct}%) | Masa ${q.netWeightKg} kg neto`);
       fd.append('UKUPNA_CIJENA_PONUDE_EUR', `${q.priceGross} € (nije u sustavu PDV-a)`);
       fd.append('recipient', 'dalmafence@gmail.com');
@@ -474,9 +477,26 @@
       recalculate(true);
     }));
 
-    // Thickness, stringer height, flange pills
+    // Thickness, sheet material (4mm galvanized -> N2), stringer height, flange pills
     document.querySelectorAll('[data-thickness]').forEach(b => b.addEventListener('click', () => {
-      state.thickness = Number(b.dataset.thickness);
+      const nextT = Number(b.dataset.thickness);
+      state.thickness = nextT;
+      if (nextT !== 4 && state.sheetMaterial === 'galvanized_sheet') {
+        state.sheetMaterial = 'black_steel';
+        showToast('Pocinčani lim je dostupan za 4 mm — prebačeno na crni čelik S235 (3 kW kisik O₂).');
+      }
+      syncInputsFromState(); recalculate(false);
+    }));
+    document.querySelectorAll('[data-sheetmat]').forEach(b => b.addEventListener('click', () => {
+      const mat = b.dataset.sheetmat;
+      state.sheetMaterial = mat;
+      if (mat === 'galvanized_sheet') {
+        if (state.thickness !== 4) {
+          state.thickness = 4;
+          showToast('Pocinčani lim 4 mm — prebačeno na 4 mm i rezanje dušikom (3 kW N₂).');
+        }
+        if (state.finish === 'galvanized') state.finish = 'raw';
+      }
       syncInputsFromState(); recalculate(false);
     }));
     document.querySelectorAll('[data-strh]').forEach(b => b.addEventListener('click', () => {
@@ -759,11 +779,14 @@
       });
     };
     bindAdminNum('admSteelKg', 'steelEurPerKg');
+    bindAdminNum('admGalvSteelKg', 'galvSteelEurPerKg');
     bindAdminNum('admLaserM4', 'laserEurPerM4mm');
+    bindAdminNum('admLaserN2Pct', 'laserN2SurchargePct');
     bindAdminNum('admPierce', 'pierceEur');
     bindAdminNum('admEngraveM', 'engraveEurPerM');
     bindAdminNum('admLaserSetupFee', 'laserVendorSetupFee');
     bindAdminNum('admLaserHourlyCost', 'laserVendorHourlyCost');
+    bindAdminNum('admLaserN2GasH', 'laserVendorN2GasEurH');
     bindAdminNum('admLaserVendorVat', 'laserVendorVatPct');
     bindAdminNum('admBendEur', 'bendEurBase');
     bindAdminNum('admMarginPct', 'marginPct');
@@ -787,11 +810,14 @@
     const p = state.adminPricing;
     const setV = (id, v) => { if ($(id)) $(id).value = v; };
     setV('admSteelKg', p.steelEurPerKg);
+    setV('admGalvSteelKg', p.galvSteelEurPerKg);
     setV('admLaserM4', p.laserEurPerM4mm);
+    setV('admLaserN2Pct', p.laserN2SurchargePct);
     setV('admPierce', p.pierceEur);
     setV('admEngraveM', p.engraveEurPerM);
     setV('admLaserSetupFee', p.laserVendorSetupFee);
     setV('admLaserHourlyCost', p.laserVendorHourlyCost);
+    setV('admLaserN2GasH', p.laserVendorN2GasEurH);
     setV('admLaserVendorVat', p.laserVendorVatPct);
     setV('admBendEur', p.bendEurBase);
     setV('admMarginPct', p.marginPct);
@@ -804,13 +830,17 @@
     const m = currentModel.metrics;
     const hasVat = (Number(q.vatPct) || 0) > 0;
     const setupPart = q.laserSubcontractSetupCost > 0 ? ` + Setup ${q.laserSubcontractSetupCost.toFixed(0)}€` : '';
+    const isN2 = q.assistGas === 'N2';
+    const gasTag = isN2 ? '3 kW · DUŠIK (N₂)' : '3 kW · KISIK (O₂)';
 
-    const costDetail = `Materijal ${q.materialCost.toFixed(0)}€ + Vanjski laser ${q.laserSubcontractTotal.toFixed(0)}€ + Savijanje/var/obrada ${q.fabAndFinishCost.toFixed(0)}€`;
+    const costDetail = `Materijal (${q.sheetMaterialLabel}) ${q.materialCost.toFixed(0)}€ + Vanjski laser ${q.laserSubcontractTotal.toFixed(0)}€ + Savijanje/var/obrada ${q.fabAndFinishCost.toFixed(0)}€`;
     const laserCostTxt = `${fmtEur(q.laserSubcontractTotal)} (bez PDV)`;
-    const laserDetail = `Rez ${q.laserSubcontractCutCost.toFixed(0)}€ (${q.totalCutLengthM} m × ${q.laserEurPerM.toFixed(2)}€/m) + Prob. ${q.laserSubcontractPierceCost.toFixed(0)}€ (${q.totalPierces}) + Grav. ${q.laserSubcontractEngraveCost.toFixed(0)}€${setupPart} • S ${q.laserVendorVatPct}% PDV kooperanta: ${fmtEur(q.laserSubcontractGross)}`;
-    const laserRuntime = `Vrijeme lasera ~${Math.round(q.laserRunMinutes)} min (${q.laserRunHours.toFixed(2)} h @ ${q.cutSpeedMMin} m/min, t=${m.thickness}mm) • Efektivna naplata ~${Math.round(q.laserEffectiveHourlyRate)} €/h`;
+    const laserDetail = `${gasTag} • Rez ${q.laserSubcontractCutCost.toFixed(0)}€ (${q.totalCutLengthM} m × ${q.laserEurPerM.toFixed(2)}€/m) + Prob. ${q.laserSubcontractPierceCost.toFixed(0)}€ (${q.totalPierces}) + Grav. ${q.laserSubcontractEngraveCost.toFixed(0)}€${setupPart} • S ${q.laserVendorVatPct}% PDV: ${fmtEur(q.laserSubcontractGross)}`;
+    const laserRuntime = `Vrijeme 3 kW lasera ~${Math.round(q.laserRunMinutes)} min (${q.laserRunHours.toFixed(2)} h @ ${q.cutSpeedMMin} m/min, t=${m.thickness}mm) • Efektivno ~${Math.round(q.laserEffectiveHourlyRate)} €/h`;
     const vendorProfitTxt = `~${fmtEur(q.laserVendorProfit)} (${q.laserVendorMarginPct.toFixed(0)}% marže)`;
-    const vendorDetail = `Njegov interni trošak ~${fmtEur(q.laserVendorInternalCost)} (${q.laserRunHours.toFixed(2)} h × ${q.laserVendorHourlyCost} €/h: stroj, O₂ plin, struja, operater)`;
+    const vendorDetail = isN2
+      ? `Njegov interni trošak ~${fmtEur(q.laserVendorInternalCost)} (${q.laserRunHours.toFixed(2)} h × ${q.laserVendorEffectiveHourlyCost} €/h: 3kW stroj ${q.laserVendorHourlyCost}€/h + dušik N₂ ${q.laserVendorN2GasEurH}€/h ≈ ${fmtEur(q.laserVendorN2GasCost)} samo plin)`
+      : `Njegov interni trošak ~${fmtEur(q.laserVendorInternalCost)} (${q.laserRunHours.toFixed(2)} h × ${q.laserVendorHourlyCost} €/h: 3kW stroj, O₂ plin, struja, operater)`;
     const profitDetail = `Marža ${q.marginPct}% na trošak (${q.profitMarginOnRevenuePct}% udio) • Ako kooperantu plaćaš ${q.laserVendorVatPct}% PDV: čisti profit ${fmtEur(q.profitAfterVendorVat)}`;
     const offerNote = hasVat
       ? `S PDV-om (${q.vatPct}%): ${fmtEur(q.priceGross)}`

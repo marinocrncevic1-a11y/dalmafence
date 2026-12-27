@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227l" />
+  <link rel="stylesheet" href="styles.css?v=20261227m" />
 </head>
 <body>
 
@@ -84,11 +84,19 @@
         </div>
         <div class="card-body">
           <div class="field">
-            <label>Debljina čeličnog lima (t) <span class="help-dot" title="Savijeni čelični lim S235/S355 — birajte 4, 5 ili 6 mm; radijus savijanja automatski prati 1.5×t">?</span></label>
+            <label>Debljina čeličnog lima (t) <span class="help-dot" title="Savijeni čelični lim — 4, 5 ili 6 mm; vanjski radijus savijanja automatski 2×t (8 mm za 4 mm). Za 4 mm možete izabrati i pocinčani lim (rezanje dušikom N₂).">?</span></label>
             <div class="pill-row cols-3">
               <button type="button" class="pill-btn active" data-thickness="4">4 mm</button>
               <button type="button" class="pill-btn" data-thickness="5">5 mm</button>
               <button type="button" class="pill-btn" data-thickness="6">6 mm</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Vrsta lima &amp; rezni plin (3 kW laser) <span class="help-dot" title="Crni čelik S235/S355 reže se kisikom (O₂) u 4/5/6 mm. Pocinčani lim DX51D dostupan je za 4 mm i reže se visokotlačnim dušikom (N₂) bez oksidacije cinka.">?</span></label>
+            <div class="pill-row cols-2">
+              <button type="button" class="pill-btn active" data-sheetmat="black_steel">Crni S235 (O₂)</button>
+              <button type="button" class="pill-btn" data-sheetmat="galvanized_sheet">Pocinčani 4 mm (N₂)</button>
             </div>
           </div>
 
@@ -416,12 +424,20 @@
 
           <div class="admin-form-grid">
             <label class="admin-field">
-              <span>Čelik (€/kg)</span>
+              <span>Crni čelik (€/kg)</span>
               <input type="number" id="admSteelKg" step="0.05" min="0" />
             </label>
             <label class="admin-field">
-              <span>Laser 4mm (€/m)</span>
-              <input type="number" id="admLaserM4" step="0.05" min="0" title="Za 5mm ×1.21, za 6mm ×1.48" />
+              <span>Pocinčani 4mm (€/kg)</span>
+              <input type="number" id="admGalvSteelKg" step="0.05" min="0" />
+            </label>
+            <label class="admin-field">
+              <span>Laser 3kW O₂ 4mm (€/m)</span>
+              <input type="number" id="admLaserM4" step="0.05" min="0" title="3 kW kisik O₂ baza za 4 mm (5 mm ×1.21, 6 mm ×1.48)" />
+            </label>
+            <label class="admin-field">
+              <span>Doplata N₂ rez (%)</span>
+              <input type="number" id="admLaserN2Pct" step="2" min="0" max="150" title="Doplata na €/m kad se 4 mm pocinčani lim reže dušikom N₂" />
             </label>
             <label class="admin-field">
               <span>Probijanje (€/kom)</span>
@@ -436,8 +452,12 @@
               <input type="number" id="admLaserSetupFee" step="5" min="0" title="Fiksna naknada kooperanta za pripremu/program lasera" />
             </label>
             <label class="admin-field">
-              <span>Trošak sata lasera (€/h)</span>
-              <input type="number" id="admLaserHourlyCost" step="5" min="10" max="300" title="Interni trošak sata rada 4–6 kW lasera (stroj, O2 plin, struja, operater)" />
+              <span>Sat 3kW + O₂ (€/h)</span>
+              <input type="number" id="admLaserHourlyCost" step="5" min="10" max="300" title="Interni trošak sata rada 3 kW fiber lasera s kisikom O₂ (stroj, struja, O₂, operater)" />
+            </label>
+            <label class="admin-field">
+              <span>Plin dušik N₂ (+€/h)</span>
+              <input type="number" id="admLaserN2GasH" step="2" min="0" max="150" title="Dodatni satni trošak visokotlačnog dušika N₂ (14–16 bar) kod rezanja 4 mm pocinčanog lima" />
             </label>
             <label class="admin-field">
               <span>PDV kooperanta (%)</span>
@@ -672,12 +692,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227l"></script>
-  <script src="js/stairsMath.js?v=20261227l"></script>
-  <script src="js/svgDrawings.js?v=20261227l"></script>
-  <script src="js/dxf.js?v=20261227l"></script>
-  <script src="js/view3d.js?v=20261227l"></script>
-  <script src="js/view2d.js?v=20261227l"></script>
-  <script src="js/app.js?v=20261227l"></script>
+  <script src="js/nesting.js?v=20261227m"></script>
+  <script src="js/stairsMath.js?v=20261227m"></script>
+  <script src="js/svgDrawings.js?v=20261227m"></script>
+  <script src="js/dxf.js?v=20261227m"></script>
+  <script src="js/view3d.js?v=20261227m"></script>
+  <script src="js/view2d.js?v=20261227m"></script>
+  <script src="js/app.js?v=20261227m"></script>
 </body>
 </html>
