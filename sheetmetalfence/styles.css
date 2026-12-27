@@ -823,9 +823,12 @@ select:focus, .text-input:focus {
 .price-sub {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
   color: var(--text-soft);
   font-family: var(--font-mono);
+  white-space: nowrap;
 }
 
 .footer-btns {
@@ -1287,6 +1290,74 @@ table.bom-table td.mono {
 
 .toast.show { opacity: 1; transform: translateY(0); }
 .toast.error { border-color: var(--bad); color: #ffd6d6; }
+
+/* ==================== ADMIN PROFIT & OUTSOURCE LASER STYLES ==================== */
+.admin-only { display: none !important; }
+body.admin-unlocked .admin-only { display: block !important; }
+body.admin-unlocked .admin-only-flex { display: flex !important; }
+
+.icon-btn.admin-active {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: rgba(85, 196, 140, 0.14);
+}
+
+.card-admin {
+  border-color: rgba(212, 175, 55, 0.45);
+  background: linear-gradient(180deg, rgba(212, 175, 55, 0.08), var(--bg-card));
+}
+
+.admin-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.admin-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.admin-kpi {
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-kpi.kpi-profit {
+  border-color: rgba(85, 196, 140, 0.48);
+  background: rgba(85, 196, 140, 0.09);
+}
+
+.admin-kpi.kpi-laser {
+  border-color: rgba(224, 173, 83, 0.48);
+  background: rgba(224, 173, 83, 0.09);
+}
+
+.admin-kpi span { font-size: 10px; color: var(--text-soft); }
+.admin-kpi strong { font-size: 14px; font-family: var(--font-mono); color: var(--text); }
+.admin-kpi.kpi-profit strong { color: var(--ok); }
+.admin-kpi.kpi-laser strong { color: var(--warn); }
+.admin-kpi small { font-size: 10px; color: var(--text-muted); font-family: var(--font-mono); }
+
+.pin-error {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--bad);
+  background: rgba(224, 108, 108, 0.12);
+  border: 1px solid rgba(224, 108, 108, 0.35);
+  border-radius: 7px;
+  padding: 6px 9px;
+}
 
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 960px) {

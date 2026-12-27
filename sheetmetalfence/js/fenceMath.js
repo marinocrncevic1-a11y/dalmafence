@@ -90,6 +90,19 @@
     partSpacing: 8,           // mm laser kerf/nest spacing
     sheetMargin: 10,          // mm sheet edge margin
     dxfLayerMode: 'cypcut2',  // 'cypcut2' | 'cad3'
+    // Internal Admin Cost & Outsource Laser Economics (saved in localStorage)
+    costCfg: {
+      steelPerKg: 1.65,             // €/kg sheet steel
+      tubePerKg: 1.95,              // €/kg square tube steel
+      bendPerOp: 1.85,              // €/bend on press brake
+      weldPerPost: 11.0,            // €/post welding + drilling
+      setupBase: 45,                // € base CAD & packing prep
+      laserOutsourcePerM2mm: 1.15,  // €/m outsource fiber-laser service @ 2mm steel
+      laserOutsourcePierce: 0.05,   // €/pierce outsource laser service
+      laserOutsourceSetup: 25,      // € outsource laser job setup fee
+      laserOutsourcePerSheet: 5,    // € handling per sheet at laser vendor
+      laserVendorProfitPct: 48,     // % estimated profit share of laser subcontractor
+    },
     // Multi-segment polyline definition (Line 1 is always base horizontal line)
     segments: [
       {
@@ -845,21 +858,46 @@
     const totalSurfaceM2 = round(totalPanelsSurfaceM2 + postSurfaceM2, 2);
 
     const finishObj = FINISH_CATALOG[cfg.finish] || FINISH_CATALOG.ral7016;
-    const sheetSteelCost = (nesting ? nesting.grossWeightKg : totalPanelsWeightKg * 1.2) * 1.65;
-    const postTubeCost = totalTubeWeightKg * 1.08 * 1.95 + basePlatePart.totalWeightKg * 1.15 * 1.65;
-    const laserRatePerM = 0.85 * Math.pow(thickness / 2.0, 0.75);
-    const laserCost = totalCutLengthM * laserRatePerM + totalPierces * 0.04;
-    const bendCost = totalBends * 1.85;
-    const weldPostCost = totalPostCount * 11.0;
-    const hardwareCost = totalPostCount * 1.2 + (navojne13Qty + navojne10Qty) * 1.1 + (sidreniPodQty + zidnaSidraQty) * 1.4 + (maticeQty + sajbeQty + kapiceQty) * 0.25 + distanceQty * 1.6;
-    const finishCost = totalSurfaceM2 * finishObj.eurPerM2;
-    const setupCost = 45 + Math.max(0, segResults.length - 1) * 10;
+    const cc = Object.assign({}, DEFAULT_CONFIG.costCfg, cfg.costCfg || {});
+    const thickFactor = Math.pow(thickness / 2.0, 0.75);
 
-    const productionCost = sheetSteelCost + postTubeCost + laserCost + bendCost + weldPostCost + hardwareCost + finishCost + setupCost;
-    // Nije u sustavu PDV-a: zadržana ista ukupna cijena (ranijih 25% PDV-a prelazi direktno u profit)
-    const baseMarginPrice = Math.round(productionCost * 1.42);
+    // 1. Non-laser production costs (material, bending, post welding, hardware, coating, prep)
+    const sheetSteelCost = round((nesting ? nesting.grossWeightKg : totalPanelsWeightKg * 1.2) * (Number(cc.steelPerKg) || 1.65), 2);
+    const postTubeCost = round(totalTubeWeightKg * 1.08 * (Number(cc.tubePerKg) || 1.95) + basePlatePart.totalWeightKg * 1.15 * (Number(cc.steelPerKg) || 1.65), 2);
+    const bendCost = round(totalBends * (Number(cc.bendPerOp) || 1.85), 2);
+    const weldPostCost = round(totalPostCount * (Number(cc.weldPerPost) || 11.0), 2);
+    const hardwareCost = round(totalPostCount * 1.2 + (navojne13Qty + navojne10Qty) * 1.1 + (sidreniPodQty + zidnaSidraQty) * 1.4 + (maticeQty + sajbeQty + kapiceQty) * 0.25 + distanceQty * 1.6, 2);
+    const finishCost = round(totalSurfaceM2 * finishObj.eurPerM2, 2);
+    const setupCost = round((Number(cc.setupBase) || 45) + Math.max(0, segResults.length - 1) * 10, 2);
+    const nonLaserCost = round(sheetSteelCost + postTubeCost + bendCost + weldPostCost + hardwareCost + finishCost + setupCost, 2);
+
+    // 2. Client offer price baseline (preserved identically to the Euro — Nije u sustavu PDV-a, 25% kept in profit)
+    const legacyLaserBase = totalCutLengthM * (0.85 * thickFactor) + totalPierces * 0.04;
+    const legacyBaseCost = sheetSteelCost + postTubeCost + legacyLaserBase + bendCost + weldPostCost + hardwareCost + finishCost + setupCost;
+    const baseMarginPrice = Math.round(legacyBaseCost * 1.42);
     const priceTotal = baseMarginPrice + Math.round(baseMarginPrice * 0.25);
-    const profitEur = Math.round(priceTotal - productionCost);
+
+    // 3. Separate Outsource Laser Cutting Cost (paying an external laser shop) & Vendor Profit Estimate
+    const effOutsourceRateM = round((Number(cc.laserOutsourcePerM2mm) || 1.15) * thickFactor, 2);
+    const sheetsUsedCount = nesting ? (nesting.totalSheets || 1) : 1;
+    const laserOutsourceCutCost = round(totalCutLengthM * effOutsourceRateM, 2);
+    const laserOutsourcePierceCost = round(totalPierces * (Number(cc.laserOutsourcePierce) || 0.05), 2);
+    const laserOutsourceSetupCost = round((Number(cc.laserOutsourceSetup) || 25) + sheetsUsedCount * (Number(cc.laserOutsourcePerSheet) || 5), 2);
+    const laserOutsourceTotal = round(laserOutsourceCutCost + laserOutsourcePierceCost + laserOutsourceSetupCost, 2);
+
+    // Estimated laser subcontractor real operating cost (gas N2/O2, power, wear, operator) vs subcontractor profit
+    const vendorProfitPct = clamp(Number(cc.laserVendorProfitPct != null ? cc.laserVendorProfitPct : 48), 10, 80);
+    const laserVendorProfit = round(laserOutsourceTotal * (vendorProfitPct / 100), 2);
+    const laserVendorRealCost = round(laserOutsourceTotal - laserVendorProfit, 2);
+    // Estimated fiber-laser machine time in minutes (~4.5 m/min effective incl. intricate pattern accel + 0.35s/pierce + 3 min/sheet)
+    const laserEstMinutes = Math.max(5, Math.round((totalCutLengthM / (4.5 / thickFactor)) + (totalPierces * 0.35 / 60) + sheetsUsedCount * 3));
+
+    // 4. Your Total Cost & Pure Profit (with outsourced laser vs if you owned the laser)
+    const totalCostWithOutsourceLaser = round(nonLaserCost + laserOutsourceTotal, 2);
+    const profitEur = round(priceTotal - totalCostWithOutsourceLaser, 2);
+    const profitMarginOnRevenuePct = priceTotal > 0 ? round((profitEur / priceTotal) * 100, 1) : 0;
+    const profitWithOwnLaserEur = round(priceTotal - (nonLaserCost + laserVendorRealCost), 2);
+
     const vatAmount = 0;
     const priceNet = priceTotal;
     const priceGross = priceTotal;
@@ -913,8 +951,31 @@
         totalBends,
         totalSurfaceM2,
         finishLabel: finishObj.labelHr,
-        productionCost: Math.round(productionCost),
+        // Detailed cost breakdown
+        sheetSteelCost,
+        postTubeCost,
+        bendCost,
+        weldPostCost,
+        hardwareCost,
+        finishCost,
+        setupCost,
+        nonLaserCost,
+        // Outsource laser service breakdown
+        effOutsourceRateM,
+        laserOutsourceCutCost,
+        laserOutsourcePierceCost,
+        laserOutsourceSetupCost,
+        laserOutsourceTotal,
+        laserVendorProfitPct: vendorProfitPct,
+        laserVendorRealCost,
+        laserVendorProfit,
+        laserEstMinutes,
+        // Totals & profit
+        productionCost: Math.round(totalCostWithOutsourceLaser),
+        totalCostWithOutsourceLaser,
         profitEur,
+        profitMarginOnRevenuePct,
+        profitWithOwnLaserEur,
         priceTotal,
         priceNet,
         vatAmount,

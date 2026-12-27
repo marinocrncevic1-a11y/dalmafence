@@ -17,6 +17,7 @@
           <span class="brand-sub">Sheet Metal Fence 3D</span>
         </a>
         <div class="header-actions">
+          <button type="button" id="btnAdmin" class="icon-btn" title="Admin: Trošak, Profit & Vanjski Laser (PIN)">🔒</button>
           <a href="../" class="icon-btn" title="Povratak na Dalmafence naslovnicu">← Početna</a>
           <button type="button" id="btnTheme" class="icon-btn" title="Promijeni svijetlu / tamnu temu">☀</button>
         </div>
@@ -323,6 +324,69 @@
           </div>
         </section>
 
+        <!-- 8. ADMIN: TROŠAK, VANJSKI LASER & PROFIT (VIDLJIVO NAKON PIN PRIJAVE) -->
+        <section class="acc-card card-admin admin-only" id="adminProfitCard">
+          <div class="acc-head">
+            <span class="acc-title">8. Trošak, Vanjski Laser &amp; Profit <span class="admin-pill">ADMIN</span></span>
+            <span class="acc-chev">▼</span>
+          </div>
+          <div class="acc-body">
+            <div class="admin-kpi-grid">
+              <div class="admin-kpi">
+                <span>Tvoj trošak (bez lasera)</span>
+                <strong id="admNonLaserCost">—</strong>
+                <small>Materijal, savijanje, bojanje</small>
+              </div>
+              <div class="admin-kpi kpi-laser">
+                <span>Vanjski laser (plaćaš)</span>
+                <strong id="admLaserOutsource">—</strong>
+                <small id="admLaserVendorInfo">—</small>
+              </div>
+              <div class="admin-kpi">
+                <span>Ukupni trošak (s laserom)</span>
+                <strong id="admTotalCost">—</strong>
+                <small id="admLaserTimeInfo">—</small>
+              </div>
+              <div class="admin-kpi kpi-profit">
+                <span>TVOJ ČISTI PROFIT</span>
+                <strong id="admYourProfit">—</strong>
+                <small id="admProfitMarginInfo">—</small>
+              </div>
+            </div>
+
+            <div class="info-tag" id="admOwnLaserBonus">S vlastitim laserom: +— € više profita</div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="admLaserPerM">Vanjski laser 2mm (€/m)</label>
+                <div class="num-unit"><input id="admLaserPerM" type="number" step="0.05" min="0.2" max="10" value="1.15" /><span>€</span></div>
+              </div>
+              <div class="field">
+                <label for="admLaserPierce">Probijanje (€/kom)</label>
+                <div class="num-unit"><input id="admLaserPierce" type="number" step="0.01" min="0" max="1" value="0.05" /><span>€</span></div>
+              </div>
+              <div class="field">
+                <label for="admLaserSetup">Priprema lasera (€)</label>
+                <div class="num-unit"><input id="admLaserSetup" type="number" step="5" min="0" max="200" value="25" /><span>€</span></div>
+              </div>
+              <div class="field">
+                <label for="admVendorProfitPct">Profit kooperanta (%)</label>
+                <div class="num-unit"><input id="admVendorProfitPct" type="number" step="2" min="10" max="80" value="48" /><span>%</span></div>
+              </div>
+              <div class="field">
+                <label for="admSteelKg">Čelik lim (€/kg)</label>
+                <div class="num-unit"><input id="admSteelKg" type="number" step="0.05" min="0.5" max="10" value="1.65" /><span>€</span></div>
+              </div>
+              <div class="field">
+                <label for="admBendOp">Savijanje (€/sav.)</label>
+                <div class="num-unit"><input id="admBendOp" type="number" step="0.1" min="0" max="20" value="1.85" /><span>€</span></div>
+              </div>
+            </div>
+
+            <button type="button" id="btnLockAdmin" class="subtle-btn" style="width:100%;">🔒 Zaključaj Admin prikaz</button>
+          </div>
+        </section>
+
       </div>
 
       <!-- STICKY PRICE & EXPORT FOOTER -->
@@ -332,7 +396,7 @@
           <span id="priceGrossVal" class="price-gross">— €</span>
         </div>
         <div class="price-sub">
-          <span><strong id="pricePerMVal">— €/m'</strong> • Nije u sustavu PDV-a</span>
+          <span><strong id="pricePerMVal">— €/m'</strong> · Bez PDV-a</span>
           <span id="priceMetaVal">— kg</span>
         </div>
         <div class="footer-btns">
@@ -451,6 +515,23 @@
             <tbody id="sheetBomBody"></tbody>
           </table>
         </div>
+
+        <!-- ADMIN-ONLY INTERNAL COST, OUTSOURCE LASER & PROFIT TABLE -->
+        <div class="admin-only" id="adminBomFinanceSection">
+          <div class="bom-section-title">3. Interni obračun troška, vanjskog lasera i profita <span class="admin-pill">ADMIN</span></div>
+          <div class="bom-table-wrap">
+            <table class="bom-table">
+              <thead>
+                <tr>
+                  <th>Stavka troška / prihoda</th>
+                  <th>Obračun / Napomena</th>
+                  <th class="num">Iznos (€)</th>
+                </tr>
+              </thead>
+              <tbody id="adminFinanceBody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </main>
   </div>
@@ -470,6 +551,24 @@
         <textarea id="qNotes" class="text-input" rows="3" placeholder="Napomena (npr. lokacija montaže, kapija u prolazu, željeni rok...)"></textarea>
         <button type="submit" id="btnSendQuoteSubmit" class="btn-primary">Pošalji upit + DXF Nesting paket</button>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN PIN MODAL ==================== -->
+  <div id="adminModal" class="modal-backdrop">
+    <div class="modal-card" style="max-width:400px;">
+      <div class="modal-head">
+        <h3>🔒 Admin Prijava (Trošak, Laser &amp; Profit)</h3>
+        <button type="button" id="btnCloseAdmin" class="icon-btn">✕</button>
+      </div>
+      <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+        Unesite Dalmafence Admin PIN za prikaz internog troška, vanjske usluge lasera, procjene profita kooperanta i vašeg čistog profita.
+      </div>
+      <div class="modal-form">
+        <input id="inpAdminPin" class="text-input" type="password" placeholder="Admin PIN" autocomplete="off" />
+        <button type="button" id="btnUnlockAdmin" class="btn-primary">Otključaj Admin obračun</button>
+        <div id="adminPinError" class="pin-error" style="display:none;"></div>
+      </div>
     </div>
   </div>
 

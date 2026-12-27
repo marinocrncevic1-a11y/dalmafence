@@ -7,7 +7,16 @@
 (function (global) {
   'use strict';
 
+  const ADMIN_COST_STORAGE_KEY = 'smf_dalmafence_cost_cfg_v1';
   const state = JSON.parse(JSON.stringify(global.SMF.Math.DEFAULT_CONFIG));
+  try {
+    const savedCost = JSON.parse(localStorage.getItem(ADMIN_COST_STORAGE_KEY) || 'null');
+    if (savedCost && typeof savedCost === 'object') {
+      state.costCfg = Object.assign({}, state.costCfg, savedCost);
+    }
+  } catch (e) {}
+
+  let adminUnlocked = false;
   let addForm = { side: 'right', turnDir: 'up', angleDeg: 90, length: 2500, gapMm: 0, slopeDeg: 0 };
   let currentModel = null;
   let view3d = null;
@@ -429,6 +438,18 @@
     $('priceGrossVal').textContent = fmtEur(q.priceTotal);
     $('pricePerMVal').textContent = `${q.pricePerMeter} €/m'`;
     $('priceMetaVal').textContent = `${q.netWeightKg} kg • ${n ? n.totalSheets : '-'} lim(a) • t=${m.thickness} mm`;
+
+    // Admin Profit & Outsource Laser Readouts
+    if ($('admNonLaserCost')) {
+      $('admNonLaserCost').textContent = `${q.nonLaserCost.toFixed(0)} €`;
+      $('admLaserOutsource').textContent = `${q.laserOutsourceTotal.toFixed(0)} €`;
+      $('admLaserVendorInfo').textContent = `Kooperant profit: ~${q.laserVendorProfit.toFixed(0)} € (${q.laserVendorProfitPct}%) | trošak ~${q.laserVendorRealCost.toFixed(0)} €`;
+      $('admTotalCost').textContent = `${q.totalCostWithOutsourceLaser.toFixed(0)} €`;
+      $('admLaserTimeInfo').textContent = `~${q.laserEstMinutes} min stroja @ ${q.effOutsourceRateM} €/m`;
+      $('admYourProfit').textContent = `${q.profitEur.toFixed(0)} €`;
+      $('admProfitMarginInfo').textContent = `${q.profitMarginOnRevenuePct}% marža na ponudu (${q.priceTotal} €)`;
+      $('admOwnLaserBonus').textContent = `S vlastitim laserom tvoj profit: ${q.profitWithOwnLaserEur.toFixed(0)} € (+${q.laserVendorProfit.toFixed(0)} € uštede)`;
+    }
   }
 
   function renderSheetTabs() {
@@ -518,6 +539,28 @@
         shBody.appendChild(tr);
       });
     }
+
+    // Admin internal finance breakdown table
+    const finBody = $('adminFinanceBody');
+    if (finBody) {
+      finBody.innerHTML = `
+        <tr><td>Čelični limovi (bruto nesting)</td><td class="mono">${q.grossWeightKg} kg ukupno • ${n ? n.formatSummary : '-'}</td><td class="num mono">${q.sheetSteelCost.toFixed(2)} €</td></tr>
+        <tr><td>Stupovi 40×40×2 + stope 100×100×5</td><td class="mono">${m.postCount} kom (${q.totalTubeLenM} m cijevi)</td><td class="num mono">${q.postTubeCost.toFixed(2)} €</td></tr>
+        <tr><td>Savijanje na abkant preši</td><td class="mono">${q.totalBends} savijanja × ${state.costCfg.bendPerOp} €</td><td class="num mono">${q.bendCost.toFixed(2)} €</td></tr>
+        <tr><td>Varenje stopa, čepova i bušenje stupova</td><td class="mono">${m.postCount} stupova × ${state.costCfg.weldPerPost} €</td><td class="num mono">${q.weldPostCost.toFixed(2)} €</td></tr>
+        <tr><td>Spojni pribor i okov (M8, ankeri, čepovi, kapice)</td><td class="mono">Kompletan BOM pribor</td><td class="num mono">${q.hardwareCost.toFixed(2)} €</td></tr>
+        <tr><td>Površinska zaštita (${q.finishLabel})</td><td class="mono">${q.totalSurfaceM2} m² obostrano</td><td class="num mono">${q.finishCost.toFixed(2)} €</td></tr>
+        <tr><td>CAD priprema, manipulacija i pakiranje</td><td class="mono">${m.segmentCount} linija</td><td class="num mono">${q.setupCost.toFixed(2)} €</td></tr>
+        <tr style="background:rgba(255,255,255,0.03);"><td><strong>Međuzbroj — TVOJ TROŠAK BEZ LASERA</strong></td><td class="mono">Materijal + savijanje + obrada + okov</td><td class="num mono"><strong>${q.nonLaserCost.toFixed(2)} €</strong></td></tr>
+        <tr style="background:rgba(224,173,83,0.10);"><td><strong style="color:var(--warn);">POSEBAN TROŠAK: Vanjsko lasersko rezanje (plaćaš kooperantu)</strong></td><td class="mono">${q.totalCutLengthM} m × ${q.effOutsourceRateM} €/m (${q.laserOutsourceCutCost.toFixed(0)}€) + ${q.totalPierces} prob. (${q.laserOutsourcePierceCost.toFixed(0)}€) + priprema (${q.laserOutsourceSetupCost.toFixed(0)}€) • ~${q.laserEstMinutes} min</td><td class="num mono"><strong style="color:var(--warn);">${q.laserOutsourceTotal.toFixed(2)} €</strong></td></tr>
+        <tr><td style="padding-left:24px;color:var(--text-muted);">↳ Procjena realnog troška kooperanta (plin, struja, stroj, operater)</td><td class="mono">${100 - q.laserVendorProfitPct}% cijene usluge lasera</td><td class="num mono">${q.laserVendorRealCost.toFixed(2)} €</td></tr>
+        <tr><td style="padding-left:24px;color:var(--warn);">↳ Procjena PROFITA kooperanta na ovom laseru</td><td class="mono">${q.laserVendorProfitPct}% cijene usluge lasera</td><td class="num mono" style="color:var(--warn);"><strong>${q.laserVendorProfit.toFixed(2)} €</strong></td></tr>
+        <tr style="background:rgba(255,255,255,0.04);"><td><strong>UKUPNI TVOJ TROŠAK (s plaćenim vanjskim laserom)</strong></td><td class="mono">Tvoj trošak bez lasera + vanjski laser</td><td class="num mono"><strong>${q.totalCostWithOutsourceLaser.toFixed(2)} €</strong></td></tr>
+        <tr><td><strong>CIJENA PONUDE ZA KLIJENTA (nije u sustavu PDV-a)</strong></td><td class="mono">${q.pricePerMeter} €/m'</td><td class="num mono gold-text"><strong>${q.priceTotal.toFixed(2)} €</strong></td></tr>
+        <tr style="background:rgba(85,196,140,0.13);"><td><strong style="color:var(--ok);">TVOJ ČISTI PROFIT (kad plaćaš vanjski laser)</strong></td><td class="mono">${q.profitMarginOnRevenuePct}% neto marža na prodajnu cijenu</td><td class="num mono" style="color:var(--ok);"><strong>${q.profitEur.toFixed(2)} €</strong></td></tr>
+        <tr><td><strong style="color:var(--gold-bright);">Tvoj profit DA IMAŠ VLASTITI LASER</strong></td><td class="mono">Tvoj profit + kooperantov profit (+${q.laserVendorProfit.toFixed(0)} €)</td><td class="num mono gold-text"><strong>${q.profitWithOwnLaserEur.toFixed(2)} €</strong></td></tr>
+      `;
+    }
   }
 
   /* ==================== TAB SWITCHING ==================== */
@@ -572,6 +615,14 @@
     $('selSheetFormat').value = state.sheetFormat;
     $('inpPartSpacing').value = state.partSpacing;
     $('selDxfMode').value = state.dxfLayerMode;
+    if ($('admLaserPerM')) {
+      $('admLaserPerM').value = state.costCfg.laserOutsourcePerM2mm;
+      $('admLaserPierce').value = state.costCfg.laserOutsourcePierce;
+      $('admLaserSetup').value = state.costCfg.laserOutsourceSetup;
+      $('admVendorProfitPct').value = state.costCfg.laserVendorProfitPct;
+      $('admSteelKg').value = state.costCfg.steelPerKg;
+      $('admBendOp').value = state.costCfg.bendPerOp;
+    }
     renderQuickTemplates();
   }
 
@@ -785,6 +836,102 @@
     $('btnCloseQuote').addEventListener('click', () => $('quoteModal').classList.remove('open'));
     $('quoteModal').addEventListener('click', (e) => { if (e.target === $('quoteModal')) $('quoteModal').classList.remove('open'); });
     $('quoteForm').addEventListener('submit', async (e) => { e.preventDefault(); await submitQuote(); });
+
+    // Admin PIN Login & Live Cost Controls
+    const saveCostCfg = () => {
+      try { localStorage.setItem(ADMIN_COST_STORAGE_KEY, JSON.stringify(state.costCfg)); } catch (e) {}
+    };
+    const bindAdmNum = (id, key) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('change', () => {
+        state.costCfg[key] = Number(el.value) || 0;
+        saveCostCfg();
+        recalculate(false);
+      });
+    };
+    bindAdmNum('admLaserPerM', 'laserOutsourcePerM2mm');
+    bindAdmNum('admLaserPierce', 'laserOutsourcePierce');
+    bindAdmNum('admLaserSetup', 'laserOutsourceSetup');
+    bindAdmNum('admVendorProfitPct', 'laserVendorProfitPct');
+    bindAdmNum('admSteelKg', 'steelPerKg');
+    bindAdmNum('admBendOp', 'bendPerOp');
+
+    const openAdmin = () => {
+      if (adminUnlocked) {
+        const card = $('adminProfitCard');
+        if (card) { card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        return;
+      }
+      $('adminPinError').style.display = 'none';
+      $('inpAdminPin').value = '';
+      $('adminModal').classList.add('open');
+      setTimeout(() => { try { $('inpAdminPin').focus(); } catch (e) {} }, 60);
+    };
+
+    const lockAdmin = () => {
+      adminUnlocked = false;
+      document.body.classList.remove('admin-unlocked');
+      $('btnAdmin').classList.remove('admin-active');
+      $('btnAdmin').textContent = '🔒';
+      showToast('Admin prikaz zaključan.');
+    };
+
+    const tryUnlockAdmin = async () => {
+      const pin = $('inpAdminPin').value;
+      const errEl = $('adminPinError');
+      const btn = $('btnUnlockAdmin');
+      if (!pin) {
+        errEl.textContent = 'Unesite Admin PIN.';
+        errEl.style.display = 'block';
+        return;
+      }
+      errEl.style.display = 'none';
+      btn.disabled = true;
+      btn.textContent = 'Provjeravam PIN...';
+      try {
+        const host = (window.location && window.location.hostname) || '';
+        const authUrl = (host === 'dalmafence.com' || host === 'www.dalmafence.com')
+          ? '/api/admin-auth'
+          : 'https://dalmafence.com/api/admin-auth';
+        const res = await fetch(authUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin }),
+          credentials: 'omit',
+          cache: 'no-store',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data && data.ok === true && typeof data.token === 'string' && data.token.length > 20) {
+          adminUnlocked = true;
+          document.body.classList.add('admin-unlocked');
+          $('btnAdmin').classList.add('admin-active');
+          $('btnAdmin').textContent = '🔓';
+          $('adminModal').classList.remove('open');
+          $('inpAdminPin').value = '';
+          const card = $('adminProfitCard');
+          if (card) { card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+          showToast('Admin način otključan — vidite vanjski laser, profit kooperanta i svoj čisti profit!');
+        } else {
+          errEl.textContent = 'Neispravan Admin PIN.';
+          errEl.style.display = 'block';
+          $('inpAdminPin').focus();
+        }
+      } catch (e) {
+        errEl.textContent = 'Provjera PIN-a na poslužitelju nije dostupna (provjerite internet vezu).';
+        errEl.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Otključaj Admin obračun';
+      }
+    };
+
+    $('btnAdmin').addEventListener('click', openAdmin);
+    $('btnCloseAdmin').addEventListener('click', () => $('adminModal').classList.remove('open'));
+    $('adminModal').addEventListener('click', (e) => { if (e.target === $('adminModal')) $('adminModal').classList.remove('open'); });
+    $('btnUnlockAdmin').addEventListener('click', tryUnlockAdmin);
+    $('inpAdminPin').addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlockAdmin(); });
+    $('btnLockAdmin').addEventListener('click', lockAdmin);
 
     document.querySelectorAll('.acc-head').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('collapsed')));
     window.addEventListener('resize', () => { if (view2d && (activeTab === 'nesting' || activeTab === 'flat')) view2d.render(); });
