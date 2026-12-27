@@ -1021,7 +1021,7 @@
   }
 
   function updateAdminKpis() {
-    if (!currentQuote) return;
+    if (!adminUnlocked || !currentQuote) return;
     const q = currentQuote;
     const cur = q.currency;
     const matTot = (q.totalMaterialCost != null ? q.totalMaterialCost : (q.materialCost + q.legTubesCost));
@@ -1206,6 +1206,13 @@
     adminUnlocked = false;
     adminSessionToken = null;
     document.body.classList.remove('admin-unlocked');
+    for (const id of [
+      'admTotalCost', 'admCostDetail', 'admLaserSubCost', 'admLaserSubDetail', 'admLaserSubRuntime',
+      'admLaserVendorProfit', 'admLaserVendorDetail', 'admProfit', 'admMarginInfo', 'admOfferNet', 'admOfferGross',
+    ]) {
+      const el = $(id);
+      if (el) el.textContent = '—';
+    }
     setViewMode('3d');
     const scroller = document.querySelector('.sidebar-scroll');
     if (scroller) scroller.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2539,14 +2546,14 @@
       });
     }
     $('btnAdminDownloadXlsx').addEventListener('click', () => {
-      if (!currentModel || !currentQuote) return;
+      if (!adminUnlocked || !currentModel || !currentQuote) return;
       const qid = Pricing.generateQuoteId();
       const blob = Excel.generateCostProfitXlsxBlob(currentModel, currentQuote, { name: 'Interni test' }, qid);
       DXF.triggerDownload(blob, `Trosak_i_Profit_${qid}.xlsx`);
       showToast('Excel tablica troška i profita (.xlsx) preuzeta!');
     });
     $('btnAdminDownloadZip').addEventListener('click', async () => {
-      if (!currentModel || !currentQuote) return;
+      if (!adminUnlocked || !currentModel || !currentQuote) return;
       const qid = Pricing.generateQuoteId();
       const testClient = { name: 'Dalmafence Test' };
       const pkg = await DXF.exportOrderPackageZipBlobAsync(currentModel, currentQuote, testClient, qid, pricingCfg);

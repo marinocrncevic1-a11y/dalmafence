@@ -74,6 +74,8 @@
     fd.append('Nesting_Cijevi_IGES', tubeNestSummary);
     fd.append('Alati_Pribor', accSummary);
     fd.append('NAS_TROSAK_EUR', `${quote.totalCost.toFixed(2)} €`);
+    fd.append('VANJSKI_LASER_3KW_O2_EUR', `${(quote.laserSubcontractTotal || 0).toFixed(2)} € bez PDV (~${Math.round(quote.laserRunMinutes || 0)} min, efekt. ~${Math.round(quote.laserEffectiveHourlyRate || 0)} €/h)`);
+    fd.append('PROFIT_KOOPERANTA_LASER_EUR', `~${(quote.laserVendorProfit || 0).toFixed(2)} € (${(quote.laserVendorMarginPct || 0).toFixed(0)}% marže @ ${quote.laserVendorHourlyCost || 45} €/h)`);
     fd.append('CISTI_PROFIT_EUR', `${quote.profit.toFixed(2)} € (${quote.marginPct}% marža)`);
     fd.append('PONUDA_BEZ_PDV_EUR', `${quote.priceNet.toFixed(2)} €`);
     fd.append('PDV_EUR', (Number(quote.vatPct) || 0) > 0 ? `${quote.vatAmount.toFixed(2)} € (${quote.vatPct}%)` : '0.00 € (nije u sustavu PDV-a)');
