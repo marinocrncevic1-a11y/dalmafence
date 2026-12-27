@@ -20,6 +20,8 @@
     laserCutPerMeter8mm: 1.85,   // €/m baseline for 8mm steel (scales with thickness)
     piercePerHole: 0.06,         // €/hole laser piercing cost
     engravePerMeter: 0.45,       // €/m laser marking
+    laserVendorSetupFee: 0,      // € optional flat subcontractor setup/program fee per order
+    laserVendorHourlyCost: 65,   // €/h estimated subcontractor operating cost (machine+gas+power+operator)
     setupAndPackFee: 35,         // € CAD prep, nesting & packaging
     optionSkirtHolesFee: 15,     // € surcharge when side skirt holes enabled (+ cut & pierce)
     optionEngravingFee: 10,      // € surcharge when grid engraving enabled (+ meter rate)
@@ -107,6 +109,9 @@
     const accData = model.accessories || { catalogDetails: [], totalToolCount: 0, totalLaserParts: 0 };
     const accessoriesBreakdown = [];
     let accessoriesCost = 0;
+    let accMaterialCost = 0;
+    let accLaserCutCost = 0;
+    let accPierceCost = 0;
     const accUnitPriceNetMap = {};
     const accUnitPriceGrossMap = {};
 
@@ -124,6 +129,9 @@
       accUnitPriceNetMap[item.id] = uPriceNet;
       accUnitPriceGrossMap[item.id] = uPriceGross;
       accessoriesCost = round2(accessoriesCost + lineCost);
+      accMaterialCost = round2(accMaterialCost + uMatCost * item.qty);
+      accLaserCutCost = round2(accLaserCutCost + uCutCost * item.qty);
+      accPierceCost = round2(accPierceCost + uPierceCost * item.qty);
 
       accessoriesBreakdown.push({
         id: item.id,
@@ -170,8 +178,19 @@
     const laserCutCost = round2(tableCutLengthM * effectiveCutRate);
     const pierceCost = round2(tableHolesCount * pierceRate);
     const engraveCost = round2(tableEngraveLengthM * engraveRate);
+    const laserSubcontractSetupCost = round2(Math.max(0, Number(p.laserVendorSetupFee) || 0));
     const setupCost = round2(Number(p.setupAndPackFee) || 0);
     const weldingCost = 0;
+
+    // Separate Outsourced Laser-Cutting Subcontract Cost (Table + Accessories combined!)
+    const totalMaterialCost = round2(materialCost + legTubesCost + accMaterialCost);
+    const laserSubcontractCutCost = round2(laserCutCost + accLaserCutCost);
+    const laserSubcontractPierceCost = round2(pierceCost + accPierceCost);
+    const laserSubcontractEngraveCost = round2(engraveCost);
+    const laserSubcontractTotal = round2(
+      laserSubcontractCutCost + laserSubcontractPierceCost + laserSubcontractEngraveCost + laserSubcontractSetupCost
+    );
+    const laserSubcontractGross = round2(laserSubcontractTotal * (1 + vatPct / 100));
 
     // Per-checkbox paid option surcharges (every checked option adds cost!)
     const cfg = model.cfg || {};
@@ -206,7 +225,7 @@
     };
     const optionsAddonPriceGross = round2(optionsAddonCost * grossMult);
 
-    const totalCost = round2(materialCost + legTubesCost + legHardwareCost + laserCutCost + pierceCost + engraveCost + accessoriesCost + setupCost + optionsAddonCost + weldingCost);
+    const totalCost = round2(materialCost + legTubesCost + legHardwareCost + laserCutCost + pierceCost + engraveCost + accessoriesCost + laserSubcontractSetupCost + setupCost + optionsAddonCost + weldingCost);
     const profit = round2(totalCost * (marginPct / 100));
     const priceNet = round2(totalCost + profit);
     const vatAmount = round2(priceNet * (vatPct / 100));
@@ -224,6 +243,20 @@
     const nestedSheetsSummary = nst && nst.totalSheets > 0
       ? `${nst.totalSheets} kom: ${nst.formatSummary} (iskor. ${nst.utilizationPct.toFixed(1)}%)`
       : '—';
+
+    // Estimated Laser Subcontractor Real Operating Cost & Profit (4–6 kW Fiber Laser, O2 mild steel)
+    const cutSpeedMMin = Math.max(0.35, 2.2 * Math.pow(8 / Math.max(2, t), 0.88));
+    const pierceSecEach = 0.68 * Math.pow(Math.max(2, t) / 8, 1.10);
+    const sheetsHandlingMin = 12 + Math.max(1, nestedSheetsCount) * 4;
+    const laserRunMinutes = round2(
+      (cutLengthM / cutSpeedMMin) + ((holesCount * pierceSecEach) / 60) + (engraveLengthM / 12) + sheetsHandlingMin
+    );
+    const laserRunHours = laserRunMinutes / 60;
+    const laserVendorHourlyCost = Math.max(10, Number(p.laserVendorHourlyCost) || 65);
+    const laserVendorInternalCost = round2(laserRunHours * laserVendorHourlyCost);
+    const laserVendorProfit = round2(laserSubcontractTotal - laserVendorInternalCost);
+    const laserVendorMarginPct = laserSubcontractTotal > 0 ? round2((laserVendorProfit / laserSubcontractTotal) * 100) : 0;
+    const laserEffectiveHourlyRate = laserRunHours > 0 ? round2(laserSubcontractTotal / laserRunHours) : 0;
 
     const tn = model.tubeNesting || null;
     const tubeBarsCount = tn ? (tn.totalBars || 0) : 0;
@@ -278,11 +311,28 @@
       engraveLengthM: round2(engraveLengthM),
       engravePerMeter: Number(p.engravePerMeter) || 0,
       materialCost,
+      accMaterialCost,
+      totalMaterialCost,
       legTubesCost,
       legHardwareCost,
       laserCutCost,
       pierceCost,
       engraveCost,
+      accLaserCutCost,
+      accPierceCost,
+      laserSubcontractCutCost,
+      laserSubcontractPierceCost,
+      laserSubcontractEngraveCost,
+      laserSubcontractSetupCost,
+      laserSubcontractTotal,
+      laserSubcontractGross,
+      laserRunMinutes,
+      laserRunHours: round2(laserRunHours),
+      laserVendorHourlyCost,
+      laserVendorInternalCost,
+      laserVendorProfit,
+      laserVendorMarginPct,
+      laserEffectiveHourlyRate,
       setupCost,
       optionsAddonCost,
       optionsAddonPriceGross,

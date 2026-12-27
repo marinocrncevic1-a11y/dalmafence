@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Configurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261227c" />
+  <link rel="stylesheet" href="styles.css?v=20261227d" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
@@ -616,8 +616,19 @@
                 <strong id="admTotalCost">—</strong>
                 <small id="admCostDetail">—</small>
               </div>
+              <div class="admin-kpi kpi-laser">
+                <span>Vanjsko lasersko rezanje (kooperant)</span>
+                <strong id="admLaserSubCost">—</strong>
+                <small id="admLaserSubDetail">—</small>
+                <small id="admLaserSubRuntime">—</small>
+              </div>
+              <div class="admin-kpi kpi-vendor-profit" id="admVendorProfitCard">
+                <span>Procijenjeni profit kooperanta (laser)</span>
+                <strong id="admLaserVendorProfit">—</strong>
+                <small id="admLaserVendorDetail">—</small>
+              </div>
               <div class="admin-kpi kpi-profit">
-                <span>ČISTI PROFIT</span>
+                <span>NAŠ ČISTI PROFIT</span>
                 <strong id="admProfit">—</strong>
                 <small id="admMarginInfo">—</small>
               </div>
@@ -650,7 +661,15 @@
                 <input type="number" id="admEngraveM" step="0.05" min="0" />
               </label>
               <label class="field">
-                <span>Priprema (€)</span>
+                <span>Laser setup (€)</span>
+                <input type="number" id="admLaserSetupFee" step="5" min="0" title="Fiksna naknada kooperanta za pripremu/program lasera" />
+              </label>
+              <label class="field">
+                <span>Trošak sata lasera (€/h)</span>
+                <input type="number" id="admLaserHourlyCost" step="5" min="10" max="300" title="Interni trošak sata rada 4–6 kW lasera (stroj, struja, O2 plin, operater, potrošni)" />
+              </label>
+              <label class="field">
+                <span>Naša priprema (€)</span>
                 <input type="number" id="admSetupFee" step="5" min="0" />
               </label>
               <label class="field">
@@ -1153,12 +1172,12 @@
   <script src="js/assemblyGuide.js?v=20261223e"></script>
   <script src="js/procurementPdf.js?v=20261222c"></script>
   <script src="js/dxf.js?v=20261226p"></script>
-  <script src="js/pricing.js?v=20261226y"></script>
+  <script src="js/pricing.js?v=20261227d"></script>
   <script src="js/excel.js?v=20261221y"></script>
   <script src="js/mailer.js?v=20261223j"></script>
   <script src="js/view2d.js?v=20261222l"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261226z"></script>
-  <script src="js/app.js?v=20261226z"></script>
+  <script src="js/app.js?v=20261227d"></script>
 </body>
 </html>

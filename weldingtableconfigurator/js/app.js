@@ -1013,12 +1013,39 @@
   function updateAdminKpis() {
     if (!currentQuote) return;
     const q = currentQuote;
-    $('admTotalCost').textContent = Pricing.fmtEur(q.totalCost, q.currency);
-    $('admCostDetail').textContent = `Lim ${q.materialCost.toFixed(0)}€ + Cijevi ${q.legTubesCost.toFixed(0)}€ + Laser ${(q.laserCutCost + q.pierceCost + q.engraveCost).toFixed(0)}€ + Opcije ${(q.optionsAddonCost || 0).toFixed(0)}€ + Pribor ${(q.accessoriesCost || 0).toFixed(0)}€`;
-    $('admProfit').textContent = Pricing.fmtEur(q.profit, q.currency);
+    const cur = q.currency;
+    const matTot = (q.totalMaterialCost != null ? q.totalMaterialCost : (q.materialCost + q.legTubesCost));
+    const laserTot = (q.laserSubcontractTotal != null ? q.laserSubcontractTotal : (q.laserCutCost + q.pierceCost + q.engraveCost));
+    const prepAndOpts = (q.setupCost || 0) + (q.optionsAddonCost || 0);
+
+    $('admTotalCost').textContent = Pricing.fmtEur(q.totalCost, cur);
+    $('admCostDetail').textContent = `Materijal ${matTot.toFixed(0)}€ (lim+cijevi) + Vanjski laser ${laserTot.toFixed(0)}€ + Priprema/opcije ${prepAndOpts.toFixed(0)}€`;
+
+    if ($('admLaserSubCost')) {
+      $('admLaserSubCost').textContent = `${Pricing.fmtEur(laserTot, cur)} (bez PDV)`;
+    }
+    if ($('admLaserSubDetail')) {
+      const setupPart = q.laserSubcontractSetupCost > 0 ? ` + Setup ${q.laserSubcontractSetupCost.toFixed(0)}€` : '';
+      $('admLaserSubDetail').textContent = `Rez ${(q.laserSubcontractCutCost || 0).toFixed(0)}€ (${q.cutLengthM} m) + Prob. ${(q.laserSubcontractPierceCost || 0).toFixed(0)}€ (${q.holesCount}) + Grav. ${(q.laserSubcontractEngraveCost || 0).toFixed(0)}€${setupPart} • S PDV: ${Pricing.fmtEur(q.laserSubcontractGross || 0, cur)}`;
+    }
+    if ($('admLaserSubRuntime')) {
+      $('admLaserSubRuntime').textContent = `Vrijeme lasera ~${Math.round(q.laserRunMinutes || 0)} min (${(q.laserRunHours || 0).toFixed(2)} h) • Efektivna naplata ~${Math.round(q.laserEffectiveHourlyRate || 0)} €/h`;
+    }
+    if ($('admLaserVendorProfit')) {
+      const vp = q.laserVendorProfit || 0;
+      const vm = q.laserVendorMarginPct || 0;
+      $('admLaserVendorProfit').textContent = `~${Pricing.fmtEur(vp, cur)} (${vm.toFixed(0)}% marže)`;
+      const vpCard = $('admVendorProfitCard');
+      if (vpCard) vpCard.classList.toggle('kpi-vendor-low', vp < 0);
+    }
+    if ($('admLaserVendorDetail')) {
+      $('admLaserVendorDetail').textContent = `Njegov direktni trošak ~${Pricing.fmtEur(q.laserVendorInternalCost || 0, cur)} (${(q.laserRunHours || 0).toFixed(2)} h × ${q.laserVendorHourlyCost || 65} €/h: stroj, O₂ plin, struja, operater)`;
+    }
+
+    $('admProfit').textContent = Pricing.fmtEur(q.profit, cur);
     $('admMarginInfo').textContent = `Marža ${q.marginPct}% na trošak (${q.profitMarginOnRevenuePct}% udio)`;
-    $('admOfferNet').textContent = Pricing.fmtEur(q.priceNet, q.currency);
-    $('admOfferGross').textContent = `S PDV-om (${q.vatPct}%): ${Pricing.fmtEur(q.priceGross, q.currency)}`;
+    $('admOfferNet').textContent = Pricing.fmtEur(q.priceNet, cur);
+    $('admOfferGross').textContent = `S PDV-om (${q.vatPct}%): ${Pricing.fmtEur(q.priceGross, cur)}`;
   }
 
   function openQuoteModal(triggerPrint) {
@@ -1130,6 +1157,8 @@
     if ($('admLaserM')) $('admLaserM').value = pricingCfg.laserCutPerMeter8mm;
     if ($('admPierce')) $('admPierce').value = pricingCfg.piercePerHole;
     if ($('admEngraveM')) $('admEngraveM').value = pricingCfg.engravePerMeter;
+    if ($('admLaserSetupFee')) $('admLaserSetupFee').value = pricingCfg.laserVendorSetupFee != null ? pricingCfg.laserVendorSetupFee : 0;
+    if ($('admLaserHourlyCost')) $('admLaserHourlyCost').value = pricingCfg.laserVendorHourlyCost != null ? pricingCfg.laserVendorHourlyCost : 65;
     if ($('admSetupFee')) $('admSetupFee').value = pricingCfg.setupAndPackFee;
     if ($('admMarginPct')) $('admMarginPct').value = pricingCfg.marginPercent;
     if ($('admVatPct')) $('admVatPct').value = pricingCfg.vatPercent;
@@ -2369,6 +2398,8 @@
     bindAdminNum('admLaserM', 'laserCutPerMeter8mm');
     bindAdminNum('admPierce', 'piercePerHole');
     bindAdminNum('admEngraveM', 'engravePerMeter');
+    bindAdminNum('admLaserSetupFee', 'laserVendorSetupFee');
+    bindAdminNum('admLaserHourlyCost', 'laserVendorHourlyCost');
     bindAdminNum('admSetupFee', 'setupAndPackFee');
     bindAdminNum('admMarginPct', 'marginPercent');
     bindAdminNum('admVatPct', 'vatPercent');

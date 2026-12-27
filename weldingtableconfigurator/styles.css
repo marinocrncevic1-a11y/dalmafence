@@ -1945,6 +1945,33 @@ input[type="range"] {
 [data-theme="light"] .admin-kpi.kpi-offer strong {
   color: #1d4ed8;
 }
+.admin-kpi.kpi-laser {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.10);
+}
+.admin-kpi.kpi-laser strong {
+  color: #fbbf24;
+}
+[data-theme="light"] .admin-kpi.kpi-laser strong {
+  color: #b45309;
+}
+.admin-kpi.kpi-vendor-profit {
+  border-color: rgba(45, 212, 191, 0.45);
+  background: rgba(45, 212, 191, 0.09);
+}
+.admin-kpi.kpi-vendor-profit strong {
+  color: #2dd4bf;
+}
+[data-theme="light"] .admin-kpi.kpi-vendor-profit strong {
+  color: #0f766e;
+}
+.admin-kpi.kpi-vendor-profit.kpi-vendor-low {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.10);
+}
+.admin-kpi.kpi-vendor-profit.kpi-vendor-low strong {
+  color: #f87171;
+}
 
 .admin-form-grid {
   display: grid;
