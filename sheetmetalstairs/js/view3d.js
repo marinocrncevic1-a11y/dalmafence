@@ -223,17 +223,9 @@
       frontMesh.position.set(t / 2, -t - (lipH - t) / 2, 0);
       grp.add(frontMesh);
 
-      const rearMesh = new THREE.Mesh(new THREE.BoxGeometry(t, lipH - t, w), mats.steel);
-      rearMesh.position.set(g - t / 2, -t - (lipH - t) / 2, 0);
-      grp.add(rearMesh);
-
       const retF = new THREE.Mesh(new THREE.BoxGeometry(retL, t, w - 0.004), mats.steel);
       retF.position.set(retL / 2, -lipH + t / 2, 0);
       grp.add(retF);
-
-      const retR = new THREE.Mesh(new THREE.BoxGeometry(retL, t, w - 0.004), mats.steel);
-      retR.position.set(g - retL / 2, -lipH + t / 2, 0);
-      grp.add(retR);
 
       // Tabs on left & right sides
       const nTabs = m.tabCount;
@@ -297,17 +289,15 @@
           const len = (s1 - s0) * SCALE;
           const seg = new THREE.Group();
 
+          // Vertical web + ONLY bottom inward L-flange (exact 1-bend L-profile, NO top U-bend!)
           const web = new THREE.Mesh(new THREE.BoxGeometry(len - 0.002, webH, t), mats.steel);
           web.position.set(len / 2, 0, webZ);
           web.castShadow = true; web.receiveShadow = true;
           seg.add(web);
 
-          const topFl = new THREE.Mesh(new THREE.BoxGeometry(len - 0.002, t, flW), mats.steel);
-          topFl.position.set(len / 2, webH / 2 - t / 2, flangeZ);
-          seg.add(topFl);
-
           const botFl = new THREE.Mesh(new THREE.BoxGeometry(len - 0.002, t, flW), mats.steel);
           botFl.position.set(len / 2, -webH / 2 + t / 2, flangeZ);
+          botFl.castShadow = true;
           seg.add(botFl);
 
           if (s0 > 1) {

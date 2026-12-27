@@ -190,6 +190,12 @@
   }
 
   /* ==================== FLAT PATTERN BUILDERS ==================== */
+  /**
+   * Build the flat pattern for 1 folded Sheet Metal Tread (Gazište — Convert-Solid5: 2 bends of 90°).
+   * Exact SolidWorks cross-section (D3@Sketch7 + D1@Sketch7 + D2@Sketch7):
+   *   [Return Lip 20 mm] --90°-- [Front Lip 50 mm] --90°-- [Main Horizontal Tread Depth]
+   * Left & Right edges of the main tread carry `tabCount` (2) protruding tabs (30 mm × tabDepth).
+   */
   function buildTreadFlatPattern(m, treadDepthMm, qty, idSuffix = '', labelExtra = '') {
     const t = m.thickness;
     const BD = m.bendDeduction90;
@@ -198,14 +204,13 @@
     const tabL = m.tabLength;
     const tabOff = m.tabEdgeOffset;
 
-    const seg1 = m.stepReturnLip - BD / 2;
-    const seg2 = m.stepFrontLip - BD;
-    const seg3 = Math.max(120, treadDepthMm - BD);
-    const seg4 = m.stepFrontLip - BD;
-    const seg5 = m.stepReturnLip - BD / 2;
+    const seg1 = m.stepReturnLip - BD / 2;                // 20 mm lower return lip
+    const seg2 = m.stepFrontLip - BD;                     // 50 mm front vertical lip
+    const seg3 = Math.max(120, treadDepthMm - BD / 2);    // Main horizontal tread
 
-    const yB1 = seg1, yB2 = yB1 + seg2, yB3 = yB2 + seg3, yB4 = yB3 + seg4;
-    const flatH = yB4 + seg5;
+    const yB1 = seg1;
+    const yB2 = yB1 + seg2;
+    const flatH = yB2 + seg3;
 
     const bodyW = m.clearWidth;
     const totalW = bodyW + 2 * tabD;
@@ -215,18 +220,18 @@
     const nTabs = Math.max(1, Math.min(4, Math.round(m.tabCount)));
     if (usableSpan >= nTabs * tabL + (nTabs - 1) * 10) {
       if (nTabs === 1) {
-        const mid = (yB2 + yB3) / 2;
+        const mid = (yB2 + flatH) / 2;
         tabsY.push([mid - tabL / 2, mid + tabL / 2]);
       } else {
         const startY = yB2 + tabOff;
-        const endY = yB3 - tabOff - tabL;
+        const endY = flatH - tabOff - tabL;
         for (let i = 0; i < nTabs; i++) {
           const ty0 = startY + (i / (nTabs - 1)) * (endY - startY);
           tabsY.push([ty0, ty0 + tabL]);
         }
       }
     } else {
-      const mid = (yB2 + yB3) / 2;
+      const mid = (yB2 + flatH) / 2;
       const safeL = Math.min(tabL, Math.max(15, seg3 - 20));
       tabsY.push([mid - safeL / 2, mid + safeL / 2]);
     }
@@ -239,10 +244,7 @@
     for (const [ty0, ty1] of tabsY) {
       pts.push({ x: xR, y: ty0 }, { x: totalW, y: ty0 }, { x: totalW, y: ty1 }, { x: xR, y: ty1 });
     }
-    pts.push(
-      { x: xR, y: yB3 }, { x: xR, y: yB4 }, { x: xR - reliefW, y: yB4 }, { x: xR - reliefW, y: flatH },
-      { x: xL + reliefW, y: flatH }, { x: xL + reliefW, y: yB4 }, { x: xL, y: yB4 }, { x: xL, y: yB3 }
-    );
+    pts.push({ x: xR, y: flatH }, { x: xL, y: flatH });
     for (let i = tabsY.length - 1; i >= 0; i--) {
       const [ty0, ty1] = tabsY[i];
       pts.push({ x: xL, y: ty1 }, { x: 0, y: ty1 }, { x: 0, y: ty0 }, { x: xL, y: ty0 });
@@ -255,7 +257,7 @@
       if (Math.hypot(b.x - a.x, b.y - a.y) > 0.01) outer.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
     }
 
-    const bendLines = [yB1, yB2, yB3, yB4].map(yb => ({
+    const bendLines = [yB1, yB2].map(yb => ({
       x1: xL, y1: yb, x2: xR, y2: yb, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}`,
     }));
 
@@ -264,13 +266,13 @@
 
     return {
       id: `GAZISTE${idSuffix}`,
-      nameHr: `Savijeno gazište${labelExtra} (Tab & Slot)`,
+      nameHr: `Savijeno gazište${labelExtra} (2×90°, Tab & Slot)`,
       category: 'tread',
       qty,
       flatW: round(totalW, 2),
       flatH: round(flatH, 2),
       thickness: t,
-      bends: 4,
+      bends: 2,
       outer,
       cutouts: [],
       holes: [],
@@ -283,6 +285,10 @@
     };
   }
 
+  /**
+   * Build modular L-Profile Left & Right Stringer segments (Convert-Solid1 / Mirror1: 1 bend of 90°).
+   * Cross-section: [Bottom Inward Flange 80 mm] --90°-- [Vertical Web 300 mm] (NO top flange!)
+   */
   function buildFlightStringerSegments(m, flight, treadPart) {
     const t = m.thickness;
     const BD = m.bendDeduction90;
@@ -290,12 +296,12 @@
     const flangeW = m.stringerFlange;
     const totalSlope = flight.slopeLength;
 
+    // L-profile developed width: single 90° bend between bottom flange and vertical web!
     const fBot = flangeW - BD / 2;
-    const webFlat = webH - BD;
-    const fTop = flangeW - BD / 2;
-    const flatH = fBot + webFlat + fTop;
+    const webFlat = webH - BD / 2;
+    const flatH = fBot + webFlat;
     const yBendBot = fBot;
-    const yBendTop = fBot + webFlat;
+    const yBendTop = flatH; // Top edge of vertical web (no top flange)
 
     const segBounds = [0];
     if (m.enableSplit && m.maxSegmentLen >= 600 && totalSlope > m.maxSegmentLen) {
@@ -335,12 +341,11 @@
       const isFirst = si === 0, isLast = si === segBounds.length - 2;
       const relief = round(m.reliefWidth, 2);
 
+      // Clean L-profile blank: bottom flange [0..yBendBot] notched by relief, vertical web [yBendBot..flatH] full width
       const pts = [
         { x: relief, y: 0 }, { x: segLen - relief, y: 0 },
         { x: segLen - relief, y: yBendBot }, { x: segLen, y: yBendBot },
-        { x: segLen, y: yBendTop }, { x: segLen - relief, y: yBendTop },
-        { x: segLen - relief, y: flatH }, { x: relief, y: flatH },
-        { x: relief, y: yBendTop }, { x: 0, y: yBendTop },
+        { x: segLen, y: flatH }, { x: 0, y: flatH },
         { x: 0, y: yBendBot }, { x: relief, y: yBendBot },
       ];
       const outer = [];
@@ -381,9 +386,9 @@
         holes.push({ cx: round(segLen - 30, 2), cy: round(yBendTop - 45, 2), r: spliceR });
       }
 
+      // SINGLE 90° bend line (L-profile!)
       const bendLines = [
         { x1: 0, y1: yBendBot, x2: segLen, y2: yBendBot, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
-        { x1: 0, y1: yBendTop, x2: segLen, y2: yBendTop, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
       ];
 
       const outerLen = outer.reduce((s, p) => s + Math.hypot(p.x2 - p.x1, p.y2 - p.y1), 0);
@@ -393,10 +398,10 @@
 
       segments.push({
         id: `OBR_${prefix}L_S${si + 1}`,
-        nameHr: `Lijeva obrazina${titlePrefix} — Segm. ${si + 1}/${segBounds.length - 1}`,
+        nameHr: `Lijeva L-obrazina${titlePrefix} — Segm. ${si + 1}/${segBounds.length - 1}`,
         category: 'stringer',
         side: 'L', segIndex: si, sStart: s0, sEnd: s1, qty: 1,
-        flatW: round(segLen, 2), flatH: round(flatH, 2), thickness: t, bends: 2,
+        flatW: round(segLen, 2), flatH: round(flatH, 2), thickness: t, bends: 1,
         outer, cutouts, holes, bendLines,
         cutLengthMm: round(outerLen + slotsLen + holesLen, 1),
         pierces: 1 + cutouts.length + holes.length,
@@ -404,20 +409,35 @@
         massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
       });
 
+      // Mirror across Y for Right L-stringer (bend line moves to top of flat blank so both fold UP into mirror L-profiles!)
+      const mirrorOuter = [
+        { x: 0, y: 0 }, { x: segLen, y: 0 },
+        { x: segLen, y: webFlat }, { x: segLen - relief, y: webFlat },
+        { x: segLen - relief, y: flatH }, { x: relief, y: flatH },
+        { x: relief, y: webFlat }, { x: 0, y: webFlat },
+      ];
+      const mirrorOuterPrims = [];
+      for (let i = 0; i < mirrorOuter.length; i++) {
+        const a = mirrorOuter[i], b = mirrorOuter[(i + 1) % mirrorOuter.length];
+        if (Math.hypot(b.x - a.x, b.y - a.y) > 0.01) mirrorOuterPrims.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+      }
       const mirrorCutouts = cutouts.map(c => {
         const my = round(flatH - c.cy, 2);
         return { kind: 'slot', cx: c.cx, cy: my, w: c.w, h: c.h, angleRad: -c.angleRad, primitives: rectSlotPrimitives(c.cx, my, c.w, c.h, -c.angleRad) };
       });
       const mirrorHoles = holes.map(h => ({ cx: h.cx, cy: round(flatH - h.cy, 2), r: h.r }));
+      const mirrorBends = [
+        { x1: 0, y1: webFlat, x2: segLen, y2: webFlat, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
+      ];
 
       segments.push({
         id: `OBR_${prefix}D_S${si + 1}`,
-        nameHr: `Desna obrazina${titlePrefix} — Segm. ${si + 1}/${segBounds.length - 1}`,
+        nameHr: `Desna L-obrazina${titlePrefix} — Segm. ${si + 1}/${segBounds.length - 1}`,
         category: 'stringer',
         side: 'R', segIndex: si, sStart: s0, sEnd: s1, qty: 1,
-        flatW: round(segLen, 2), flatH: round(flatH, 2), thickness: t, bends: 2,
-        outer: outer.map(p => ({ ...p })), cutouts: mirrorCutouts, holes: mirrorHoles,
-        bendLines: bendLines.map(b => ({ ...b })),
+        flatW: round(segLen, 2), flatH: round(flatH, 2), thickness: t, bends: 1,
+        outer: mirrorOuterPrims, cutouts: mirrorCutouts, holes: mirrorHoles,
+        bendLines: mirrorBends,
         cutLengthMm: round(outerLen + slotsLen + holesLen, 1),
         pierces: 1 + cutouts.length + holes.length,
         areaMm2: round(areaMm2, 1),

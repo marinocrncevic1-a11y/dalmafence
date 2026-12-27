@@ -38,7 +38,7 @@
   }
 
   /**
-   * 1. Sidebar C-Channel Stringer Cross-Section SVG
+   * 1. Sidebar L-Profile Stringer Cross-Section SVG (1 bend of 90° at bottom!)
    */
   function renderCrossSectionSvg(model) {
     const m = model.metrics;
@@ -49,14 +49,13 @@
     return `
       <svg viewBox="0 0 286 134" class="profile-svg" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="286" height="134" rx="8" fill="var(--bg-sub)"/>
-        <!-- C-channel folded section -->
-        <path d="M ${ox + dw} ${oy} L ${ox} ${oy} L ${ox} ${oy + dh} L ${ox + dw} ${oy + dh}
-                 L ${ox + dw} ${oy + dh - dt} L ${ox + dt} ${oy + dh - dt}
-                 L ${ox + dt} ${oy + dt} L ${ox + dw} ${oy + dt} Z"
+        <!-- L-profile folded section (1 single 90° bend at bottom, NO top flange!) -->
+        <path d="M ${ox} ${oy} L ${ox + dt} ${oy} L ${ox + dt} ${oy + dh - dt}
+                 L ${ox + dw} ${oy + dh - dt} L ${ox + dw} ${oy + dh} L ${ox} ${oy + dh} Z"
               fill="rgba(196,164,100,0.22)" stroke="#d6bc86" stroke-width="1.6" stroke-linejoin="round"/>
         ${svgDimArrow(ox - 16, oy, ox - 16, oy + dh, `${H}`, '#d6bc86', 14, true)}
         ${svgDimArrow(ox, oy + dh + 15, ox + dw, oy + dh + 15, `${F} mm`, '#d6bc86', 12, false)}
-        <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">C-${H}×${F}×${t} mm</text>
+        <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">L-${H}×${F}×${t} mm (1×90°)</text>
         <text x="138" y="52" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">R = ${m.bendRadius} mm  •  K = ${m.kFactor}</text>
         <text x="138" y="69" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BA = ${m.bendAllowance90} mm</text>
         <text x="138" y="86" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BD = ${m.bendDeduction90} mm</text>
@@ -310,15 +309,13 @@
 
     const drawStepProfile = (xOff, yOff) => {
       const lip = m.stepFrontLip, ret = m.stepReturnLip, t = Math.max(4, m.thickness);
-      // Folded U/C-section of tread in side profile
+      // Folded 2-bend tread profile (20 mm lower return -> 50 mm front lip -> main tread)
       return `
         <path d="M ${sx(xOff + ret).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
                  L ${sx(xOff).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
                  L ${sx(xOff).toFixed(1)} ${sy(yOff).toFixed(1)}
-                 L ${sx(xOff + g).toFixed(1)} ${sy(yOff).toFixed(1)}
-                 L ${sx(xOff + g).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
-                 L ${sx(xOff + g - ret).toFixed(1)} ${sy(yOff - lip).toFixed(1)}"
-              fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="2.6" stroke-linejoin="round"/>
+                 L ${sx(xOff + g).toFixed(1)} ${sy(yOff).toFixed(1)}"
+              fill="none" stroke="#34d399" stroke-width="2.8" stroke-linejoin="round"/>
         <!-- Tab & Slot weld pockets -->
         <rect x="${sx(xOff + m.tabEdgeOffset).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
         <rect x="${sx(xOff + g - m.tabEdgeOffset - m.tabLength).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
@@ -342,7 +339,7 @@
           <text x="12" y="22" fill="#e5c870" font-size="11" font-weight="700">DETALJ LIMA &amp; TAB-SLOT</text>
           <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Lim: t=${m.thickness}mm  R=${m.bendRadius}mm  K=${m.kFactor}</text>
           <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: čelo ${m.stepFrontLip} / povrat ${m.stepReturnLip}</text>
-          <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: ${m.stringerHeight}×${m.stringerFlange} mm (C)</text>
+          <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: ${m.stringerHeight}×${m.stringerFlange} mm (L-profil)</text>
           <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Jezičci: ${m.tabCount}×${m.tabLength}mm (dub. ${m.tabDepth}mm)</text>
           <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Zazor laser: ±${m.tabClearance.toFixed(2)} mm</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
