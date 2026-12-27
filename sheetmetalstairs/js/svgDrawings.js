@@ -116,11 +116,11 @@
     const yBotTop = Math.max(0, fl.riserHeight + (run + nos) * tanA - strH / cosA);
     const xBotFloor = Math.max(-nos + 15, Math.min(run - 15, -nos + (strH / cosA - fl.riserHeight) / tanA));
 
-    const polyPts = [
-      [sx(xTop0), sy(0)],
-      [sx(xTop0), sy(yTop0)],
-      [sx(xAtTopRise), sy(rise)],
-    ];
+    const isSlopedFoot = m.bottomEndStyle === 'sloped';
+    const xFrontFloor = isSlopedFoot ? (xTop0 - fl.riserHeight / tanA) : xTop0;
+    const polyPts = isSlopedFoot
+      ? [[sx(xFrontFloor), sy(0)], [sx(xAtTopRise), sy(rise)]]
+      : [[sx(xTop0), sy(0)], [sx(xTop0), sy(yTop0)], [sx(xAtTopRise), sy(rise)]];
     if (xAtTopRise < run - 1) polyPts.push([sx(run), sy(rise)]);
     polyPts.push([sx(run), sy(yBotTop)]);
     polyPts.push([sx(xBotFloor), sy(0)]);
@@ -128,7 +128,7 @@
     partsSvg += `
       <polygon points="${polyPts.map(p => p.join(',')).join(' ')}"
                fill="rgba(196,164,100,0.16)" stroke="#d6bc86" stroke-width="1.7"/>
-      <line x1="${sx(xTop0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xBotFloor).toFixed(1)}" y2="${sy(0).toFixed(1)}"
+      <line x1="${sx(xFrontFloor).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xBotFloor).toFixed(1)}" y2="${sy(0).toFixed(1)}"
             stroke="#55c48c" stroke-width="2.6"/>
     `;
 
@@ -189,7 +189,7 @@
       partsSvg += svgDimArrow(dimX, by, dimX, sy(rise), `Y = ${Math.round(rise)} mm`, '#d6bc86', flip ? -14 : 14, true);
       // Slope length callout
       const sp0 = [sx(xTop0 + nx * 140), sy(yTop0 + ny * 140)];
-      const sp1 = [sx(xTop1 + nx * 140), sy(yTop1 + ny * 140)];
+      const sp1 = [sx(xAtTopRise + nx * 140), sy(rise + ny * 140)];
       partsSvg += svgDimArrow(sp0[0], sp0[1], sp1[0], sp1[1], `Kosina = ${Math.round(fl.slopeLength)} mm  (α = ${fl.angleDeg}°)`, '#76b8ad', -11, true);
     }
 

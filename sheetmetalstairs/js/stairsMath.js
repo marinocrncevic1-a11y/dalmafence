@@ -70,6 +70,7 @@
     kFactor: 0.50,
     reliefRatio: 0.50,
     stringerThroat: 20,           // Bottom clearance from step lowest corner to bottom L-flange (default 20 mm = 2 cm!)
+    bottomEndStyle: 'vertical',   // 'vertical' (safe plumb front at Step 1) | 'sloped' (full sloped nose to floor for extra stability)
     stringerHeight: 214,          // Auto-computed from step geometry + stringerThroat + t
     stringerFlange: 80,           // L-profile bottom inward flange (mm)
     stepFrontLip: 50,             // Folded tread front lip (mm)
@@ -463,9 +464,12 @@
     // Exact slope coordinates relative to Step 1 sharp nosing (-nos, R):
     //   x(s, v) = -nos + s*cosA + v*sinA
     //   y(s, v) = R    + s*sinA - v*cosA
-    // Bottom floor seat cut (y = 0) & front vertical drop (x = -nos, y: R -> 0):
-    const sBotFront = -R * sinA;
-    const vBotFront = Math.min(webH - 1, R * cosA);
+    // Bottom floor seat cut (y = 0):
+    //   'vertical': vertical front drop flush with Step 1 (x = -nos, y: R -> 0) + horizontal floor cut
+    //   'sloped':   full sloped nose continuing down to floor y = 0 for maximum bearing & stability
+    const isSlopedFoot = m.bottomEndStyle === 'sloped';
+    const sBotFront = isSlopedFoot ? (-R / sinA) : (-R * sinA);
+    const vBotFront = isSlopedFoot ? 0 : Math.min(webH - 1, R * cosA);
     const sBotFloor = (webH * cosA - R) / sinA; // exact point where bottom bend line hits floor y = 0!
     // Top vertical plumb cut against upper concrete slab (x = runTotal, y <= riseTotal):
     const sTopTop = Math.min((runTotal + nos) / cosA, (riseTotal - R) / sinA);
@@ -531,11 +535,12 @@
       pts.push({ x: xFlR, y: yBendBot });
       if (!isLast && xFlR !== xBotR) pts.push({ x: xBotR, y: yBendBot });
       pts.push({ x: xTopR, y: flatH });
-      pts.push({ x: xTopL, y: flatH });
       if (isFirst) {
-        pts.push({ x: 0, y: yFrontFloor });        // Vertical front drop at Step 1 -> floor y = 0
+        if (!isSlopedFoot) pts.push({ x: xTopL, y: flatH });
+        pts.push({ x: 0, y: yFrontFloor });        // Floor front tip (either vertical Step-1 drop or sloped nose tip at y = 0)
         pts.push({ x: xBotL, y: yBendBot });       // Horizontal floor seat cut along y = 0 -> bottom bend!
       } else {
+        pts.push({ x: xTopL, y: flatH });
         pts.push({ x: xBotL, y: yBendBot });
         if (xFlL !== xBotL) pts.push({ x: xFlL, y: yBendBot });
       }
@@ -754,6 +759,7 @@
     cfg.reliefRatio = clamp(Number(cfg.reliefRatio) || 0.5, 0.1, 1.5);
     cfg.bendRadius = cfg.autoBendRadius ? round(cfg.thickness * 1.0, 2) : clamp(Number(cfg.bendRadius) || 4, 1.5, 16);
     cfg.stringerThroat = clamp(Number(cfg.stringerThroat ?? 20), 5, 200);
+    cfg.bottomEndStyle = cfg.bottomEndStyle === 'sloped' ? 'sloped' : 'vertical';
     cfg.stringerFlange = clamp(Number(cfg.stringerFlange) || 80, 50, 130);
     cfg.stepFrontLip = clamp(Number(cfg.stepFrontLip) || 50, 30, 80);
     cfg.stepReturnLip = clamp(Number(cfg.stepReturnLip) || 20, 12, 45);
@@ -1031,6 +1037,7 @@
       minRecommendedStringerH,
       headroomMm,
       stringerThroat: cfg.stringerThroat,
+      bottomEndStyle: cfg.bottomEndStyle,
       treadPerpDepthMm: round(maxTreadPerpDepth, 1),
       stringerHeight: cfg.stringerHeight,
       stringerFlange: cfg.stringerFlange,

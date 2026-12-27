@@ -343,6 +343,7 @@
 
     document.querySelectorAll('[data-thickness]').forEach(b => b.classList.toggle('active', Number(b.dataset.thickness) === state.thickness));
     document.querySelectorAll('[data-sheetmat]').forEach(b => b.classList.toggle('active', b.dataset.sheetmat === state.sheetMaterial));
+    document.querySelectorAll('[data-botend]').forEach(b => b.classList.toggle('active', b.dataset.botend === state.bottomEndStyle));
     document.querySelectorAll('[data-strh]').forEach(b => b.classList.toggle('active', Number(b.dataset.strh) === state.stringerHeight));
     document.querySelectorAll('[data-strf]').forEach(b => b.classList.toggle('active', Number(b.dataset.strf) === state.stringerFlange));
 
@@ -505,6 +506,10 @@
     }));
     document.querySelectorAll('[data-strf]').forEach(b => b.addEventListener('click', () => {
       state.stringerFlange = Number(b.dataset.strf);
+      syncInputsFromState(); recalculate(false);
+    }));
+    document.querySelectorAll('[data-botend]').forEach(b => b.addEventListener('click', () => {
+      state.bottomEndStyle = b.dataset.botend === 'sloped' ? 'sloped' : 'vertical';
       syncInputsFromState(); recalculate(false);
     }));
 

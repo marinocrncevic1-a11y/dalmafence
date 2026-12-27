@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227p" />
+  <link rel="stylesheet" href="styles.css?v=20261227q" />
 </head>
 <body>
 
@@ -115,6 +115,14 @@
               <div class="num-unit"><input id="inpStrThroat" type="number" min="5" max="200" step="5" value="20" /><span>mm</span></div>
             </div>
             <input id="rngStrThroat" type="range" min="10" max="150" step="5" value="20" />
+          </div>
+
+          <div class="field">
+            <label>Donji završetak L-profila na podu <span class="help-dot" title="Okomito (sigurno): ravan rub u liniji 1. gazišta da nitko ne zapne nogom. Kosi špic (stabilnost): produžetak do poda za maksimalno nalijeganje gdje se ne prolazi ispred skala.">?</span></label>
+            <div class="pill-row cols-2">
+              <button type="button" class="pill-btn active" data-botend="vertical">Okomito (sigurno)</button>
+              <button type="button" class="pill-btn" data-botend="sloped">Kosi špic (stabilnost)</button>
+            </div>
           </div>
 
           <!-- Live Cross Section SVG -->
@@ -692,12 +700,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227p"></script>
-  <script src="js/stairsMath.js?v=20261227p"></script>
-  <script src="js/svgDrawings.js?v=20261227p"></script>
-  <script src="js/dxf.js?v=20261227p"></script>
-  <script src="js/view3d.js?v=20261227p"></script>
-  <script src="js/view2d.js?v=20261227p"></script>
-  <script src="js/app.js?v=20261227p"></script>
+  <script src="js/nesting.js?v=20261227q"></script>
+  <script src="js/stairsMath.js?v=20261227q"></script>
+  <script src="js/svgDrawings.js?v=20261227q"></script>
+  <script src="js/dxf.js?v=20261227q"></script>
+  <script src="js/view3d.js?v=20261227q"></script>
+  <script src="js/view2d.js?v=20261227q"></script>
+  <script src="js/app.js?v=20261227q"></script>
 </body>
 </html>

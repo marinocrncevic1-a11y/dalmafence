@@ -329,8 +329,9 @@
       const rOut = rIn + t;
 
       // Exact slope coordinates (in meters) relative to Step 1 sharp nosing (-nosM, h)
-      const sBotFrontM = -h * sinA;
-      const vBotFrontM = Math.min(webH - 0.001, h * cosA);
+      const isSlopedFoot = m.bottomEndStyle === 'sloped';
+      const sBotFrontM = isSlopedFoot ? (-h / sinA) : (-h * sinA);
+      const vBotFrontM = isSlopedFoot ? 0 : Math.min(webH - 0.001, h * cosA);
       const sBotFloorM = (webH * cosA - h) / sinA;
       const sTopTopM = Math.min((runM + nosM) / cosA, (riseM - h) / sinA);
       const sTopBotM = ((runM + nosM) - webH * sinA) / cosA;
@@ -345,7 +346,7 @@
           const seg = new THREE.Group();
 
           // Local sloped X bounds relative to s0M
-          const xTopL = isFirst ? 0 : 0;
+          const xTopL = 0;
           const xTopR = (isLast ? sTopTopM : s1M) - s0M;
           const xBotL = (isFirst ? Math.max(sBotFrontM + 0.005, sBotFloorM) : s0M) - s0M;
           const xBotR = (isLast ? Math.max(sBotFloorM + 0.03, sTopBotM) : s1M) - s0M;
@@ -359,7 +360,7 @@
           const webShape = new THREE.Shape();
           if (isFirst) {
             webShape.moveTo(xFrontBot, yFrontBot);
-            webShape.lineTo(xTopL, 0);
+            if (!isSlopedFoot) webShape.lineTo(xTopL, 0);
             webShape.lineTo(xTopR - gapR, 0);
             webShape.lineTo(xBotRWeb, -(webH - rOut));
             webShape.lineTo(xBotL, -(webH - rOut));
