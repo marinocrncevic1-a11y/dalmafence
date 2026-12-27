@@ -345,6 +345,7 @@
   /* ==================== INPUT BINDINGS ==================== */
   function syncInputsFromState() {
     document.querySelectorAll('[data-shape]').forEach(b => b.classList.toggle('active', b.dataset.shape === state.shape));
+    document.querySelectorAll('[data-turnstyle]').forEach(b => b.classList.toggle('active', b.dataset.turnstyle === state.turnStyle));
     $('straightDimsBox').style.display = state.shape === 'straight' ? 'flex' : 'none';
     $('luDimsBox').style.display = state.shape === 'straight' ? 'none' : 'flex';
 
@@ -481,6 +482,18 @@
       detailFlightIdx = 0;
       syncInputsFromState();
       recalculate(true);
+    }));
+
+    document.querySelectorAll('[data-turnstyle]').forEach(b => b.addEventListener('click', () => {
+      state.turnStyle = b.dataset.turnstyle === 'platform' ? 'platform' : 'winders';
+      state.flightDistMode = 'auto';
+      if (state.shape !== 'straight') {
+        const sug = global.SMS.Math.suggestIdealDistribution(state);
+        state.lowerFlightTreads = sug.lowerFlightTreads;
+        state.upperFlightTreads = sug.upperFlightTreads;
+      }
+      syncInputsFromState();
+      recalculate(false);
     }));
 
     // Thickness, sheet material (4mm galvanized -> N2), stringer height, flange pills

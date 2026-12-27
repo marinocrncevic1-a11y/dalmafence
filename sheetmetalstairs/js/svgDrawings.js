@@ -257,26 +257,53 @@
     } else if (m.shape === 'l_shaped') {
       const flLow = model.flights[0], flUp = model.flights[1];
       const L = model.landing;
-      // Landing at top-left (x: 0..W, y: 0..W)
-      body += rectSvg(0, 0, L.width, L.depth, 'rgba(118,184,173,0.20)', '#76b8ad', `PODEST +${Math.round(L.elevationY)}`);
-      // Lower flight going UP along -Y into landing (y from planDepthB down to L.depth)
+      const turnOffset = L.turnRises || 1;
+      if (L.turnStyle === 'winders' && L.winderSteps && L.winderSteps.length) {
+        const cx = L.width / 2, cy = L.depth / 2;
+        for (const ws of L.winderSteps) {
+          const ptsStr = ws.pts.map(([u, v]) => `${px(cx + u).toFixed(1)},${py(cy + v).toFixed(1)}`).join(' ');
+          const mx = ws.pts.reduce((s, p) => s + (cx + p[0]), 0) / ws.pts.length;
+          const my = ws.pts.reduce((s, p) => s + (cy + p[1]), 0) / ws.pts.length;
+          body += `
+            <polygon points="${ptsStr}" fill="rgba(229,200,112,0.20)" stroke="#e5c870" stroke-width="1.3"/>
+            <text x="${px(mx).toFixed(1)}" y="${(py(my) + 3).toFixed(1)}" fill="#f3e7c6" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${ws.stepNum}</text>
+          `;
+        }
+      } else {
+        body += rectSvg(0, 0, L.width, L.depth, 'rgba(118,184,173,0.20)', '#76b8ad', `PODEST +${Math.round(L.elevationY)}`);
+      }
+      // Lower flight going UP along -Y into turn (y from planDepthB down to L.depth)
       for (let i = 1; i <= flLow.treads; i++) {
         const yTop = m.planDepthB - i * flLow.treadDepth;
         body += rectSvg(0, yTop, stW, flLow.treadDepth, 'rgba(52,211,153,0.14)', '#34d399', String(i));
       }
-      // Upper flight going RIGHT along +X from landing (x from L.width to planLengthA)
+      // Upper flight going RIGHT along +X from turn (x from L.width to planLengthA)
       for (let i = 1; i <= flUp.treads; i++) {
         const x0 = L.width + (i - 1) * flUp.treadDepth;
-        body += rectSvg(x0, 0, flUp.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(flLow.treads + 1 + i));
+        body += rectSvg(x0, 0, flUp.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(flLow.treads + turnOffset + i));
       }
       body += svgDimArrow(ox, oy - 18, ox + dw, oy - 18, `A = ${Math.round(m.planLengthA)} mm`, '#d6bc86', -10);
       body += svgDimArrow(ox - 20, oy, ox - 20, oy + dh, `B = ${Math.round(m.planDepthB)} mm`, '#d6bc86', -22, true);
     } else {
-      // U-shaped: Landing on right side (x: planLengthA - W .. planLengthA, y: 0 .. planDepthB)
+      // U-shaped: Turn box on right side (x: planLengthA - W .. planLengthA, y: 0 .. planDepthB)
       const flLow = model.flights[0], flUp = model.flights[1];
       const L = model.landing;
       const runLen = m.planLengthA - L.depth;
-      body += rectSvg(runLen, 0, L.depth, L.width, 'rgba(118,184,173,0.20)', '#76b8ad', `PODEST +${Math.round(L.elevationY)}`);
+      const turnOffset = L.turnRises || 1;
+      if (L.turnStyle === 'winders' && L.winderSteps && L.winderSteps.length) {
+        const cx = runLen + L.depth / 2, cy = L.width / 2;
+        for (const ws of L.winderSteps) {
+          const ptsStr = ws.pts.map(([u, v]) => `${px(cx + u).toFixed(1)},${py(cy + v).toFixed(1)}`).join(' ');
+          const mx = ws.pts.reduce((s, p) => s + (cx + p[0]), 0) / ws.pts.length;
+          const my = ws.pts.reduce((s, p) => s + (cy + p[1]), 0) / ws.pts.length;
+          body += `
+            <polygon points="${ptsStr}" fill="rgba(229,200,112,0.20)" stroke="#e5c870" stroke-width="1.3"/>
+            <text x="${px(mx).toFixed(1)}" y="${(py(my) + 3).toFixed(1)}" fill="#f3e7c6" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${ws.stepNum}</text>
+          `;
+        }
+      } else {
+        body += rectSvg(runLen, 0, L.depth, L.width, 'rgba(118,184,173,0.20)', '#76b8ad', `PODEST +${Math.round(L.elevationY)}`);
+      }
       // Lower flight on bottom (y: planDepthB - W .. planDepthB, x: 0 -> runLen)
       for (let i = 1; i <= flLow.treads; i++) {
         body += rectSvg((i - 1) * flLow.treadDepth, L.width - stW, flLow.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(i));
@@ -284,7 +311,7 @@
       // Upper flight on top returning left (y: 0 .. W, x: runLen -> 0)
       for (let i = 1; i <= flUp.treads; i++) {
         const x0 = runLen - i * flUp.treadDepth;
-        body += rectSvg(x0, 0, flUp.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(flLow.treads + 1 + i));
+        body += rectSvg(x0, 0, flUp.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(flLow.treads + turnOffset + i));
       }
       body += svgDimArrow(ox, oy - 18, ox + dw, oy - 18, `A = ${Math.round(m.planLengthA)} mm`, '#d6bc86', -10);
       body += svgDimArrow(ox - 20, oy, ox - 20, oy + dh, `B = ${Math.round(m.planDepthB)} mm`, '#d6bc86', -22, true);

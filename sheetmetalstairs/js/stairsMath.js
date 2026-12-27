@@ -40,6 +40,7 @@
   const DEFAULT_CONFIG = {
     standard: 'din18065',         // 'din18065' | 'iso14122'
     shape: 'straight',            // 'straight' | 'l_shaped' | 'u_shaped'
+    turnStyle: 'winders',         // 'winders' (Trokut skale 3/6 kom — DEFAULT!) | 'platform' (Ravni podest)
     flipLR: false,
     useUpperFloorAsTopStep: true, // Upper floor = last step => treads = rises - 1, G = X / (N - 1)
     topSlabThickness: 220,        // Top concrete slab thickness (mm)
@@ -241,6 +242,8 @@
     const std = STANDARDS[cfg.standard] || STANDARDS.din18065;
     const W = cfg.totalWidth;
     const topAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
+    const isWinders = (cfg.turnStyle || 'winders') === 'winders';
+    const turnRises = isWinders ? (cfg.shape === 'u_shaped' ? 6 : 3) : 1;
 
     const lowRun = cfg.shape === 'l_shaped' ? Math.max(600, cfg.planDepthB - W) : Math.max(600, cfg.planLengthA - W);
     const upRun = Math.max(600, cfg.planLengthA - W);
@@ -248,7 +251,7 @@
     let best = null;
     for (let nLow = 2; nLow <= 16; nLow++) {
       for (let nUp = 2; nUp <= 16; nUp++) {
-        const totalRises = nLow + 1 + nUp + topAdj;
+        const totalRises = nLow + turnRises + nUp + topAdj;
         const R = cfg.totalHeight / totalRises;
         if (R < 120 || R > 245) continue;
         const gLow = lowRun / nLow;
@@ -263,7 +266,111 @@
         }
       }
     }
-    return best || { lowerFlightTreads: 6, upperFlightTreads: 9, totalRises: 17 };
+    return best || { lowerFlightTreads: isWinders ? 5 : 6, upperFlightTreads: isWinders ? 6 : 9, totalRises: 17 };
+  }
+
+  /**
+   * Exact ray-vs-axis-aligned-box boundary intersection for winder / triangular turn steps.
+   */
+  function rayHitBox(px, pz, dx, dz, uMin, uMax, vMin, vMax) {
+    let tBest = Infinity, hitU = px, hitV = pz, edge = 0;
+    const tryT = (tVal, u, v, e) => {
+      if (tVal > 1e-6 && tVal < tBest) { tBest = tVal; hitU = u; hitV = v; edge = e; }
+    };
+    if (dx < -1e-7) { const t = (uMin - px) / dx; const v = pz + t * dz; if (v >= vMin - 1e-4 && v <= vMax + 1e-4) tryT(t, uMin, clamp(v, vMin, vMax), 0); }
+    if (dz < -1e-7) { const t = (vMin - pz) / dz; const u = px + t * dx; if (u >= uMin - 1e-4 && u <= uMax + 1e-4) tryT(t, clamp(u, uMin, uMax), vMin, 1); }
+    if (dx >  1e-7) { const t = (uMax - px) / dx; const v = pz + t * dz; if (v >= vMin - 1e-4 && v <= vMax + 1e-4) tryT(t, uMax, clamp(v, vMin, vMax), 2); }
+    if (dz >  1e-7) { const t = (vMax - pz) / dz; const u = px + t * dx; if (u >= uMin - 1e-4 && u <= uMax + 1e-4) tryT(t, clamp(u, uMin, uMax), vMax, 3); }
+    return { u: hitU, v: hitV, edge };
+  }
+
+  /**
+   * Build exact gap-free triangular/kite winder step polygons for L-shaped (3×30° = 90°)
+   * and U-shaped (6×30° = 180°) turns in local turn-box coordinates (u = world +X, v = world +Z).
+   */
+  function buildWinderSteps(shape, landW, landD, startStepNum, baseY, riserH) {
+    const steps = [];
+    const hW = landW / 2, hD = landD / 2;
+    const k = Math.tan(Math.PI / 6); // tan(30°) = 0.57735
+
+    if (shape === 'l_shaped') {
+      const P = [hW, hD];
+      const q1 = [-hW, hD - landW * k];
+      const q2 = [hW - landD * k, -hD];
+      const rawPolys = [
+        [P, [-hW, hD], q1],                         // Winder 1 (30° triangle)
+        [P, q1, [-hW, -hD], q2],                    // Winder 2 (30° corner kite)
+        [P, q2, [hW, -hD]],                         // Winder 3 (30° triangle)
+      ];
+      rawPolys.forEach((pts, idx) => {
+        steps.push({
+          index: idx + 1,
+          stepNum: startStepNum + idx,
+          elevationY: round(baseY + (idx + 1) * riserH, 2),
+          pts: pts.map(([u, v]) => [round(u, 2), round(v, 2)]),
+        });
+      });
+    } else {
+      // U-shaped 180° turn box: u in [-hD..+hD], v in [-hW..+hW]; inner pivot at (-hD, 0)
+      const P = [-hD, 0];
+      const angles = [90, 60, 30, 0, -30, -60, -90].map(d => d * Math.PI / 180);
+      const hits = angles.map(a => rayHitBox(P[0], P[1], Math.cos(a), Math.sin(a), -hD, hD, -hW, hW));
+      const cornerBot = [hD, hW];
+      const cornerTop = [hD, -hW];
+
+      for (let i = 0; i < 6; i++) {
+        const a = hits[i], b = hits[i + 1];
+        const poly = [P, [a.u, a.v]];
+        if (a.edge === 3 && b.edge === 2) poly.push(cornerBot);
+        if (a.edge === 2 && b.edge === 1) poly.push(cornerTop);
+        if (a.edge === 3 && b.edge === 1) { poly.push(cornerBot); poly.push(cornerTop); }
+        poly.push([b.u, b.v]);
+        steps.push({
+          index: i + 1,
+          stepNum: startStepNum + i,
+          elevationY: round(baseY + (i + 1) * riserH, 2),
+          pts: poly.map(([u, v]) => [round(u, 2), round(v, 2)]),
+        });
+      }
+    }
+    return steps;
+  }
+
+  function buildWinderStepPart(m, wStep) {
+    const t = m.thickness;
+    const lip = m.stepFrontLip;
+    const pts = wStep.pts;
+    let minU = Infinity, maxU = -Infinity, minV = Infinity, maxV = -Infinity;
+    for (const [u, v] of pts) {
+      if (u < minU) minU = u; if (u > maxU) maxU = u;
+      if (v < minV) minV = v; if (v > maxV) maxV = v;
+    }
+    const pad = lip - m.bendDeduction90 / 2;
+    const flatW = round((maxU - minU) + 2 * pad, 2);
+    const flatH = round((maxV - minV) + 2 * pad, 2);
+    const localPts = pts.map(([u, v]) => ({ x: round(u - minU + pad, 2), y: round(v - minV + pad, 2) }));
+    const outer = [];
+    let perim = 0, polyArea = 0;
+    for (let i = 0; i < localPts.length; i++) {
+      const a = localPts[i], b = localPts[(i + 1) % localPts.length];
+      outer.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+      perim += Math.hypot(b.x - a.x, b.y - a.y);
+      polyArea += (a.x * b.y - b.x * a.y) * 0.5;
+    }
+    const topArea = Math.abs(polyArea);
+    const areaMm2 = topArea + perim * pad;
+    return {
+      id: `ZAVOJ_${wStep.index}`,
+      nameHr: `Trokut / zavojno gazište #${wStep.stepNum} (savijeno ${lip} mm)`,
+      category: 'tread',
+      qty: 1,
+      flatW, flatH, thickness: t, bends: 2,
+      outer, cutouts: [], holes: [], bendLines: [],
+      cutLengthMm: round(perim + 4 * pad, 1),
+      pierces: 1,
+      areaMm2: round(areaMm2, 1),
+      massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
+    };
   }
 
   /* ==================== 2D PRIMITIVE HELPERS ==================== */
@@ -513,7 +620,7 @@
       const isFirst = si === 0, isLast = si === segBounds.length - 2;
       const isRight = side === 'R';
       const relief = round(m.reliefWidth, 2);
-      const cutNose = isRight ? !!m.removeBottomNoseRight : !!m.removeBottomNoseLeft;
+      const cutNose = (flight.id === 'upper') || (isRight ? !!m.removeBottomNoseRight : !!m.removeBottomNoseLeft);
       const isSlopedFoot = !cutNose;
       const sBotFront = isSlopedFoot ? (-R / sinA) : (-R * sinA);
       const vBotFront = isSlopedFoot ? 0 : Math.min(webH - 1, R * cosA);
@@ -714,6 +821,7 @@
     const std = STANDARDS[cfg.standard] || STANDARDS.din18065;
 
     cfg.shape = ['straight', 'l_shaped', 'u_shaped'].includes(cfg.shape) ? cfg.shape : 'straight';
+    cfg.turnStyle = cfg.turnStyle === 'platform' ? 'platform' : 'winders';
     cfg.totalHeight = clamp(Number(cfg.totalHeight) || 2918, 900, 5000);
     cfg.totalRun = clamp(Number(cfg.totalRun) || 4542, 1200, 9000);
     cfg.totalWidth = clamp(Number(cfg.totalWidth) || 1000, 600, 1600);
@@ -796,27 +904,29 @@
         startY: 0,
       });
     } else if (cfg.shape === 'l_shaped') {
+      const isWinders = cfg.turnStyle === 'winders';
+      const turnRises = isWinders ? 3 : 1;
       if (cfg.flightDistMode === 'auto') {
         const sug = suggestIdealDistribution(cfg);
         cfg.lowerFlightTreads = sug.lowerFlightTreads;
         cfg.upperFlightTreads = sug.upperFlightTreads;
       }
-      const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || 6), 2, 16);
-      const nUp = clamp(Math.round(Number(cfg.upperFlightTreads) || 9), 2, 16);
+      const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || (isWinders ? 5 : 6)), 2, 16);
+      const nUp = clamp(Math.round(Number(cfg.upperFlightTreads) || (isWinders ? 8 : 9)), 2, 16);
       cfg.lowerFlightTreads = nLow;
       cfg.upperFlightTreads = nUp;
       const topAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
-      totalRises = nLow + 1 + nUp + topAdj;
+      totalRises = nLow + turnRises + nUp + topAdj;
       const riserHeight = cfg.totalHeight / totalRises;
-      const landingY = (nLow + 1) * riserHeight;
+      const turnEntryY = (nLow + 1) * riserHeight;
+      const turnExitY = (nLow + turnRises) * riserHeight;
 
       const landW = cfg.totalWidth, landD = cfg.totalWidth;
       const lowRun = Math.max(600, cfg.planDepthB - landD);
       const upRun = Math.max(600, cfg.planLengthA - landW);
-      const lowRise = landingY;
-      const upRise = cfg.totalHeight - landingY;
+      const lowRise = turnEntryY;
+      const upRise = cfg.totalHeight - turnExitY;
 
-      // Exact zero-gap going for each flight!
       const lowGoing = lowRun / nLow;
       const upGoing = upRun / nUp;
 
@@ -841,25 +951,35 @@
         slopeLength: Math.hypot(upRun, upRise),
         angleRad: upAngle, angleDeg: round(upAngle * RAD2DEG, 2),
         blondel: round(evUp.blondel, 1), safety: round(evUp.safety, 1), comfort: round(evUp.comfort, 1),
-        evalResult: evUp, startY: landingY,
+        evalResult: evUp, startY: turnExitY,
       });
-      landing = { width: landW, depth: landD, elevationY: round(landingY, 1) };
-      totalVisibleTreads = nLow + nUp;
+      const winderSteps = isWinders ? buildWinderSteps('l_shaped', landW, landD, nLow + 1, nLow * riserHeight, riserHeight) : [];
+      landing = {
+        width: landW, depth: landD,
+        turnStyle: cfg.turnStyle, turnRises,
+        elevationY: round(turnEntryY, 1),
+        exitY: round(turnExitY, 1),
+        winderSteps,
+      };
+      totalVisibleTreads = nLow + nUp + (isWinders ? turnRises : 0);
     } else {
-      // U-Shaped
+      // U-Shaped (180° return)
+      const isWinders = cfg.turnStyle === 'winders';
+      const turnRises = isWinders ? 6 : 1;
       if (cfg.flightDistMode === 'auto') {
         const sug = suggestIdealDistribution(cfg);
         cfg.lowerFlightTreads = sug.lowerFlightTreads;
         cfg.upperFlightTreads = sug.upperFlightTreads;
       }
-      const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || 7), 2, 16);
-      const nUp = clamp(Math.round(Number(cfg.upperFlightTreads) || 8), 2, 16);
+      const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || (isWinders ? 5 : 7)), 2, 16);
+      const nUp = clamp(Math.round(Number(cfg.upperFlightTreads) || (isWinders ? 5 : 8)), 2, 16);
       cfg.lowerFlightTreads = nLow;
       cfg.upperFlightTreads = nUp;
       const topAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
-      totalRises = nLow + 1 + nUp + topAdj;
+      totalRises = nLow + turnRises + nUp + topAdj;
       const riserHeight = cfg.totalHeight / totalRises;
-      const landingY = (nLow + 1) * riserHeight;
+      const turnEntryY = (nLow + 1) * riserHeight;
+      const turnExitY = (nLow + turnRises) * riserHeight;
 
       const landDepth = cfg.totalWidth;
       const landWidth = Math.max(cfg.totalWidth * 2 + cfg.uGap, cfg.planDepthB);
@@ -867,7 +987,7 @@
       cfg.uGap = round(landWidth - cfg.totalWidth * 2, 0);
 
       const flightRun = Math.max(600, cfg.planLengthA - landDepth);
-      const lowRise = landingY, upRise = cfg.totalHeight - landingY;
+      const lowRise = turnEntryY, upRise = cfg.totalHeight - turnExitY;
       const lowGoing = flightRun / nLow;
       const upGoing = flightRun / nUp;
       const lowAngle = Math.atan2(riserHeight, lowGoing);
@@ -891,10 +1011,17 @@
         slopeLength: Math.hypot(flightRun, upRise),
         angleRad: upAngle, angleDeg: round(upAngle * RAD2DEG, 2),
         blondel: round(evUp.blondel, 1), safety: round(evUp.safety, 1), comfort: round(evUp.comfort, 1),
-        evalResult: evUp, startY: landingY,
+        evalResult: evUp, startY: turnExitY,
       });
-      landing = { width: landWidth, depth: landDepth, elevationY: round(landingY, 1) };
-      totalVisibleTreads = nLow + nUp;
+      const winderSteps = isWinders ? buildWinderSteps('u_shaped', landWidth, landDepth, nLow + 1, nLow * riserHeight, riserHeight) : [];
+      landing = {
+        width: landWidth, depth: landDepth,
+        turnStyle: cfg.turnStyle, turnRises,
+        elevationY: round(turnEntryY, 1),
+        exitY: round(turnExitY, 1),
+        winderSteps,
+      };
+      totalVisibleTreads = nLow + nUp + (isWinders ? turnRises : 0);
     }
 
     // Evaluate overall compliance across all flights
@@ -968,6 +1095,7 @@
       complianceDetailHr,
       idealRunForTerrain,
       shape: cfg.shape,
+      turnStyle: cfg.turnStyle,
       totalHeight: cfg.totalHeight,
       totalRun: cfg.shape === 'straight' ? cfg.totalRun : cfg.planLengthA,
       planLengthA: cfg.planLengthA,
@@ -1056,7 +1184,12 @@
       const sLow = buildFlightStringerSegments(metrics, flLow, lowTreadPart);
       const sUp = buildFlightStringerSegments(metrics, flUp, upTreadPart);
       flightSegBounds.push(sLow.segBounds, sUp.segBounds);
-      parts.push(...sLow.segments, ...sUp.segments, buildLandingTray(metrics, landing.width, landing.depth));
+      if (landing.turnStyle === 'winders' && landing.winderSteps && landing.winderSteps.length) {
+        const winderParts = landing.winderSteps.map(ws => buildWinderStepPart(metrics, ws));
+        parts.push(...sLow.segments, ...sUp.segments, ...winderParts);
+      } else {
+        parts.push(...sLow.segments, ...sUp.segments, buildLandingTray(metrics, landing.width, landing.depth));
+      }
     }
 
     parts.push(...buildMountingPlates(metrics, flights[flights.length - 1].angleRad, flights[0].going));

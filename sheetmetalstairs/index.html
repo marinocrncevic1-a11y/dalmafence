@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227t" />
+  <link rel="stylesheet" href="styles.css?v=20261227u" />
 </head>
 <body>
 
@@ -167,6 +167,13 @@
 
           <!-- L / U-Shaped Plan Dimensions & Tread Distribution -->
           <div id="luDimsBox" style="display:none; flex-direction:column; gap:10px;">
+            <div class="field">
+              <label>Izvedba zaokreta (L / U) <span class="help-dot" title="Trokut skale (zavojna gazišta): zadano 3 koraka u 90° L-zaokretu ili 6 koraka u 180° U-zaokretu. Platforma: ravni podest u zaokretu.">?</span></label>
+              <div class="pill-row cols-2">
+                <button type="button" class="pill-btn active" data-turnstyle="winders">Trokut skale (zavoj)</button>
+                <button type="button" class="pill-btn" data-turnstyle="platform">Platforma (podest)</button>
+              </div>
+            </div>
             <div class="grid-2">
               <div class="field">
                 <label for="inpPlanA">Plan duljina (A)</label>
@@ -697,12 +704,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227t"></script>
-  <script src="js/stairsMath.js?v=20261227t"></script>
-  <script src="js/svgDrawings.js?v=20261227t"></script>
-  <script src="js/dxf.js?v=20261227t"></script>
-  <script src="js/view3d.js?v=20261227t"></script>
-  <script src="js/view2d.js?v=20261227t"></script>
-  <script src="js/app.js?v=20261227t"></script>
+  <script src="js/nesting.js?v=20261227u"></script>
+  <script src="js/stairsMath.js?v=20261227u"></script>
+  <script src="js/svgDrawings.js?v=20261227u"></script>
+  <script src="js/dxf.js?v=20261227u"></script>
+  <script src="js/view3d.js?v=20261227u"></script>
+  <script src="js/view2d.js?v=20261227u"></script>
+  <script src="js/app.js?v=20261227u"></script>
 </body>
 </html>

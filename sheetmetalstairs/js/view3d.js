@@ -335,7 +335,7 @@
 
       for (const side of ['L', 'R']) {
         const zSign = side === 'L' ? -1 : 1;
-        const cutNose = side === 'L' ? !!m.removeBottomNoseLeft : !!m.removeBottomNoseRight;
+        const cutNose = (fl.id === 'upper') || (side === 'L' ? !!m.removeBottomNoseLeft : !!m.removeBottomNoseRight);
         const isSlopedFoot = !cutNose;
         const sBotFrontM = isSlopedFoot ? (-h / sinA) : (-h * sinA);
         const vBotFrontM = isSlopedFoot ? 0 : Math.min(webH - 0.001, h * cosA);
@@ -490,6 +490,112 @@
       return fGrp;
     }
 
+    /**
+     * Build TRUE SOLID 3D Triangular/Winder Turn Steps (3 steps for L 90°, 6 steps for U 180°)
+     * with real sheet-metal thickness `t`, 50 mm downward perimeter skirts, outer corner stringer walls,
+     * and inner corner pivot support column.
+     */
+    _buildWinderTurn(shape, landing, m, cfg, mats) {
+      const grp = new THREE.Group();
+      const t = m.thickness * SCALE;
+      const lipH = m.stepFrontLip * SCALE;
+      const webH = m.stringerHeight * SCALE;
+      const flW = m.stringerFlange * SCALE;
+      const hW = (landing.width / 2) * SCALE;
+      const hD = (landing.depth / 2) * SCALE;
+      const yEntry = landing.elevationY * SCALE;
+      const yExit = landing.exitY * SCALE;
+
+      // 1. Solid Folded Winder Treads (top plate + 50mm downward skirts along every edge)
+      if (this.showTreads) {
+        for (const ws of landing.winderSteps) {
+          const yTop = ws.elevationY * SCALE;
+          const pts2 = ws.pts.map(([u, v]) => new THREE.Vector2(u * SCALE, -v * SCALE));
+          const sh = new THREE.Shape(pts2);
+          // Solid top sheet plate of thickness t
+          const topGeo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
+          topGeo.rotateX(-Math.PI / 2); // shape (x, y) -> (x, 0, -y) = (u, 0, v), depth +Y
+          const topMesh = new THREE.Mesh(topGeo, mats.treadTop);
+          topMesh.position.y = yTop - t;
+          topMesh.castShadow = true;
+          topMesh.receiveShadow = true;
+          grp.add(topMesh);
+
+          // 50 mm downward bent skirt along every perimeter edge
+          for (let i = 0; i < ws.pts.length; i++) {
+            const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
+            const x1 = u1 * SCALE, z1 = v1 * SCALE, x2 = u2 * SCALE, z2 = v2 * SCALE;
+            const edgeLen = Math.hypot(x2 - x1, z2 - z1);
+            if (edgeLen < 0.01) continue;
+            const skirt = new THREE.Mesh(new THREE.BoxGeometry(edgeLen, lipH - t, t), mats.treadTop);
+            skirt.position.set((x1 + x2) / 2, yTop - t - (lipH - t) / 2, (z1 + z2) / 2);
+            skirt.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+            skirt.castShadow = true;
+            skirt.receiveShadow = true;
+            grp.add(skirt);
+          }
+
+          if (cfg.treadSurface === 'wood_inlay') {
+            const woodGeo = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false });
+            woodGeo.rotateX(-Math.PI / 2);
+            const woodMesh = new THREE.Mesh(woodGeo, mats.wood);
+            woodMesh.position.y = yTop + 0.001;
+            woodMesh.castShadow = true;
+            woodMesh.receiveShadow = true;
+            grp.add(woodMesh);
+          }
+        }
+      }
+
+      // 2. Outer Corner Sheet-Metal Stringer Walls enclosing the winder turn smoothly
+      const addWallStrip = (x1, z1, y1, x2, z2, y2) => {
+        const len = Math.hypot(x2 - x1, z2 - z1);
+        if (len < 0.02) return;
+        const drop = webH / Math.cos(Math.atan2(Math.abs(y2 - y1), len));
+        const wSh = new THREE.Shape();
+        wSh.moveTo(0, y1 - drop);
+        wSh.lineTo(0, y1);
+        wSh.lineTo(len, y2);
+        wSh.lineTo(len, y2 - drop);
+        wSh.closePath();
+        const wGeo = new THREE.ExtrudeGeometry(wSh, { depth: t, bevelEnabled: false });
+        const wMesh = new THREE.Mesh(wGeo, mats.steel);
+        wMesh.position.set(x1, 0, z1);
+        wMesh.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+        wMesh.castShadow = true;
+        wMesh.receiveShadow = true;
+        grp.add(wMesh);
+      };
+
+      const yMid = (yEntry + yExit) / 2;
+      if (shape === 'l_shaped') {
+        // Left outer wall (u = -hW: v from +hD -> -hD) & back outer wall (v = -hD: u from -hW -> +hW)
+        addWallStrip(-hW, hD, yEntry, -hW, -hD, yMid);
+        addWallStrip(-hW, -hD, yMid, hW, -hD, yExit);
+        // Inner corner steel post at pivot (+hW, +hD) supporting all 3 converging tips
+        const postH = yExit;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, postH, 0.07), mats.steel);
+        post.position.set(hW - 0.035, postH / 2, hD - 0.035);
+        post.castShadow = true;
+        grp.add(post);
+      } else {
+        // U-shaped outer enclosure: +Z side -> +X back wall -> -Z side
+        const yQ1 = yEntry + (yExit - yEntry) * 0.25;
+        const yQ3 = yEntry + (yExit - yEntry) * 0.75;
+        addWallStrip(-hD, hW, yEntry, hD, hW, yQ1);
+        addWallStrip(hD, hW, yQ1, hD, -hW, yQ3);
+        addWallStrip(hD, -hW, yQ3, -hD, -hW, yExit);
+        // Inner pivot steel support post at (-hD, 0)
+        const postH = yExit;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, postH, 0.07), mats.steel);
+        post.position.set(-hD + 0.035, postH / 2, 0);
+        post.castShadow = true;
+        grp.add(post);
+      }
+
+      return grp;
+    }
+
     _buildLandingDeck(lwMm, ldMm, elevYMm, m, cfg, mats) {
       const grp = new THREE.Group();
       const lw = lwMm * SCALE, ld = ldMm * SCALE, y = elevYMm * SCALE;
@@ -609,23 +715,26 @@
       } else if (m.shape === 'l_shaped') {
         const flLow = model.flights[0], flUp = model.flights[1], land = model.landing;
         const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
-        const landW = land.width * SCALE, landD = land.depth * SCALE, landY = land.elevationY * SCALE;
+        const landW = land.width * SCALE, landD = land.depth * SCALE;
+        const exitY = (land.exitY != null ? land.exitY : land.elevationY) * SCALE;
 
-        // Place landing at (-A/2 + landW/2, landY, -B/2 + landD/2)
+        // Place turn box at (-A/2 + landW/2, 0, -B/2 + landD/2)
         const lx = -A / 2 + landW / 2, lz = -B / 2 + landD / 2;
-        const landMesh = this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats);
-        landMesh.position.set(lx, 0, lz);
-        root.add(landMesh);
+        const turnMesh = land.turnStyle === 'winders'
+          ? this._buildWinderTurn('l_shaped', land, m, cfg, mats)
+          : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats);
+        turnMesh.position.set(lx, 0, lz);
+        root.add(turnMesh);
 
-        // Lower flight starts at (lx, 0, B/2) and travels in -Z toward landing edge (-B/2 + landD)
+        // Lower flight starts at (lx, 0, B/2) and travels in -Z toward turn edge (-B/2 + landD)
         const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats);
         lowGrp.position.set(lx, 0, B / 2);
         lowGrp.rotation.y = Math.PI / 2; // local +X points along -Z!
         root.add(lowGrp);
 
-        // Upper flight starts at landing right edge (-A/2 + landW, landY, lz) and travels along +X to A/2
+        // Upper flight starts at turn right edge (-A/2 + landW, exitY, lz) and travels along +X to A/2
         const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats);
-        upGrp.position.set(-A / 2 + landW, landY, lz);
+        upGrp.position.set(-A / 2 + landW, exitY, lz);
         root.add(upGrp);
 
         addUpperSlab(A / 2 + 0.65, lz, 1.3, W + 0.7);
@@ -636,22 +745,24 @@
         // U-Shaped (180° return)
         const flLow = model.flights[0], flUp = model.flights[1], land = model.landing;
         const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
-        const landD = land.depth * SCALE, landY = land.elevationY * SCALE;
-        const runM = flLow.run * SCALE;
+        const landD = land.depth * SCALE;
+        const exitY = (land.exitY != null ? land.exitY : land.elevationY) * SCALE;
 
-        // Full-width landing at +X end: x center = A/2 - landD/2, z center = 0
-        const landMesh = this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats);
-        landMesh.position.set(A / 2 - landD / 2, 0, 0);
-        root.add(landMesh);
+        // Full-width turn box at +X end: x center = A/2 - landD/2, z center = 0
+        const turnMesh = land.turnStyle === 'winders'
+          ? this._buildWinderTurn('u_shaped', land, m, cfg, mats)
+          : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats);
+        turnMesh.position.set(A / 2 - landD / 2, 0, 0);
+        root.add(turnMesh);
 
         // Lower flight along +X on +Z side (z = B/2 - W/2)
         const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats);
         lowGrp.position.set(-A / 2, 0, B / 2 - W / 2);
         root.add(lowGrp);
 
-        // Upper flight returns along -X on -Z side (z = -B/2 + W/2)
+        // Upper flight returns along -X on -Z side (z = -B/2 + W/2) starting at exitY
         const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats);
-        upGrp.position.set(A / 2 - landD, landY, -B / 2 + W / 2);
+        upGrp.position.set(A / 2 - landD, exitY, -B / 2 + W / 2);
         upGrp.rotation.y = Math.PI; // local +X points along -X!
         root.add(upGrp);
 
