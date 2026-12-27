@@ -90,18 +90,19 @@
     partSpacing: 8,           // mm laser kerf/nest spacing
     sheetMargin: 10,          // mm sheet edge margin
     dxfLayerMode: 'cypcut2',  // 'cypcut2' | 'cad3'
-    // Internal Admin Cost & Outsource Laser Economics (saved in localStorage)
+    // Internal Admin Cost & Outsource 3 kW N2 Fiber Laser Economics (saved in localStorage)
     costCfg: {
       steelPerKg: 1.65,             // €/kg sheet steel
       tubePerKg: 1.95,              // €/kg square tube steel
       bendPerOp: 1.85,              // €/bend on press brake
       weldPerPost: 11.0,            // €/post welding + drilling
       setupBase: 45,                // € base CAD & packing prep
-      laserOutsourcePerM2mm: 1.15,  // €/m outsource fiber-laser service @ 2mm steel
+      laserOutsourcePerM2mm: 1.25,  // €/m outsource 3kW N2 laser service @ 2mm steel (oxide-free edge)
       laserOutsourcePierce: 0.05,   // €/pierce outsource laser service
       laserOutsourceSetup: 25,      // € outsource laser job setup fee
       laserOutsourcePerSheet: 5,    // € handling per sheet at laser vendor
-      laserVendorProfitPct: 48,     // % estimated profit share of laser subcontractor
+      n2PricePerM3: 0.95,           // €/m³ Nitrogen (N2) gas cost (Croatian 12-bottle bundle avg)
+      vendorHourlyOverhead: 38,     // €/h 3kW laser depreciation + operator + shop overhead
     },
     // Multi-segment polyline definition (Line 1 is always base horizontal line)
     segments: [
@@ -877,22 +878,37 @@
     const baseMarginPrice = Math.round(legacyBaseCost * 1.42);
     const priceTotal = baseMarginPrice + Math.round(baseMarginPrice * 0.25);
 
-    // 3. Separate Outsource Laser Cutting Cost (paying an external laser shop) & Vendor Profit Estimate
-    const effOutsourceRateM = round((Number(cc.laserOutsourcePerM2mm) || 1.15) * thickFactor, 2);
+    // 3. Separate Outsource 3 kW Fiber Laser (Nitrogen N2) Cost & Physics-Based Vendor Profit Model
+    const effOutsourceRateM = round((Number(cc.laserOutsourcePerM2mm) || 1.25) * thickFactor, 2);
     const sheetsUsedCount = nesting ? (nesting.totalSheets || 1) : 1;
     const laserOutsourceCutCost = round(totalCutLengthM * effOutsourceRateM, 2);
     const laserOutsourcePierceCost = round(totalPierces * (Number(cc.laserOutsourcePierce) || 0.05), 2);
     const laserOutsourceSetupCost = round((Number(cc.laserOutsourceSetup) || 25) + sheetsUsedCount * (Number(cc.laserOutsourcePerSheet) || 5), 2);
     const laserOutsourceTotal = round(laserOutsourceCutCost + laserOutsourcePierceCost + laserOutsourceSetupCost, 2);
 
-    // Estimated laser subcontractor real operating cost (gas N2/O2, power, wear, operator) vs subcontractor profit
-    const vendorProfitPct = clamp(Number(cc.laserVendorProfitPct != null ? cc.laserVendorProfitPct : 48), 10, 80);
-    const laserVendorProfit = round(laserOutsourceTotal * (vendorProfitPct / 100), 2);
-    const laserVendorRealCost = round(laserOutsourceTotal - laserVendorProfit, 2);
-    // Estimated fiber-laser machine time in minutes (~4.5 m/min effective incl. intricate pattern accel + 0.35s/pierce + 3 min/sheet)
-    const laserEstMinutes = Math.max(5, Math.round((totalCutLengthM / (4.5 / thickFactor)) + (totalPierces * 0.35 / 60) + sheetsUsedCount * 3));
+    // 3 kW Fiber Laser + High-Pressure Nitrogen (12-16 bar) real cutting physics:
+    // Effective decorative-pattern speed (m/min) & N2 gas flow (m³/h) by steel thickness
+    const effSpeedMPerMin = thickness <= 1.6 ? 7.0 : (thickness <= 2.1 ? 5.2 : (thickness <= 2.6 ? 3.8 : 2.8));
+    const n2FlowM3PerH = thickness <= 1.6 ? 26 : (thickness <= 2.1 ? 32 : (thickness <= 2.6 ? 38 : 45));
+    const beamOnMin = (totalCutLengthM / effSpeedMPerMin) + (totalPierces * 0.6 / 60);
+    const handleMin = sheetsUsedCount * 2.5 + 10; // sheet load/unload + CypCut CAM prep
+    const laserEstMinutes = Math.max(8, Math.round(beamOnMin + handleMin));
 
-    // 4. Your Total Cost & Pure Profit (with outsourced laser vs if you owned the laser)
+    // Real operating cost for the 3 kW N2 laser subcontractor:
+    const n2VolumeM3 = round((beamOnMin / 60) * n2FlowM3PerH, 1);
+    const n2Rate = Math.max(0.1, Number(cc.n2PricePerM3 != null ? cc.n2PricePerM3 : 0.95));
+    const vendorN2Cost = round(n2VolumeM3 * n2Rate, 2);
+    // Electricity (~12 kW cutting @ 0.20 €/kWh = 2.4 €/h) + nozzles/protective lens (~3.6 €/h)
+    const vendorPowerWearCost = round((beamOnMin / 60) * 6.0 + (handleMin / 60) * 1.5, 2);
+    // 3 kW machine depreciation + maintenance + operator bruto + workshop overhead
+    const hourlyOh = Math.max(15, Number(cc.vendorHourlyOverhead != null ? cc.vendorHourlyOverhead : 38));
+    const vendorMachineLaborCost = round(((beamOnMin + handleMin) / 60) * hourlyOh, 2);
+
+    const laserVendorRealCost = round(vendorN2Cost + vendorPowerWearCost + vendorMachineLaborCost, 2);
+    const laserVendorProfit = round(laserOutsourceTotal - laserVendorRealCost, 2);
+    const vendorProfitPct = laserOutsourceTotal > 0 ? round((laserVendorProfit / laserOutsourceTotal) * 100, 1) : 0;
+
+    // 4. Your Total Cost & Pure Profit (with outsourced 3 kW N2 laser vs own 3 kW N2 laser)
     const totalCostWithOutsourceLaser = round(nonLaserCost + laserOutsourceTotal, 2);
     const profitEur = round(priceTotal - totalCostWithOutsourceLaser, 2);
     const profitMarginOnRevenuePct = priceTotal > 0 ? round((profitEur / priceTotal) * 100, 1) : 0;
@@ -960,8 +976,16 @@
         finishCost,
         setupCost,
         nonLaserCost,
-        // Outsource laser service breakdown
+        // Outsource 3 kW N2 laser service breakdown
         effOutsourceRateM,
+        effSpeedMPerMin,
+        beamOnMin: round(beamOnMin, 1),
+        handleMin: round(handleMin, 1),
+        n2VolumeM3,
+        n2Rate,
+        vendorN2Cost,
+        vendorPowerWearCost,
+        vendorMachineLaborCost,
         laserOutsourceCutCost,
         laserOutsourcePierceCost,
         laserOutsourceSetupCost,

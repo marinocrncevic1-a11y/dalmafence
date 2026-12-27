@@ -443,12 +443,12 @@
     if ($('admNonLaserCost')) {
       $('admNonLaserCost').textContent = `${q.nonLaserCost.toFixed(0)} €`;
       $('admLaserOutsource').textContent = `${q.laserOutsourceTotal.toFixed(0)} €`;
-      $('admLaserVendorInfo').textContent = `Kooperant profit: ~${q.laserVendorProfit.toFixed(0)} € (${q.laserVendorProfitPct}%) | trošak ~${q.laserVendorRealCost.toFixed(0)} €`;
+      $('admLaserVendorInfo').textContent = `3kW N₂ profit kooperanta: ~${q.laserVendorProfit.toFixed(0)} € (${q.laserVendorProfitPct}%) | realni trošak ${q.laserVendorRealCost.toFixed(0)} €`;
       $('admTotalCost').textContent = `${q.totalCostWithOutsourceLaser.toFixed(0)} €`;
-      $('admLaserTimeInfo').textContent = `~${q.laserEstMinutes} min stroja @ ${q.effOutsourceRateM} €/m`;
+      $('admLaserTimeInfo').textContent = `~${q.laserEstMinutes} min (${q.beamOnMin}m rez · ${q.n2VolumeM3} m³ N₂)`;
       $('admYourProfit').textContent = `${q.profitEur.toFixed(0)} €`;
       $('admProfitMarginInfo').textContent = `${q.profitMarginOnRevenuePct}% marža na ponudu (${q.priceTotal} €)`;
-      $('admOwnLaserBonus').textContent = `S vlastitim laserom tvoj profit: ${q.profitWithOwnLaserEur.toFixed(0)} € (+${q.laserVendorProfit.toFixed(0)} € uštede)`;
+      $('admOwnLaserBonus').textContent = `S vlastitim 3kW N₂ laserom profit: ${q.profitWithOwnLaserEur.toFixed(0)} € (+${q.laserVendorProfit.toFixed(0)} €)`;
     }
   }
 
@@ -552,9 +552,12 @@
         <tr><td>Površinska zaštita (${q.finishLabel})</td><td class="mono">${q.totalSurfaceM2} m² obostrano</td><td class="num mono">${q.finishCost.toFixed(2)} €</td></tr>
         <tr><td>CAD priprema, manipulacija i pakiranje</td><td class="mono">${m.segmentCount} linija</td><td class="num mono">${q.setupCost.toFixed(2)} €</td></tr>
         <tr style="background:rgba(255,255,255,0.03);"><td><strong>Međuzbroj — TVOJ TROŠAK BEZ LASERA</strong></td><td class="mono">Materijal + savijanje + obrada + okov</td><td class="num mono"><strong>${q.nonLaserCost.toFixed(2)} €</strong></td></tr>
-        <tr style="background:rgba(224,173,83,0.10);"><td><strong style="color:var(--warn);">POSEBAN TROŠAK: Vanjsko lasersko rezanje (plaćaš kooperantu)</strong></td><td class="mono">${q.totalCutLengthM} m × ${q.effOutsourceRateM} €/m (${q.laserOutsourceCutCost.toFixed(0)}€) + ${q.totalPierces} prob. (${q.laserOutsourcePierceCost.toFixed(0)}€) + priprema (${q.laserOutsourceSetupCost.toFixed(0)}€) • ~${q.laserEstMinutes} min</td><td class="num mono"><strong style="color:var(--warn);">${q.laserOutsourceTotal.toFixed(2)} €</strong></td></tr>
-        <tr><td style="padding-left:24px;color:var(--text-muted);">↳ Procjena realnog troška kooperanta (plin, struja, stroj, operater)</td><td class="mono">${100 - q.laserVendorProfitPct}% cijene usluge lasera</td><td class="num mono">${q.laserVendorRealCost.toFixed(2)} €</td></tr>
-        <tr><td style="padding-left:24px;color:var(--warn);">↳ Procjena PROFITA kooperanta na ovom laseru</td><td class="mono">${q.laserVendorProfitPct}% cijene usluge lasera</td><td class="num mono" style="color:var(--warn);"><strong>${q.laserVendorProfit.toFixed(2)} €</strong></td></tr>
+        <tr style="background:rgba(224,173,83,0.10);"><td><strong style="color:var(--warn);">POSEBAN TROŠAK: Vanjski 3 kW fiber laser — dušik N₂ (plaćaš kooperantu)</strong></td><td class="mono">${q.totalCutLengthM} m × ${q.effOutsourceRateM} €/m (${q.laserOutsourceCutCost.toFixed(0)}€) + ${q.totalPierces} prob. (${q.laserOutsourcePierceCost.toFixed(0)}€) + priprema (${q.laserOutsourceSetupCost.toFixed(0)}€) • ~${q.laserEstMinutes} min</td><td class="num mono"><strong style="color:var(--warn);">${q.laserOutsourceTotal.toFixed(2)} €</strong></td></tr>
+        <tr><td style="padding-left:24px;color:var(--text-muted);">↳ Dušik N₂ (3 kW @ ${q.effSpeedMPerMin} m/min, ${q.beamOnMin} min aktivnog reza)</td><td class="mono">${q.n2VolumeM3} m³ N₂ × ${q.n2Rate} €/m³</td><td class="num mono">${q.vendorN2Cost.toFixed(2)} €</td></tr>
+        <tr><td style="padding-left:24px;color:var(--text-muted);">↳ Struja (~12 kW) + mlaznice i zaštitna leća</td><td class="mono">6.0 €/h aktivno + 1.5 €/h priprema</td><td class="num mono">${q.vendorPowerWearCost.toFixed(2)} €</td></tr>
+        <tr><td style="padding-left:24px;color:var(--text-muted);">↳ Amortizacija 3 kW lasera + operater + pogon</td><td class="mono">${q.laserEstMinutes} min (${(q.laserEstMinutes / 60).toFixed(2)} h) × ${state.costCfg.vendorHourlyOverhead} €/h</td><td class="num mono">${q.vendorMachineLaborCost.toFixed(2)} €</td></tr>
+        <tr><td style="padding-left:24px;color:var(--text-muted);"><strong>↳ UKUPNI REALNI TROŠAK KOOPERANTA (3 kW + N₂)</strong></td><td class="mono">Dušik + struja/potrošni + stroj/operater</td><td class="num mono"><strong>${q.laserVendorRealCost.toFixed(2)} €</strong></td></tr>
+        <tr><td style="padding-left:24px;color:var(--warn);"><strong>↳ PROCIJENJENI PROFIT KOOPERANTA na ovom poslu</strong></td><td class="mono">${q.laserVendorProfitPct}% bruto marža na usluzi rezanja</td><td class="num mono" style="color:var(--warn);"><strong>${q.laserVendorProfit.toFixed(2)} €</strong></td></tr>
         <tr style="background:rgba(255,255,255,0.04);"><td><strong>UKUPNI TVOJ TROŠAK (s plaćenim vanjskim laserom)</strong></td><td class="mono">Tvoj trošak bez lasera + vanjski laser</td><td class="num mono"><strong>${q.totalCostWithOutsourceLaser.toFixed(2)} €</strong></td></tr>
         <tr><td><strong>CIJENA PONUDE ZA KLIJENTA (nije u sustavu PDV-a)</strong></td><td class="mono">${q.pricePerMeter} €/m'</td><td class="num mono gold-text"><strong>${q.priceTotal.toFixed(2)} €</strong></td></tr>
         <tr style="background:rgba(85,196,140,0.13);"><td><strong style="color:var(--ok);">TVOJ ČISTI PROFIT (kad plaćaš vanjski laser)</strong></td><td class="mono">${q.profitMarginOnRevenuePct}% neto marža na prodajnu cijenu</td><td class="num mono" style="color:var(--ok);"><strong>${q.profitEur.toFixed(2)} €</strong></td></tr>
@@ -618,10 +621,10 @@
     if ($('admLaserPerM')) {
       $('admLaserPerM').value = state.costCfg.laserOutsourcePerM2mm;
       $('admLaserPierce').value = state.costCfg.laserOutsourcePierce;
+      $('admN2Price').value = state.costCfg.n2PricePerM3;
+      $('admVendorHourly').value = state.costCfg.vendorHourlyOverhead;
       $('admLaserSetup').value = state.costCfg.laserOutsourceSetup;
-      $('admVendorProfitPct').value = state.costCfg.laserVendorProfitPct;
       $('admSteelKg').value = state.costCfg.steelPerKg;
-      $('admBendOp').value = state.costCfg.bendPerOp;
     }
     renderQuickTemplates();
   }
@@ -852,10 +855,10 @@
     };
     bindAdmNum('admLaserPerM', 'laserOutsourcePerM2mm');
     bindAdmNum('admLaserPierce', 'laserOutsourcePierce');
+    bindAdmNum('admN2Price', 'n2PricePerM3');
+    bindAdmNum('admVendorHourly', 'vendorHourlyOverhead');
     bindAdmNum('admLaserSetup', 'laserOutsourceSetup');
-    bindAdmNum('admVendorProfitPct', 'laserVendorProfitPct');
     bindAdmNum('admSteelKg', 'steelPerKg');
-    bindAdmNum('admBendOp', 'bendPerOp');
 
     const openAdmin = () => {
       if (adminUnlocked) {
