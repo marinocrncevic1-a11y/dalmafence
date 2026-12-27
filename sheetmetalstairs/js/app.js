@@ -182,7 +182,7 @@
       <div class="res-cell"><span>Nagib skala (α)</span><strong class="${statusCls(m.angleStatus)}">${m.angleDeg}°</strong></div>
       <div class="res-cell"><span>Blondel / Sigurnost (R+G)</span><strong class="${statusCls(m.blondelStatus)}">${m.blondel} / ${m.safety} mm</strong></div>
       <div class="res-cell"><span>Čista širina / L-obrazina</span><strong>${m.clearWidth} mm (${q.stringerSegmentsPerSide} seg.)</strong></div>
-      <div class="res-cell"><span>Savijanje 90° (K=${m.kFactor}, R=${m.bendRadius})</span><strong>BA ${m.bendAllowance90} / BD ${m.bendDeduction90}</strong></div>
+      <div class="res-cell"><span>Savijanje 90° (R_un=${m.bendRadius} / R_v=${m.outerBendRadius}, K=${m.kFactor})</span><strong>BA ${m.bendAllowance90} / BD ${m.bendDeduction90}</strong></div>
       <div class="res-cell"><span>Tab &amp; Slot laser utor</span><strong>${(m.tabLength + 2 * m.tabClearance).toFixed(1)}×${(m.thickness + 2 * m.tabClearance).toFixed(1)} (±${m.tabClearance})</strong></div>
       <div class="res-cell"><span>Laser Nesting tabli</span><strong class="badge-ok">${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
       <div class="res-cell"><span>Neto / Bruto masa</span><strong>${q.netWeightKg} / ${q.grossWeightKg} kg</strong></div>

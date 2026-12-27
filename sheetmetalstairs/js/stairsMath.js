@@ -64,8 +64,8 @@
 
     // Sheet Metal & L-Profile Stringer (SolidWorks master)
     thickness: 4,                 // 4 | 5 | 6 mm
-    autoBendRadius: true,         // R = 1.5 * t
-    bendRadius: 6.0,              // mm
+    autoBendRadius: true,         // R_in = 1.0 * t -> R_out = 2.0 * t (8 mm outer for 4 mm sheet!)
+    bendRadius: 4.0,              // Inner bend radius (mm)
     kFactor: 0.50,
     reliefRatio: 0.50,
     stringerHeight: 300,          // L-profile web height (mm)
@@ -670,7 +670,7 @@
     cfg.thickness = clamp(Number(cfg.thickness) || 4, 4, 6);
     cfg.kFactor = clamp(Number(cfg.kFactor) || 0.5, 0.25, 0.55);
     cfg.reliefRatio = clamp(Number(cfg.reliefRatio) || 0.5, 0.1, 1.5);
-    cfg.bendRadius = cfg.autoBendRadius ? round(cfg.thickness * 1.5, 2) : clamp(Number(cfg.bendRadius) || 6, 2, 16);
+    cfg.bendRadius = cfg.autoBendRadius ? round(cfg.thickness * 1.0, 2) : clamp(Number(cfg.bendRadius) || 4, 1.5, 16);
     cfg.stringerHeight = clamp(Number(cfg.stringerHeight) || 300, 200, 420);
     cfg.stringerFlange = clamp(Number(cfg.stringerFlange) || 80, 50, 130);
     cfg.stepFrontLip = clamp(Number(cfg.stepFrontLip) || 50, 30, 80);
@@ -899,6 +899,7 @@
       treadNosing: cfg.treadNosing,
       thickness: cfg.thickness,
       bendRadius: cfg.bendRadius,
+      outerBendRadius: round(cfg.bendRadius + cfg.thickness, 2),
       kFactor: cfg.kFactor,
       reliefRatio: cfg.reliefRatio,
       reliefWidth: round(reliefWidth, 2),

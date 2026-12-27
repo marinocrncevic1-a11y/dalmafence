@@ -58,7 +58,7 @@
         ${svgDimArrow(ox - 16, oy, ox - 16, oy + dh, `${H}`, '#d6bc86', 14, true)}
         ${svgDimArrow(ox, oy + dh + 15, ox + dw, oy + dh + 15, `${F} mm`, '#d6bc86', 12, false)}
         <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">L-${H}×${F}×${t} mm (1×90°)</text>
-        <text x="138" y="52" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">R = ${m.bendRadius} mm  •  K = ${m.kFactor}</text>
+        <text x="138" y="52" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">R_un=${m.bendRadius} / R_v=${m.outerBendRadius} • K=${m.kFactor}</text>
         <text x="138" y="69" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BA = ${m.bendAllowance90} mm</text>
         <text x="138" y="86" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BD = ${m.bendDeduction90} mm</text>
         <text x="138" y="105" fill="${m.stringerFitOk ? '#55c48c' : '#e06c6c'}" font-size="10.5" font-weight="700">${m.stringerFitOk ? `✓ Rezerva +${m.stringerClearanceMm} mm` : `⚠ Premala obrazina!`}</text>
@@ -355,7 +355,7 @@
         <g transform="translate(465, 22)">
           <rect x="0" y="0" width="198" height="196" rx="10" fill="rgba(15,24,22,0.88)" stroke="rgba(212,175,55,0.35)" stroke-width="1"/>
           <text x="12" y="22" fill="#e5c870" font-size="11" font-weight="700">DETALJ LIMA &amp; TAB-SLOT</text>
-          <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Lim: t=${m.thickness}mm  R=${m.bendRadius}mm  K=${m.kFactor}</text>
+          <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">t=${m.thickness}mm R_un=${m.bendRadius} R_v=${m.outerBendRadius} K=${m.kFactor}</text>
           <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: U-lim 2×${m.stepFrontLip} mm (dolje)</text>
           <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: ${m.stringerHeight}×${m.stringerFlange} mm (L-profil)</text>
           <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Jezičci: ${m.tabCount}×${m.tabLength}mm (dub. ${m.tabDepth}mm)</text>

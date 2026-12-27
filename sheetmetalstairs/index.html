@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227e" />
+  <link rel="stylesheet" href="styles.css?v=20261227f" />
 </head>
 <body>
 
@@ -263,11 +263,11 @@
               <div class="num-unit"><input id="inpKFactor" type="number" min="0.25" max="0.55" step="0.01" value="0.50" /><span>K</span></div>
             </div>
             <div class="field">
-              <label for="inpBendRadius">Radijus savijanja (R)</label>
-              <div class="num-unit"><input id="inpBendRadius" type="number" min="2" max="16" step="0.5" value="6" disabled /><span>mm</span></div>
+              <label for="inpBendRadius">Unutarnji radijus (R_un)</label>
+              <div class="num-unit"><input id="inpBendRadius" type="number" min="1.5" max="16" step="0.5" value="4" disabled /><span>mm</span></div>
             </div>
           </div>
-          <label class="check-row"><input id="chkAutoRadius" type="checkbox" checked /><span>Automatski radijus savijanja (R = 1.5 × t)</span></label>
+          <label class="check-row"><input id="chkAutoRadius" type="checkbox" checked /><span>Automatski radijus (R_un = 1×t → R_vanj = 2×t, tj. R8 za 4 mm)</span></label>
           <div class="grid-2">
             <div class="field">
               <label for="inpTabClearance">Tab &amp; Slot zazor</label>
@@ -558,12 +558,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227e"></script>
-  <script src="js/stairsMath.js?v=20261227e"></script>
-  <script src="js/svgDrawings.js?v=20261227e"></script>
-  <script src="js/dxf.js?v=20261227e"></script>
-  <script src="js/view3d.js?v=20261227e"></script>
-  <script src="js/view2d.js?v=20261227e"></script>
-  <script src="js/app.js?v=20261227e"></script>
+  <script src="js/nesting.js?v=20261227f"></script>
+  <script src="js/stairsMath.js?v=20261227f"></script>
+  <script src="js/svgDrawings.js?v=20261227f"></script>
+  <script src="js/dxf.js?v=20261227f"></script>
+  <script src="js/view3d.js?v=20261227f"></script>
+  <script src="js/view2d.js?v=20261227f"></script>
+  <script src="js/app.js?v=20261227f"></script>
 </body>
 </html>
