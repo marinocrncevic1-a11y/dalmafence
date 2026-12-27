@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DALMAFENCE — Precision Steel &amp; 3D Konfigurator Stola za Zavarivanje</title>
+  <title>DALMAFENCE — Precision Steel &amp; 3D Konfiguratori (Stolovi za Zavarivanje &amp; Limene Skale)</title>
   <style>
     :root {
       --bg-deep: #021413;
@@ -49,8 +49,8 @@
       position: relative;
       z-index: 1;
       width: 100%;
-      max-width: 600px;
-      padding: 42px 36px 32px;
+      max-width: 880px;
+      padding: 40px 34px 30px;
       border-radius: 22px;
       background: var(--bg-card);
       border: 1px solid var(--border-gold);
@@ -59,6 +59,13 @@
         0 24px 64px rgba(0, 0, 0, 0.55),
         inset 0 1px 0 rgba(243, 217, 139, 0.22);
       text-align: center;
+    }
+
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
     }
 
     /* Animated Brushed-Gold Dalmafence Logo with Liquid-Gold Shimmer */
@@ -163,7 +170,9 @@
       border-radius: 16px;
       background: linear-gradient(180deg, rgba(212, 175, 55, 0.1), rgba(2, 24, 23, 0.55));
       border: 1px solid rgba(212, 175, 55, 0.42);
-      margin-bottom: 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
 
     .tool-title {
@@ -267,31 +276,61 @@
       <span class="status-pill"><span class="pulse-dot"></span> Web stranica u izradi</span>
     </div>
 
-    <h1>Precizna obrada metala &amp; stolovi za zavarivanje</h1>
+    <h1>Precizna obrada metala &amp; 3D CAD konfiguratori</h1>
     <p class="subtitle">
-      Glavna stranica je u završnoj izradi — u međuvremenu već možete dizajnirati svoj stol za zavarivanje i odmah dobiti informativnu ponudu.
+      Glavna stranica je u završnoj izradi — u međuvremenu već možete dizajnirati svoj stol za zavarivanje ili čelične limene skale i odmah dobiti DXF nesting i informativnu ponudu.
     </p>
 
-    <section class="tool-box">
-      <div class="tool-title">3D Konfigurator Stola za Zavarivanje</div>
-      <p class="tool-desc">
-        Odaberite dimenzije, sustav rupa po standardima (D16 / D22 / D28), noge, rebra i alate za pričvršćivanje u interaktivnom 3D prikazu uz trenutni izračun cijene.
-      </p>
-      <a class="cta-btn" href="weldingtableconfigurator/">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2L2 7l10 5 10-5-10-5z"/>
-          <path d="M2 17l10 5 10-5"/>
-          <path d="M2 12l10 5 10-5"/>
-        </svg>
-        <span>Otvori 3D Konfigurator Stola</span>
-      </a>
-      <div class="chips">
-        <span class="chip">Interaktivni 3D CAD</span>
-        <span class="chip">D16 / D22 / D28</span>
-        <span class="chip">Pribor &amp; Alati</span>
-        <span class="chip">Trenutna EUR ponuda</span>
-      </div>
-    </section>
+    <div class="tools-grid">
+      <section class="tool-box">
+        <div>
+          <div class="tool-title">3D Konfigurator Stola za Zavarivanje</div>
+          <p class="tool-desc">
+            Odaberite dimenzije, sustav rupa po standardima (D16 / D22 / D28), noge, rebra i alate za pričvršćivanje u interaktivnom 3D prikazu uz trenutni izračun cijene.
+          </p>
+        </div>
+        <div>
+          <a class="cta-btn" href="weldingtableconfigurator/">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+              <path d="M2 17l10 5 10-5"/>
+              <path d="M2 12l10 5 10-5"/>
+            </svg>
+            <span>Otvori 3D Konfigurator Stola</span>
+          </a>
+          <div class="chips">
+            <span class="chip">Interaktivni 3D CAD</span>
+            <span class="chip">D16 / D22 / D28</span>
+            <span class="chip">Pribor &amp; Alati</span>
+            <span class="chip">Trenutna EUR ponuda</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="tool-box">
+        <div>
+          <div class="tool-title">3D Konfigurator Limenih Skala</div>
+          <p class="tool-desc">
+            Parametarski 3D dizajn čeličnih skala od savijenog lima (4–6 mm) s Tab &amp; Slot spojevima, K-faktor proračunom savijanja, automatskim nestingom tabli i CypCut DXF exportom.
+          </p>
+        </div>
+        <div>
+          <a class="cta-btn" href="sheetmetalstairs/">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 20h5v-5h5v-5h5V5h3"/>
+              <path d="M3 20l18-12"/>
+            </svg>
+            <span>Otvori 3D Konfigurator Skala</span>
+          </a>
+          <div class="chips">
+            <span class="chip">Lim 4 / 5 / 6 mm</span>
+            <span class="chip">Tab &amp; Slot ±0.2 mm</span>
+            <span class="chip">CypCut DXF + Nesting</span>
+            <span class="chip">Trenutna EUR ponuda</span>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <hr class="divider" />
 
