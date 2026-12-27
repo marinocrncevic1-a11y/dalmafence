@@ -341,59 +341,113 @@
         buildSideFlange(false);
         buildSideFlange(true);
 
-        // 3. TOP 40 + 20 MM LED FLANGE AS ONE CONTINUOUS PROFILE (x ∈ [-W/2 + inset .. +W/2 - inset]!):
-        //    Includes front R_in/R_out bend (Edge-Flange1), 40 mm roof, back R_in/R_out bend, and 20 mm LED lip!
-        //    Tucks cleanly INSIDE Left & Right walls with exact 0.5 mm Tear seam right to the front bend!
+        // 3. SWEPT 3D HELICAL-PARABOLA TEAR BEND BUILDER (Top & Bottom front R_in/R_out bends):
+        //    As bend angle phi sweeps 0 -> PI/2 from the flat roof/bottom (z = D/2 - rOut) to the front face (z = D/2),
+        //    the left/right cut edge sweeps smoothly from x = ±(W/2 - inset) to x = ±(W/2 - rOut), forming the exact
+        //    3D parabolic/helical SolidWorks Tear curve landing tangentially on the SharpBend1 corner vertex!
+        const buildSweptTearBendGeo = (isTop) => {
+          const N = 12;
+          const pos = [];
+          const pushQuad = (a, b, c, d) => {
+            pos.push(...a, ...b, ...c, ...a, ...c, ...d);
+          };
+          const ySign = isTop ? 1 : -1;
+          const yCtr = ySign * (H / 2 - rOut);
+          const zCtr = D / 2 - rOut;
+
+          const rings = [];
+          for (let i = 0; i <= N; i++) {
+            const u = i / N;
+            const phi = u * (Math.PI / 2);
+            const cs = Math.cos(phi), sn = Math.sin(phi);
+            const xL = -W / 2 + inset + u * (rOut - inset);
+            const xR =  W / 2 - inset - u * (rOut - inset);
+            const yO = yCtr + ySign * rOut * cs;
+            const zO = zCtr + rOut * sn;
+            const yI = yCtr + ySign * rIn * cs;
+            const zI = zCtr + rIn * sn;
+            rings.push({
+              lo: [xL, yO, zO], ro: [xR, yO, zO],
+              li: [xL, yI, zI], ri: [xR, yI, zI],
+            });
+          }
+
+          for (let i = 0; i < N; i++) {
+            const r0 = rings[i], r1 = rings[i + 1];
+            if (isTop) {
+              pushQuad(r0.lo, r1.lo, r1.ro, r0.ro); // outer R_out cylinder
+              pushQuad(r0.li, r0.ri, r1.ri, r1.li); // inner R_in cylinder
+              pushQuad(r0.lo, r0.li, r1.li, r1.lo); // left 3D helical Tear cut face
+              pushQuad(r0.ro, r1.ro, r1.ri, r0.ri); // right 3D helical Tear cut face
+            } else {
+              pushQuad(r0.lo, r0.ro, r1.ro, r1.lo);
+              pushQuad(r0.li, r1.li, r1.ri, r0.ri);
+              pushQuad(r0.lo, r1.lo, r1.li, r0.li);
+              pushQuad(r0.ro, r0.ri, r1.ri, r1.ro);
+            }
+          }
+          // End seals at u = 0 (meeting roof/bottom) and u = 1 (meeting front face)
+          const rStart = rings[0], rEnd = rings[N];
+          if (isTop) {
+            pushQuad(rStart.lo, rStart.ro, rStart.ri, rStart.li);
+            pushQuad(rEnd.lo, rEnd.li, rEnd.ri, rEnd.ro);
+          } else {
+            pushQuad(rStart.lo, rStart.li, rStart.ri, rStart.ro);
+            pushQuad(rEnd.lo, rEnd.ro, rEnd.ri, rEnd.li);
+          }
+
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          geo.computeVertexNormals();
+          return geo;
+        };
+
+        addSheetMesh(buildSweptTearBendGeo(true));
+        addSheetMesh(buildSweptTearBendGeo(false));
+
+        // 4. TOP 40 MM ROOF + BACK R_in/R_out BEND + 20 MM LED LIP (x ∈ [-W/2 + inset .. +W/2 - inset]):
+        //    Joins the swept front Tear bend cleanly at z = D/2 - rOut with exact 0.5 mm Tear seam!
         const innerSpanX = Math.max(0.01, W - 2 * inset);
         const ucFront = -D / 2 + rOut;
         const vcTop = H / 2 - rOut;
-        const vcBot = -H / 2 + rOut;
 
-        const topShape = new THREE.Shape();
+        const topRoofShape = new THREE.Shape();
         if (lip > rOut + 0.001) {
           const ucBack = D / 2 - rOut;
-          topShape.moveTo(-D / 2, vcTop);
-          topShape.lineTo(-D / 2 + t, vcTop);
-          topShape.absarc(ucFront, vcTop, rIn, Math.PI, Math.PI / 2, true);
-          topShape.lineTo(ucBack, H / 2 - t);
-          topShape.absarc(ucBack, vcTop, rIn, Math.PI / 2, 0, true);
-          topShape.lineTo(D / 2 - t, H / 2 - lip);
-          topShape.lineTo(D / 2, H / 2 - lip);
-          topShape.lineTo(D / 2, vcTop);
-          topShape.absarc(ucBack, vcTop, rOut, 0, Math.PI / 2, false);
-          topShape.lineTo(ucFront, H / 2);
-          topShape.absarc(ucFront, vcTop, rOut, Math.PI / 2, Math.PI, false);
-          topShape.closePath();
+          topRoofShape.moveTo(ucFront, H / 2 - t);
+          topRoofShape.lineTo(ucBack, H / 2 - t);
+          topRoofShape.absarc(ucBack, vcTop, rIn, Math.PI / 2, 0, true);
+          topRoofShape.lineTo(D / 2 - t, H / 2 - lip);
+          topRoofShape.lineTo(D / 2, H / 2 - lip);
+          topRoofShape.lineTo(D / 2, vcTop);
+          topRoofShape.absarc(ucBack, vcTop, rOut, 0, Math.PI / 2, false);
+          topRoofShape.lineTo(ucFront, H / 2);
+          topRoofShape.closePath();
         } else {
-          topShape.moveTo(-D / 2, vcTop);
-          topShape.lineTo(-D / 2 + t, vcTop);
-          topShape.absarc(ucFront, vcTop, rIn, Math.PI, Math.PI / 2, true);
-          topShape.lineTo(D / 2, H / 2 - t);
-          topShape.lineTo(D / 2, H / 2);
-          topShape.lineTo(ucFront, H / 2);
-          topShape.absarc(ucFront, vcTop, rOut, Math.PI / 2, Math.PI, false);
-          topShape.closePath();
+          topRoofShape.moveTo(ucFront, H / 2 - t);
+          topRoofShape.lineTo(D / 2, H / 2 - t);
+          topRoofShape.lineTo(D / 2, H / 2);
+          topRoofShape.lineTo(ucFront, H / 2);
+          topRoofShape.closePath();
         }
-        const topGeo = new THREE.ExtrudeGeometry(topShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: arcSegs });
-        topGeo.rotateY(Math.PI / 2);
-        topGeo.translate(-W / 2 + inset, 0, 0);
-        addSheetMesh(topGeo);
+        const topRoofGeo = new THREE.ExtrudeGeometry(topRoofShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: arcSegs });
+        topRoofGeo.rotateY(Math.PI / 2);
+        topRoofGeo.translate(-W / 2 + inset, 0, 0);
+        addSheetMesh(topRoofGeo);
 
-        // 4. BOTTOM 40 MM FLANGE AS ONE CONTINUOUS PROFILE (x ∈ [-W/2 + inset .. +W/2 - inset], NO 20 mm lip!):
-        const botShape = new THREE.Shape();
-        botShape.moveTo(-D / 2, vcBot);
-        botShape.absarc(ucFront, vcBot, rOut, Math.PI, Math.PI * 1.5, false);
-        botShape.lineTo(D / 2, -H / 2);
-        botShape.lineTo(D / 2, -H / 2 + t);
-        botShape.lineTo(ucFront, -H / 2 + t);
-        botShape.absarc(ucFront, vcBot, rIn, Math.PI * 1.5, Math.PI, true);
-        botShape.closePath();
-        const botGeo = new THREE.ExtrudeGeometry(botShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: arcSegs });
-        botGeo.rotateY(Math.PI / 2);
-        botGeo.translate(-W / 2 + inset, 0, 0);
-        addSheetMesh(botGeo);
+        // 5. BOTTOM 40 MM LEG ONLY (NO 20 mm lip, x ∈ [-W/2 + inset .. +W/2 - inset]):
+        const botLegShape = new THREE.Shape();
+        botLegShape.moveTo(ucFront, -H / 2);
+        botLegShape.lineTo(D / 2, -H / 2);
+        botLegShape.lineTo(D / 2, -H / 2 + t);
+        botLegShape.lineTo(ucFront, -H / 2 + t);
+        botLegShape.closePath();
+        const botLegGeo = new THREE.ExtrudeGeometry(botLegShape, { depth: innerSpanX, bevelEnabled: false, curveSegments: 2 });
+        botLegGeo.rotateY(Math.PI / 2);
+        botLegGeo.translate(-W / 2 + inset, 0, 0);
+        addSheetMesh(botLegGeo);
 
-        // 5. 4× Ø9 MM SIDE MOUNTING HOLES ON LEFT & RIGHT 40 MM FLANGES (80 mm from top/bottom, 21 mm from front face!)
+        // 6. 4× Ø9 MM SIDE MOUNTING HOLES ON LEFT & RIGHT 40 MM FLANGES (80 mm from top/bottom, 21 mm from front face!)
         const holeR = (m.panelHoleDia * 0.5) * S;
         const hEdgeY = Math.min(H * 0.35, m.holeFromEdge * S);
         const hZ = D / 2 - m.holeFromFront * S;
