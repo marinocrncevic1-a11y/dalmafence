@@ -1,0 +1,402 @@
+/* ============================================================================
+ * dxf.js — DALMAFENCE Sheet Metal Fence AutoCAD R12 ASCII DXF & ZIP Exporter
+ * CypCut 6.4 Fiber-Laser Ready:
+ *   - CUT     (ACI 3   = Green #00FF00) -> Outer blank, laser pattern cutouts, Ø9/Ø8 holes
+ *   - ENGRAVE (ACI 211 = Pink  #FF7FBF) -> Bend lines & part IDs (in CypCut 2-layer mode)
+ *   - BEND    (ACI 5   = Blue  #0000FF) -> Optional separate bend layer (in CAD 3-layer mode)
+ * + Zero-dependency Pure-JS PKZIP archive builder (CRC32 + STORE)
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const LAYER_COLOR = {
+    CUT: '3',
+    ENGRAVE: '211',
+    BEND: '5',
+    SHEET: '8',
+  };
+
+  const GLYPHS = {
+    '0': [[[0,0],[1,0],[1,1],[0,1],[0,0]], [[0,0],[1,1]]],
+    '1': [[[0.5,0],[0.5,1],[0.2,0.8]]],
+    '2': [[[0,0.8],[0.2,1],[0.8,1],[1,0.8],[1,0.55],[0,0],[1,0]]],
+    '3': [[[0,0.85],[0.2,1],[0.8,1],[1,0.8],[1,0.6],[0.4,0.5],[1,0.4],[1,0.2],[0.8,0],[0.2,0],[0,0.15]]],
+    '4': [[[0.8,0],[0.8,1],[0,0.35],[1,0.35]]],
+    '5': [[[1,1],[0,1],[0,0.55],[0.8,0.55],[1,0.4],[1,0.15],[0.8,0],[0,0]]],
+    '6': [[[0.9,1],[0.2,1],[0,0.8],[0,0.2],[0.2,0],[0.8,0],[1,0.2],[1,0.45],[0.8,0.55],[0,0.55]]],
+    '7': [[[0,1],[1,1],[0.35,0]]],
+    '8': [[[0.2,0.5],[0,0.7],[0.2,1],[0.8,1],[1,0.7],[0.8,0.5],[0.2,0.5],[0,0.3],[0.2,0],[0.8,0],[1,0.3],[0.8,0.5]]],
+    '9': [[[1,0.45],[0.2,0.45],[0,0.6],[0,0.85],[0.2,1],[0.8,1],[1,0.85],[1,0.15],[0.8,0],[0.1,0]]],
+    'A': [[[0,0],[0.5,1],[1,0]], [[0.2,0.38],[0.8,0.38]]],
+    'B': [[[0,0],[0,1],[0.75,1],[1,0.82],[0.75,0.55],[0,0.55]], [[0.75,0.55],[1,0.35],[0.75,0],[0,0]]],
+    'C': [[[1,0.85],[0.8,1],[0.2,1],[0,0.8],[0,0.2],[0.2,0],[0.8,0],[1,0.15]]],
+    'D': [[[0,0],[0,1],[0.7,1],[1,0.75],[1,0.25],[0.7,0],[0,0]]],
+    'E': [[[1,1],[0,1],[0,0],[1,0]], [[0,0.5],[0.75,0.5]]],
+    'F': [[[0,0],[0,1],[1,1]], [[0,0.55],[0.75,0.55]]],
+    'G': [[[1,0.85],[0.8,1],[0.2,1],[0,0.8],[0,0.2],[0.2,0],[0.85,0],[1,0.2],[1,0.45],[0.55,0.45]]],
+    'H': [[[0,0],[0,1]], [[1,0],[1,1]], [[0,0.5],[1,0.5]]],
+    'I': [[[0.5,0],[0.5,1]], [[0.2,1],[0.8,1]], [[0.2,0],[0.8,0]]],
+    'L': [[[0,1],[0,0],[1,0]]],
+    'M': [[[0,0],[0,1],[0.5,0.4],[1,1],[1,0]]],
+    'N': [[[0,0],[0,1],[1,0],[1,1]]],
+    'O': [[[0.2,0],[0.8,0],[1,0.2],[1,0.8],[0.8,1],[0.2,1],[0,0.8],[0,0.2],[0.2,0]]],
+    'P': [[[0,0],[0,1],[0.8,1],[1,0.8],[1,0.6],[0.8,0.45],[0,0.45]]],
+    'R': [[[0,0],[0,1],[0.8,1],[1,0.8],[1,0.6],[0.8,0.48],[0,0.48]], [[0.55,0.48],[1,0]]],
+    'S': [[[1,0.85],[0.8,1],[0.2,1],[0,0.8],[0,0.6],[0.2,0.5],[0.8,0.45],[1,0.3],[1,0.15],[0.8,0],[0.2,0],[0,0.15]]],
+    'T': [[[0,1],[1,1]], [[0.5,0],[0.5,1]]],
+    'X': [[[0,0],[1,1]], [[0,1],[1,0]]],
+    '-': [[[0.15,0.5],[0.85,0.5]]],
+    '.': [[[0.45,0],[0.55,0],[0.55,0.1],[0.45,0.1],[0.45,0]]],
+    ' ': [],
+  };
+
+  function f(num) { return Number(num).toFixed(3); }
+
+  function lineDxf(x1, y1, x2, y2, layer) {
+    if (Math.hypot(x2 - x1, y2 - y1) < 0.01) return [];
+    const color = LAYER_COLOR[layer] || '3';
+    return [
+      '0', 'LINE', '8', layer, '62', color,
+      '10', f(x1), '20', f(y1), '30', '0.0',
+      '11', f(x2), '21', f(y2), '31', '0.0',
+    ];
+  }
+
+  function circleDxf(cx, cy, r, layer) {
+    if (!r || r < 0.05) return [];
+    const color = LAYER_COLOR[layer] || '3';
+    return [
+      '0', 'CIRCLE', '8', layer, '62', color,
+      '10', f(cx), '20', f(cy), '30', '0.0',
+      '40', f(r),
+    ];
+  }
+
+  function transformPt(x, y, tx, ty, rotated, origH) {
+    if (!rotated) return [x + tx, y + ty];
+    // 90° CCW rotation into [0..origH, 0..origW]
+    return [origH - y + tx, x + ty];
+  }
+
+  function strokeTextToDxf(text, ox, oy, charH, layer, tx, ty, rotated, origH) {
+    const out = [];
+    const str = String(text || '').toUpperCase();
+    const charW = charH * 0.62;
+    const step = charH * 0.85;
+    let curX = ox;
+    for (let i = 0; i < str.length; i++) {
+      const strokes = GLYPHS[str[i]] || [];
+      for (const poly of strokes) {
+        for (let k = 0; k < poly.length - 1; k++) {
+          const [x1, y1] = transformPt(curX + poly[k][0] * charW, oy + poly[k][1] * charH, tx, ty, rotated, origH);
+          const [x2, y2] = transformPt(curX + poly[k + 1][0] * charW, oy + poly[k + 1][1] * charH, tx, ty, rotated, origH);
+          out.push(...lineDxf(x1, y1, x2, y2, layer));
+        }
+      }
+      curX += step;
+    }
+    return out;
+  }
+
+  function emitPartEntities(part, tx, ty, rotated, layerMode) {
+    const out = [];
+    const origH = part.height;
+    const bendLayer = layerMode === 'cad3' ? 'BEND' : 'ENGRAVE';
+
+    // Outer contour (CUT)
+    for (const p of (part.outer || [])) {
+      if (p.type === 'LINE') {
+        const [x1, y1] = transformPt(p.x1, p.y1, tx, ty, rotated, origH);
+        const [x2, y2] = transformPt(p.x2, p.y2, tx, ty, rotated, origH);
+        out.push(...lineDxf(x1, y1, x2, y2, 'CUT'));
+      }
+    }
+
+    // Laser-cut decorative pattern loops (CUT)
+    for (const lp of (part.cutouts || [])) {
+      for (let i = 0; i < lp.length; i++) {
+        const a = lp[i];
+        const b = lp[(i + 1) % lp.length];
+        const [x1, y1] = transformPt(a[0], a[1], tx, ty, rotated, origH);
+        const [x2, y2] = transformPt(b[0], b[1], tx, ty, rotated, origH);
+        out.push(...lineDxf(x1, y1, x2, y2, 'CUT'));
+      }
+    }
+
+    // Mounting holes (CUT)
+    for (const h of (part.holes || [])) {
+      const [cx, cy] = transformPt(h.cx, h.cy, tx, ty, rotated, origH);
+      out.push(...circleDxf(cx, cy, h.r, 'CUT'));
+    }
+
+    // Bend lines (ENGRAVE or BEND)
+    for (const b of (part.bendLines || [])) {
+      const [x1, y1] = transformPt(b.x1, b.y1, tx, ty, rotated, origH);
+      const [x2, y2] = transformPt(b.x2, b.y2, tx, ty, rotated, origH);
+      out.push(...lineDxf(x1, y1, x2, y2, bendLayer));
+    }
+
+    // Subtle part ID marking on bottom flange (ENGRAVE)
+    if (part.labelText && part.faceRect) {
+      out.push(...strokeTextToDxf(
+        part.labelText,
+        part.faceRect.x0 + 25,
+        Math.max(5, part.faceRect.y0 * 0.25),
+        10,
+        'ENGRAVE',
+        tx, ty, rotated, origH
+      ));
+    }
+
+    return out;
+  }
+
+  function wrapDxfDocument(entityLines, maxX, maxY, layerMode) {
+    const layers = [
+      { name: 'CUT', color: LAYER_COLOR.CUT, ltype: 'CONTINUOUS' },
+      { name: 'ENGRAVE', color: LAYER_COLOR.ENGRAVE, ltype: 'CONTINUOUS' },
+    ];
+    if (layerMode === 'cad3') {
+      layers.push({ name: 'BEND', color: LAYER_COLOR.BEND, ltype: 'DASHED' });
+    }
+    const header = [
+      '0', 'SECTION', '2', 'HEADER',
+      '9', '$ACADVER', '1', 'AC1009',
+      '9', '$INSUNITS', '70', '4',
+      '9', '$MEASUREMENT', '70', '1',
+      '9', '$EXTMIN', '10', '0.0', '20', '0.0', '30', '0.0',
+      '9', '$EXTMAX', '10', f(maxX), '20', f(maxY), '30', '0.0',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'TABLES',
+      '0', 'TABLE', '2', 'LTYPE', '70', '2',
+      '0', 'LTYPE', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0.0',
+      '0', 'LTYPE', '2', 'DASHED', '70', '0', '3', 'Dashed', '72', '65', '73', '2', '40', '15.0', '49', '10.0', '49', '-5.0',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'LAYER', '70', String(layers.length),
+    ];
+    for (const l of layers) {
+      header.push('0', 'LAYER', '2', l.name, '70', '0', '62', l.color, '6', l.ltype);
+    }
+    header.push(
+      '0', 'ENDTAB',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES'
+    );
+    return header.concat(entityLines, ['0', 'ENDSEC', '0', 'EOF']).join('\r\n');
+  }
+
+  function exportSinglePartDxf(part, layerMode) {
+    const ents = emitPartEntities(part, 0, 0, false, layerMode || 'cypcut2');
+    return wrapDxfDocument(ents, part.width, part.height, layerMode || 'cypcut2');
+  }
+
+  function exportNestedSheetDxf(sheet, layerMode) {
+    const ents = [];
+    for (const pl of (sheet.placements || [])) {
+      ents.push(...emitPartEntities(pl.part, pl.x, pl.y, pl.rotated, layerMode || 'cypcut2'));
+    }
+    return wrapDxfDocument(ents, sheet.width, sheet.height, layerMode || 'cypcut2');
+  }
+
+  function buildCutListCsv(model) {
+    const m = model.metrics;
+    const q = model.quote;
+    const lines = [
+      'DALMAFENCE - Specifikacija Limene Ograde (BOM)',
+      `Ukupna duljina L (mm);${m.totalLength};Visina H (mm);${m.fenceHeight};Dezen;Tip ${m.patternId} - ${m.patternName}`,
+      `Broj panela (LIM);${m.panelCount};Sirina panela DLIM (mm);${m.panelWidth};Visina panela HLIM (mm);${m.panelHeight}`,
+      `Broj stupova (STUP);${m.postCount};Korak stupova PITCH (mm);${m.bayPitch};Debljina lima t (mm);${m.thickness}`,
+      '',
+      'Sifra;Opis pozicije;Kolicina;Jed.;Detalji / Mjere;Masa ukupno (kg)',
+    ];
+    for (const row of model.hardwareBom) {
+      lines.push(`${row.code};"${row.name}";${row.qty};${row.unit};"${row.detail}";${row.weightKg}`);
+    }
+    lines.push('');
+    lines.push(`UKUPNO CELIK NETO (kg);${q.netWeightKg};BRUTO (kg);${q.grossWeightKg};POVRSINA BOJANJA (m2);${q.totalSurfaceM2}`);
+    lines.push(`CIJENA BEZ PDV (EUR);${q.priceNet};PDV 25% (EUR);${q.vatAmount};UKUPNO S PDV (EUR);${q.priceGross}`);
+    return '\uFEFF' + lines.join('\r\n');
+  }
+
+  /* ==================== ZERO-DEPENDENCY PKZIP BUILDER ==================== */
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let crc = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+
+  function buildZipBlob(files) {
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const file of files) {
+      const nameBytes = enc.encode(file.name);
+      const dataBytes = typeof file.content === 'string' ? enc.encode(file.content) : file.content;
+      const crc = crc32(dataBytes);
+      const size = dataBytes.length;
+
+      const lh = new ArrayBuffer(30 + nameBytes.length);
+      const lv = new DataView(lh);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0x5421, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      new Uint8Array(lh, 30).set(nameBytes);
+
+      localParts.push(new Uint8Array(lh), dataBytes);
+
+      const ch = new ArrayBuffer(46 + nameBytes.length);
+      const cv = new DataView(ch);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0x5421, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      new Uint8Array(ch, 46).set(nameBytes);
+
+      centralParts.push(new Uint8Array(ch));
+      offset += lh.byteLength + size;
+    }
+
+    const centralSize = centralParts.reduce((s, p) => s + p.byteLength, 0);
+    const eocd = new ArrayBuffer(22);
+    const ev = new DataView(eocd);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+  }
+
+  function buildProductionZipBlob(model) {
+    const m = model.metrics;
+    const q = model.quote;
+    const files = [];
+
+    // 1. Nested laser sheets (2 mm panels)
+    if (model.nesting && model.nesting.sheets) {
+      for (const sh of model.nesting.sheets) {
+        files.push({
+          name: `DXF_NESTING_CYPCUT/NEST_LIM_${sh.index}_${sh.formatId}_t${m.thickness}mm.dxf`,
+          content: exportNestedSheetDxf(sh, m.dxfLayerMode),
+        });
+      }
+    }
+
+    // 2. Single panel flat patterns for every segment + post baseplate DXF
+    for (const sp of (model.sheetParts || [model.panelPart])) {
+      files.push({
+        name: `DXF_POJEDINACNO/${sp.id}_${Math.round(sp.effW || sp.panelW)}x${Math.round(sp.panelH)}_t${m.thickness}mm_x${sp.qty}.dxf`,
+        content: exportSinglePartDxf(sp, m.dxfLayerMode),
+      });
+    }
+    if (m.postCount > 0) {
+      files.push({
+        name: `DXF_POJEDINACNO/STOPA_STUPA_${m.basePlateSize}x${m.basePlateSize}_t${m.basePlateThick}mm_x${m.postCount}.dxf`,
+        content: exportSinglePartDxf(model.basePlatePart, m.dxfLayerMode),
+      });
+    }
+
+    // 3. BOM CSV + Equations README
+    files.push({
+      name: `DALMAFENCE_BOM_Ograda_${Math.round(m.totalLength)}x${Math.round(m.fenceHeight)}.csv`,
+      content: buildCutListCsv(model),
+    });
+
+    const segLines = (model.segments || []).map(s =>
+      `  ${s.id}: L=${s.length} mm | ${s.panelCount}x panel (${s.panelWidth.toFixed(1)}x${s.panelHeight} mm)` +
+      `${s.gapMm > 0 ? ` | Prolaz prije: ${s.gapMm} mm` : ''}` +
+      `${s.slopeDeg ? ` | Nagib: ${s.slopeDeg}°` : ''}` +
+      `${s.startWall ? ' | Pocetak NA ZID' : ''}${s.endWall ? ' | Kraj NA ZID' : ''}`
+    );
+
+    const readme = [
+      'DALMAFENCE — SHEET METAL FENCE PROIZVODNI PAKET',
+      '===============================================',
+      `Tip montaze: ${m.installMode.toUpperCase()}`,
+      `Ukupna duljina svih linija (L): ${m.totalLength} mm (${m.totalLengthM} m) u ${m.segmentCount} linija`,
+      `Visina ograde / stupa (H): ${m.fenceHeight} mm`,
+      `Odabrani dezen: Tip ${m.patternId} (${m.patternName})`,
+      `Nacin montaze: ${m.mountMode === 'direct' ? 'Bez distanci (kazeta 40 mm direktno na stup 40x40)' : 'Sa distancama Ø30x30 mm'}`,
+      `Ukupno panela: ${m.panelCount} kom | Ukupno stupova: ${m.postCount} kom (kutnih: ${m.sharedCornerPosts}, ustedjeno na zid: ${m.savedWallPosts})`,
+      '',
+      'RASPORED PO LINIJAMA:',
+      ...segLines,
+      '',
+      'SAVIJANJE LIMA (Sheet-Metal5):',
+      `  t = ${m.thickness} mm | R = ${m.bendRadius} mm | K = ${m.kFactor}`,
+      `  BA(90°) = ${m.bendAllowance90} mm | BD(90°) = ${m.bendDeduction90} mm`,
+      `  Montazne rupe na rubovima: 4x Ø${m.panelHoleDia} mm (${m.holeFromEdge} mm od vrha/dna, ${m.holeFromFront} mm od lica)`,
+      '',
+      `NESTING: ${model.nesting ? model.nesting.formatSummary : '-'} (${model.nesting ? model.nesting.utilizationPct : 0}% iskoristenost)`,
+      `CIJENA: ${q.priceNet} EUR bez PDV | ${q.priceGross} EUR s PDV (${q.pricePerMeterGross} EUR/m')`,
+    ].join('\r\n');
+
+    files.push({ name: 'README_SOLIDWORKS_SPECIFIKACIJA.txt', content: readme });
+
+    return {
+      blob: buildZipBlob(files),
+      filename: `DALMAFENCE_Ograda_Tip${m.patternId}_${Math.round(m.totalLength)}x${Math.round(m.fenceHeight)}.zip`,
+      count: files.length,
+    };
+  }
+
+  function triggerDownload(content, filename, mime = 'application/dxf') {
+    const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }, 250);
+  }
+
+  global.SMF = global.SMF || {};
+  global.SMF.DXF = {
+    exportSinglePartDxf,
+    exportNestedSheetDxf,
+    buildCutListCsv,
+    buildProductionZipBlob,
+    triggerDownload,
+  };
+})(window);

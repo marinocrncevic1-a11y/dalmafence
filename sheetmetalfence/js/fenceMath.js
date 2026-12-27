@@ -1,0 +1,927 @@
+/* ============================================================================
+ * fenceMath.js — DALMAFENCE Sheet Metal Fence Parametric Engineering Engine
+ *
+ * Supports 3 architectural installation modes:
+ *   1. 'zidic'    — Concrete parapet wall + stone coping (SW master model)
+ *   2. 'balkon'   — Balcony / terrace slab + house facade wall mounting
+ *   3. 'stubiste' — Staircase railing (sloped stair runs + horizontal landings)
+ *
+ * Multi-Segment Polyline Builder:
+ *   - Base horizontal Line 1 (L1)
+ *   - Add lines on Left ('left') or Right ('right') open end
+ *   - Choose turn direction: Up ('up' / Gore), Down ('down' / Dolje), Straight ('straight')
+ *   - Choose interior angle between lines (30°..180°, default 90°)
+ *   - Optional passage gap between fences (gapMm >= 0)
+ *   - Per-open-endpoint toggle: Post (Stup 40×40) vs Wall-mounted (Na zid — NO post,
+ *     panel extends flush against the wall!)
+ *
+ * Exact SolidWorks Equations per segment (Direct mode — Bez distanci):
+ *   RL    = L / (maxPanelW + postW)
+ *   LIM   = ceil(RL)
+ *   SLIM  = L - (startDed + endDed + (LIM - 1) * postW)
+ *           (when both ends have posts: startDed=20, endDed=20 -> SLIM = L - LIM*40!)
+ *   DLIM  = SLIM / LIM
+ *   HLIM  = H - bottomClearance (default H - 50 mm)
+ * ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const STEEL_DENSITY_KG_M3 = 7850;
+  const DEG2RAD = Math.PI / 180;
+
+  const INSTALL_MODES = {
+    zidic: {
+      id: 'zidic',
+      labelHr: 'Zidić',
+      subHr: 'Betonski zidić + kapa',
+      defaultHeight: 950,
+      defaultWallHeight: 500,
+    },
+    balkon: {
+      id: 'balkon',
+      labelHr: 'Balkon',
+      subHr: 'Balkonska ploča / terasa',
+      defaultHeight: 1050,
+      defaultWallHeight: 220,
+    },
+    stubiste: {
+      id: 'stubiste',
+      labelHr: 'Stubište',
+      subHr: 'Kosi krak + podesti',
+      defaultHeight: 1000,
+      defaultWallHeight: 180,
+    },
+  };
+
+  const DEFAULT_CONFIG = {
+    installMode: 'zidic',     // 'zidic' | 'balkon' | 'stubiste'
+    fenceHeight: 950,         // Total post height incl. 5mm baseplate (mm) -> HLIM = 900 mm
+    patternId: '1',           // '1' .. '11' from OGRADE LASER/TIPOVI
+    mountMode: 'direct',      // 'direct' (Bez distanci) | 'spacers' (Sa distancama Ø30×30)
+    maxPanelWidth: 1920,      // SW equation max panel width (mm)
+    postSize: 40,             // 40×40 mm square post
+    postWall: 2.0,            // 2.0 mm tube wall
+    basePlateSize: 100,       // 100×100 mm baseplate
+    basePlateThick: 5.0,      // 5.0 mm baseplate
+    baseHoleSpacing: 70,      // 70 mm anchor hole spacing
+    bottomClearance: 50,      // 50 mm gap above wall/slab/stair nosing
+    thickness: 2.0,           // Sheet metal thickness t (1.5, 2.0, 2.5, 3.0 mm)
+    autoBendRadius: true,     // R = t
+    bendRadius: 2.0,          // BendRadius = 2.0 mm
+    kFactor: 0.50,            // KFactor = 0.50
+    flangeDepth: 40,          // 40 mm 90° box return depth
+    enableReturnLip: true,    // Edge-Flange1 = 20 mm inward return lip
+    returnLip: 20,            // 20 mm return lip
+    frameMargin: 45,          // Solid perimeter frame border around laser cutout (mm)
+    holeFromEdge: 80,         // 80 mm from panel top/bottom
+    holeFromFront: 21,        // 21 mm from panel front face
+    panelHoleDia: 9.0,        // Ø9 mm clearance for M8 rod
+    spacerLength: 30,         // 30 mm spacer Ø30×2 mm
+    finish: 'ral7016',        // RAL / Corten / HDG
+    wallHeight: 500,          // zidic height (mm)
+    wallThickness: 150,       // zidic thickness (mm)
+    copingHeight: 30,         // coping stone height (mm)
+    copingOverhang: 25,       // coping overhang (mm)
+    wallEndOverhang: 75,      // wall end overhang (mm)
+    balconyDepth: 1600,       // default balcony slab extension if single straight line (mm)
+    balconySlabThick: 220,    // balcony concrete slab thickness (mm)
+    stairWidth: 1100,         // concrete stair width (mm)
+    sheetFormat: 'auto',      // 'auto' | '2000x1000' | '2500x1250' | '3000x1500'
+    partSpacing: 8,           // mm laser kerf/nest spacing
+    sheetMargin: 10,          // mm sheet edge margin
+    dxfLayerMode: 'cypcut2',  // 'cypcut2' | 'cad3'
+    // Multi-segment polyline definition (Line 1 is always base horizontal line)
+    segments: [
+      {
+        id: 'L1',
+        length: 12345,
+        side: 'base',         // 'base' | 'left' | 'right'
+        turnDir: 'straight',  // 'up' (Gore) | 'down' (Dolje) | 'straight' (Ravno)
+        angleDeg: 180,        // interior angle between previous line and this line (30..180)
+        gapMm: 0,             // passage gap before this line (mm)
+        slopeDeg: 0,          // staircase slope angle (deg, 0 = horizontal, used in stubiste mode)
+        wallAtStart: false,   // open start mounted directly to wall (no post!)
+        wallAtEnd: false,     // open end mounted directly to wall (no post!)
+      },
+    ],
+  };
+
+  const FINISH_CATALOG = {
+    ral9005:    { labelHr: 'RAL 9005 Crna mat',        swatch: '#1c1f22', color: 0x1e2124, metalness: 0.28, roughness: 0.48, eurPerM2: 26 },
+    ral7016:    { labelHr: 'RAL 7016 Antracit',        swatch: '#363d42', color: 0x353b40, metalness: 0.34, roughness: 0.44, eurPerM2: 26 },
+    ral7035:    { labelHr: 'RAL 7035 Svijetlo siva',   swatch: '#c4cacd', color: 0xc5cbce, metalness: 0.24, roughness: 0.46, eurPerM2: 26 },
+    ral9003:    { labelHr: 'RAL 9003 Bijela',          swatch: '#ecefed', color: 0xeaeceb, metalness: 0.16, roughness: 0.42, eurPerM2: 28 },
+    ral8019:    { labelHr: 'RAL 8019 Tamno smeđa',     swatch: '#3e332d', color: 0x42352e, metalness: 0.28, roughness: 0.50, eurPerM2: 26 },
+    corten:     { labelHr: 'Corten (Čelik patinirani)',swatch: '#8f4722', color: 0x8e4823, metalness: 0.38, roughness: 0.78, eurPerM2: 18 },
+    galvanized: { labelHr: 'Vruće cinčanje (HDG)',     swatch: '#aeb7be', color: 0xb6bfc6, metalness: 0.72, roughness: 0.34, eurPerM2: 24 },
+  };
+
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function round(v, dec = 2) { const p = Math.pow(10, dec); return Math.round(v * p) / p; }
+
+  function scalePatternLoops(pattern, panelW, panelH, margin) {
+    if (!pattern || !pattern.loops || !pattern.loops.length) return [];
+    const mx = Math.min(margin, panelW * 0.15);
+    const my = Math.min(margin, panelH * 0.15);
+    const innerW = Math.max(40, panelW - 2 * mx);
+    const innerH = Math.max(40, panelH - 2 * my);
+
+    return pattern.loops.map(loop =>
+      loop.map(([u, v]) => [mx + u * innerW, my + v * innerH])
+    );
+  }
+
+  function polyAreaMm2(pts) {
+    let a = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[(i + 1) % pts.length];
+      a += x1 * y2 - x2 * y1;
+    }
+    return Math.abs(a) * 0.5;
+  }
+
+  function polyPerimMm(pts) {
+    let len = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x1, y1] = pts[i];
+      const [x2, y2] = pts[(i + 1) % pts.length];
+      len += Math.hypot(x2 - x1, y2 - y1);
+    }
+    return len;
+  }
+
+  /**
+   * Resolve the 2D/3D polyline geometry of all user segments.
+   * Convention (XZ top-down plan):
+   *   +X = Desno (Right), -X = Lijevo (Left)
+   *   -Z = Gore (Up on plan), +Z = Dolje (Down on plan)
+   *   +Y = Vertical height (used for sloped stair segments)
+   */
+  function resolvePolyline(rawSegments, installMode) {
+    const segs = (rawSegments && rawSegments.length)
+      ? rawSegments.map((s, idx) => Object.assign({
+          id: `L${idx + 1}`,
+          length: 3000,
+          side: idx === 0 ? 'base' : 'right',
+          turnDir: idx === 0 ? 'straight' : 'up',
+          angleDeg: idx === 0 ? 180 : 90,
+          gapMm: 0,
+          slopeDeg: 0,
+          wallAtStart: false,
+          wallAtEnd: false,
+        }, s))
+      : [Object.assign({}, DEFAULT_CONFIG.segments[0])];
+
+    // Base segment L1 runs horizontally along +X from (0,0) to (L1,0)
+    const baseLen = clamp(Number(segs[0].length) || 4000, 400, 50000);
+    const baseSlope = installMode === 'stubiste' ? clamp(Number(segs[0].slopeDeg) || 0, -45, 45) : 0;
+    const baseDy = baseLen * Math.tan(baseSlope * DEG2RAD);
+
+    const resolved = [];
+    const gaps = [];
+
+    const s0 = {
+      index: 0,
+      id: segs[0].id || 'L1',
+      raw: segs[0],
+      length: baseLen,
+      side: 'base',
+      turnDir: 'straight',
+      angleDeg: 180,
+      gapMm: 0,
+      slopeDeg: baseSlope,
+      x0: 0, z0: 0, y0: 0,
+      x1: baseLen, z1: 0, y1: baseDy,
+      dirRad: 0, // +X
+      startConnected: false,
+      endConnected: false,
+      startConnSegIdx: -1,
+      endConnSegIdx: -1,
+    };
+    resolved.push(s0);
+
+    // Track left tip (outward heading = PI initially) and right tip (outward heading = 0 initially)
+    let leftTip = { x: s0.x0, z: s0.z0, y: s0.y0, outRad: Math.PI, segIdx: 0, whichEnd: 'start' };
+    let rightTip = { x: s0.x1, z: s0.z1, y: s0.y1, outRad: 0, segIdx: 0, whichEnd: 'end' };
+
+    for (let i = 1; i < segs.length; i++) {
+      const sg = segs[i];
+      const len = clamp(Number(sg.length) || 2500, 400, 50000);
+      const side = sg.side === 'left' ? 'left' : 'right';
+      const turnDir = sg.turnDir === 'down' ? 'down' : (sg.turnDir === 'straight' ? 'straight' : 'up');
+      const angleDeg = turnDir === 'straight' ? 180 : clamp(Number(sg.angleDeg) || 90, 30, 180);
+      const gapMm = Math.max(0, Math.min(10000, Number(sg.gapMm) || 0));
+      const slopeDeg = installMode === 'stubiste' ? clamp(Number(sg.slopeDeg) || 0, -45, 45) : 0;
+
+      const tip = side === 'left' ? leftTip : rightTip;
+      const deflectRad = (180 - angleDeg) * DEG2RAD;
+
+      // Exact turn sign so:
+      //  - Right side: 'up' (-Z) = -deflectRad, 'down' (+Z) = +deflectRad
+      //  - Left side:  'up' (-Z) = +deflectRad, 'down' (+Z) = -deflectRad
+      let newDir;
+      if (turnDir === 'straight' || angleDeg >= 179.9) {
+        newDir = tip.outRad;
+      } else if (side === 'right') {
+        newDir = turnDir === 'up' ? (tip.outRad - deflectRad) : (tip.outRad + deflectRad);
+      } else {
+        newDir = turnDir === 'up' ? (tip.outRad + deflectRad) : (tip.outRad - deflectRad);
+      }
+
+      const ux = Math.cos(newDir);
+      const uz = Math.sin(newDir);
+
+      // Starting point (offset by gapMm if a passage gap is specified!)
+      let sx = tip.x;
+      let sz = tip.z;
+      const sy = tip.y;
+
+      if (gapMm > 0.5) {
+        // Place passage gap along the new heading direction (clean opening between previous end and new start)
+        sx = tip.x + ux * gapMm;
+        sz = tip.z + uz * gapMm;
+        gaps.push({
+          x0: tip.x, z0: tip.z, y0: tip.y,
+          x1: sx, z1: sz, y1: sy,
+          gapMm,
+          label: `Prolaz ${Math.round(gapMm)} mm`,
+          afterSegId: resolved[tip.segIdx].id,
+          beforeSegId: sg.id || `L${i + 1}`,
+        });
+      }
+
+      const ex = sx + ux * len;
+      const ez = sz + uz * len;
+      const ey = sy + len * Math.tan(slopeDeg * DEG2RAD);
+
+      const segObj = {
+        index: i,
+        id: sg.id || `L${i + 1}`,
+        raw: sg,
+        length: len,
+        side,
+        turnDir,
+        angleDeg,
+        gapMm,
+        slopeDeg,
+        x0: sx, z0: sz, y0: sy,
+        x1: ex, z1: ez, y1: ey,
+        dirRad: newDir,
+        startConnected: gapMm <= 0.5,
+        endConnected: false,
+        startConnSegIdx: gapMm <= 0.5 ? tip.segIdx : -1,
+        endConnSegIdx: -1,
+      };
+
+      // Mark previous tip as connected if gap == 0
+      if (gapMm <= 0.5) {
+        const prevSeg = resolved[tip.segIdx];
+        if (tip.whichEnd === 'start') {
+          prevSeg.startConnected = true;
+          prevSeg.startConnSegIdx = i;
+        } else {
+          prevSeg.endConnected = true;
+          prevSeg.endConnSegIdx = i;
+        }
+      }
+
+      resolved.push(segObj);
+
+      // Advance the active tip on this side to the new segment's far end ('end')
+      const nextTip = { x: ex, z: ez, y: ey, outRad: newDir, segIdx: i, whichEnd: 'end' };
+      if (side === 'left') leftTip = nextTip;
+      else rightTip = nextTip;
+    }
+
+    // Center the entire polyline in XZ around (0, 0) and shift min Y to 0 for clean 3D framing
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const s of resolved) {
+      minX = Math.min(minX, s.x0, s.x1); maxX = Math.max(maxX, s.x0, s.x1);
+      minZ = Math.min(minZ, s.z0, s.z1); maxZ = Math.max(maxZ, s.z0, s.z1);
+      minY = Math.min(minY, s.y0, s.y1); maxY = Math.max(maxY, s.y0, s.y1);
+    }
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const yShift = -minY;
+
+    for (const s of resolved) {
+      s.x0 -= cx; s.x1 -= cx;
+      s.z0 -= cz; s.z1 -= cz;
+      s.y0 += yShift; s.y1 += yShift;
+    }
+    for (const g of gaps) {
+      g.x0 -= cx; g.x1 -= cx;
+      g.z0 -= cz; g.z1 -= cz;
+      g.y0 += yShift; g.y1 += yShift;
+    }
+
+    return {
+      segments: resolved,
+      gaps,
+      bounds: {
+        minX: minX - cx, maxX: maxX - cx,
+        minZ: minZ - cz, maxZ: maxZ - cz,
+        minY: 0, maxY: maxY + yShift,
+        spanX: Math.max(400, maxX - minX),
+        spanZ: Math.max(400, maxZ - minZ),
+        spanY: maxY + yShift,
+      },
+    };
+  }
+
+  /**
+   * Build flat-pattern 2D CAD representation for a panel group of width W × height H
+   */
+  function buildPanelFlatPattern(m, pattern, panelW, panelH, qty, partId, partLabel, slopeDeg) {
+    const W = panelW;
+    const H = panelH;
+    const fl = m.flangeDepth;
+    const lip = m.enableReturnLip ? m.returnLip : 0;
+    const bd = m.bendDeduction90;
+    const t = m.thickness;
+    const cosSlope = Math.cos((slopeDeg || 0) * DEG2RAD);
+    const effW = cosSlope > 0.2 ? W / cosSlope : W; // true sloped panel length along handrail!
+
+    const extSide = Math.max(10, fl - bd) + (lip > 0 ? Math.max(5, lip - bd) : 0);
+    const extTopBot = Math.max(10, fl - bd) + (lip > 0 ? Math.max(5, lip - bd) : 0);
+    const flFlat = Math.max(10, fl - bd);
+
+    const flatW = effW + 2 * extSide;
+    const flatH = H + 2 * extTopBot;
+
+    const fx0 = extSide, fy0 = extTopBot;
+    const fx1 = fx0 + effW, fy1 = fy0 + H;
+
+    const cRelief = Math.max(2.0, m.bendRadius + t * 0.5);
+    const nx0 = fx0 - cRelief, nx1 = fx1 + cRelief;
+    const ny0 = fy0 - cRelief, ny1 = fy1 + cRelief;
+
+    const outerPts = [
+      [fx0, 0], [fx1, 0], [fx1, ny0], [nx1, ny0], [nx1, fy0],
+      [flatW, fy0], [flatW, fy1], [nx1, fy1], [nx1, ny1], [fx1, ny1],
+      [fx1, flatH], [fx0, flatH], [fx0, ny1], [nx0, ny1], [nx0, fy1],
+      [0, fy1], [0, fy0], [nx0, fy0], [nx0, ny0], [fx0, ny0],
+    ];
+
+    const outer = [];
+    let outerCutMm = 0;
+    for (let i = 0; i < outerPts.length; i++) {
+      const a = outerPts[i], b = outerPts[(i + 1) % outerPts.length];
+      outer.push({ type: 'LINE', x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+      outerCutMm += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    }
+
+    const bendLines = [
+      { x1: fx0, y1: fy0, x2: fx1, y2: fy0, label: `90° UP (${fl}mm)` },
+      { x1: fx0, y1: fy1, x2: fx1, y2: fy1, label: `90° UP (${fl}mm)` },
+      { x1: fx0, y1: fy0, x2: fx0, y2: fy1, label: `90° UP (${fl}mm)` },
+      { x1: fx1, y1: fy0, x2: fx1, y2: fy1, label: `90° UP (${fl}mm)` },
+    ];
+    if (lip > 0) {
+      bendLines.push(
+        { x1: fx0, y1: fy0 - flFlat, x2: fx1, y2: fy0 - flFlat, label: `90° UP (${lip}mm)` },
+        { x1: fx0, y1: fy1 + flFlat, x2: fx1, y2: fy1 + flFlat, label: `90° UP (${lip}mm)` },
+        { x1: fx0 - flFlat, y1: fy0, x2: fx0 - flFlat, y2: fy1, label: `90° UP (${lip}mm)` },
+        { x1: fx1 + flFlat, y1: fy0, x2: fx1 + flFlat, y2: fy1, label: `90° UP (${lip}mm)` },
+      );
+    }
+
+    const hEdge = clamp(m.holeFromEdge, 35, H * 0.35);
+    const hFront = clamp(m.holeFromFront - bd * 0.5, 10, flFlat - 6);
+    const rHole = m.panelHoleDia / 2;
+    const holes = [
+      { cx: fx0 - hFront, cy: fy0 + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+      { cx: fx0 - hFront, cy: fy1 - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+      { cx: fx1 + hFront, cy: fy0 + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+      { cx: fx1 + hFront, cy: fy1 - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+    ];
+
+    const panelLoopsLocal = scalePatternLoops(pattern, effW, H, m.frameMargin);
+    const cutouts = [];
+    let cutoutAreaMm2 = 0, cutoutPerimMm = 0;
+    for (const lp of panelLoopsLocal) {
+      cutoutAreaMm2 += polyAreaMm2(lp);
+      cutoutPerimMm += polyPerimMm(lp);
+      cutouts.push(lp.map(([px, py]) => [fx0 + px, fy0 + py]));
+    }
+
+    const holesCutMm = holes.length * Math.PI * m.panelHoleDia;
+    const grossBlankAreaMm2 = effW * H + 2 * effW * extTopBot + 2 * H * extSide;
+    const holesAreaMm2 = holes.length * Math.PI * rHole * rHole;
+    const netAreaMm2 = Math.max(grossBlankAreaMm2 * 0.25, grossBlankAreaMm2 - cutoutAreaMm2 - holesAreaMm2);
+    const weightPerPcKg = (netAreaMm2 / 1e6) * (t / 1000) * STEEL_DENSITY_KG_M3;
+
+    return {
+      id: partId,
+      name: partLabel,
+      qty,
+      thickness: t,
+      width: round(flatW, 1),
+      height: round(flatH, 1),
+      panelW: round(W, 2),
+      effW: round(effW, 2),
+      panelH: round(H, 1),
+      slopeDeg: slopeDeg || 0,
+      faceRect: { x0: fx0, y0: fy0, x1: fx1, y1: fy1, w: effW, h: H },
+      outer,
+      cutouts,
+      panelLoopsLocal,
+      holes,
+      bendLines,
+      bendsPerPc: lip > 0 ? 8 : 4,
+      piercesPerPc: 1 + holes.length + cutouts.length,
+      cutLengthMm: round(outerCutMm + holesCutMm + cutoutPerimMm, 1),
+      netAreaMm2: round(netAreaMm2, 1),
+      openAreaPct: round(Math.min(85, (cutoutAreaMm2 / Math.max(1, effW * H)) * 100), 1),
+      weightPerPcKg: round(weightPerPcKg, 2),
+      totalWeightKg: round(weightPerPcKg * qty, 2),
+      labelText: `${partId} ${Math.round(effW)}x${Math.round(H)} t${t}`,
+    };
+  }
+
+  function buildBasePlatePart(m, postCount) {
+    const s = m.basePlateSize;
+    const t = m.basePlateThick;
+    const sp = m.baseHoleSpacing;
+    const rHole = 4.0;
+    const ch = 10;
+
+    const pts = [
+      [ch, 0], [s - ch, 0], [s, ch], [s, s - ch],
+      [s - ch, s], [ch, s], [0, s - ch], [0, ch],
+    ];
+    const outer = [];
+    let perim = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      outer.push({ type: 'LINE', x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
+      perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
+    }
+    const holes = [
+      { cx: s / 2 - sp / 2, cy: s / 2, r: rHole, label: 'Ø8' },
+      { cx: s / 2 + sp / 2, cy: s / 2, r: rHole, label: 'Ø8' },
+    ];
+    const netAreaMm2 = s * s - 2 * ch * ch - 2 * Math.PI * rHole * rHole;
+    const weightPerPcKg = (netAreaMm2 / 1e6) * (t / 1000) * STEEL_DENSITY_KG_M3;
+
+    return {
+      id: `STOPA-${s}x${s}`,
+      name: `Stopa stupa ${s}×${s}×${t} mm (2× Ø8 mm @ ${sp} mm)`,
+      qty: postCount,
+      thickness: t,
+      width: s,
+      height: s,
+      outer,
+      cutouts: [],
+      holes,
+      bendLines: [],
+      bendsPerPc: 0,
+      piercesPerPc: 3,
+      cutLengthMm: round(perim + 2 * Math.PI * 8, 1),
+      netAreaMm2: round(netAreaMm2, 1),
+      weightPerPcKg: round(weightPerPcKg, 3),
+      totalWeightKg: round(weightPerPcKg * postCount, 2),
+      labelText: `STOPA ${s}x${s} t${t}`,
+    };
+  }
+
+  /**
+   * Main parametric multi-segment solver
+   */
+  function computeFenceModel(rawCfg) {
+    const cfg = Object.assign({}, DEFAULT_CONFIG, rawCfg || {});
+    const installMode = INSTALL_MODES[cfg.installMode] ? cfg.installMode : 'zidic';
+
+    const H = clamp(Number(cfg.fenceHeight) || 950, 450, 2400);
+    const maxPanelW = clamp(Number(cfg.maxPanelWidth) || 1920, 800, 2400);
+    const postW = clamp(Number(cfg.postSize) || 40, 30, 100);
+    const postWall = clamp(Number(cfg.postWall) || 2.0, 1.5, 5.0);
+    const bottomClearance = clamp(Number(cfg.bottomClearance) || 50, 20, 150);
+    const thickness = clamp(Number(cfg.thickness) || 2.0, 1.5, 4.0);
+    const kFactor = clamp(Number(cfg.kFactor) || 0.50, 0.25, 0.55);
+    const bendRadius = cfg.autoBendRadius ? round(thickness, 2) : clamp(Number(cfg.bendRadius) || 2.0, 1.0, 8.0);
+    const flangeDepth = clamp(Number(cfg.flangeDepth) || 40, 20, 80);
+    const enableReturnLip = !!cfg.enableReturnLip;
+    const returnLip = enableReturnLip ? clamp(Number(cfg.returnLip) || 20, 10, 40) : 0;
+    const frameMargin = clamp(Number(cfg.frameMargin) || 45, 20, 120);
+    const spacerLength = clamp(Number(cfg.spacerLength) || 30, 15, 60);
+    const mountMode = cfg.mountMode === 'spacers' ? 'spacers' : 'direct';
+    const spacerGap = mountMode === 'spacers' ? spacerLength : 0;
+
+    const panelHeight = Math.max(250, H - bottomClearance);
+    const postTotalHeight = H;
+    const postTubeLength = Math.max(200, H - cfg.basePlateThick);
+    const holeFromEdge = clamp(Number(cfg.holeFromEdge) || 80, 35, panelHeight * 0.35);
+    const postTopHole = holeFromEdge;
+    const postBottomHole = bottomClearance + holeFromEdge;
+
+    const ba90 = (Math.PI / 2) * (bendRadius + kFactor * thickness);
+    const ossb90 = bendRadius + thickness;
+    const bd90 = 2 * ossb90 - ba90;
+
+    const catalog = (global.SMF && global.SMF.Patterns) ? global.SMF.Patterns.CATALOG : [];
+    const pattern = catalog.find(p => String(p.id) === String(cfg.patternId)) || catalog[0] || {
+      id: '1', name: 'Tip 1', loops: [],
+    };
+
+    // 1. RESOLVE POLYLINE GEOMETRY
+    const poly = resolvePolyline(cfg.segments, installMode);
+
+    // 2. SOLVE PANELS, POSTS, CORNERS & WALL MOUNTS PER SEGMENT
+    const posts = [];       // Unique physical posts [{ x, z, y, rotY, kind: 'end'|'middle'|'corner', segId }]
+    const wallMounts = [];  // Open ends set to 'Na zid' [{ x, z, y, dirRad, segId, whichEnd, label }]
+    const openEnds = [];    // All open endpoints across entire fence (for UI toggle list!)
+    const segResults = [];
+    const sheetParts = [];
+
+    const postMap = new Map();
+    const addOrMergePost = (x, z, y, rotY, kind, segId) => {
+      const key = `${Math.round(x)}_${Math.round(z)}`;
+      if (postMap.has(key)) {
+        const ex = postMap.get(key);
+        ex.kind = 'corner';
+        ex.sharedCount = (ex.sharedCount || 1) + 1;
+        return ex;
+      }
+      const p = { x, z, y, rotY, kind, segId, sharedCount: 1 };
+      postMap.set(key, p);
+      posts.push(p);
+      return p;
+    };
+
+    let totalFenceLength = 0;
+    let totalPanelCount = 0;
+    let savedWallPosts = 0;
+    let sharedCornerPosts = 0;
+
+    const baseMetrics = {
+      installMode,
+      fenceHeight: round(H, 1),
+      fenceHeightM: round(H / 1000, 2),
+      maxPanelWidth: maxPanelW,
+      mountMode,
+      postSize: postW,
+      postWall,
+      postTotalHeight: round(postTotalHeight, 1),
+      postTubeLength: round(postTubeLength, 1),
+      basePlateSize: cfg.basePlateSize,
+      basePlateThick: cfg.basePlateThick,
+      baseHoleSpacing: cfg.baseHoleSpacing,
+      bottomClearance,
+      spacerGap,
+      thickness,
+      bendRadius,
+      kFactor,
+      flangeDepth,
+      enableReturnLip,
+      returnLip,
+      frameMargin,
+      holeFromEdge,
+      holeFromFront: cfg.holeFromFront,
+      panelHoleDia: cfg.panelHoleDia,
+      postTopHole,
+      postBottomHole,
+      bendAllowance90: round(ba90, 3),
+      bendDeduction90: round(bd90, 3),
+      ossb90: round(ossb90, 3),
+      wallHeight: cfg.wallHeight,
+      wallThickness: cfg.wallThickness,
+      copingHeight: cfg.copingHeight,
+      copingOverhang: cfg.copingOverhang,
+      wallEndOverhang: cfg.wallEndOverhang,
+      balconyDepth: cfg.balconyDepth,
+      balconySlabThick: cfg.balconySlabThick,
+      stairWidth: cfg.stairWidth,
+      finish: cfg.finish,
+      patternId: String(pattern.id),
+      patternName: pattern.name,
+      dxfLayerMode: cfg.dxfLayerMode,
+    };
+
+    for (const seg of poly.segments) {
+      const Lseg = seg.length;
+      totalFenceLength += Lseg;
+
+      // Determine open ends & wall mounts
+      const startOpen = !seg.startConnected;
+      const endOpen = !seg.endConnected;
+      const startWall = startOpen && !!seg.raw.wallAtStart;
+      const endWall = endOpen && !!seg.raw.wallAtEnd;
+
+      const ux = Math.cos(seg.dirRad);
+      const uz = Math.sin(seg.dirRad);
+      const tanSlope = Math.tan(seg.slopeDeg * DEG2RAD);
+
+      if (startOpen) {
+        const lbl = seg.index === 0 ? `${seg.id} — Lijevi kraj` : `${seg.id} — Početak (kod prolaza)`;
+        openEnds.push({
+          segIndex: seg.index,
+          segId: seg.id,
+          whichEnd: 'start',
+          label: lbl,
+          isWall: startWall,
+          x: seg.x0, z: seg.z0, y: seg.y0,
+        });
+      }
+      if (endOpen) {
+        const lbl = seg.index === 0
+          ? `${seg.id} — Desni kraj`
+          : `${seg.id} — Otvoreni kraj (${seg.side === 'left' ? 'Lijevo' : 'Desno'})`;
+        openEnds.push({
+          segIndex: seg.index,
+          segId: seg.id,
+          whichEnd: 'end',
+          label: lbl,
+          isWall: endWall,
+          x: seg.x1, z: seg.z1, y: seg.y1,
+        });
+      }
+
+      const startHasPost = !startWall;
+      const endHasPost = !endWall;
+      if (startWall) savedWallPosts++;
+      if (endWall) savedWallPosts++;
+
+      // Exact SW panel division along this segment
+      const bayGap = postW + 2 * spacerGap; // 40 mm (direct) or 100 mm (spacers)
+      const startDed = startHasPost ? (postW / 2 + spacerGap) : 0;
+      const endDed = endHasPost ? (postW / 2 + spacerGap) : 0;
+
+      const RL = Lseg / (maxPanelW + bayGap);
+      const LIM = Math.max(1, Math.ceil(RL - 1e-9));
+      const midPostsCount = LIM - 1;
+      const usedPostW = startDed + endDed + midPostsCount * bayGap;
+      const SLIM = Math.max(180 * LIM, Lseg - usedPostW);
+      const DLIM = SLIM / LIM;
+      const PITCH = DLIM + bayGap;
+
+      totalPanelCount += LIM;
+
+      // Register start & end posts or wall mounts
+      const postRotY = -seg.dirRad;
+      if (startHasPost) {
+        addOrMergePost(seg.x0, seg.z0, seg.y0, postRotY, seg.startConnected ? 'corner' : 'end', seg.id);
+      } else {
+        wallMounts.push({
+          x: seg.x0, z: seg.z0, y: seg.y0,
+          dirRad: seg.dirRad, // points into the fence away from wall
+          segId: seg.id,
+          whichEnd: 'start',
+        });
+      }
+
+      if (endHasPost) {
+        addOrMergePost(seg.x1, seg.z1, seg.y1, postRotY, seg.endConnected ? 'corner' : 'end', seg.id);
+      } else {
+        wallMounts.push({
+          x: seg.x1, z: seg.z1, y: seg.y1,
+          dirRad: seg.dirRad + Math.PI, // points into the fence away from wall
+          segId: seg.id,
+          whichEnd: 'end',
+        });
+      }
+
+      // Register internal posts along this segment
+      for (let mIdx = 1; mIdx <= midPostsCount; mIdx++) {
+        const sPos = startDed + mIdx * DLIM + (mIdx - 0.5) * bayGap;
+        addOrMergePost(
+          seg.x0 + ux * sPos,
+          seg.z0 + uz * sPos,
+          seg.y0 + sPos * tanSlope,
+          postRotY,
+          'middle',
+          seg.id
+        );
+      }
+
+      // Build panel instances along this segment
+      const panels = [];
+      for (let k = 0; k < LIM; k++) {
+        const s0 = startDed + k * (DLIM + bayGap);
+        const s1 = s0 + DLIM;
+        const sMid = (s0 + s1) / 2;
+        panels.push({
+          index: k,
+          s0, s1, sMid,
+          cx: seg.x0 + ux * sMid,
+          cz: seg.z0 + uz * sMid,
+          cyBase: seg.y0 + sMid * tanSlope,
+          width: DLIM,
+          height: panelHeight,
+          slopeDeg: seg.slopeDeg,
+          riseMm: DLIM * tanSlope,
+        });
+      }
+
+      // Flat-pattern part for this segment's panels
+      const partId = poly.segments.length === 1
+        ? `PANEL-T${pattern.id}`
+        : `${seg.id}-T${pattern.id}`;
+      const partLabel = poly.segments.length === 1
+        ? `Ogradni panel — Tip ${pattern.id} (${pattern.name})`
+        : `${seg.id} Panel Tip ${pattern.id} (${round(DLIM, 1)}×${round(panelHeight, 0)} mm${seg.slopeDeg ? `, ${seg.slopeDeg}°` : ''})`;
+
+      const panelPart = buildPanelFlatPattern(baseMetrics, pattern, DLIM, panelHeight, LIM, partId, partLabel, seg.slopeDeg);
+      sheetParts.push(panelPart);
+
+      segResults.push({
+        index: seg.index,
+        id: seg.id,
+        length: round(Lseg, 1),
+        side: seg.side,
+        turnDir: seg.turnDir,
+        angleDeg: seg.angleDeg,
+        gapMm: seg.gapMm,
+        slopeDeg: seg.slopeDeg,
+        x0: seg.x0, z0: seg.z0, y0: seg.y0,
+        x1: seg.x1, z1: seg.z1, y1: seg.y1,
+        dirRad: seg.dirRad,
+        startConnected: seg.startConnected,
+        endConnected: seg.endConnected,
+        startWall,
+        endWall,
+        RL: round(RL, 4),
+        panelCount: LIM,
+        totalNetPanelsW: round(SLIM, 2),
+        panelWidth: round(DLIM, 2),
+        panelHeight: round(panelHeight, 1),
+        bayPitch: round(PITCH, 2),
+        panels,
+        panelPart,
+      });
+    }
+
+    for (const p of posts) {
+      if (p.kind === 'corner') sharedCornerPosts++;
+    }
+
+    const totalPostCount = posts.length;
+    const endPostsCount = posts.filter(p => p.kind === 'end').length;
+    const midAndCornerPostsCount = totalPostCount - endPostsCount;
+    const wallMountCount = wallMounts.length;
+
+    const basePlatePart = buildBasePlatePart(baseMetrics, totalPostCount);
+
+    // 3. RUN 2D LASER SHEET NESTING ACROSS ALL SEGMENTS' PANELS!
+    const nesting = global.SMF.Nesting.runNesting(sheetParts, {
+      sheetFormat: cfg.sheetFormat,
+      partSpacing: cfg.partSpacing,
+      sheetMargin: cfg.sheetMargin,
+      thickness,
+    });
+
+    // 4. EXACT BOM HARDWARE & MATERIALS (Multi-segment + Wall-Mount Aware!)
+    const navojne13Qty = midAndCornerPostsCount * 2;
+    const navojne10Qty = endPostsCount * 2;
+    const zidnaSidraQty = wallMountCount * 2; // 2× M8 wall anchors directly through panel flange into wall!
+    const sidreniPodQty = totalPostCount * 2;
+    const maticeQty = navojne10Qty + navojne13Qty;
+    const sajbeQty = maticeQty + zidnaSidraQty;
+    const kapiceQty = sidreniPodQty + navojne10Qty + navojne13Qty + zidnaSidraQty;
+    const distanceQty = mountMode === 'spacers'
+      ? (midAndCornerPostsCount * 4 + endPostsCount * 2)
+      : 0;
+
+    const tubeAreaM2 = ((postW * postW) - Math.pow(postW - 2 * postWall, 2)) / 1e6;
+    const tubeKgPerM = tubeAreaM2 * STEEL_DENSITY_KG_M3;
+    const totalTubeLenM = (totalPostCount * postTubeLength) / 1000;
+    const totalTubeWeightKg = totalTubeLenM * tubeKgPerM;
+    const tubeBars6m = totalPostCount > 0 ? Math.ceil(totalTubeLenM / 5.7) : 0;
+
+    const hardwareBom = [];
+    for (const sp of sheetParts) {
+      hardwareBom.push({
+        code: sp.id,
+        name: `${sp.name} (${sp.panelW}×${sp.panelH}×${flangeDepth} mm, t=${thickness} mm)`,
+        qty: sp.qty,
+        unit: 'kom',
+        detail: `Razvijeno: ${sp.width}×${sp.height} mm`,
+        weightKg: sp.totalWeightKg,
+      });
+    }
+    if (totalPostCount > 0) {
+      hardwareBom.push(
+        { code: 'STUP-40', name: `Čelični stup ${postW}×${postW}×${postWall} mm (visina ${postTotalHeight} mm, rez ${postTubeLength} mm)`, qty: totalPostCount, unit: 'kom', detail: `${round(totalTubeLenM, 2)} m (${tubeBars6m}× 6m)${sharedCornerPosts ? ` • ${sharedCornerPosts} kutni` : ''}${savedWallPosts ? ` • −${savedWallPosts} na zid` : ''}`, weightKg: round(totalTubeWeightKg, 1) },
+        { code: 'STOPA-5', name: `Stopa stupa ${cfg.basePlateSize}×${cfg.basePlateSize}×${cfg.basePlateThick} mm (2× Ø8 mm @ ${cfg.baseHoleSpacing} mm)`, qty: totalPostCount, unit: 'kom', detail: `Laserski rezani čelik ${cfg.basePlateThick} mm`, weightKg: basePlatePart.totalWeightKg },
+        { code: 'CEP-40',  name: `Čep za cijevi ${postW}×${postW} mm`, qty: totalPostCount, unit: 'kom', detail: 'Završni čep vrha stupa', weightKg: round(totalPostCount * 0.04, 2) },
+      );
+    }
+    if (distanceQty > 0) {
+      hardwareBom.push({ code: 'DIST-30', name: `Distanca Ø30×${spacerLength}×2 mm`, qty: distanceQty, unit: 'kom', detail: 'Odstojnici panel–stup', weightKg: round(distanceQty * 0.045, 2) });
+    }
+    if (navojne13Qty > 0) {
+      hardwareBom.push({ code: 'NAV-13', name: 'Navojna šipka M8 × 13 cm (srednji / kutni stupovi)', qty: navojne13Qty, unit: 'kom', detail: `${midAndCornerPostsCount} stupova × 2`, weightKg: round(navojne13Qty * 0.045, 2) });
+    }
+    if (navojne10Qty > 0) {
+      hardwareBom.push({ code: 'NAV-10', name: 'Navojna šipka M8 × 10 cm (krajnji stupovi)', qty: navojne10Qty, unit: 'kom', detail: `${endPostsCount} krajnjih stupova × 2`, weightKg: round(navojne10Qty * 0.035, 2) });
+    }
+    if (zidnaSidraQty > 0) {
+      hardwareBom.push({ code: 'ZID-M8', name: 'Zidni sidreni vijak M8 (direktna montaža panela na zid)', qty: zidnaSidraQty, unit: 'kom', detail: `${wallMountCount} krajeva na zid × 2 (bez stupa)`, weightKg: round(zidnaSidraQty * 0.055, 2) });
+    }
+    if (sidreniPodQty > 0) {
+      hardwareBom.push({ code: 'SID-M8', name: 'Sidreni vijak M8 (ankeri za stopu stupa)', qty: sidreniPodQty, unit: 'kom', detail: `${totalPostCount} stopa × 2`, weightKg: round(sidreniPodQty * 0.05, 2) });
+    }
+    hardwareBom.push(
+      { code: 'MAT-M8', name: 'Matica M8 (pocinčana / inox)', qty: maticeQty, unit: 'kom', detail: 'Navojne 13cm + 10cm', weightKg: round(maticeQty * 0.008, 2) },
+      { code: 'SAJ-M8', name: 'Podloška / Šajba M8', qty: sajbeQty, unit: 'kom', detail: 'Matice + zidna sidra', weightKg: round(sajbeQty * 0.004, 2) },
+      { code: 'KAP-M8', name: 'Zaštitna kapica za matice M8', qty: kapiceQty, unit: 'kom', detail: 'Svi vidljivi spojevi', weightKg: round(kapiceQty * 0.003, 2) },
+    );
+
+    // 5. TOTAL METRICS & PRICING
+    const totalPanelsWeightKg = sheetParts.reduce((s, p) => s + p.totalWeightKg, 0);
+    const totalPanelsCutMm = sheetParts.reduce((s, p) => s + p.cutLengthMm * p.qty, 0);
+    const totalPanelsPierces = sheetParts.reduce((s, p) => s + p.piercesPerPc * p.qty, 0);
+    const totalPanelsBends = sheetParts.reduce((s, p) => s + p.bendsPerPc * p.qty, 0);
+    const totalPanelsSurfaceM2 = sheetParts.reduce((s, p) => s + ((p.netAreaMm2 / 1e6) * 2) * p.qty, 0);
+
+    const totalCutLengthM = round((totalPanelsCutMm + basePlatePart.cutLengthMm * totalPostCount) / 1000, 1);
+    const totalPierces = totalPanelsPierces + basePlatePart.piercesPerPc * totalPostCount;
+    const totalBends = totalPanelsBends;
+    const netSteelWeightKg = round(totalPanelsWeightKg + totalTubeWeightKg + basePlatePart.totalWeightKg, 1);
+    const grossSteelWeightKg = round((nesting ? nesting.grossWeightKg : totalPanelsWeightKg * 1.2) + totalTubeWeightKg * 1.08 + basePlatePart.totalWeightKg * 1.15, 1);
+
+    const postSurfaceM2 = (4 * (postW / 1000) * (postTubeLength / 1000)) * totalPostCount;
+    const totalSurfaceM2 = round(totalPanelsSurfaceM2 + postSurfaceM2, 2);
+
+    const finishObj = FINISH_CATALOG[cfg.finish] || FINISH_CATALOG.ral7016;
+    const sheetSteelCost = (nesting ? nesting.grossWeightKg : totalPanelsWeightKg * 1.2) * 1.65;
+    const postTubeCost = totalTubeWeightKg * 1.08 * 1.95 + basePlatePart.totalWeightKg * 1.15 * 1.65;
+    const laserRatePerM = 0.85 * Math.pow(thickness / 2.0, 0.75);
+    const laserCost = totalCutLengthM * laserRatePerM + totalPierces * 0.04;
+    const bendCost = totalBends * 1.85;
+    const weldPostCost = totalPostCount * 11.0;
+    const hardwareCost = totalPostCount * 1.2 + (navojne13Qty + navojne10Qty) * 1.1 + (sidreniPodQty + zidnaSidraQty) * 1.4 + (maticeQty + sajbeQty + kapiceQty) * 0.25 + distanceQty * 1.6;
+    const finishCost = totalSurfaceM2 * finishObj.eurPerM2;
+    const setupCost = 45 + Math.max(0, segResults.length - 1) * 10;
+
+    const productionCost = sheetSteelCost + postTubeCost + laserCost + bendCost + weldPostCost + hardwareCost + finishCost + setupCost;
+    const priceNet = Math.round(productionCost * 1.42);
+    const vatAmount = Math.round(priceNet * 0.25);
+    const priceGross = priceNet + vatAmount;
+    const pricePerMeterGross = round(priceGross / Math.max(0.5, totalFenceLength / 1000), 1);
+
+    const firstSeg = segResults[0];
+    const metrics = Object.assign({}, baseMetrics, {
+      totalLength: round(totalFenceLength, 1),
+      totalLengthM: round(totalFenceLength / 1000, 2),
+      segmentCount: segResults.length,
+      gapCount: poly.gaps.length,
+      RL: firstSeg.RL,
+      panelCount: totalPanelCount,
+      postCount: totalPostCount,
+      sharedCornerPosts,
+      savedWallPosts,
+      wallMountCount,
+      totalNetPanelsW: firstSeg.totalNetPanelsW,
+      panelWidth: firstSeg.panelWidth,
+      panelHeight: round(panelHeight, 1),
+      bayPitch: firstSeg.bayPitch,
+    });
+
+    const allParts = totalPostCount > 0 ? [...sheetParts, basePlatePart] : [...sheetParts];
+
+    return {
+      cfg,
+      metrics,
+      pattern,
+      segments: segResults,
+      posts,
+      wallMounts,
+      openEnds,
+      gaps: poly.gaps,
+      bounds: poly.bounds,
+      parts: allParts,
+      sheetParts,
+      panelPart: sheetParts[0],
+      basePlatePart,
+      nesting,
+      hardwareBom,
+      quote: {
+        netWeightKg: netSteelWeightKg,
+        grossWeightKg: grossSteelWeightKg,
+        totalTubeLenM: round(totalTubeLenM, 2),
+        tubeBars6m,
+        totalCutLengthM,
+        totalPierces,
+        totalBends,
+        totalSurfaceM2,
+        finishLabel: finishObj.labelHr,
+        priceNet,
+        vatAmount,
+        priceGross,
+        pricePerMeterGross,
+      },
+    };
+  }
+
+  global.SMF = global.SMF || {};
+  global.SMF.Math = {
+    INSTALL_MODES,
+    DEFAULT_CONFIG,
+    FINISH_CATALOG,
+    computeFenceModel,
+    scalePatternLoops,
+    round,
+  };
+})(window);
