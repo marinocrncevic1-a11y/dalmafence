@@ -303,8 +303,9 @@
 
   /* ==================== FLAT PATTERN BUILDERS ==================== */
   /**
-   * 2-Bend Folded Sheet Metal Tread (Convert-Solid5: 20 mm return + 50 mm front lip + treadPlateDepth)
-   * Note: treadPlateDepth = going + treadNosing (so optional nosing adds comfortable foot depth!)
+   * 2-Bend Inverted-U Folded Sheet Metal Tread (exact SolidWorks Convert-Solid5: SharpBend9 + SharpBend10).
+   * Cross-section: [Front 50 mm DOWN] --90° R6-- [Main Top Tread] --90° R6-- [Back 50 mm DOWN]
+   * Flat height = (50 - BD/2) + (treadPlateDepth - BD) + (50 - BD/2) = treadPlateDepth + 2*50 - 2*BD
    */
   function buildTreadFlatPattern(m, treadPlateDepthMm, qty, idSuffix = '', labelExtra = '') {
     const t = m.thickness;
@@ -314,52 +315,56 @@
     const tabL = m.tabLength;
     const tabOff = m.tabEdgeOffset;
 
-    const seg1 = m.stepReturnLip - BD / 2;
-    const seg2 = m.stepFrontLip - BD;
-    const seg3 = Math.max(120, treadPlateDepthMm - BD / 2);
+    const segFront = Math.max(15, m.stepFrontLip - BD / 2);     // Front 50 mm downward flange
+    const segTop   = Math.max(120, treadPlateDepthMm - BD);     // Main horizontal walking tread
+    const segBack  = Math.max(15, m.stepFrontLip - BD / 2);     // Rear 50 mm downward flange
 
-    const yB1 = seg1;
-    const yB2 = yB1 + seg2;
-    const flatH = yB2 + seg3;
+    const yB1 = segFront;
+    const yB2 = yB1 + segTop;
+    const flatH = yB2 + segBack;
 
     const bodyW = m.clearWidth;
     const totalW = bodyW + 2 * tabD;
 
-    const usableSpan = seg3 - 2 * tabOff;
+    const usableSpan = segTop - 2 * tabOff;
     const tabsY = [];
     const nTabs = Math.max(1, Math.min(4, Math.round(m.tabCount)));
     if (usableSpan >= nTabs * tabL + (nTabs - 1) * 10) {
       if (nTabs === 1) {
-        const mid = (yB2 + flatH) / 2;
+        const mid = (yB1 + yB2) / 2;
         tabsY.push([mid - tabL / 2, mid + tabL / 2]);
       } else {
-        const startY = yB2 + tabOff;
-        const endY = flatH - tabOff - tabL;
+        const startY = yB1 + tabOff;
+        const endY = yB2 - tabOff - tabL;
         for (let i = 0; i < nTabs; i++) {
           const ty0 = startY + (i / (nTabs - 1)) * (endY - startY);
           tabsY.push([ty0, ty0 + tabL]);
         }
       }
     } else {
-      const mid = (yB2 + flatH) / 2;
-      const safeL = Math.min(tabL, Math.max(15, seg3 - 20));
+      const mid = (yB1 + yB2) / 2;
+      const safeL = Math.min(tabL, Math.max(15, segTop - 20));
       tabsY.push([mid - safeL / 2, mid + safeL / 2]);
     }
 
     const xL = tabD, xR = tabD + bodyW;
     const pts = [
       { x: xL + reliefW, y: 0 }, { x: xR - reliefW, y: 0 },
-      { x: xR - reliefW, y: yB1 }, { x: xR, y: yB1 }, { x: xR, y: yB2 },
+      { x: xR - reliefW, y: yB1 }, { x: xR, y: yB1 },
     ];
     for (const [ty0, ty1] of tabsY) {
       pts.push({ x: xR, y: ty0 }, { x: totalW, y: ty0 }, { x: totalW, y: ty1 }, { x: xR, y: ty1 });
     }
-    pts.push({ x: xR, y: flatH }, { x: xL, y: flatH });
+    pts.push(
+      { x: xR, y: yB2 }, { x: xR - reliefW, y: yB2 },
+      { x: xR - reliefW, y: flatH }, { x: xL + reliefW, y: flatH },
+      { x: xL + reliefW, y: yB2 }, { x: xL, y: yB2 }
+    );
     for (let i = tabsY.length - 1; i >= 0; i--) {
       const [ty0, ty1] = tabsY[i];
       pts.push({ x: xL, y: ty1 }, { x: 0, y: ty1 }, { x: 0, y: ty0 }, { x: xL, y: ty0 });
     }
-    pts.push({ x: xL, y: yB2 }, { x: xL, y: yB1 }, { x: xL + reliefW, y: yB1 });
+    pts.push({ x: xL, y: yB1 }, { x: xL + reliefW, y: yB1 });
 
     const outer = [];
     for (let i = 0; i < pts.length; i++) {
@@ -368,7 +373,7 @@
     }
 
     const bendLines = [yB1, yB2].map(yb => ({
-      x1: xL, y1: yb, x2: xR, y2: yb, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}`,
+      x1: xL, y1: yb, x2: xR, y2: yb, angle: 90, dir: 'DN', r: m.bendRadius, label: `90° R${m.bendRadius}`,
     }));
 
     const cutLengthMm = outer.reduce((s, p) => s + Math.hypot(p.x2 - p.x1, p.y2 - p.y1), 0);
@@ -376,7 +381,7 @@
 
     return {
       id: `GAZISTE${idSuffix}`,
-      nameHr: `Savijeno gazište${labelExtra} (2×90°, Tab & Slot)`,
+      nameHr: `Savijeno gazište${labelExtra} (U-lim 2×90°, Tab & Slot)`,
       category: 'tread',
       qty,
       flatW: round(totalW, 2),
@@ -384,7 +389,7 @@
       thickness: t,
       bends: 2,
       outer, cutouts: [], holes: [], bendLines,
-      tabsYLocal: tabsY.map(([a, b]) => [a - yB2, b - yB2]),
+      tabsYLocal: tabsY.map(([a, b]) => [a - yB1, b - yB1]),
       cutLengthMm: round(cutLengthMm, 1),
       pierces: 1,
       areaMm2: round(areaMm2, 1),

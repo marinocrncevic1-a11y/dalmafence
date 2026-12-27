@@ -204,6 +204,10 @@
       return sp;
     }
 
+    /**
+     * Build a TRUE SOLID extruded 2-bend Inverted-U sheet metal tread (exact SolidWorks Convert-Solid5)
+     * with real wall thickness `t` and real circular R6 inner / (R6+t) outer bend fillets!
+     */
     _buildTreadGroup(fl, m, cfg, mats) {
       const grp = new THREE.Group();
       const plateD = fl.treadPlateDepth * SCALE;
@@ -211,29 +215,43 @@
       const w = m.clearWidth * SCALE;
       const t = m.thickness * SCALE;
       const lipH = m.stepFrontLip * SCALE;
-      const retL = m.stepReturnLip * SCALE;
+      const rIn = Math.min(m.bendRadius * SCALE, lipH * 0.4, plateD * 0.2);
+      const rOut = rIn + t;
       const tabD = m.tabDepth * SCALE;
       const tabL = m.tabLength * SCALE;
 
-      // Plate extends from -nos (front nose) to fl.going (rear edge)
-      const topMesh = new THREE.Mesh(new THREE.BoxGeometry(plateD, t, w), mats.treadTop);
-      topMesh.position.set(plateD / 2 - nos, -t / 2, 0);
-      topMesh.castShadow = true; topMesh.receiveShadow = true;
-      grp.add(topMesh);
+      // Cross-section in XY plane: x from xF (-nos) to xB (fl.going), top surface at y = 0, bent down to -lipH
+      const xF = -nos;
+      const xB = plateD - nos;
+      const shape = new THREE.Shape();
+      // Start at bottom-outer of front flange
+      shape.moveTo(xF, -lipH);
+      shape.lineTo(xF, -rOut);
+      shape.absarc(xF + rOut, -rOut, rOut, Math.PI, Math.PI / 2, true);
+      shape.lineTo(xB - rOut, 0);
+      shape.absarc(xB - rOut, -rOut, rOut, Math.PI / 2, 0, true);
+      shape.lineTo(xB, -lipH);
+      // Inner contour back to front
+      shape.lineTo(xB - t, -lipH);
+      shape.lineTo(xB - t, -t - rIn);
+      shape.absarc(xB - t - rIn, -t - rIn, rIn, 0, Math.PI / 2, false);
+      shape.lineTo(xF + t + rIn, -t);
+      shape.absarc(xF + t + rIn, -t - rIn, rIn, Math.PI / 2, Math.PI, false);
+      shape.lineTo(xF + t, -lipH);
+      shape.closePath();
 
-      const frontMesh = new THREE.Mesh(new THREE.BoxGeometry(t, lipH - t, w), mats.steel);
-      frontMesh.position.set(-nos + t / 2, -t - (lipH - t) / 2, 0);
-      grp.add(frontMesh);
+      const extrGeo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: 8 });
+      extrGeo.translate(0, 0, -w / 2);
+      const treadMesh = new THREE.Mesh(extrGeo, mats.treadTop);
+      treadMesh.castShadow = true;
+      treadMesh.receiveShadow = true;
+      grp.add(treadMesh);
 
-      const retF = new THREE.Mesh(new THREE.BoxGeometry(retL, t, w - 0.004), mats.steel);
-      retF.position.set(-nos + retL / 2, -lipH + t / 2, 0);
-      grp.add(retF);
-
-      // Tabs on left & right sides
+      // Solid Tab & Slot protruding tabs on left & right sides
       const nTabs = m.tabCount;
       const off = m.tabEdgeOffset * SCALE;
       for (let k = 0; k < nTabs; k++) {
-        const tx = -nos + (nTabs === 1 ? plateD / 2 : (off + tabL / 2) + (k / (nTabs - 1)) * Math.max(0.01, plateD - 2 * off - tabL));
+        const tx = xF + (nTabs === 1 ? plateD / 2 : (off + tabL / 2) + (k / (nTabs - 1)) * Math.max(0.01, plateD - 2 * off - tabL));
         for (const zSign of [-1, 1]) {
           const tab = new THREE.Mesh(new THREE.BoxGeometry(tabL, t, tabD), mats.tab);
           tab.position.set(tx, -t / 2, zSign * (w / 2 + tabD / 2));
@@ -291,16 +309,42 @@
           const len = (s1 - s0) * SCALE;
           const seg = new THREE.Group();
 
-          // Vertical web + ONLY bottom inward L-flange (exact 1-bend L-profile, NO top U-bend!)
-          const web = new THREE.Mesh(new THREE.BoxGeometry(len - 0.002, webH, t), mats.steel);
-          web.position.set(len / 2, 0, webZ);
-          web.castShadow = true; web.receiveShadow = true;
-          seg.add(web);
+          // TRUE SOLID extruded L-Profile stringer (vertical outer web + bottom inward flange with R6 bend!)
+          const rIn = Math.min(m.bendRadius * SCALE, flW * 0.35);
+          const rOut = rIn + t;
+          // Build L-section in local (Z_section, Y_section) and extrude along X (segment length)
+          // For zSign = -1 (Left at -halfW): outer wall at z = -halfW, flange extends +Z to -halfW + flW
+          // For zSign = +1 (Right at +halfW): outer wall at z = +halfW, flange extends -Z to +halfW - flW
+          const lShape = new THREE.Shape();
+          const yBot = -webH / 2, yTop = webH / 2;
+          // Build standard L in (u = inward distance 0..flW, v = yBot..yTop), then map u -> zSign*(halfW - u)
+          lShape.moveTo(0, yTop);
+          lShape.lineTo(t, yTop);
+          lShape.lineTo(t, yBot + t + rIn);
+          lShape.absarc(t + rIn, yBot + t + rIn, rIn, Math.PI, Math.PI * 1.5, false);
+          lShape.lineTo(flW, yBot + t);
+          lShape.lineTo(flW, yBot);
+          lShape.lineTo(rOut, yBot);
+          lShape.absarc(rOut, yBot + rOut, rOut, Math.PI * 1.5, Math.PI, true);
+          lShape.closePath();
 
-          const botFl = new THREE.Mesh(new THREE.BoxGeometry(len - 0.002, t, flW), mats.steel);
-          botFl.position.set(len / 2, -webH / 2 + t / 2, flangeZ);
-          botFl.castShadow = true;
-          seg.add(botFl);
+          const lGeo = new THREE.ExtrudeGeometry(lShape, { depth: len - 0.002, bevelEnabled: false, curveSegments: 8 });
+          // Currently ExtrudeGeometry extrudes along +Z, with shape in (X=u, Y=v).
+          // Rotate so extrusion depth runs along +X, and u maps inward along Z!
+          lGeo.rotateY(Math.PI / 2); // now depth is +X, shape X(u) is -Z, shape Y(v) is +Y
+          if (zSign === -1) {
+            // Left side: need u to go +Z starting from -halfW -> mirror Z and shift to -halfW
+            lGeo.scale(1, 1, -1);
+            lGeo.translate(0, 0, -halfW);
+          } else {
+            // Right side: shape X(u) is already -Z (inward!), just shift to +halfW
+            lGeo.translate(0, 0, halfW);
+          }
+          lGeo.computeVertexNormals();
+          const lMesh = new THREE.Mesh(lGeo, mats.steel);
+          lMesh.castShadow = true;
+          lMesh.receiveShadow = true;
+          seg.add(lMesh);
 
           if (s0 > 1) {
             const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, webH + 0.004, 0.004), mats.seam);
@@ -413,13 +457,13 @@
       const isLight = this.theme === 'light';
 
       const steelMat = new THREE.MeshStandardMaterial({
-        color: fin.color, metalness: fin.metalness, roughness: fin.roughness, wireframe: this.wireframe,
+        color: fin.color, metalness: fin.metalness, roughness: fin.roughness, wireframe: this.wireframe, side: THREE.DoubleSide,
       });
       const treadTopMat = cfg.treadSurface === 'checkered'
         ? new THREE.MeshStandardMaterial({
             color: 0xffffff, map: this._makeCheckeredTexture(fin.color),
             metalness: Math.min(0.85, fin.metalness + 0.1), roughness: Math.max(0.25, fin.roughness - 0.08),
-            wireframe: this.wireframe,
+            wireframe: this.wireframe, side: THREE.DoubleSide,
           })
         : steelMat;
       const mats = {
@@ -548,13 +592,7 @@
         this.envGroup.scale.z = 1;
       }
 
-      // Subtle architectural CAD edges on steel boxes
-      root.traverse(obj => {
-        if (obj.isMesh && obj.geometry && obj.geometry.type === 'BoxGeometry' && obj.material === steelMat) {
-          obj.add(new THREE.LineSegments(new THREE.EdgesGeometry(obj.geometry), edgeLineMat));
-        }
-      });
-
+      // Clean solid PBR rendering (no distracting wireframe box edges!)
       this.stairsGroup.add(root);
       this.envGroup.visible = this.showSlabs;
       this.dimGroup.visible = this.showDimensions;

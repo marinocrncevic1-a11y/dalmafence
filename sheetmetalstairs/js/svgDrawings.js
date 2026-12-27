@@ -49,10 +49,12 @@
     return `
       <svg viewBox="0 0 286 134" class="profile-svg" xmlns="http://www.w3.org/2000/svg">
         <rect x="0" y="0" width="286" height="134" rx="8" fill="var(--bg-sub)"/>
-        <!-- L-profile folded section (1 single 90° bend at bottom, NO top flange!) -->
-        <path d="M ${ox} ${oy} L ${ox + dt} ${oy} L ${ox + dt} ${oy + dh - dt}
-                 L ${ox + dw} ${oy + dh - dt} L ${ox + dw} ${oy + dh} L ${ox} ${oy + dh} Z"
-              fill="rgba(196,164,100,0.22)" stroke="#d6bc86" stroke-width="1.6" stroke-linejoin="round"/>
+        <!-- Solid L-profile folded section with rounded R6 bend arc -->
+        <path d="M ${ox} ${oy} L ${ox + dt} ${oy}
+                 L ${ox + dt} ${oy + dh - dt - 5} Q ${ox + dt} ${oy + dh - dt} ${ox + dt + 5} ${oy + dh - dt}
+                 L ${ox + dw} ${oy + dh - dt} L ${ox + dw} ${oy + dh}
+                 L ${ox + 8} ${oy + dh} Q ${ox} ${oy + dh} ${ox} ${oy + dh - 8} Z"
+              fill="rgba(196,164,100,0.42)" stroke="#e5c870" stroke-width="1.5" stroke-linejoin="round"/>
         ${svgDimArrow(ox - 16, oy, ox - 16, oy + dh, `${H}`, '#d6bc86', 14, true)}
         ${svgDimArrow(ox, oy + dh + 15, ox + dw, oy + dh + 15, `${F} mm`, '#d6bc86', 12, false)}
         <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">L-${H}×${F}×${t} mm (1×90°)</text>
@@ -307,18 +309,34 @@
     ].map(p => p.join(',')).join(' ');
 
     const drawStepProfile = (xOff, yOff) => {
-      const lip = m.stepFrontLip, ret = m.stepReturnLip, t = Math.max(4, m.thickness);
-      const xFront = xOff - nos;
-      const xBack = xOff + g;
+      const lip = m.stepFrontLip, t = m.thickness, rIn = m.bendRadius, rOut = rIn + t;
+      const xF = sx(xOff - nos);
+      const xB = sx(xOff + g);
+      const yT = sy(yOff);
+      const yBot = sy(yOff - lip);
+      const tPx = Math.max(3.2, t * scale);
+      const ro = Math.min(rOut * scale, (xB - xF) * 0.2, (yBot - yT) * 0.4);
+      const ri = Math.max(1.2, ro - tPx);
+      // TRUE SOLID FILLED 4/5/6 mm Inverted-U Sheet Metal Cross-Section with rounded R6 bends!
+      const solidPath = `
+        M ${xF.toFixed(1)} ${yBot.toFixed(1)}
+        L ${xF.toFixed(1)} ${(yT + ro).toFixed(1)}
+        Q ${xF.toFixed(1)} ${yT.toFixed(1)} ${(xF + ro).toFixed(1)} ${yT.toFixed(1)}
+        L ${(xB - ro).toFixed(1)} ${yT.toFixed(1)}
+        Q ${xB.toFixed(1)} ${yT.toFixed(1)} ${xB.toFixed(1)} ${(yT + ro).toFixed(1)}
+        L ${xB.toFixed(1)} ${yBot.toFixed(1)}
+        L ${(xB - tPx).toFixed(1)} ${yBot.toFixed(1)}
+        L ${(xB - tPx).toFixed(1)} ${(yT + tPx + ri).toFixed(1)}
+        Q ${(xB - tPx).toFixed(1)} ${(yT + tPx).toFixed(1)} ${(xB - tPx - ri).toFixed(1)} ${(yT + tPx).toFixed(1)}
+        L ${(xF + tPx + ri).toFixed(1)} ${(yT + tPx).toFixed(1)}
+        Q ${(xF + tPx).toFixed(1)} ${(yT + tPx).toFixed(1)} ${(xF + tPx).toFixed(1)} ${(yT + tPx + ri).toFixed(1)}
+        L ${(xF + tPx).toFixed(1)} ${yBot.toFixed(1)}
+        Z`;
       return `
-        <path d="M ${sx(xFront + ret).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
-                 L ${sx(xFront).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
-                 L ${sx(xFront).toFixed(1)} ${sy(yOff).toFixed(1)}
-                 L ${sx(xBack).toFixed(1)} ${sy(yOff).toFixed(1)}"
-              fill="none" stroke="#34d399" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="${solidPath}" fill="rgba(52,211,153,0.45)" stroke="#34d399" stroke-width="1.3" stroke-linejoin="round"/>
         <!-- Tab & Slot weld pockets -->
-        <rect x="${sx(xFront + m.tabEdgeOffset).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
-        <rect x="${sx(xBack - m.tabEdgeOffset - m.tabLength).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
+        <rect x="${sx(xOff - nos + m.tabEdgeOffset).toFixed(1)}" y="${(yT + 0.5).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${tPx.toFixed(1)}" fill="#e5c870" rx="1"/>
+        <rect x="${sx(xOff + g - m.tabEdgeOffset - m.tabLength).toFixed(1)}" y="${(yT + 0.5).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${tPx.toFixed(1)}" fill="#e5c870" rx="1"/>
       `;
     };
 
@@ -338,7 +356,7 @@
           <rect x="0" y="0" width="198" height="196" rx="10" fill="rgba(15,24,22,0.88)" stroke="rgba(212,175,55,0.35)" stroke-width="1"/>
           <text x="12" y="22" fill="#e5c870" font-size="11" font-weight="700">DETALJ LIMA &amp; TAB-SLOT</text>
           <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Lim: t=${m.thickness}mm  R=${m.bendRadius}mm  K=${m.kFactor}</text>
-          <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: čelo ${m.stepFrontLip} / povrat ${m.stepReturnLip}</text>
+          <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: U-lim 2×${m.stepFrontLip} mm (dolje)</text>
           <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: ${m.stringerHeight}×${m.stringerFlange} mm (L-profil)</text>
           <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Jezičci: ${m.tabCount}×${m.tabLength}mm (dub. ${m.tabDepth}mm)</text>
           <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Zazor laser: ±${m.tabClearance.toFixed(2)} mm</text>
