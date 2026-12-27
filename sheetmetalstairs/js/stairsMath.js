@@ -1,13 +1,11 @@
 /* ============================================================================
  * stairsMath.js — DALMAFENCE Sheet Metal Stairs Parametric Engineering Engine
- * Modeled after SteelCalcPro Stair Geometry + SolidWorks master (skale aut dalmafence.SLDPRT)
- * Supports:
- *   - 3 Stair Layouts: Straight ('straight'), L-Shaped ('l_shaped'), U-Shaped ('u_shaped')
- *   - Flip Left-Right, Use Upper Floor as Top Step, Top Concrete Slab Thickness
- *   - Exact SolidWorks sheet metal physics: t = 4/5/6 mm, R = 1.5*t (6/7.5/9 mm), K = 0.50
- *   - Rectangular auto-relief (0.5*t), Tab & Slot (2x 30mm, ±0.20 mm laser clearance)
- *   - Modular stringer splitting every <=1980 mm along slope + folded steel landing for L/U
- *   - Live Blondel comfort check (600-640 mm), Stringer fit clearance check + Auto-fix, Headroom
+ * Derived from SolidWorks master (skale aut dalmafence.SLDPRT):
+ *   - Exact L-Profile Stringers (1× 90° bend: 300 mm web + 80 mm bottom flange)
+ *   - Exact 2-Bend Folded Treads (front 50 mm lip + 20 mm return + main tread)
+ *   - DIN 18065 / HRN & EN ISO 14122-3 Multi-Objective Stair Standard Solver
+ *     with automatic "Zlatna sredina" (Golden Middle) compromise on tight/long terrain!
+ *   - Exact zero-gap going math: when upper floor is top step, G = X / (N - 1)
  * ========================================================================== */
 (function (global) {
   'use strict';
@@ -15,54 +13,80 @@
   const STEEL_DENSITY_KG_M3 = 7850;
   const RAD2DEG = 180 / Math.PI;
 
+  // Building Code Standards (DIN 18065 / HRN residential vs EN ISO 14122-3 industrial)
+  const STANDARDS = {
+    din18065: {
+      id: 'din18065',
+      labelHr: 'DIN 18065 / HRN (Stambene i glavne skale)',
+      rMin: 140, rPrefMin: 165, rPrefMax: 190, rMax: 200, rTarget: 178,
+      gMin: 230, gPrefMin: 260, gPrefMax: 300, gMax: 320, gTarget: 280,
+      bMin: 600, bMax: 650, bTarget: 630,
+      aMin: 25, aMax: 41,
+      safetyTarget: 460,  // R + G ≈ 460 mm
+      comfortTarget: 120, // G - R ≈ 120 mm
+    },
+    iso14122: {
+      id: 'iso14122',
+      labelHr: 'EN ISO 14122-3 (Industrijske / tehničke skale)',
+      rMin: 140, rPrefMin: 160, rPrefMax: 200, rMax: 210, rTarget: 185,
+      gMin: 210, gPrefMin: 230, gPrefMax: 310, gMax: 330, gTarget: 260,
+      bMin: 600, bMax: 660, bTarget: 630,
+      aMin: 28, aMax: 45,
+      safetyTarget: 455,
+      comfortTarget: 95,
+    },
+  };
+
   const DEFAULT_CONFIG = {
-    // Shape & orientation (SteelCalcPro style)
-    shape: 'straight',         // 'straight' | 'l_shaped' | 'u_shaped'
-    flipLR: false,             // Flip stair left-right
-    useUpperFloorAsTopStep: true, // SW hides top tread (16 visible treads for 17 rises)
-    topSlabThickness: 220,     // Top concrete slab thickness (mm)
+    standard: 'din18065',         // 'din18065' | 'iso14122'
+    shape: 'straight',            // 'straight' | 'l_shaped' | 'u_shaped'
+    flipLR: false,
+    useUpperFloorAsTopStep: true, // Upper floor = last step => treads = rises - 1, G = X / (N - 1)
+    topSlabThickness: 220,        // Top concrete slab thickness (mm)
 
     // Primary Straight Dimensions (SolidWorks master defaults)
-    totalHeight: 2918,         // Y — Height of opening (mm)
-    totalRun: 4542,            // X — Length of opening (mm)
-    totalWidth: 1000,          // W — Outside width bar-to-bar (mm)
+    totalHeight: 2918,            // Y (mm)
+    totalRun: 4542,               // X (mm)
+    totalWidth: 1000,             // W (mm)
 
     // L-Shaped / U-Shaped Plan Dimensions & Flight Distribution
-    planLengthA: 3400,         // A — Upper leg total plan length including landing (mm)
-    planDepthB: 2400,          // B — Lower leg total plan depth (L) or total U width (U) (mm)
-    uGap: 140,                 // Well gap between flights in U-shaped stair (mm)
-    lowerFlightTreads: 6,      // Number of treads on lower flight (L/U)
-    upperFlightTreads: 9,      // Number of treads on upper flight (L/U)
+    planLengthA: 3600,            // A (mm)
+    planDepthB: 2600,             // B (mm)
+    uGap: 140,                    // Well gap in U-shaped stair (mm)
+    flightDistMode: 'auto',       // 'auto' | 'manual'
+    lowerFlightTreads: 6,
+    upperFlightTreads: 9,
 
     // Step count mode (Straight)
-    stepCountMode: 'auto',     // 'auto' (SW equation 170..190 mm) | 'manual'
-    manualRises: 17,           // Vertical rises (brojs - 1)
+    stepCountMode: 'auto',        // 'auto' (DIN 18065 + Golden Middle) | 'manual'
+    manualRises: 17,
+    treadNosing: 0,               // Optional tread overlap / prepust (0..40 mm)
 
-    // Sheet Metal & Stringer Profile (SolidWorks master)
-    thickness: 4,              // 4 | 5 | 6 mm
-    autoBendRadius: true,      // R = 1.5 * t
-    bendRadius: 6.0,           // mm
-    kFactor: 0.50,             // K-Factor
-    reliefRatio: 0.50,         // Rectangular auto-relief ratio
-    stringerHeight: 300,       // Bar / C-channel height (240..320 mm)
-    stringerFlange: 80,        // C-channel flange width (mm)
-    stepFrontLip: 50,          // Folded tread front/rear lip (mm)
-    stepReturnLip: 20,         // Folded tread lower return flange (mm)
+    // Sheet Metal & L-Profile Stringer (SolidWorks master)
+    thickness: 4,                 // 4 | 5 | 6 mm
+    autoBendRadius: true,         // R = 1.5 * t
+    bendRadius: 6.0,              // mm
+    kFactor: 0.50,
+    reliefRatio: 0.50,
+    stringerHeight: 300,          // L-profile web height (mm)
+    stringerFlange: 80,           // L-profile bottom inward flange (mm)
+    stepFrontLip: 50,             // Folded tread front lip (mm)
+    stepReturnLip: 20,            // Folded tread lower return (mm)
 
     // Tab & Slot & Modular Splitting
     tabCount: 2,
     tabLength: 30,
     tabEdgeOffset: 20,
-    tabClearance: 0.20,        // ±0.20 mm laser clearance
-    tabWeldPocket: 1.0,        // Leaves 1 mm weld pocket on outside face
+    tabClearance: 0.20,
+    tabWeldPocket: 1.0,
     enableSplit: true,
-    maxSegmentLen: 1980,       // Modular split every 1980 mm (Plane30..35)
-    mountingHoleDia: 13.0,     // Ø13 mm for M12 anchors
-    cornerFillet: 10.0,        // R10 mm
+    maxSegmentLen: 1980,
+    mountingHoleDia: 13.0,
+    cornerFillet: 10.0,
 
     // Finish & Options
-    treadSurface: 'smooth',    // 'smooth' | 'checkered' | 'wood_inlay'
-    railing: 'none',           // 'none' | 'left' | 'right' | 'both'
+    treadSurface: 'smooth',
+    railing: 'none',
     finish: 'ral9005',
 
     // Nesting & DXF
@@ -90,47 +114,135 @@
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function round(v, dec = 2) { const p = Math.pow(10, dec); return Math.round(v * p) / p; }
 
+  /* ==================== DIN 18065 / HRN + GOLDEN MIDDLE SOLVER ==================== */
+  function evaluateStepCandidate(R, G, std) {
+    const blondel = 2 * R + G;
+    const safety = R + G;
+    const comfort = G - R;
+    const angleDeg = Math.atan2(R, G) * RAD2DEG;
+
+    const rStrict = R >= std.rPrefMin && R <= std.rPrefMax;
+    const gStrict = G >= std.gPrefMin && G <= std.gPrefMax;
+    const bStrict = blondel >= std.bMin && blondel <= std.bMax;
+    const aStrict = angleDeg >= std.aMin && angleDeg <= std.aMax;
+
+    const rAllowed = R >= std.rMin && R <= std.rMax;
+    const gAllowed = G >= std.gMin && G <= std.gMax;
+
+    const isStrictCompliant = rStrict && gStrict && bStrict && aStrict;
+    const isStandardCompliant = rAllowed && gAllowed && bStrict && aStrict;
+
+    // Smooth multi-objective ergonomic cost (finds exact DIN ideal when possible,
+    // and optimal balanced "Zlatna sredina" when terrain X/Y prevents strict compliance!)
+    let penalty = 0;
+
+    // Heavy penalties outside legal/ergonomic limits (steeply rising so neither R nor G collapses!)
+    if (R < std.rMin) penalty += Math.pow(std.rMin - R, 2) * 1.4;
+    else if (R > std.rMax) penalty += Math.pow(R - std.rMax, 2) * 1.6;
+    else if (R < std.rPrefMin) penalty += (std.rPrefMin - R) * 6;
+    else if (R > std.rPrefMax) penalty += (R - std.rPrefMax) * 8;
+
+    if (G < std.gMin) penalty += Math.pow(std.gMin - G, 2) * 1.3;
+    else if (G > std.gMax) penalty += Math.pow(G - std.gMax, 2) * 0.9;
+    else if (G < std.gPrefMin) penalty += (std.gPrefMin - G) * 5;
+    else if (G > std.gPrefMax) penalty += (G - std.gPrefMax) * 3.5;
+
+    if (blondel < std.bMin) penalty += Math.pow(std.bMin - blondel, 2) * 0.8;
+    else if (blondel > std.bMax) penalty += Math.pow(blondel - std.bMax, 2) * 0.8;
+
+    // Fine-tuning preference toward golden targets (Blondel 630, Safety 460, Comfort 120)
+    const idealErr =
+      Math.abs(blondel - std.bTarget) * 1.8 +
+      Math.abs(safety - std.safetyTarget) * 0.6 +
+      Math.abs(comfort - std.comfortTarget) * 0.35 +
+      Math.abs(R - std.rTarget) * 0.7 +
+      Math.abs(G - std.gTarget) * 0.4;
+
+    return {
+      R, G, blondel, safety, comfort, angleDeg,
+      isStrictCompliant, isStandardCompliant,
+      rAllowed, gAllowed, bStrict, aStrict,
+      score: penalty + idealErr,
+    };
+  }
+
   /**
-   * SolidWorks Equation auto step count solver: keeps riser in [170, 190] mm.
+   * Solve optimal number of vertical rises N for given terrain (Y, X) and standard!
+   * - If a strict DIN 18065 / HRN solution exists for (Y, X), picks the closest to Blondel 630.
+   * - If terrain (Y, X) is too tight or too long for strict DIN 18065, finds the optimal
+   *   "Zlatna sredina" balancing R, G, and 2R+G so the stair remains as safe & walkable as possible!
    */
-  function solveAutoRises(H) {
-    const minR = Math.max(3, Math.ceil(H / 190));
-    const maxR = Math.max(minR, Math.floor(H / 170));
-    if (minR <= maxR) {
-      let best = maxR, bestErr = Infinity;
-      for (let r = minR; r <= maxR; r++) {
-        const err = Math.abs((H / r) - 175);
-        if (err < bestErr) { bestErr = err; best = r; }
-      }
-      return best;
+  function solveOptimalRises(Y, X, useUpperFloor = true, standardId = 'din18065') {
+    const std = STANDARDS[standardId] || STANDARDS.din18065;
+    const minN = Math.max(3, Math.floor(Y / 245));
+    const maxN = Math.min(34, Math.ceil(Y / 120));
+
+    let bestStrict = null;
+    let bestAllowed = null;
+    let bestCompromise = null;
+
+    for (let N = minN; N <= maxN; N++) {
+      const treads = useUpperFloor ? (N - 1) : N;
+      if (treads < 2) continue;
+      const R = Y / N;
+      const G = X / treads;
+      const ev = evaluateStepCandidate(R, G, std);
+      ev.rises = N;
+      ev.treads = treads;
+
+      if (ev.isStrictCompliant && (!bestStrict || ev.score < bestStrict.score)) bestStrict = ev;
+      if (ev.isStandardCompliant && (!bestAllowed || ev.score < bestAllowed.score)) bestAllowed = ev;
+      if (!bestCompromise || ev.score < bestCompromise.score) bestCompromise = ev;
     }
-    return Math.max(3, Math.round(H / 180));
+
+    const chosen = bestStrict || bestAllowed || bestCompromise || { rises: Math.max(3, Math.round(Y / 178)), treads: Math.max(2, Math.round(Y / 178) - (useUpperFloor ? 1 : 0)) };
+    return chosen.rises;
+  }
+
+  /**
+   * Compute ideal horizontal run X for height Y under the chosen standard
+   * (so user can click "Primijeni idealan X po standardu" if terrain allows extending X).
+   */
+  function computeIdealRunForHeight(Y, useUpperFloor = true, standardId = 'din18065') {
+    const std = STANDARDS[standardId] || STANDARDS.din18065;
+    const idealN = Math.max(3, Math.round(Y / std.rTarget));
+    const R = Y / idealN;
+    const idealG = clamp(std.bTarget - 2 * R, std.gPrefMin, std.gPrefMax);
+    const treads = useUpperFloor ? (idealN - 1) : idealN;
+    return Math.round((treads * idealG) / 10) * 10;
   }
 
   /**
    * Suggest ideal lower / upper tread split for L-Shaped or U-Shaped stairs
-   * so both flights have similar going (~260-285 mm) and Blondel comfort!
+   * minimizing both standard deviation AND difference between lower & upper goings!
    */
   function suggestIdealDistribution(cfg) {
-    const totalRises = solveAutoRises(cfg.totalHeight);
-    const landingCountsAsStep = 1; // 1 rise onto landing
-    const topStepAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
-    const totalTreadsToSplit = Math.max(4, totalRises - landingCountsAsStep - topStepAdj);
-
+    const std = STANDARDS[cfg.standard] || STANDARDS.din18065;
     const W = cfg.totalWidth;
-    if (cfg.shape === 'l_shaped') {
-      const availUpper = Math.max(600, cfg.planLengthA - W);
-      const availLower = Math.max(600, cfg.planDepthB - W);
-      const ratioLower = availLower / (availLower + availUpper);
-      const lower = clamp(Math.round(totalTreadsToSplit * ratioLower), 2, totalTreadsToSplit - 2);
-      const upper = Math.max(2, totalTreadsToSplit - lower);
-      return { lowerFlightTreads: lower, upperFlightTreads: upper, totalRises };
-    } else {
-      // U-shaped: both legs share planLengthA - landingDepth (W)
-      const lower = Math.floor(totalTreadsToSplit / 2);
-      const upper = totalTreadsToSplit - lower;
-      return { lowerFlightTreads: Math.max(2, lower), upperFlightTreads: Math.max(2, upper), totalRises };
+    const topAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
+
+    const lowRun = cfg.shape === 'l_shaped' ? Math.max(600, cfg.planDepthB - W) : Math.max(600, cfg.planLengthA - W);
+    const upRun = Math.max(600, cfg.planLengthA - W);
+
+    let best = null;
+    for (let nLow = 2; nLow <= 16; nLow++) {
+      for (let nUp = 2; nUp <= 16; nUp++) {
+        const totalRises = nLow + 1 + nUp + topAdj;
+        const R = cfg.totalHeight / totalRises;
+        if (R < 120 || R > 245) continue;
+        const gLow = lowRun / nLow;
+        const gUp = upRun / nUp;
+        const evLow = evaluateStepCandidate(R, gLow, std);
+        const evUp = evaluateStepCandidate(R, gUp, std);
+        // Penalize mismatch between lower & upper flight tread depth so stride stays uniform!
+        const mismatchPenalty = Math.abs(gLow - gUp) * 3.2;
+        const totalScore = evLow.score + evUp.score + mismatchPenalty;
+        if (!best || totalScore < best.totalScore) {
+          best = { lowerFlightTreads: nLow, upperFlightTreads: nUp, totalRises, totalScore };
+        }
+      }
     }
+    return best || { lowerFlightTreads: 6, upperFlightTreads: 9, totalRises: 17 };
   }
 
   /* ==================== 2D PRIMITIVE HELPERS ==================== */
@@ -191,12 +303,10 @@
 
   /* ==================== FLAT PATTERN BUILDERS ==================== */
   /**
-   * Build the flat pattern for 1 folded Sheet Metal Tread (Gazište — Convert-Solid5: 2 bends of 90°).
-   * Exact SolidWorks cross-section (D3@Sketch7 + D1@Sketch7 + D2@Sketch7):
-   *   [Return Lip 20 mm] --90°-- [Front Lip 50 mm] --90°-- [Main Horizontal Tread Depth]
-   * Left & Right edges of the main tread carry `tabCount` (2) protruding tabs (30 mm × tabDepth).
+   * 2-Bend Folded Sheet Metal Tread (Convert-Solid5: 20 mm return + 50 mm front lip + treadPlateDepth)
+   * Note: treadPlateDepth = going + treadNosing (so optional nosing adds comfortable foot depth!)
    */
-  function buildTreadFlatPattern(m, treadDepthMm, qty, idSuffix = '', labelExtra = '') {
+  function buildTreadFlatPattern(m, treadPlateDepthMm, qty, idSuffix = '', labelExtra = '') {
     const t = m.thickness;
     const BD = m.bendDeduction90;
     const reliefW = round(m.reliefWidth, 2);
@@ -204,9 +314,9 @@
     const tabL = m.tabLength;
     const tabOff = m.tabEdgeOffset;
 
-    const seg1 = m.stepReturnLip - BD / 2;                // 20 mm lower return lip
-    const seg2 = m.stepFrontLip - BD;                     // 50 mm front vertical lip
-    const seg3 = Math.max(120, treadDepthMm - BD / 2);    // Main horizontal tread
+    const seg1 = m.stepReturnLip - BD / 2;
+    const seg2 = m.stepFrontLip - BD;
+    const seg3 = Math.max(120, treadPlateDepthMm - BD / 2);
 
     const yB1 = seg1;
     const yB2 = yB1 + seg2;
@@ -273,10 +383,7 @@
       flatH: round(flatH, 2),
       thickness: t,
       bends: 2,
-      outer,
-      cutouts: [],
-      holes: [],
-      bendLines,
+      outer, cutouts: [], holes: [], bendLines,
       tabsYLocal: tabsY.map(([a, b]) => [a - yB2, b - yB2]),
       cutLengthMm: round(cutLengthMm, 1),
       pierces: 1,
@@ -286,8 +393,7 @@
   }
 
   /**
-   * Build modular L-Profile Left & Right Stringer segments (Convert-Solid1 / Mirror1: 1 bend of 90°).
-   * Cross-section: [Bottom Inward Flange 80 mm] --90°-- [Vertical Web 300 mm] (NO top flange!)
+   * Modular L-Profile Left & Right Stringer segments (1× 90° bend at bottom inward flange).
    */
   function buildFlightStringerSegments(m, flight, treadPart) {
     const t = m.thickness;
@@ -296,12 +402,11 @@
     const flangeW = m.stringerFlange;
     const totalSlope = flight.slopeLength;
 
-    // L-profile developed width: single 90° bend between bottom flange and vertical web!
     const fBot = flangeW - BD / 2;
     const webFlat = webH - BD / 2;
     const flatH = fBot + webFlat;
     const yBendBot = fBot;
-    const yBendTop = flatH; // Top edge of vertical web (no top flange)
+    const yBendTop = flatH;
 
     const segBounds = [0];
     if (m.enableSplit && m.maxSegmentLen >= 600 && totalSlope > m.maxSegmentLen) {
@@ -326,8 +431,10 @@
 
     const treadMidS = [];
     for (let i = 1; i <= flight.treads; i++) {
-      const sCenter = ((i - 0.5) * flight.treadDepth) * cosA + (i * flight.riserHeight) * sinA;
-      const nCenter = -((i - 0.5) * flight.treadDepth) * sinA + (i * flight.riserHeight) * cosA;
+      const xCenter = (i - 0.5) * flight.going - m.treadNosing / 2;
+      const yTop = i * flight.riserHeight;
+      const sCenter = xCenter * cosA + yTop * sinA;
+      const nCenter = -xCenter * sinA + yTop * cosA;
       treadMidS.push({ idx: i, sCenter, nCenter });
     }
     const avgN = treadMidS.length > 0 ? treadMidS.reduce((a, p) => a + p.nCenter, 0) / treadMidS.length : 0;
@@ -341,7 +448,6 @@
       const isFirst = si === 0, isLast = si === segBounds.length - 2;
       const relief = round(m.reliefWidth, 2);
 
-      // Clean L-profile blank: bottom flange [0..yBendBot] notched by relief, vertical web [yBendBot..flatH] full width
       const pts = [
         { x: relief, y: 0 }, { x: segLen - relief, y: 0 },
         { x: segLen - relief, y: yBendBot }, { x: segLen, y: yBendBot },
@@ -359,8 +465,8 @@
       const webMidY = yBendBot + webFlat / 2;
 
       for (const st of treadMidS) {
-        const halfG = flight.treadDepth / 2;
-        const tabOffs = treadPart.tabsYLocal.map(([a, b]) => ((a + b) / 2) - halfG);
+        const halfP = flight.treadPlateDepth / 2;
+        const tabOffs = treadPart.tabsYLocal.map(([a, b]) => ((a + b) / 2) - halfP);
         for (const u of tabOffs) {
           const sx = st.sCenter + u * cosA;
           const ny = (st.nCenter - avgN) - u * sinA;
@@ -386,7 +492,6 @@
         holes.push({ cx: round(segLen - 30, 2), cy: round(yBendTop - 45, 2), r: spliceR });
       }
 
-      // SINGLE 90° bend line (L-profile!)
       const bendLines = [
         { x1: 0, y1: yBendBot, x2: segLen, y2: yBendBot, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
       ];
@@ -409,7 +514,6 @@
         massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
       });
 
-      // Mirror across Y for Right L-stringer (bend line moves to top of flat blank so both fold UP into mirror L-profiles!)
       const mirrorOuter = [
         { x: 0, y: 0 }, { x: segLen, y: 0 },
         { x: segLen, y: webFlat }, { x: segLen - relief, y: webFlat },
@@ -447,18 +551,13 @@
     return { segments, segBounds };
   }
 
-  /**
-   * Build folded sheet metal Landing Tray (Podest) for L-Shaped or U-Shaped stairs.
-   */
   function buildLandingTray(m, lw, ld) {
     const t = m.thickness;
     const BD = m.bendDeduction90;
-    const lip = 60; // 60 mm perimeter stiffening bend all 4 sides
+    const lip = 60;
     const flatW = round(lw + 2 * (lip - BD / 2), 2);
     const flatH = round(ld + 2 * (lip - BD / 2), 2);
     const notch = round(lip - BD / 2, 2);
-
-    // 4-sided tray blank with corner cutouts so all 4 edges fold down 90°
     const pts = [
       { x: notch, y: 0 }, { x: flatW - notch, y: 0 },
       { x: flatW - notch, y: notch }, { x: flatW, y: notch },
@@ -483,18 +582,16 @@
     return {
       id: 'PODEST',
       nameHr: `Savijeni čelični podest (${round(lw,0)}×${round(ld,0)} mm)`,
-      category: 'landing',
-      qty: 1,
+      category: 'landing', qty: 1,
       flatW, flatH, thickness: t, bends: 4,
       outer, cutouts: [], holes: [], bendLines,
-      cutLengthMm: round(cutLen, 1),
-      pierces: 1,
+      cutLengthMm: round(cutLen, 1), pierces: 1,
       areaMm2: round(areaMm2, 1),
       massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
     };
   }
 
-  function buildMountingPlates(m, topAngleRad, botTreadDepth) {
+  function buildMountingPlates(m, topAngleRad, botGoing) {
     const t = m.thickness;
     const plateW = m.stringerFlange;
     const topH = round(Math.max(180, (m.stringerHeight / Math.cos(topAngleRad)) * 0.688), 2);
@@ -526,7 +623,7 @@
       massKgEach: round((topArea * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
     };
 
-    const botL = round(Math.max(180, botTreadDepth * 0.95), 2);
+    const botL = round(Math.max(180, botGoing * 0.9), 2);
     const botHoles = [
       { cx: round(plateW / 2, 2), cy: 35, r: holeR },
       { cx: round(plateW / 2, 2), cy: round(botL - 35, 2), r: holeR },
@@ -554,14 +651,17 @@
   /* ==================== MASTER MODEL SOLVER ==================== */
   function computeStairsModel(userCfg) {
     const cfg = Object.assign({}, DEFAULT_CONFIG, userCfg || {});
+    const std = STANDARDS[cfg.standard] || STANDARDS.din18065;
+
     cfg.shape = ['straight', 'l_shaped', 'u_shaped'].includes(cfg.shape) ? cfg.shape : 'straight';
     cfg.totalHeight = clamp(Number(cfg.totalHeight) || 2918, 900, 5000);
     cfg.totalRun = clamp(Number(cfg.totalRun) || 4542, 1200, 9000);
     cfg.totalWidth = clamp(Number(cfg.totalWidth) || 1000, 600, 1600);
-    cfg.planLengthA = clamp(Number(cfg.planLengthA) || 3400, cfg.totalWidth + 700, 7500);
-    cfg.planDepthB = clamp(Number(cfg.planDepthB) || 2400, cfg.shape === 'u_shaped' ? cfg.totalWidth * 2 + 60 : cfg.totalWidth + 600, 6500);
+    cfg.planLengthA = clamp(Number(cfg.planLengthA) || 3600, cfg.totalWidth + 700, 7500);
+    cfg.planDepthB = clamp(Number(cfg.planDepthB) || 2600, cfg.shape === 'u_shaped' ? cfg.totalWidth * 2 + 60 : cfg.totalWidth + 600, 6500);
     cfg.uGap = clamp(Number(cfg.uGap) || 140, 40, 1000);
     cfg.topSlabThickness = clamp(Number(cfg.topSlabThickness) || 220, 100, 400);
+    cfg.treadNosing = clamp(Number(cfg.treadNosing) || 0, 0, 40);
     cfg.thickness = clamp(Number(cfg.thickness) || 4, 4, 6);
     cfg.kFactor = clamp(Number(cfg.kFactor) || 0.5, 0.25, 0.55);
     cfg.reliefRatio = clamp(Number(cfg.reliefRatio) || 0.5, 0.1, 1.5);
@@ -585,7 +685,6 @@
     const clearWidth = cfg.totalWidth - 2 * cfg.thickness;
     const tabDepth = Math.max(1.5, cfg.thickness - cfg.tabWeldPocket);
 
-    // Compute flights based on shape
     const flights = [];
     let landing = null;
     let totalRises = 17;
@@ -593,69 +692,91 @@
 
     if (cfg.shape === 'straight') {
       totalRises = cfg.stepCountMode === 'auto'
-        ? solveAutoRises(cfg.totalHeight)
-        : clamp(Math.round(Number(cfg.manualRises) || 17), 3, 30);
+        ? solveOptimalRises(cfg.totalHeight, cfg.totalRun, cfg.useUpperFloorAsTopStep, cfg.standard)
+        : clamp(Math.round(Number(cfg.manualRises) || 17), 3, 34);
       const riserHeight = cfg.totalHeight / totalRises;
       totalVisibleTreads = cfg.useUpperFloorAsTopStep ? (totalRises - 1) : totalRises;
-      const treadDepth = cfg.totalRun / (cfg.useUpperFloorAsTopStep ? totalRises : totalRises);
-      const slopeLength = Math.hypot(cfg.totalRun, cfg.totalHeight);
-      const angleRad = Math.atan2(cfg.totalHeight, cfg.totalRun);
 
+      // EXACT ZERO-GAP GOING: X is spanned cleanly by all `totalVisibleTreads` horizontal goings!
+      const going = cfg.totalRun / totalVisibleTreads;
+      const treadPlateDepth = going + cfg.treadNosing;
+
+      // True step pitch angle is atan2(R, G) — matches the stringer angle along the step noses!
+      const stepAngleRad = Math.atan2(riserHeight, going);
+      const slopeLength = Math.hypot(cfg.totalRun, cfg.useUpperFloorAsTopStep ? (cfg.totalHeight - riserHeight) : cfg.totalHeight) + Math.hypot(going, riserHeight) * (cfg.useUpperFloorAsTopStep ? 1 : 0);
+
+      const ev = evaluateStepCandidate(riserHeight, going, std);
       flights.push({
         id: 'main', tag: '', labelHr: '',
         rises: totalRises, treads: totalVisibleTreads,
         run: cfg.totalRun, riseTotal: cfg.totalHeight,
-        riserHeight, treadDepth, slopeLength, angleRad,
-        angleDeg: round(angleRad * RAD2DEG, 2),
-        blondel: round(2 * riserHeight + treadDepth, 1),
+        riserHeight, going, treadDepth: going, treadPlateDepth,
+        slopeLength: Math.hypot(cfg.totalRun, cfg.totalHeight),
+        angleRad: stepAngleRad,
+        angleDeg: round(stepAngleRad * RAD2DEG, 2),
+        blondel: round(ev.blondel, 1),
+        safety: round(ev.safety, 1),
+        comfort: round(ev.comfort, 1),
+        evalResult: ev,
         startY: 0,
       });
     } else if (cfg.shape === 'l_shaped') {
+      if (cfg.flightDistMode === 'auto') {
+        const sug = suggestIdealDistribution(cfg);
+        cfg.lowerFlightTreads = sug.lowerFlightTreads;
+        cfg.upperFlightTreads = sug.upperFlightTreads;
+      }
       const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || 6), 2, 16);
       const nUp = clamp(Math.round(Number(cfg.upperFlightTreads) || 9), 2, 16);
       cfg.lowerFlightTreads = nLow;
       cfg.upperFlightTreads = nUp;
       const topAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
-      totalRises = nLow + 1 + nUp + topAdj; // lower treads + rise onto landing + upper treads + optional top rise
+      totalRises = nLow + 1 + nUp + topAdj;
       const riserHeight = cfg.totalHeight / totalRises;
       const landingY = (nLow + 1) * riserHeight;
 
-      const landW = cfg.totalWidth;
-      const landD = cfg.totalWidth;
+      const landW = cfg.totalWidth, landD = cfg.totalWidth;
       const lowRun = Math.max(600, cfg.planDepthB - landD);
       const upRun = Math.max(600, cfg.planLengthA - landW);
       const lowRise = landingY;
       const upRise = cfg.totalHeight - landingY;
-      const lowTread = lowRun / nLow;
-      const upTread = upRun / (nUp + topAdj);
 
-      const lowAngle = Math.atan2(lowRise, lowRun);
-      const upAngle = Math.atan2(upRise, upRun);
+      // Exact zero-gap going for each flight!
+      const lowGoing = lowRun / nLow;
+      const upGoing = upRun / nUp;
+
+      const lowAngle = Math.atan2(riserHeight, lowGoing);
+      const upAngle = Math.atan2(riserHeight, upGoing);
+      const evLow = evaluateStepCandidate(riserHeight, lowGoing, std);
+      const evUp = evaluateStepCandidate(riserHeight, upGoing, std);
 
       flights.push({
         id: 'lower', tag: 'DONJI', labelHr: 'Donji krak',
-        rises: nLow + 1, treads: nLow,
-        run: lowRun, riseTotal: lowRise,
-        riserHeight, treadDepth: lowTread,
+        rises: nLow + 1, treads: nLow, run: lowRun, riseTotal: lowRise,
+        riserHeight, going: lowGoing, treadDepth: lowGoing, treadPlateDepth: lowGoing + cfg.treadNosing,
         slopeLength: Math.hypot(lowRun, lowRise),
         angleRad: lowAngle, angleDeg: round(lowAngle * RAD2DEG, 2),
-        blondel: round(2 * riserHeight + lowTread, 1),
-        startY: 0,
+        blondel: round(evLow.blondel, 1), safety: round(evLow.safety, 1), comfort: round(evLow.comfort, 1),
+        evalResult: evLow, startY: 0,
       });
       flights.push({
         id: 'upper', tag: 'GORNJI', labelHr: 'Gornji krak',
-        rises: nUp + topAdj, treads: nUp,
-        run: upRun, riseTotal: upRise,
-        riserHeight, treadDepth: upTread,
+        rises: nUp + topAdj, treads: nUp, run: upRun, riseTotal: upRise,
+        riserHeight, going: upGoing, treadDepth: upGoing, treadPlateDepth: upGoing + cfg.treadNosing,
         slopeLength: Math.hypot(upRun, upRise),
         angleRad: upAngle, angleDeg: round(upAngle * RAD2DEG, 2),
-        blondel: round(2 * riserHeight + upTread, 1),
-        startY: landingY,
+        blondel: round(evUp.blondel, 1), safety: round(evUp.safety, 1), comfort: round(evUp.comfort, 1),
+        evalResult: evUp, startY: landingY,
       });
       landing = { width: landW, depth: landD, elevationY: round(landingY, 1) };
       totalVisibleTreads = nLow + nUp;
     } else {
-      // U-Shaped (180° return with full-width landing)
+      // U-Shaped
+      if (cfg.flightDistMode === 'auto') {
+        const sug = suggestIdealDistribution(cfg);
+        cfg.lowerFlightTreads = sug.lowerFlightTreads;
+        cfg.upperFlightTreads = sug.upperFlightTreads;
+      }
       const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || 7), 2, 16);
       const nUp = clamp(Math.round(Number(cfg.upperFlightTreads) || 8), 2, 16);
       cfg.lowerFlightTreads = nLow;
@@ -665,59 +786,87 @@
       const riserHeight = cfg.totalHeight / totalRises;
       const landingY = (nLow + 1) * riserHeight;
 
-      const landDepth = cfg.totalWidth; // depth along A
-      const landWidth = Math.max(cfg.totalWidth * 2 + cfg.uGap, cfg.planDepthB); // total U width
+      const landDepth = cfg.totalWidth;
+      const landWidth = Math.max(cfg.totalWidth * 2 + cfg.uGap, cfg.planDepthB);
       cfg.planDepthB = landWidth;
       cfg.uGap = round(landWidth - cfg.totalWidth * 2, 0);
 
       const flightRun = Math.max(600, cfg.planLengthA - landDepth);
-      const lowRise = landingY;
-      const upRise = cfg.totalHeight - landingY;
-      const lowTread = flightRun / nLow;
-      const upTread = flightRun / (nUp + topAdj);
-      const lowAngle = Math.atan2(lowRise, flightRun);
-      const upAngle = Math.atan2(upRise, flightRun);
+      const lowRise = landingY, upRise = cfg.totalHeight - landingY;
+      const lowGoing = flightRun / nLow;
+      const upGoing = flightRun / nUp;
+      const lowAngle = Math.atan2(riserHeight, lowGoing);
+      const upAngle = Math.atan2(riserHeight, upGoing);
+      const evLow = evaluateStepCandidate(riserHeight, lowGoing, std);
+      const evUp = evaluateStepCandidate(riserHeight, upGoing, std);
 
       flights.push({
         id: 'lower', tag: 'DONJI', labelHr: 'Donji krak',
-        rises: nLow + 1, treads: nLow,
-        run: flightRun, riseTotal: lowRise,
-        riserHeight, treadDepth: lowTread,
+        rises: nLow + 1, treads: nLow, run: flightRun, riseTotal: lowRise,
+        riserHeight, going: lowGoing, treadDepth: lowGoing, treadPlateDepth: lowGoing + cfg.treadNosing,
         slopeLength: Math.hypot(flightRun, lowRise),
         angleRad: lowAngle, angleDeg: round(lowAngle * RAD2DEG, 2),
-        blondel: round(2 * riserHeight + lowTread, 1),
-        startY: 0,
+        blondel: round(evLow.blondel, 1), safety: round(evLow.safety, 1), comfort: round(evLow.comfort, 1),
+        evalResult: evLow, startY: 0,
       });
       flights.push({
         id: 'upper', tag: 'GORNJI', labelHr: 'Gornji krak',
-        rises: nUp + topAdj, treads: nUp,
-        run: flightRun, riseTotal: upRise,
-        riserHeight, treadDepth: upTread,
+        rises: nUp + topAdj, treads: nUp, run: flightRun, riseTotal: upRise,
+        riserHeight, going: upGoing, treadDepth: upGoing, treadPlateDepth: upGoing + cfg.treadNosing,
         slopeLength: Math.hypot(flightRun, upRise),
         angleRad: upAngle, angleDeg: round(upAngle * RAD2DEG, 2),
-        blondel: round(2 * riserHeight + upTread, 1),
-        startY: landingY,
+        blondel: round(evUp.blondel, 1), safety: round(evUp.safety, 1), comfort: round(evUp.comfort, 1),
+        evalResult: evUp, startY: landingY,
       });
       landing = { width: landWidth, depth: landDepth, elevationY: round(landingY, 1) };
       totalVisibleTreads = nLow + nUp;
     }
 
-    // Primary reference flight (upper or main)
+    // Evaluate overall compliance across all flights
     const mainFl = flights[flights.length - 1];
     const riserHeight = mainFl.riserHeight;
-    const treadDepth = mainFl.treadDepth;
+    const going = mainFl.going;
+    const treadPlateDepth = mainFl.treadPlateDepth;
     const angleRad = mainFl.angleRad;
     const angleDeg = mainFl.angleDeg;
     const blondel = mainFl.blondel;
     const totalSlopeLength = flights.reduce((s, f) => s + f.slopeLength, 0);
 
-    // Stringer throat / vertical fit clearance check (SteelCalcPro style!)
-    // Projected perpendicular thickness needed by step (treadDepth*sin(a) + stepFrontLip*cos(a))
-    const stepPerpProjection = treadDepth * Math.sin(angleRad) + cfg.stepFrontLip * Math.cos(angleRad);
+    const allStrict = flights.every(f => f.evalResult.isStrictCompliant);
+    const allStandard = flights.every(f => f.evalResult.isStandardCompliant);
+
+    let complianceMode = 'standard'; // 'strict' | 'standard' | 'compromise'
+    let complianceTitleHr = '';
+    let complianceDetailHr = '';
+    const idealRunForTerrain = computeIdealRunForHeight(cfg.totalHeight, cfg.useUpperFloorAsTopStep, cfg.standard);
+
+    if (allStrict) {
+      complianceMode = 'strict';
+      complianceTitleHr = `✓ U potpunosti po standardu (${std.id === 'din18065' ? 'DIN 18065 / HRN' : 'EN ISO 14122-3'})`;
+      complianceDetailHr = `R = ${round(riserHeight,1)} mm (${std.rPrefMin}–${std.rPrefMax}), G = ${round(going,1)} mm (${std.gPrefMin}–${std.gPrefMax}), Blondel 2R+G = ${blondel} mm (600–650), Sigurnost R+G = ${mainFl.safety} mm.`;
+    } else if (allStandard) {
+      complianceMode = 'standard';
+      complianceTitleHr = `✓ Unutar dopuštenog standarda (${std.id === 'din18065' ? 'DIN 18065 / HRN' : 'EN ISO 14122-3'})`;
+      complianceDetailHr = `R = ${round(riserHeight,1)} mm (dopušteno ${std.rMin}–${std.rMax}), G = ${round(going,1)} mm (${std.gMin}–${std.gMax}), Blondel 2R+G = ${blondel} mm.`;
+    } else {
+      complianceMode = 'compromise';
+      const reasons = [];
+      if (riserHeight > std.rMax) reasons.push(`korak R=${round(riserHeight,1)} mm > ${std.rMax} mm`);
+      if (riserHeight < std.rMin) reasons.push(`korak R=${round(riserHeight,1)} mm < ${std.rMin} mm`);
+      if (going < std.gMin) reasons.push(`gazište G=${round(going,1)} mm < ${std.gMin} mm`);
+      if (going > std.gMax) reasons.push(`gazište G=${round(going,1)} mm > ${std.gMax} mm`);
+      if (blondel < std.bMin || blondel > std.bMax) reasons.push(`Blondel 2R+G=${blondel} mm izvan ${std.bMin}–${std.bMax} mm`);
+      const terrainHint = going < std.gMin
+        ? `Teren je prekratak za puni standard — odabrana je najbolja zlatna sredina (${totalRises} koraka). Preporuka: dodati prepust 25 mm ili produljiti otvor na X ≈ ${idealRunForTerrain} mm.`
+        : `Teren odstupa od standarda — odabrana je najbolja ergonomska zlatna sredina (${totalRises} koraka). Za idealan standard: X ≈ ${idealRunForTerrain} mm.`;
+      complianceTitleHr = `⚖ Prilagođeno terenu — Zlatna sredina (${reasons.join(', ')})`;
+      complianceDetailHr = terrainHint;
+    }
+
+    // Stringer fit check
+    const stepPerpProjection = treadPlateDepth * Math.sin(angleRad) + cfg.stepFrontLip * Math.cos(angleRad);
     const stringerClearanceMm = round(cfg.stringerHeight - stepPerpProjection - 2 * cfg.thickness, 1);
     const minRecommendedStringerH = Math.ceil((stepPerpProjection + 2 * cfg.thickness + 36) / 20) * 20;
-
-    // Headroom check assuming opening length = X (or planLengthA) and slab thickness
     const headroomMm = round(cfg.totalHeight - cfg.topSlabThickness - riserHeight * 1.5, 0);
 
     const statusOf = (val, okLo, okHi, warnLo, warnHi) => {
@@ -727,6 +876,12 @@
     };
 
     const metrics = {
+      standard: cfg.standard,
+      standardLabelHr: std.labelHr,
+      complianceMode,
+      complianceTitleHr,
+      complianceDetailHr,
+      idealRunForTerrain,
       shape: cfg.shape,
       totalHeight: cfg.totalHeight,
       totalRun: cfg.shape === 'straight' ? cfg.totalRun : cfg.planLengthA,
@@ -736,6 +891,7 @@
       totalWidth: cfg.totalWidth,
       clearWidth: round(clearWidth, 2),
       topSlabThickness: cfg.topSlabThickness,
+      treadNosing: cfg.treadNosing,
       thickness: cfg.thickness,
       bendRadius: cfg.bendRadius,
       kFactor: cfg.kFactor,
@@ -748,15 +904,17 @@
       brojs: totalRises + 1,
       visibleTreads: totalVisibleTreads,
       riserHeight: round(riserHeight, 2),
-      treadDepth: round(treadDepth, 2),
-      slopeStep: round(Math.hypot(treadDepth, riserHeight), 2),
+      treadDepth: round(going, 2),
+      treadPlateDepth: round(treadPlateDepth, 2),
+      slopeStep: round(Math.hypot(going, riserHeight), 2),
       slopeLength: round(totalSlopeLength, 2),
-      angleRad,
-      angleDeg,
-      blondel,
-      blondelStatus: statusOf(blondel, 600, 640, 570, 670),
-      riserStatus: statusOf(riserHeight, 165, 192, 150, 208),
-      angleStatus: statusOf(angleDeg, 26, 38, 22, 43),
+      angleRad, angleDeg, blondel,
+      safety: mainFl.safety,
+      comfort: mainFl.comfort,
+      blondelStatus: statusOf(blondel, std.bMin, std.bMax, std.bMin - 30, std.bMax + 30),
+      riserStatus: statusOf(riserHeight, std.rPrefMin, std.rPrefMax, std.rMin, std.rMax),
+      goingStatus: statusOf(going, std.gPrefMin, std.gPrefMax, std.gMin, std.gMax),
+      angleStatus: statusOf(angleDeg, std.aMin, std.aMax, std.aMin - 4, std.aMax + 5),
       stringerClearanceMm,
       stringerFitOk: stringerClearanceMm >= 20,
       minRecommendedStringerH,
@@ -778,43 +936,35 @@
       d12Offset: round(Math.max(60, riserHeight - 50), 2),
     };
 
-    // Build all sheet metal parts across flights + optional landing + mounting plates
+    // Build all sheet metal flat patterns
     const parts = [];
     const flightSegBounds = [];
 
     if (cfg.shape === 'straight') {
-      const treadPart = buildTreadFlatPattern(metrics, mainFl.treadDepth, mainFl.treads);
+      const treadPart = buildTreadFlatPattern(metrics, mainFl.treadPlateDepth, mainFl.treads);
       const { segments, segBounds } = buildFlightStringerSegments(metrics, mainFl, treadPart);
       flightSegBounds.push(segBounds);
       parts.push(treadPart, ...segments);
     } else {
-      // Check if lower & upper treads have nearly identical depth -> combine into 1 BOM line if within 1 mm
       const flLow = flights[0], flUp = flights[1];
       let lowTreadPart, upTreadPart;
-      if (Math.abs(flLow.treadDepth - flUp.treadDepth) < 1.5) {
-        lowTreadPart = buildTreadFlatPattern(metrics, (flLow.treadDepth + flUp.treadDepth) / 2, flLow.treads + flUp.treads);
+      if (Math.abs(flLow.treadPlateDepth - flUp.treadPlateDepth) < 1.5) {
+        lowTreadPart = buildTreadFlatPattern(metrics, (flLow.treadPlateDepth + flUp.treadPlateDepth) / 2, flLow.treads + flUp.treads);
         upTreadPart = lowTreadPart;
         parts.push(lowTreadPart);
       } else {
-        lowTreadPart = buildTreadFlatPattern(metrics, flLow.treadDepth, flLow.treads, '_D', ' (Donji krak)');
-        upTreadPart = buildTreadFlatPattern(metrics, flUp.treadDepth, flUp.treads, '_G', ' (Gornji krak)');
+        lowTreadPart = buildTreadFlatPattern(metrics, flLow.treadPlateDepth, flLow.treads, '_D', ' (Donji krak)');
+        upTreadPart = buildTreadFlatPattern(metrics, flUp.treadPlateDepth, flUp.treads, '_G', ' (Gornji krak)');
         parts.push(lowTreadPart, upTreadPart);
       }
-
       const sLow = buildFlightStringerSegments(metrics, flLow, lowTreadPart);
       const sUp = buildFlightStringerSegments(metrics, flUp, upTreadPart);
       flightSegBounds.push(sLow.segBounds, sUp.segBounds);
-      parts.push(...sLow.segments, ...sUp.segments);
-
-      // Folded steel landing tray
-      const landingPart = buildLandingTray(metrics, landing.width, landing.depth);
-      parts.push(landingPart);
+      parts.push(...sLow.segments, ...sUp.segments, buildLandingTray(metrics, landing.width, landing.depth));
     }
 
-    const plateParts = buildMountingPlates(metrics, flights[flights.length - 1].angleRad, flights[0].treadDepth);
-    parts.push(...plateParts);
+    parts.push(...buildMountingPlates(metrics, flights[flights.length - 1].angleRad, flights[0].going));
 
-    // Aggregate totals
     let totalPieces = 0, totalNetWeightKg = 0, totalAreaM2 = 0, totalCutLengthM = 0, totalPierces = 0, totalBends = 0;
     for (const p of parts) {
       totalPieces += p.qty;
@@ -825,20 +975,15 @@
       totalBends += p.bends * p.qty;
     }
 
-    // Add landing support leg steel mass if L or U shaped (2× SHS 80×80×4 posts)
     const landingPostWeightKg = landing ? round(((landing.elevationY / 1000) * 2 * 9.4), 1) : 0;
 
-    // 2D Nesting
     const nesting = (global.SMS && global.SMS.Nesting)
       ? global.SMS.Nesting.nestParts(parts, {
-          sheetFormat: cfg.sheetFormat,
-          partSpacing: cfg.partSpacing,
-          sheetMargin: cfg.sheetMargin,
-          thickness: cfg.thickness,
+          sheetFormat: cfg.sheetFormat, partSpacing: cfg.partSpacing,
+          sheetMargin: cfg.sheetMargin, thickness: cfg.thickness,
         })
       : null;
 
-    // Pricing (EUR)
     const grossWeightKg = nesting ? nesting.grossWeightKg : totalNetWeightKg * 1.28;
     const finishInfo = FINISH_CATALOG[cfg.finish] || FINISH_CATALOG.ral9005;
 
@@ -856,7 +1001,7 @@
     const surfaceAreaBothSidesM2 = totalAreaM2 * 2;
     const finishCost = surfaceAreaBothSidesM2 * finishInfo.eurPerM2;
 
-    let railingSides = cfg.railing === 'both' ? 2 : (cfg.railing === 'none' ? 0 : 1);
+    const railingSides = cfg.railing === 'both' ? 2 : (cfg.railing === 'none' ? 0 : 1);
     const railingLengthM = ((totalSlopeLength + (landing ? landing.width : 0)) / 1000) * railingSides;
     const railingCost = railingLengthM * 135;
     const railingWeightKg = railingLengthM * 9.5;
@@ -872,14 +1017,10 @@
     const priceGross = round(priceNet + vatAmount, 2);
 
     const quote = {
-      materialCost: round(materialCost, 2),
-      laserCost: round(laserCost, 2),
-      bendingCost: round(bendingCost, 2),
-      weldAssemblyEur: round(weldAssemblyEur, 2),
-      finishCost: round(finishCost, 2),
-      railingCost: round(railingCost, 2),
-      treadSurfaceCost: round(treadSurfaceCost, 2),
-      directCost: round(directCost, 2),
+      materialCost: round(materialCost, 2), laserCost: round(laserCost, 2),
+      bendingCost: round(bendingCost, 2), weldAssemblyEur: round(weldAssemblyEur, 2),
+      finishCost: round(finishCost, 2), railingCost: round(railingCost, 2),
+      treadSurfaceCost: round(treadSurfaceCost, 2), directCost: round(directCost, 2),
       priceNet, vatPct, vatAmount, priceGross,
       netWeightKg: round(totalNetWeightKg + landingPostWeightKg + railingWeightKg, 1),
       sheetNetWeightKg: round(totalNetWeightKg, 1),
@@ -892,16 +1033,16 @@
     };
 
     return {
-      cfg, metrics, flights, landing,
-      segBounds: flightSegBounds[0],
-      flightSegBounds,
+      cfg, std, metrics, flights, landing,
+      segBounds: flightSegBounds[0], flightSegBounds,
       parts, nesting, quote, finishInfo,
     };
   }
 
   global.SMS = global.SMS || {};
   global.SMS.Math = {
-    DEFAULT_CONFIG, FINISH_CATALOG, SHEET_FORMATS, STEEL_DENSITY_KG_M3,
-    solveAutoRises, suggestIdealDistribution, computeStairsModel, round, clamp,
+    STANDARDS, DEFAULT_CONFIG, FINISH_CATALOG, SHEET_FORMATS, STEEL_DENSITY_KG_M3,
+    solveOptimalRises, solveAutoRises: solveOptimalRises,
+    computeIdealRunForHeight, suggestIdealDistribution, computeStairsModel, round, clamp,
   };
 })(window);

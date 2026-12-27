@@ -206,7 +206,8 @@
 
     _buildTreadGroup(fl, m, cfg, mats) {
       const grp = new THREE.Group();
-      const g = fl.treadDepth * SCALE;
+      const plateD = fl.treadPlateDepth * SCALE;
+      const nos = (m.treadNosing || 0) * SCALE;
       const w = m.clearWidth * SCALE;
       const t = m.thickness * SCALE;
       const lipH = m.stepFrontLip * SCALE;
@@ -214,24 +215,25 @@
       const tabD = m.tabDepth * SCALE;
       const tabL = m.tabLength * SCALE;
 
-      const topMesh = new THREE.Mesh(new THREE.BoxGeometry(g, t, w), mats.treadTop);
-      topMesh.position.set(g / 2, -t / 2, 0);
+      // Plate extends from -nos (front nose) to fl.going (rear edge)
+      const topMesh = new THREE.Mesh(new THREE.BoxGeometry(plateD, t, w), mats.treadTop);
+      topMesh.position.set(plateD / 2 - nos, -t / 2, 0);
       topMesh.castShadow = true; topMesh.receiveShadow = true;
       grp.add(topMesh);
 
       const frontMesh = new THREE.Mesh(new THREE.BoxGeometry(t, lipH - t, w), mats.steel);
-      frontMesh.position.set(t / 2, -t - (lipH - t) / 2, 0);
+      frontMesh.position.set(-nos + t / 2, -t - (lipH - t) / 2, 0);
       grp.add(frontMesh);
 
       const retF = new THREE.Mesh(new THREE.BoxGeometry(retL, t, w - 0.004), mats.steel);
-      retF.position.set(retL / 2, -lipH + t / 2, 0);
+      retF.position.set(-nos + retL / 2, -lipH + t / 2, 0);
       grp.add(retF);
 
       // Tabs on left & right sides
       const nTabs = m.tabCount;
       const off = m.tabEdgeOffset * SCALE;
       for (let k = 0; k < nTabs; k++) {
-        const tx = nTabs === 1 ? g / 2 : (off + tabL / 2) + (k / (nTabs - 1)) * Math.max(0.01, g - 2 * off - tabL);
+        const tx = -nos + (nTabs === 1 ? plateD / 2 : (off + tabL / 2) + (k / (nTabs - 1)) * Math.max(0.01, plateD - 2 * off - tabL));
         for (const zSign of [-1, 1]) {
           const tab = new THREE.Mesh(new THREE.BoxGeometry(tabL, t, tabD), mats.tab);
           tab.position.set(tx, -t / 2, zSign * (w / 2 + tabD / 2));
@@ -240,8 +242,8 @@
       }
 
       if (cfg.treadSurface === 'wood_inlay') {
-        const woodMesh = new THREE.Mesh(new THREE.BoxGeometry(g - 0.006, 0.028, w - 0.006), mats.wood);
-        woodMesh.position.set(g / 2, 0.015, 0);
+        const woodMesh = new THREE.Mesh(new THREE.BoxGeometry(plateD - 0.006, 0.028, w - 0.006), mats.wood);
+        woodMesh.position.set(plateD / 2 - nos, 0.015, 0);
         woodMesh.castShadow = true; woodMesh.receiveShadow = true;
         grp.add(woodMesh);
       }
@@ -254,7 +256,7 @@
      */
     _buildFlightAssembly(fl, segBounds, m, cfg, mats) {
       const fGrp = new THREE.Group();
-      const g = fl.treadDepth * SCALE;
+      const g = fl.going * SCALE;
       const h = fl.riserHeight * SCALE;
       const webH = m.stringerHeight * SCALE;
       const flW = m.stringerFlange * SCALE;

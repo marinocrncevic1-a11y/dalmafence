@@ -124,6 +124,14 @@
         </div>
         <div class="card-body">
           <div class="field">
+            <label for="selStandard">Norma / Standard stepenica <span class="help-dot" title="DIN 18065 / HRN za stambene i glavne skale (2R+G = 600–650 mm) ili EN ISO 14122-3 za industrijske. Ako teren ne dopušta puni standard, konfigurator automatski bira najbolju zlatnu sredinu.">?</span></label>
+            <select id="selStandard">
+              <option value="din18065">DIN 18065 / HRN (Stambene i glavne)</option>
+              <option value="iso14122">EN ISO 14122-3 (Industrijske / tehničke)</option>
+            </select>
+          </div>
+
+          <div class="field">
             <div class="field-row">
               <label for="inpHeight">Visina kata (Y) <span class="help-dot" title="Ukupna visina od gotovog donjeg poda do gotovog gornjeg poda">?</span></label>
               <div class="num-unit"><input id="inpHeight" type="number" min="900" max="5000" step="10" value="2918" /><span>mm</span></div>
@@ -149,8 +157,8 @@
             </div>
 
             <div class="grid-2">
-              <button type="button" id="btnSuggestSteps" class="btn-secondary">⚡ Predloži idealan C</button>
-              <button type="button" id="btnAutoBlondel" class="btn-secondary">⚡ Auto Blondel (X)</button>
+              <button type="button" id="btnSuggestSteps" class="btn-secondary">⚡ Auto Standard / Zlatna sredina</button>
+              <button type="button" id="btnAutoBlondel" class="btn-secondary">⚡ Idealan X (630 mm)</button>
             </div>
           </div>
 
@@ -188,9 +196,15 @@
             <input id="rngWidth" type="range" min="650" max="1500" step="10" value="1000" />
           </div>
 
-          <div class="field-row">
-            <label for="inpTopSlab">Debljina gornje AB ploče <span class="help-dot" title="Debljina gornje međukatne ploče za provjeru prolazne visine i gornjeg prihvata">?</span></label>
-            <div class="num-unit"><input id="inpTopSlab" type="number" min="100" max="400" step="10" value="220" /><span>mm</span></div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="inpTopSlab">Gornja AB ploča <span class="help-dot" title="Debljina gornje međukatne ploče za provjeru prolazne visine">?</span></label>
+              <div class="num-unit"><input id="inpTopSlab" type="number" min="100" max="400" step="10" value="220" /><span>mm</span></div>
+            </div>
+            <div class="field">
+              <label for="inpNosing">Prepust gazišta <span class="help-dot" title="Dodatno preklapanje (nosing) naprijed — korisno kod strmijeg terena da stopalo ima više gazne površine bez produljenja X">?</span></label>
+              <div class="num-unit"><input id="inpNosing" type="number" min="0" max="40" step="5" value="0" /><span>mm</span></div>
+            </div>
           </div>
         </div>
       </div>
@@ -331,6 +345,7 @@
           </div>
         </div>
         <div class="card-body">
+          <div id="complianceBannerHost"></div>
           <div id="stepDetailWrap" class="svg-stage"></div>
           <div class="comfort-bar-box">
             <div class="comfort-head">

@@ -140,11 +140,11 @@
       }
     }
 
-    // Folded Sheet Metal Treads + Step Numbers
+    // Folded Sheet Metal Treads + Step Numbers (zero-gap alignment using fl.going & optional nosing!)
     if (showTreads) {
       for (let i = 1; i <= fl.treads; i++) {
-        const tx0 = (i - 1) * fl.treadDepth;
-        const tx1 = i * fl.treadDepth;
+        const tx0 = (i - 1) * fl.going - m.treadNosing;
+        const tx1 = i * fl.going;
         const tyTop = i * fl.riserHeight;
         const tyBot = tyTop - m.stepFrontLip;
         const rx = Math.min(sx(tx0), sx(tx1));
@@ -156,7 +156,6 @@
           <rect x="${rx.toFixed(1)}" y="${ry.toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}"
                 fill="rgba(52,211,153,0.22)" stroke="#34d399" stroke-width="1.3"/>
         `;
-        // Step number
         partsSvg += `<text x="${(rx + rw / 2).toFixed(1)}" y="${(ry - 5).toFixed(1)}" fill="var(--text-muted)" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${i}</text>`;
       }
     }
@@ -284,9 +283,9 @@
     const fl = model.flights[flightIdx] || model.flights[model.flights.length - 1];
     const W = 680, H = 260;
 
-    // Draw 2 consecutive folded sheet metal steps sitting inside the C-channel stringer!
-    const g = fl.treadDepth, r = fl.riserHeight;
-    const scale = Math.min(200 / g, 110 / r);
+    // Draw 2 consecutive folded sheet metal steps sitting inside the L-profile stringer!
+    const g = fl.going, r = fl.riserHeight, nos = m.treadNosing || 0, plateD = fl.treadPlateDepth;
+    const scale = Math.min(195 / Math.max(g, plateD), 110 / r);
     const ox = 120, oy = 188;
 
     const sx = (x) => ox + x * scale;
@@ -309,16 +308,17 @@
 
     const drawStepProfile = (xOff, yOff) => {
       const lip = m.stepFrontLip, ret = m.stepReturnLip, t = Math.max(4, m.thickness);
-      // Folded 2-bend tread profile (20 mm lower return -> 50 mm front lip -> main tread)
+      const xFront = xOff - nos;
+      const xBack = xOff + g;
       return `
-        <path d="M ${sx(xOff + ret).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
-                 L ${sx(xOff).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
-                 L ${sx(xOff).toFixed(1)} ${sy(yOff).toFixed(1)}
-                 L ${sx(xOff + g).toFixed(1)} ${sy(yOff).toFixed(1)}"
+        <path d="M ${sx(xFront + ret).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
+                 L ${sx(xFront).toFixed(1)} ${sy(yOff - lip).toFixed(1)}
+                 L ${sx(xFront).toFixed(1)} ${sy(yOff).toFixed(1)}
+                 L ${sx(xBack).toFixed(1)} ${sy(yOff).toFixed(1)}"
               fill="none" stroke="#34d399" stroke-width="2.8" stroke-linejoin="round"/>
         <!-- Tab & Slot weld pockets -->
-        <rect x="${sx(xOff + m.tabEdgeOffset).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
-        <rect x="${sx(xOff + g - m.tabEdgeOffset - m.tabLength).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
+        <rect x="${sx(xFront + m.tabEdgeOffset).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
+        <rect x="${sx(xBack - m.tabEdgeOffset - m.tabLength).toFixed(1)}" y="${sy(yOff + 1).toFixed(1)}" width="${(m.tabLength * scale).toFixed(1)}" height="${Math.max(4, t * scale * 1.4).toFixed(1)}" fill="#e5c870" rx="1"/>
       `;
     };
 
@@ -328,8 +328,8 @@
         ${drawStepProfile(0, 0)}
         ${drawStepProfile(g, r)}
 
-        <!-- Dimensions G (Going), R (Riser), Lip 50, Return 20, Stringer h -->
-        ${svgDimArrow(sx(0), sy(0) - 22, sx(g), sy(0) - 22, `G = ${fl.treadDepth.toFixed(1)} mm`, '#34d399', -10)}
+        <!-- Dimensions G (Going), R (Riser), Lip 50 -->
+        ${svgDimArrow(sx(0), sy(0) - 22, sx(g), sy(0) - 22, `G = ${g.toFixed(1)} mm${nos > 0 ? ` (+${nos})` : ''}`, '#34d399', -10)}
         ${svgDimArrow(sx(g) + 18, sy(0), sx(g) + 18, sy(r), `R = ${fl.riserHeight.toFixed(1)} mm`, '#d6bc86', 44)}
         ${svgDimArrow(sx(0) - 18, sy(0), sx(0) - 18, sy(-m.stepFrontLip), `${m.stepFrontLip}`, '#76b8ad', -16)}
 

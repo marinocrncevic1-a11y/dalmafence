@@ -118,7 +118,49 @@
       }));
     }
 
-    // 3. Zoomed Step Detail SVG + Flight switcher + Blondel Comfort Bar
+    // 3. Standard Compliance / Zlatna sredina Banner + Zoomed Step Detail SVG + Blondel Comfort Bar
+    const compHost = $('complianceBannerHost');
+    if (compHost) {
+      if (m.complianceMode === 'strict' || m.complianceMode === 'standard') {
+        compHost.innerHTML = `
+          <div class="alert-banner ok-banner" style="flex-direction:column; align-items:flex-start; gap:4px;">
+            <strong>${m.complianceTitleHr}</strong>
+            <span style="opacity:0.9; font-size:11.5px;">${m.complianceDetailHr}</span>
+          </div>`;
+      } else {
+        const showFixX = m.shape === 'straight';
+        const showFixNos = m.treadDepth < 245 && m.treadNosing < 20;
+        compHost.innerHTML = `
+          <div class="alert-banner" style="background:rgba(224,173,83,0.14); border-color:rgba(224,173,83,0.52); color:#ffe4b0; flex-direction:column; align-items:flex-start; gap:7px;">
+            <div>
+              <strong>${m.complianceTitleHr}</strong>
+              <div style="opacity:0.92; font-size:11.5px; margin-top:3px;">${m.complianceDetailHr}</div>
+            </div>
+            <div style="display:flex; gap:7px; flex-wrap:wrap;">
+              ${showFixX ? `<button type="button" id="btnCompFixX" class="mini-btn">⚡ Produlji X na ${m.idealRunForTerrain} mm (Standard)</button>` : ''}
+              ${showFixNos ? `<button type="button" id="btnCompAddNos" class="mini-btn">+ Dodaj prepust 25 mm</button>` : ''}
+            </div>
+          </div>`;
+        if ($('btnCompFixX')) {
+          $('btnCompFixX').onclick = () => {
+            state.totalRun = m.idealRunForTerrain;
+            state.stepCountMode = 'auto';
+            syncInputsFromState();
+            recalculate(false);
+            showToast(`Duljina X prilagođena standardu: ${state.totalRun} mm`);
+          };
+        }
+        if ($('btnCompAddNos')) {
+          $('btnCompAddNos').onclick = () => {
+            state.treadNosing = 25;
+            syncInputsFromState();
+            recalculate(false);
+            showToast('Dodan prepust gazišta 25 mm za sigurniji oslonac stopala');
+          };
+        }
+      }
+    }
+
     const fsBar = $('flightSwitchBar');
     fsBar.style.display = currentModel.flights.length > 1 ? 'flex' : 'none';
     $('stepDetailWrap').innerHTML = SVG.renderStepDetailSvg(currentModel, detailFlightIdx);
@@ -127,7 +169,7 @@
     const bl = activeFl.blondel;
     const pct = Math.max(2, Math.min(98, ((bl - 540) / (700 - 540)) * 100));
     $('comfortNeedle').style.left = `${pct}%`;
-    const blLabel = bl >= 600 && bl <= 640 ? 'Idealno (600–640 mm)' : (bl < 600 ? 'Izvan raspona (strmije)' : 'Izvan raspona (pliće)');
+    const blLabel = bl >= 600 && bl <= 650 ? 'Po standardu (600–650 mm)' : (bl < 600 ? 'Ispod standarda (strme — zlatna sredina)' : 'Iznad standarda (plitke)');
     $('comfortText').textContent = `${bl} mm — ${blLabel}`;
     $('comfortText').className = `mono ${statusCls(m.blondelStatus)}`;
 
@@ -136,10 +178,10 @@
     $('resultsGridHost').innerHTML = `
       <div class="res-cell"><span>Broj uspona / gazišta</span><strong>${m.rises} uspona / ${m.visibleTreads} gaz.</strong></div>
       <div class="res-cell"><span>Visina koraka (R)</span><strong class="${statusCls(m.riserStatus)}">${m.riserHeight} mm</strong></div>
-      <div class="res-cell"><span>Dubina gazišta (G)</span><strong>${m.treadDepth} mm</strong></div>
+      <div class="res-cell"><span>Dubina gazišta (G${m.treadNosing > 0 ? ' + prep.' : ''})</span><strong class="${statusCls(m.goingStatus)}">${m.treadDepth} mm${m.treadNosing > 0 ? ` (${m.treadPlateDepth})` : ''}</strong></div>
       <div class="res-cell"><span>Nagib skala (α)</span><strong class="${statusCls(m.angleStatus)}">${m.angleDeg}°</strong></div>
-      <div class="res-cell"><span>Čista širina gazišta</span><strong>${m.clearWidth} mm</strong></div>
-      <div class="res-cell"><span>Duljina obrazine</span><strong>${Math.round(m.slopeLength)} mm (${q.stringerSegmentsPerSide} seg.)</strong></div>
+      <div class="res-cell"><span>Blondel / Sigurnost (R+G)</span><strong class="${statusCls(m.blondelStatus)}">${m.blondel} / ${m.safety} mm</strong></div>
+      <div class="res-cell"><span>Čista širina / L-obrazina</span><strong>${m.clearWidth} mm (${q.stringerSegmentsPerSide} seg.)</strong></div>
       <div class="res-cell"><span>Savijanje 90° (K=${m.kFactor}, R=${m.bendRadius})</span><strong>BA ${m.bendAllowance90} / BD ${m.bendDeduction90}</strong></div>
       <div class="res-cell"><span>Tab &amp; Slot laser utor</span><strong>${(m.tabLength + 2 * m.tabClearance).toFixed(1)}×${(m.thickness + 2 * m.tabClearance).toFixed(1)} (±${m.tabClearance})</strong></div>
       <div class="res-cell"><span>Laser Nesting tabli</span><strong class="badge-ok">${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
@@ -293,6 +335,7 @@
     document.querySelectorAll('[data-strh]').forEach(b => b.classList.toggle('active', Number(b.dataset.strh) === state.stringerHeight));
     document.querySelectorAll('[data-strf]').forEach(b => b.classList.toggle('active', Number(b.dataset.strf) === state.stringerFlange));
 
+    $('selStandard').value = state.standard;
     $('inpHeight').value = state.totalHeight;
     $('rngHeight').value = state.totalHeight;
     $('inpRun').value = state.totalRun;
@@ -300,6 +343,7 @@
     $('inpWidth').value = state.totalWidth;
     $('rngWidth').value = state.totalWidth;
     $('inpTopSlab').value = state.topSlabThickness;
+    $('inpNosing').value = state.treadNosing;
     $('inpPlanA').value = state.planLengthA;
     $('inpPlanB').value = state.planDepthB;
     $('inpLowTreads').value = state.lowerFlightTreads;
@@ -434,15 +478,32 @@
       syncInputsFromState(); recalculate(false);
     }));
 
-    // Dimensions
+    $('selStandard').addEventListener('change', (e) => {
+      state.standard = e.target.value;
+      state.stepCountMode = 'auto';
+      state.flightDistMode = 'auto';
+      recalculate(false);
+    });
+
+    // Dimensions (changing Y, X, A, or B keeps auto-optimization active if enabled!)
     bindNumRange('inpHeight', 'rngHeight', 'totalHeight');
     bindNumRange('inpRun', 'rngRun', 'totalRun');
     bindNumRange('inpWidth', 'rngWidth', 'totalWidth');
     bindNumRange('inpTopSlab', null, 'topSlabThickness');
+    bindNumRange('inpNosing', null, 'treadNosing');
     bindNumRange('inpPlanA', null, 'planLengthA');
     bindNumRange('inpPlanB', null, 'planDepthB');
-    bindNumRange('inpLowTreads', null, 'lowerFlightTreads');
-    bindNumRange('inpUpTreads', null, 'upperFlightTreads');
+
+    $('inpLowTreads').addEventListener('input', (e) => {
+      state.flightDistMode = 'manual';
+      state.lowerFlightTreads = Math.round(Number(e.target.value)) || 6;
+      recalculate(false);
+    });
+    $('inpUpTreads').addEventListener('input', (e) => {
+      state.flightDistMode = 'manual';
+      state.upperFlightTreads = Math.round(Number(e.target.value)) || 9;
+      recalculate(false);
+    });
 
     $('inpManualRises').addEventListener('input', (e) => {
       state.stepCountMode = 'manual';
@@ -452,27 +513,23 @@
 
     $('btnSuggestSteps').addEventListener('click', () => {
       state.stepCountMode = 'auto';
-      const r = global.SMS.Math.solveAutoRises(state.totalHeight);
-      state.manualRises = r;
       recalculate(false);
-      showToast(`Idealno za Y=${state.totalHeight} mm: ${r} uspona (korak ${(state.totalHeight / r).toFixed(1)} mm)`);
+      const m = currentModel.metrics;
+      showToast(`Optimalno (${m.complianceMode === 'compromise' ? 'Zlatna sredina' : 'DIN 18065'}): ${m.rises} uspona • R=${m.riserHeight} mm • G=${m.treadDepth} mm • 2R+G=${m.blondel} mm`);
     });
 
     $('btnAutoBlondel').addEventListener('click', () => {
-      const r = state.stepCountMode === 'auto' ? global.SMS.Math.solveAutoRises(state.totalHeight) : state.manualRises;
-      const h = state.totalHeight / r;
-      const idealG = Math.max(240, Math.min(310, 620 - 2 * h));
-      state.totalRun = Math.round((idealG * r) / 10) * 10;
+      state.stepCountMode = 'auto';
+      state.totalRun = global.SMS.Math.computeIdealRunForHeight(state.totalHeight, state.useUpperFloorAsTopStep, state.standard);
       syncInputsFromState(); recalculate(false);
-      showToast(`Optimalna duljina po Blondelu: X = ${state.totalRun} mm`);
+      showToast(`Idealan X po standardu (${state.standard.toUpperCase()}): X = ${state.totalRun} mm`);
     });
 
     $('btnSuggestLU').addEventListener('click', () => {
-      const sug = global.SMS.Math.suggestIdealDistribution(state);
-      state.lowerFlightTreads = sug.lowerFlightTreads;
-      state.upperFlightTreads = sug.upperFlightTreads;
-      syncInputsFromState(); recalculate(false);
-      showToast(`Idealna raspodjela: ${sug.lowerFlightTreads} donji + podest + ${sug.upperFlightTreads} gornji`);
+      state.flightDistMode = 'auto';
+      recalculate(false);
+      syncInputsFromState();
+      showToast(`Idealna raspodjela: ${state.lowerFlightTreads} donji + podest + ${state.upperFlightTreads} gornji`);
     });
 
     $('btnResetSw').addEventListener('click', () => {
