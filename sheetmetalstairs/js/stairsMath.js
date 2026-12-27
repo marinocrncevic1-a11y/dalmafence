@@ -709,13 +709,20 @@
     cfg.partSpacing = clamp(Number(cfg.partSpacing) || 8, 2, 25);
     cfg.sheetMargin = clamp(Number(cfg.sheetMargin) || 10, 5, 30);
 
-    // Sheet metal bending formulas
+    // Sheet metal bending & thickness-scaled Tab & Slot weld pocket / chamfer rules:
+    //   t=4mm -> pocket 1.0mm, tab 3.0mm, C1.5
+    //   t=5mm -> pocket 1.5mm, tab 3.5mm, C1.75
+    //   t=6mm -> pocket 2.0mm, tab 4.0mm, C2.0
     const bendAllowance90 = (Math.PI / 2) * (cfg.bendRadius + cfg.kFactor * cfg.thickness);
     const ossb90 = cfg.bendRadius + cfg.thickness;
     const bendDeduction90 = 2 * ossb90 - bendAllowance90;
     const reliefWidth = cfg.reliefRatio * cfg.thickness;
     const clearWidth = cfg.totalWidth - 2 * cfg.thickness;
-    const tabDepth = Math.max(1.5, cfg.thickness - cfg.tabWeldPocket);
+    const autoWeldPocket = round(Math.max(1.0, 0.5 * cfg.thickness - 1.0), 2);
+    const tabDepth = round(Math.max(2.0, cfg.thickness - autoWeldPocket), 2);
+    const autoTabChamfer = round(tabDepth * 0.5, 2);
+    cfg.tabWeldPocket = autoWeldPocket;
+    cfg.tabChamfer = autoTabChamfer;
 
     const flights = [];
     let landing = null;
