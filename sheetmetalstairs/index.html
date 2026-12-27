@@ -4,39 +4,32 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227s" />
+  <link rel="stylesheet" href="styles.css?v=20261227t" />
 </head>
 <body>
 
-  <!-- ==================== TOP HEADER (SINGLE-SCREEN CAD WORKSPACE) ==================== -->
-  <header class="top-header">
-    <div class="brand-group">
-      <a href="../" class="brand-link" title="Povratak na dalmafence.com">
-        <img src="../weldingtableconfigurator/assets/dalmafence-logo.png" alt="DALMAFENCE" class="brand-logo" />
-        <span class="brand-tag">Sheet Metal Stairs</span>
-      </a>
-      <a href="../" class="icon-btn">← Početna</a>
-    </div>
+  <!-- ==================== WELDING-TABLE-STYLE CAD WORKBENCH: LEFT SIDEBAR + RIGHT FULL-HEIGHT 3D ==================== -->
+  <div class="app-shell">
 
-    <div class="header-right">
-      <div class="header-price-pill">
-        <small>Ponuda:</small>
-        <strong id="hdrPriceGross">— €</strong>
+    <!-- LEFT SIDEBAR: HEADER + SCROLLABLE CONFIGURATOR + STICKY PRICE/CTA FOOTER -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-header">
+        <div class="df-brand-block">
+          <a href="../" class="brand-link" title="Povratak na dalmafence.com">
+            <img src="../weldingtableconfigurator/assets/dalmafence-logo.png" alt="DALMAFENCE" class="brand-logo" />
+          </a>
+          <span class="df-brand-sub">3D Konfigurator Limenih Skala</span>
+        </div>
+        <div class="sidebar-header-actions">
+          <a href="../" class="icon-btn" title="Početna dalmafence.com">←</a>
+          <button type="button" id="btnLockAdmin" class="mini-btn admin-only-inline" title="Zaključaj Admin prikaz">ADM ✓</button>
+          <button type="button" id="btnAdmin" class="icon-btn" title="Admin način — trošak, 3 kW laser i profit (Ctrl+Shift+A)">🔒</button>
+          <button type="button" id="btnTheme" class="icon-btn" title="Promijeni svijetlu / tamnu temu">☀</button>
+        </div>
       </div>
-      <button type="button" id="btnHeaderZip" class="btn-secondary">⬇ DXF + Nesting ZIP</button>
-      <button type="button" id="btnHeaderQuote" class="btn-primary">✉ Zatraži ponudu</button>
-      <button type="button" id="btnLockAdmin" class="mini-btn admin-only-inline" title="Zaključaj Admin prikaz">ADMIN ✓ ✕</button>
-      <button type="button" id="btnAdmin" class="icon-btn" title="Admin način — trošak, vanjski laser i profit (Ctrl+Shift+A)">🔒</button>
-      <button type="button" id="btnTheme" class="icon-btn" title="Promijeni svijetlu / tamnu temu">☀</button>
-    </div>
-  </header>
 
-  <!-- ==================== UNIFIED SPLIT WORKSPACE: CONFIGURATOR (LEFT) + LIVE 3D & DRAWINGS (RIGHT) ==================== -->
-  <main class="app-workspace">
-
-    <!-- LEFT SIDEBAR: ENTIRE CONFIGURATOR -->
-    <aside class="sidebar-pane">
-      <div class="col-inputs">
+      <div class="sidebar-scroll">
+        <div class="col-inputs">
 
       <!-- 1. STAIR SHAPE (Straight / L-Shaped / U-Shaped) -->
       <div class="card">
@@ -421,22 +414,37 @@
         </div>
       </div>
       </div>
+
+      <!-- STICKY SIDEBAR FOOTER (PRICE + QUOTE + DXF ZIP — WELDING TABLE STYLE) -->
+      <div class="sidebar-footer">
+        <div class="footer-price-strip">
+          <div>
+            <span class="footer-price-lbl">Ukupna cijena ponude</span>
+            <small class="footer-vat-note">PDV nije obračunat (0%)</small>
+          </div>
+          <strong id="hdrPriceGross">— €</strong>
+        </div>
+        <div class="footer-btn-row">
+          <button type="button" id="btnHeaderQuote" class="btn-primary" style="flex:1.3;">✉ Zatraži ponudu</button>
+          <button type="button" id="btnHeaderZip" class="btn-secondary" style="flex:1;">⬇ DXF ZIP</button>
+        </div>
+      </div>
     </aside>
 
-    <!-- RIGHT MAIN STAGE: LIVE 3D VIEWPORT (DEFAULT) + 2D DRAWINGS / NESTING / BOM TABS -->
-    <section class="stage-pane">
+    <!-- RIGHT FULL-HEIGHT CAD STAGE: LIVE 3D VIEWPORT (DEFAULT) + FLOATING MODE TABS -->
+    <main class="stage-pane">
       <div class="subnav-bar">
         <div class="subnav-tabs">
-          <button type="button" class="subnav-tab active" data-subtab="3d">3D Prikaz</button>
-          <button type="button" class="subnav-tab" data-subtab="calc">2D Proračun &amp; Detalj</button>
-          <button type="button" class="subnav-tab" data-subtab="assembly">Montažni nacrti</button>
-          <button type="button" class="subnav-tab" data-subtab="parts">Razvijeni dijelovi</button>
-          <button type="button" class="subnav-tab" data-subtab="nesting">Laser Nesting</button>
-          <button type="button" class="subnav-tab" data-subtab="bom">BOM &amp; Ponuda</button>
+          <button type="button" class="subnav-tab active" data-subtab="3d">3D Sklop</button>
+          <button type="button" class="subnav-tab" data-subtab="calc">2D Proračun</button>
+          <button type="button" class="subnav-tab" data-subtab="assembly">Nacrti</button>
+          <button type="button" class="subnav-tab" data-subtab="parts">Dijelovi</button>
+          <button type="button" class="subnav-tab" data-subtab="nesting">Nesting</button>
+          <button type="button" class="subnav-tab" data-subtab="bom">BOM</button>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" id="btnPrintPdf" class="icon-btn">🖨 PDF Nacrt</button>
-          <button type="button" id="btnStep2Zip" class="btn-secondary">⬇ DXF ZIP</button>
+          <button type="button" id="btnPrintPdf" class="icon-btn" style="height:28px; font-size:11.5px;">🖨 PDF</button>
+          <button type="button" id="btnStep2Zip" class="btn-secondary" style="padding:5px 10px; font-size:11.5px;">⬇ DXF</button>
         </div>
       </div>
 
@@ -642,8 +650,8 @@
         </div>
       </div>
     </div>
-    </section>
-  </main>
+    </main>
+  </div>
 
   <!-- ==================== QUOTE MODAL ==================== -->
   <div id="quoteModal" class="modal-backdrop">
@@ -689,12 +697,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227s"></script>
-  <script src="js/stairsMath.js?v=20261227s"></script>
-  <script src="js/svgDrawings.js?v=20261227s"></script>
-  <script src="js/dxf.js?v=20261227s"></script>
-  <script src="js/view3d.js?v=20261227s"></script>
-  <script src="js/view2d.js?v=20261227s"></script>
-  <script src="js/app.js?v=20261227s"></script>
+  <script src="js/nesting.js?v=20261227t"></script>
+  <script src="js/stairsMath.js?v=20261227t"></script>
+  <script src="js/svgDrawings.js?v=20261227t"></script>
+  <script src="js/dxf.js?v=20261227t"></script>
+  <script src="js/view3d.js?v=20261227t"></script>
+  <script src="js/view2d.js?v=20261227t"></script>
+  <script src="js/app.js?v=20261227t"></script>
 </body>
 </html>
