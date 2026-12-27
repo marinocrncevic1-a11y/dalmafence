@@ -70,7 +70,8 @@
     kFactor: 0.50,
     reliefRatio: 0.50,
     stringerThroat: 20,           // Bottom clearance from step lowest corner to bottom L-flange (default 20 mm = 2 cm!)
-    bottomEndStyle: 'vertical',   // 'vertical' (safe plumb front at Step 1) | 'sloped' (full sloped nose to floor for extra stability)
+    removeBottomNoseLeft: false,  // false = full sloped nose to floor (default); true = vertical Step-1 cut on Left L
+    removeBottomNoseRight: false, // false = full sloped nose to floor (default); true = vertical Step-1 cut on Right L
     stringerHeight: 214,          // Auto-computed from step geometry + stringerThroat + t
     stringerFlange: 80,           // L-profile bottom inward flange (mm)
     stepFrontLip: 50,             // Folded tread front lip (mm)
@@ -464,12 +465,9 @@
     // Exact slope coordinates relative to Step 1 sharp nosing (-nos, R):
     //   x(s, v) = -nos + s*cosA + v*sinA
     //   y(s, v) = R    + s*sinA - v*cosA
-    // Bottom floor seat cut (y = 0):
-    //   'vertical': vertical front drop flush with Step 1 (x = -nos, y: R -> 0) + horizontal floor cut
-    //   'sloped':   full sloped nose continuing down to floor y = 0 for maximum bearing & stability
-    const isSlopedFoot = m.bottomEndStyle === 'sloped';
-    const sBotFront = isSlopedFoot ? (-R / sinA) : (-R * sinA);
-    const vBotFront = isSlopedFoot ? 0 : Math.min(webH - 1, R * cosA);
+    // Bottom floor seat cut (y = 0) computed independently per side (L / R):
+    //   - default (removeBottomNose = false): full sloped nose continuing down to floor y = 0 (max stability)
+    //   - removeBottomNose = true:            vertical front drop flush with Step 1 (x = -nos, y: R -> 0) + floor cut
     const sBotFloor = (webH * cosA - R) / sinA; // exact point where bottom bend line hits floor y = 0!
     // Top vertical plumb cut against upper concrete slab (x = runTotal, y <= riseTotal):
     const sTopTop = Math.min((runTotal + nos) / cosA, (riseTotal - R) / sinA);
@@ -508,11 +506,17 @@
 
     const prefix = flight.tag ? `${flight.tag}_` : '';
     const titlePrefix = flight.labelHr ? ` (${flight.labelHr})` : '';
+    const spliceR = m.mountingHoleDia / 2;
 
-    for (let si = 0; si < segBounds.length - 1; si++) {
+    const buildOneSideSeg = (si, side) => {
       const s0 = segBounds[si], s1 = segBounds[si + 1];
       const isFirst = si === 0, isLast = si === segBounds.length - 2;
+      const isRight = side === 'R';
       const relief = round(m.reliefWidth, 2);
+      const cutNose = isRight ? !!m.removeBottomNoseRight : !!m.removeBottomNoseLeft;
+      const isSlopedFoot = !cutNose;
+      const sBotFront = isSlopedFoot ? (-R / sinA) : (-R * sinA);
+      const vBotFront = isSlopedFoot ? 0 : Math.min(webH - 1, R * cosA);
 
       // Local X origin shifts so first segment starts at x = 0 (at sBotFront on the floor y = 0)
       const sOrig = isFirst ? Math.min(s0, sBotFront) : s0;
@@ -527,8 +531,6 @@
       const xFlR = round(xBotR - (isLast ? 0 : relief), 2);
       const yFrontFloor = round(flatH - vBotFront, 2);
 
-      // Build exact CCW outer contour of Left L-obrazina flat pattern:
-      // Includes flat horizontal floor seat cut (y=0) on S1 and vertical upper slab plumb cut on S_last!
       const pts = [];
       pts.push({ x: xFlL, y: 0 });
       pts.push({ x: xFlR, y: 0 });
@@ -537,7 +539,7 @@
       pts.push({ x: xTopR, y: flatH });
       if (isFirst) {
         if (!isSlopedFoot) pts.push({ x: xTopL, y: flatH });
-        pts.push({ x: 0, y: yFrontFloor });        // Floor front tip (either vertical Step-1 drop or sloped nose tip at y = 0)
+        pts.push({ x: 0, y: yFrontFloor });        // Floor front tip (sloped nose or vertical Step-1 drop at y = 0)
         pts.push({ x: xBotL, y: yBendBot });       // Horizontal floor seat cut along y = 0 -> bottom bend!
       } else {
         pts.push({ x: xTopL, y: flatH });
@@ -545,16 +547,14 @@
         if (xFlL !== xBotL) pts.push({ x: xFlL, y: yBendBot });
       }
 
+      const finalPts = isRight ? pts.slice().reverse().map(p => ({ x: p.x, y: round(flatH - p.y, 2) })) : pts;
       const outer = [];
-      for (let i = 0; i < pts.length; i++) {
-        const a = pts[i], b = pts[(i + 1) % pts.length];
+      for (let i = 0; i < finalPts.length; i++) {
+        const a = finalPts[i], b = finalPts[(i + 1) % finalPts.length];
         if (Math.hypot(b.x - a.x, b.y - a.y) > 0.05) outer.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
       }
 
       const cutouts = [];
-      const holes = [];
-
-      // Exact slot mapping: L-profile top edge = yBendTop (flatH), bottom bend = yBendBot
       for (const st of treadMidS) {
         const halfP = flight.treadPlateDepth / 2;
         const tabOffs = treadPart.tabsYLocal.map(([a, b]) => ((a + b) / 2) - halfP);
@@ -562,29 +562,27 @@
           const sx = st.sCenter + u * cosA;
           const distBelowTop = st.distBelowTopEdge + u * sinA;
           const localX = sx - sOrig;
-          const localY = yBendTop - distBelowTop;
-          if (localX > 18 && localX < segLen - 18 && localY > yBendBot + 10 && localY < yBendTop - 6) {
+          const localYBase = yBendTop - distBelowTop;
+          if (localX > 18 && localX < segLen - 18 && localYBase > yBendBot + 10 && localYBase < yBendTop - 6) {
+            const cy = isRight ? round(flatH - localYBase, 2) : round(localYBase, 2);
+            const ang = isRight ? alpha : -alpha;
             cutouts.push({
-              kind: 'slot', cx: round(localX, 2), cy: round(localY, 2),
-              w: round(slotW, 2), h: round(slotH, 2), angleRad: -alpha,
-              primitives: rectSlotPrimitives(localX, localY, slotW, slotH, -alpha),
+              kind: 'slot', cx: round(localX, 2), cy,
+              w: round(slotW, 2), h: round(slotH, 2), angleRad: ang,
+              primitives: rectSlotPrimitives(localX, cy, slotW, slotH, ang),
             });
           }
         }
       }
 
-      const spliceR = m.mountingHoleDia / 2;
-      if (!isFirst) {
-        holes.push({ cx: 30, cy: round(yBendBot + 45, 2), r: spliceR });
-        holes.push({ cx: 30, cy: round(yBendTop - 45, 2), r: spliceR });
-      }
-      if (!isLast) {
-        holes.push({ cx: round(segLen - 30, 2), cy: round(yBendBot + 45, 2), r: spliceR });
-        holes.push({ cx: round(segLen - 30, 2), cy: round(yBendTop - 45, 2), r: spliceR });
-      }
+      const holes = [];
+      const addHole = (cx, cyL) => holes.push({ cx: round(cx, 2), cy: isRight ? round(flatH - cyL, 2) : round(cyL, 2), r: spliceR });
+      if (!isFirst) { addHole(30, yBendBot + 45); addHole(30, yBendTop - 45); }
+      if (!isLast) { addHole(segLen - 30, yBendBot + 45); addHole(segLen - 30, yBendTop - 45); }
 
+      const bendY = isRight ? webFlat : yBendBot;
       const bendLines = [
-        { x1: xBotL, y1: yBendBot, x2: xBotR, y2: yBendBot, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
+        { x1: xBotL, y1: bendY, x2: xBotR, y2: bendY, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
       ];
 
       const outerLen = outer.reduce((s, p) => s + Math.hypot(p.x2 - p.x1, p.y2 - p.y1), 0);
@@ -592,48 +590,23 @@
       const holesLen = holes.length * 2 * Math.PI * spliceR;
       const areaMm2 = segLen * flatH - cutouts.length * slotW * slotH - holes.length * Math.PI * spliceR * spliceR;
 
-      segments.push({
-        id: `OBR_${prefix}L_S${si + 1}`,
-        nameHr: `Lijeva L-obrazina${titlePrefix} — Segm. ${si + 1}/${segBounds.length - 1}`,
+      return {
+        id: `OBR_${prefix}${isRight ? 'D' : 'L'}_S${si + 1}`,
+        nameHr: `${isRight ? 'Desna' : 'Lijeva'} L-obrazina${titlePrefix} — Segm. ${si + 1}/${segBounds.length - 1}${isFirst && cutNose ? ' (bez špica)' : ''}`,
         category: 'stringer',
-        side: 'L', segIndex: si, sStart: s0, sEnd: s1, qty: 1,
+        side, segIndex: si, sStart: s0, sEnd: s1, qty: 1,
         flatW: round(segLen, 2), flatH: round(flatH, 2), thickness: t, bends: 1,
         outer, cutouts, holes, bendLines,
         cutLengthMm: round(outerLen + slotsLen + holesLen, 1),
         pierces: 1 + cutouts.length + holes.length,
         areaMm2: round(areaMm2, 1),
         massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
-      });
+      };
+    };
 
-      // Exact Y-mirrored Right L-obrazina flat pattern (keeps identical floor seat & top slab plumb cuts!)
-      const mirrorPts = pts.slice().reverse().map(p => ({ x: p.x, y: round(flatH - p.y, 2) }));
-      const mirrorOuterPrims = [];
-      for (let i = 0; i < mirrorPts.length; i++) {
-        const a = mirrorPts[i], b = mirrorPts[(i + 1) % mirrorPts.length];
-        if (Math.hypot(b.x - a.x, b.y - a.y) > 0.05) mirrorOuterPrims.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
-      }
-      const mirrorCutouts = cutouts.map(c => {
-        const my = round(flatH - c.cy, 2);
-        return { kind: 'slot', cx: c.cx, cy: my, w: c.w, h: c.h, angleRad: -c.angleRad, primitives: rectSlotPrimitives(c.cx, my, c.w, c.h, -c.angleRad) };
-      });
-      const mirrorHoles = holes.map(h => ({ cx: h.cx, cy: round(flatH - h.cy, 2), r: h.r }));
-      const mirrorBends = [
-        { x1: xBotL, y1: webFlat, x2: xBotR, y2: webFlat, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
-      ];
-
-      segments.push({
-        id: `OBR_${prefix}D_S${si + 1}`,
-        nameHr: `Desna L-obrazina${titlePrefix} — Segm. ${si + 1}/${segBounds.length - 1}`,
-        category: 'stringer',
-        side: 'R', segIndex: si, sStart: s0, sEnd: s1, qty: 1,
-        flatW: round(segLen, 2), flatH: round(flatH, 2), thickness: t, bends: 1,
-        outer: mirrorOuterPrims, cutouts: mirrorCutouts, holes: mirrorHoles,
-        bendLines: mirrorBends,
-        cutLengthMm: round(outerLen + slotsLen + holesLen, 1),
-        pierces: 1 + cutouts.length + holes.length,
-        areaMm2: round(areaMm2, 1),
-        massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
-      });
+    for (let si = 0; si < segBounds.length - 1; si++) {
+      segments.push(buildOneSideSeg(si, 'L'));
+      segments.push(buildOneSideSeg(si, 'R'));
     }
     return { segments, segBounds };
   }
@@ -759,7 +732,8 @@
     cfg.reliefRatio = clamp(Number(cfg.reliefRatio) || 0.5, 0.1, 1.5);
     cfg.bendRadius = cfg.autoBendRadius ? round(cfg.thickness * 1.0, 2) : clamp(Number(cfg.bendRadius) || 4, 1.5, 16);
     cfg.stringerThroat = clamp(Number(cfg.stringerThroat ?? 20), 5, 200);
-    cfg.bottomEndStyle = cfg.bottomEndStyle === 'sloped' ? 'sloped' : 'vertical';
+    cfg.removeBottomNoseLeft = !!cfg.removeBottomNoseLeft;
+    cfg.removeBottomNoseRight = !!cfg.removeBottomNoseRight;
     cfg.stringerFlange = clamp(Number(cfg.stringerFlange) || 80, 50, 130);
     cfg.stepFrontLip = clamp(Number(cfg.stepFrontLip) || 50, 30, 80);
     cfg.stepReturnLip = clamp(Number(cfg.stepReturnLip) || 20, 12, 45);
@@ -1037,7 +1011,8 @@
       minRecommendedStringerH,
       headroomMm,
       stringerThroat: cfg.stringerThroat,
-      bottomEndStyle: cfg.bottomEndStyle,
+      removeBottomNoseLeft: cfg.removeBottomNoseLeft,
+      removeBottomNoseRight: cfg.removeBottomNoseRight,
       treadPerpDepthMm: round(maxTreadPerpDepth, 1),
       stringerHeight: cfg.stringerHeight,
       stringerFlange: cfg.stringerFlange,

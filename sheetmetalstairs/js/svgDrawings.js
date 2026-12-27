@@ -116,11 +116,14 @@
     const yBotTop = Math.max(0, fl.riserHeight + (run + nos) * tanA - strH / cosA);
     const xBotFloor = Math.max(-nos + 15, Math.min(run - 15, -nos + (strH / cosA - fl.riserHeight) / tanA));
 
-    const isSlopedFoot = m.bottomEndStyle === 'sloped';
-    const xFrontFloor = isSlopedFoot ? (xTop0 - fl.riserHeight / tanA) : xTop0;
-    const polyPts = isSlopedFoot
-      ? [[sx(xFrontFloor), sy(0)], [sx(xAtTopRise), sy(rise)]]
-      : [[sx(xTop0), sy(0)], [sx(xTop0), sy(yTop0)], [sx(xAtTopRise), sy(rise)]];
+    const cutL = !!m.removeBottomNoseLeft, cutR = !!m.removeBottomNoseRight;
+    const bothCut = cutL && cutR;
+    const oneCut = cutL !== cutR;
+    const xSlopedTip = xTop0 - fl.riserHeight / tanA;
+    const xFrontFloor = bothCut ? xTop0 : xSlopedTip;
+    const polyPts = bothCut
+      ? [[sx(xTop0), sy(0)], [sx(xTop0), sy(yTop0)], [sx(xAtTopRise), sy(rise)]]
+      : [[sx(xSlopedTip), sy(0)], [sx(xAtTopRise), sy(rise)]];
     if (xAtTopRise < run - 1) polyPts.push([sx(run), sy(rise)]);
     polyPts.push([sx(run), sy(yBotTop)]);
     polyPts.push([sx(xBotFloor), sy(0)]);
@@ -130,6 +133,7 @@
                fill="rgba(196,164,100,0.16)" stroke="#d6bc86" stroke-width="1.7"/>
       <line x1="${sx(xFrontFloor).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xBotFloor).toFixed(1)}" y2="${sy(0).toFixed(1)}"
             stroke="#55c48c" stroke-width="2.6"/>
+      ${oneCut ? `<line x1="${sx(xTop0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xTop0).toFixed(1)}" y2="${sy(yTop0).toFixed(1)}" stroke="#ff7fbf" stroke-width="1.8" stroke-dasharray="4 3"/>` : ''}
     `;
 
     // Modular split lines along stringer (every 1980 mm!)

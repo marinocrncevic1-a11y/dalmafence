@@ -329,15 +329,16 @@
       const rOut = rIn + t;
 
       // Exact slope coordinates (in meters) relative to Step 1 sharp nosing (-nosM, h)
-      const isSlopedFoot = m.bottomEndStyle === 'sloped';
-      const sBotFrontM = isSlopedFoot ? (-h / sinA) : (-h * sinA);
-      const vBotFrontM = isSlopedFoot ? 0 : Math.min(webH - 0.001, h * cosA);
       const sBotFloorM = (webH * cosA - h) / sinA;
       const sTopTopM = Math.min((runM + nosM) / cosA, (riseM - h) / sinA);
       const sTopBotM = ((runM + nosM) - webH * sinA) / cosA;
 
       for (const side of ['L', 'R']) {
         const zSign = side === 'L' ? -1 : 1;
+        const cutNose = side === 'L' ? !!m.removeBottomNoseLeft : !!m.removeBottomNoseRight;
+        const isSlopedFoot = !cutNose;
+        const sBotFrontM = isSlopedFoot ? (-h / sinA) : (-h * sinA);
+        const vBotFrontM = isSlopedFoot ? 0 : Math.min(webH - 0.001, h * cosA);
 
         for (let si = 0; si < segBounds.length - 1; si++) {
           const s0 = segBounds[si], s1 = segBounds[si + 1];

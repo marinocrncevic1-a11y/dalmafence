@@ -343,7 +343,8 @@
 
     document.querySelectorAll('[data-thickness]').forEach(b => b.classList.toggle('active', Number(b.dataset.thickness) === state.thickness));
     document.querySelectorAll('[data-sheetmat]').forEach(b => b.classList.toggle('active', b.dataset.sheetmat === state.sheetMaterial));
-    document.querySelectorAll('[data-botend]').forEach(b => b.classList.toggle('active', b.dataset.botend === state.bottomEndStyle));
+    if ($('chkCutNoseL')) $('chkCutNoseL').checked = !!state.removeBottomNoseLeft;
+    if ($('chkCutNoseR')) $('chkCutNoseR').checked = !!state.removeBottomNoseRight;
     document.querySelectorAll('[data-strh]').forEach(b => b.classList.toggle('active', Number(b.dataset.strh) === state.stringerHeight));
     document.querySelectorAll('[data-strf]').forEach(b => b.classList.toggle('active', Number(b.dataset.strf) === state.stringerFlange));
 
@@ -508,10 +509,14 @@
       state.stringerFlange = Number(b.dataset.strf);
       syncInputsFromState(); recalculate(false);
     }));
-    document.querySelectorAll('[data-botend]').forEach(b => b.addEventListener('click', () => {
-      state.bottomEndStyle = b.dataset.botend === 'sloped' ? 'sloped' : 'vertical';
-      syncInputsFromState(); recalculate(false);
-    }));
+    if ($('chkCutNoseL')) $('chkCutNoseL').addEventListener('change', (e) => {
+      state.removeBottomNoseLeft = e.target.checked;
+      recalculate(false);
+    });
+    if ($('chkCutNoseR')) $('chkCutNoseR').addEventListener('change', (e) => {
+      state.removeBottomNoseRight = e.target.checked;
+      recalculate(false);
+    });
 
     $('selStandard').addEventListener('change', (e) => {
       state.standard = e.target.value;

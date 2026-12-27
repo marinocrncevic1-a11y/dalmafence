@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227q" />
+  <link rel="stylesheet" href="styles.css?v=20261227r" />
 </head>
 <body>
 
@@ -118,10 +118,10 @@
           </div>
 
           <div class="field">
-            <label>Donji završetak L-profila na podu <span class="help-dot" title="Okomito (sigurno): ravan rub u liniji 1. gazišta da nitko ne zapne nogom. Kosi špic (stabilnost): produžetak do poda za maksimalno nalijeganje gdje se ne prolazi ispred skala.">?</span></label>
-            <div class="pill-row cols-2">
-              <button type="button" class="pill-btn active" data-botend="vertical">Okomito (sigurno)</button>
-              <button type="button" class="pill-btn" data-botend="sloped">Kosi špic (stabilnost)</button>
+            <label>Donji špic L-profila na podu (Y = 0) <span class="help-dot" title="Zadano oba L-profila idu s punim kosim špicom skroz do poda za maksimalnu stabilnost. Označite stranu na kojoj se prolazi kako biste uklonili donji špic (okomiti rez na 1. gazištu da nitko ne zapne nogom).">?</span></label>
+            <div class="grid-2" style="padding:4px 2px;">
+              <label class="check-row"><input id="chkCutNoseL" type="checkbox" /><span>Ukloni donji špic — Lijevi</span></label>
+              <label class="check-row"><input id="chkCutNoseR" type="checkbox" /><span>Ukloni donji špic — Desni</span></label>
             </div>
           </div>
 
@@ -700,12 +700,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227q"></script>
-  <script src="js/stairsMath.js?v=20261227q"></script>
-  <script src="js/svgDrawings.js?v=20261227q"></script>
-  <script src="js/dxf.js?v=20261227q"></script>
-  <script src="js/view3d.js?v=20261227q"></script>
-  <script src="js/view2d.js?v=20261227q"></script>
-  <script src="js/app.js?v=20261227q"></script>
+  <script src="js/nesting.js?v=20261227r"></script>
+  <script src="js/stairsMath.js?v=20261227r"></script>
+  <script src="js/svgDrawings.js?v=20261227r"></script>
+  <script src="js/dxf.js?v=20261227r"></script>
+  <script src="js/view3d.js?v=20261227r"></script>
+  <script src="js/view2d.js?v=20261227r"></script>
+  <script src="js/app.js?v=20261227r"></script>
 </body>
 </html>
