@@ -194,20 +194,28 @@
 
     // Cost Breakdown Table Header (Row 11)
     addRow(11, [
-      cellStr('A11', 'STAVKA TROŠKA PROIZVODNJE', 3),
+      cellStr('A11', 'STAVKA TROŠKA PROIZVODNJE (MATERIJAL + VANJSKI LASER)', 3),
       cellStr('B11', 'KOLIČINA', 3),
       cellStr('C11', 'JED. MJERE', 3),
       cellStr('D11', 'JED. CIJENA (€)', 3),
       cellStr('E11', 'UKUPNO (€)', 3),
     ], 22);
 
-    // Row 12: Steel sheet material (Table only)
+    const totalSheetGrossKg = +(
+      (quote.tableGrossWeightKg != null ? quote.tableGrossWeightKg : quote.grossWeightKg) +
+      ((quote.accessoriesWeightKg || 0) * (1 + (quote.wastePercent || 0) / 100))
+    ).toFixed(2);
+    const totalSheetMatCost = +((quote.materialCost || 0) + (quote.accMaterialCost || 0)).toFixed(2);
+
+    // Row 12: Steel sheet material (Table + Accessories combined)
     addRow(12, [
-      cellStr('A12', `Čelični lim stola ${model.dims.t} mm (s ${quote.wastePercent}% otpada)`, 0),
-      cellNum('B12', quote.tableGrossWeightKg != null ? quote.tableGrossWeightKg : quote.grossWeightKg, 9),
+      cellStr('A12', quote.accessoriesCount > 0
+        ? `Čelični lim ${model.dims.t} mm — stol + pribor (${quote.accessoriesCount} kom, s ${quote.wastePercent}% otpada)`
+        : `Čelični lim stola ${model.dims.t} mm (s ${quote.wastePercent}% otpada)`, 0),
+      cellNum('B12', totalSheetGrossKg, 9),
       cellStr('C12', 'kg', 0),
       cellNum('D12', quote.steelPricePerKg, 5),
-      cellFormula('E12', 'ROUND(B12*D12,2)', quote.materialCost, 5),
+      cellFormula('E12', 'ROUND(B12*D12,2)', totalSheetMatCost, 5),
     ]);
     // Row 13: Square leg tubes (SHS/RHS) + Tube Laser Nesting stock bars summary
     addRow(13, [
@@ -219,88 +227,86 @@
       cellNum('D13', quote.legTubePricePerKg || 1.85, 5),
       cellFormula('E13', 'ROUND(B13*D13,2)', quote.legTubesCost || 0, 5),
     ]);
-    // Row 14: Castors / Leveling Feet (NOT included in price — visual idea only!)
+    // Row 14: CAD Setup & Packaging
     addRow(14, [
-      cellStr('A14', 'Kotači i nivelirajuće stope (NIJE u cijeni — samo za ideju)', 0),
-      cellNum('B14', 0, 10),
-      cellStr('C14', 'kom', 0),
-      cellNum('D14', 0, 5),
-      cellFormula('E14', 'ROUND(B14*D14,2)', 0, 5),
+      cellStr('A14', 'Naša CAD priprema, nesting i pakiranje', 0),
+      cellNum('B14', 1, 10),
+      cellStr('C14', 'paušal', 0),
+      cellNum('D14', quote.setupCost, 5),
+      cellFormula('E14', 'ROUND(B14*D14,2)', quote.setupCost, 5),
     ]);
-    // Row 15: Laser cutting (Table)
-    addRow(15, [
-      cellStr('A15', `Lasersko rezanje kontura stola (${model.dims.t} mm čelik)`, 0),
-      cellNum('B15', quote.tableCutLengthM != null ? quote.tableCutLengthM : quote.cutLengthM, 9),
-      cellStr('C15', 'm', 0),
-      cellNum('D15', quote.effectiveCutRate, 5),
-      cellFormula('E15', 'ROUND(B15*D15,2)', quote.laserCutCost, 5),
-    ]);
-    // Row 16: Laser piercing (Table holes)
-    addRow(16, [
-      cellStr('A16', 'Lasersko probijanje rupa stola (piercing)', 0),
-      cellNum('B16', quote.tableHolesCount != null ? quote.tableHolesCount : quote.holesCount, 10),
-      cellStr('C16', 'kom', 0),
-      cellNum('D16', quote.piercePerHole, 5),
-      cellFormula('E16', 'ROUND(B16*D16,2)', quote.pierceCost, 5),
-    ]);
-    // Row 17: Laser engraving
-    addRow(17, [
-      cellStr('A17', 'Lasersko graviranje mreže i oznaka', 0),
-      cellNum('B17', quote.tableEngraveLengthM != null ? quote.tableEngraveLengthM : quote.engraveLengthM, 9),
-      cellStr('C17', 'm', 0),
-      cellNum('D17', quote.engravePerMeter, 5),
-      cellFormula('E17', 'ROUND(B17*D17,2)', quote.engraveCost, 5),
-    ]);
-    // Row 18: Clamping & Fixturing Tools (Accessories — same thickness & joints!)
-    addRow(18, [
-      cellStr('A18', quote.accessoriesCount > 0
-        ? `Alati za pričvršćivanje / pribor (${quote.accessoriesCount} kom, ${quote.accessoriesWeightKg} kg — list "Pribor Alati")`
-        : 'Alati za pričvršćivanje / pribor (nije odabrano)', 0),
-      cellNum('B18', quote.accessoriesCount > 0 ? 1 : 0, 10),
-      cellStr('C18', 'paket', 0),
-      cellNum('D18', quote.accessoriesCost || 0, 5),
-      cellFormula('E18', 'ROUND(B18*D18,2)', quote.accessoriesCost || 0, 5),
-    ]);
-    // Row 19: Setup & Packaging
-    addRow(19, [
-      cellStr('A19', 'CAD priprema, nesting i pakiranje', 0),
-      cellNum('B19', 1, 10),
-      cellStr('C19', 'paušal', 0),
-      cellNum('D19', quote.setupCost, 5),
-      cellFormula('E19', 'ROUND(B19*D19,2)', quote.setupCost, 5),
-    ]);
-    // Row 20: Paid Optional Features (checked checkboxes)
+    // Row 15: Paid Optional Features (checked checkboxes)
     const optCount = quote.activeOptionsCount || 0;
     const optNames = Array.isArray(quote.activeOptionsList) && quote.activeOptionsList.length
       ? quote.activeOptionsList.join(', ')
       : 'nema uključenih opcija';
-    addRow(20, [
-      cellStr('A20', `Dodatne opcije / obrada (${optCount} uklj.: ${optNames})`, 0),
-      cellNum('B20', optCount > 0 ? 1 : 0, 10),
-      cellStr('C20', 'paket', 0),
-      cellNum('D20', quote.optionsAddonCost || 0, 5),
-      cellFormula('E20', 'ROUND(B20*D20,2)', quote.optionsAddonCost || 0, 5),
+    addRow(15, [
+      cellStr('A15', `Dodatne opcije / obrada (${optCount} uklj.: ${optNames})`, 0),
+      cellNum('B15', optCount > 0 ? 1 : 0, 10),
+      cellStr('C15', 'paket', 0),
+      cellNum('D15', quote.optionsAddonCost || 0, 5),
+      cellFormula('E15', 'ROUND(B15*D15,2)', quote.optionsAddonCost || 0, 5),
     ]);
+    // Row 16: Outsourced Laser Cutting — Contours (Table + Accessories)
+    addRow(16, [
+      cellStr('A16', `Vanjski laser (kooperant) — rezanje kontura (${model.dims.t} mm, stol + pribor)`, 0),
+      cellNum('B16', quote.cutLengthM, 9),
+      cellStr('C16', 'm', 0),
+      cellNum('D16', quote.effectiveCutRate, 5),
+      cellFormula('E16', 'ROUND(B16*D16,2)', quote.laserSubcontractCutCost != null ? quote.laserSubcontractCutCost : quote.laserCutCost, 5),
+    ]);
+    // Row 17: Outsourced Laser Cutting — Piercing (Table + Accessories)
+    addRow(17, [
+      cellStr('A17', 'Vanjski laser (kooperant) — probijanje rupa (piercing, stol + pribor)', 0),
+      cellNum('B17', quote.holesCount, 10),
+      cellStr('C17', 'kom', 0),
+      cellNum('D17', quote.piercePerHole, 5),
+      cellFormula('E17', 'ROUND(B17*D17,2)', quote.laserSubcontractPierceCost != null ? quote.laserSubcontractPierceCost : quote.pierceCost, 5),
+    ]);
+    // Row 18: Outsourced Laser Cutting — Engraving
+    addRow(18, [
+      cellStr('A18', 'Vanjski laser (kooperant) — lasersko graviranje mreže', 0),
+      cellNum('B18', quote.tableEngraveLengthM != null ? quote.tableEngraveLengthM : quote.engraveLengthM, 9),
+      cellStr('C18', 'm', 0),
+      cellNum('D18', quote.engravePerMeter, 5),
+      cellFormula('E18', 'ROUND(B18*D18,2)', quote.laserSubcontractEngraveCost != null ? quote.laserSubcontractEngraveCost : quote.engraveCost, 5),
+    ]);
+    // Row 19: Outsourced Laser Setup Fee (optional flat fee from laser shop)
+    addRow(19, [
+      cellStr('A19', 'Vanjski laser (kooperant) — fiksna naknada / priprema stroja (setup)', 0),
+      cellNum('B19', (quote.laserSubcontractSetupCost || 0) > 0 ? 1 : 0, 10),
+      cellStr('C19', 'paušal', 0),
+      cellNum('D19', quote.laserSubcontractSetupCost || 0, 5),
+      cellFormula('E19', 'ROUND(B19*D19,2)', quote.laserSubcontractSetupCost || 0, 5),
+    ]);
+    // Row 20: SUBTOTAL — POSEBNI TROŠAK VANJSKOG LASERA
+    addRow(20, [
+      cellStr('A20', 'POSEBNI TROŠAK: UKUPNO VANJSKO LASERSKO REZANJE (BEZ PDV-a)', 4),
+      cellStr('B20', '', 4),
+      cellStr('C20', 'S 25% PDV:', 4),
+      cellFormula('D20', 'ROUND(E20*1.25,2)', quote.laserSubcontractGross || 0, 5),
+      cellFormula('E20', 'SUM(E16:E19)', quote.laserSubcontractTotal || 0, 6),
+    ], 21);
 
-    // Row 21: TOTAL PRODUCTION COST
+    // Row 21: TOTAL PRODUCTION COST (Material + Prep/Options + Outsourced Laser)
     addRow(21, [
       cellStr('A21', 'UKUPNI TROŠAK PROIZVODNJE (NAŠ TROŠAK)', 2),
       cellStr('B21', '', 2), cellStr('C21', '', 2), cellStr('D21', '', 2),
-      cellFormula('E21', 'SUM(E12:E20)', quote.totalCost, 6),
+      cellFormula('E21', 'SUM(E12:E15)+E20', quote.totalCost, 6),
     ], 22);
 
     // Row 23: Profit & Client Pricing Summary
     addRow(23, [
-      cellStr('A23', 'MARŽA, PROFIT I PRODAJNA PONUDA ZA KLIJENTA', 2),
+      cellStr('A23', 'NAŠA MARŽA, PROFIT I PRODAJNA PONUDA ZA KLIJENTA', 2),
       cellStr('B23', '', 2), cellStr('C23', '', 2), cellStr('D23', '', 2), cellStr('E23', '', 2),
     ], 20);
 
     // Row 24: Markup % & Profit EUR
     addRow(24, [
-      cellStr('A24', 'Planirana marža na trošak (%) / ČISTI PROFIT (€)', 4),
+      cellStr('A24', 'Planirana marža na trošak (%) / NAŠ ČISTI PROFIT (€)', 4),
       cellNum('B24', quote.marginPct / 100, 12),
       cellStr('C24', 'profit ->', 0),
-      cellStr('D24', 'Čisti profit:', 4),
+      cellStr('D24', 'Naš profit:', 4),
       cellFormula('E24', 'ROUND(E21*B24,2)', quote.profit, 7),
     ], 22);
 
@@ -314,7 +320,7 @@
 
     // Row 26: Effective profit margin on revenue
     addRow(26, [
-      cellStr('A26', 'Udio profita u prodajnoj cijeni (%)', 0),
+      cellStr('A26', 'Udio našeg profita u prodajnoj cijeni (%)', 0),
       cellFormula('B26', 'IF(E25>0,E24/E25,0)', quote.profitMarginOnRevenuePct / 100, 11),
       cellStr('C26', '', 0),
       cellStr('D26', hasVat ? `PDV (${quote.vatPct}%):` : 'PDV (0% - izvan sustava):', 4),
@@ -328,10 +334,41 @@
       cellFormula('E27', 'E25+E26', quote.priceGross, 8),
     ], 26);
 
+    // Row 29–33: Dedicated Subcontractor (Kooperant) 3 kW O2 Fiber Laser Profit Analysis
+    addRow(29, [
+      cellStr('A29', 'ANALIZA KOOPERANTA — 3 kW FIBER LASER (KISIK O₂)', 2),
+      cellStr('B29', '', 2), cellStr('C29', '', 2), cellStr('D29', '', 2), cellStr('E29', '', 2),
+    ], 20);
+    addRow(30, [
+      cellStr('A30', 'Ukupno plaćamo kooperantu za laser (bez PDV-a)', 4),
+      cellFormula('B30', 'E20', quote.laserSubcontractTotal || 0, 5),
+      cellStr('C30', 'efekt. €/h:', 0),
+      cellFormula('D30', 'IF(B31>0,ROUND(E20/B31,2),0)', quote.laserEffectiveHourlyRate || 0, 5),
+      cellFormula('E30', 'E20', quote.laserSubcontractTotal || 0, 6),
+    ]);
+    addRow(31, [
+      cellStr('A31', `Direktni trošak rada 3 kW O₂ lasera (~${Math.round(quote.laserRunMinutes || 0)} min: stroj, kisik O₂, struja, operater)`, 0),
+      cellNum('B31', quote.laserRunHours || 0, 9),
+      cellStr('C31', 'sati × €/h', 0),
+      cellNum('D31', quote.laserVendorHourlyCost || 45, 5),
+      cellFormula('E31', 'ROUND(B31*D31,2)', quote.laserVendorInternalCost || 0, 5),
+    ]);
+    addRow(32, [
+      cellStr('A32', 'PROCIJENJENI ČISTI PROFIT KOOPERANTA (LASERSKOG CENTRA)', 4),
+      cellFormula('B32', 'IF(E20>0,E32/E20,0)', (quote.laserVendorMarginPct || 0) / 100, 11),
+      cellStr('C32', 'marža ->', 0),
+      cellStr('D32', 'Profit lasera:', 4),
+      cellFormula('E32', 'ROUND(E20-E31,2)', quote.laserVendorProfit || 0, 7),
+    ], 22);
+    addRow(33, [
+      cellStr('A33', 'Model 3 kW fiber (kisik O₂): ~1,45 m/min @ 8 mm, probijanje ~0,95 s/rupa, manipulacija 12+4 min/lim. Ćelija D31 (€/h) je slobodno promjenjiva.', 0),
+      cellStr('B33', '', 0), cellStr('C33', '', 0), cellStr('D33', '', 0), cellStr('E33', '', 0),
+    ]);
+
     const sheet1Xml = buildSheetXml(
       s1,
-      [46, 16, 14, 18, 18],
-      ['A1:E1', 'A6:E6', 'A21:D21', 'A23:E23', 'A27:C27']
+      [52, 16, 14, 18, 18],
+      ['A1:E1', 'A6:E6', 'A21:D21', 'A23:E23', 'A27:C27', 'A29:E29', 'A33:E33']
     );
 
     // ========================================================================
