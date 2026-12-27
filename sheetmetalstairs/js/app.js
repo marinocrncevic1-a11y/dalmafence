@@ -97,7 +97,11 @@
     const hud3d = $('liveHud3d');
     if (hud3d) {
       const okCls = statusCls(m.blondelStatus);
-      const normBadge = m.complianceMode === 'strict' || m.complianceMode === 'standard' ? '✓ Standard' : '⚡ Zlatna sredina';
+      let normBadge = m.complianceMode === 'strict' ? '✓ Zlatna sredina' : (m.complianceMode === 'standard' ? '✓ Unutar granica' : '⚖ Zlatna sredina');
+      if (m.recommendedShape === 'l_shaped') normBadge = '💡 Bolje L-Oblik';
+      else if (m.recommendedShape === 'u_shaped') normBadge = '💡 Bolje U-Oblik';
+      else if (m.lengthAdvice === 'longer') normBadge = `↑ Duže +${m.lengthDeltaMm}mm`;
+      else if (m.lengthAdvice === 'shorter') normBadge = `↓ Kraće −${m.lengthDeltaMm}mm`;
       hud3d.innerHTML = `
         <span><strong>${m.rises}</strong> usp. / <strong>${m.visibleTreads}</strong> gaz.</span>
         <span class="hud-sep"></span>
@@ -136,47 +140,77 @@
       }));
     }
 
-    // 3. Standard Compliance / Zlatna sredina Banner + Zoomed Step Detail SVG + Blondel Comfort Bar
-    const compHost = $('complianceBannerHost');
-    if (compHost) {
+    // 3. Standard Compliance / Golden Middle + Longer/Shorter + L/U Upgrade Coach (Sidebar + 2D Calc!)
+    const buildAdviceHtml = (idPrefix) => {
       if (m.complianceMode === 'strict' || m.complianceMode === 'standard') {
-        compHost.innerHTML = `
-          <div class="alert-banner ok-banner" style="flex-direction:column; align-items:flex-start; gap:4px;">
+        return `
+          <div class="alert-banner ok-banner" style="flex-direction:column; align-items:flex-start; gap:3px;">
             <strong>${m.complianceTitleHr}</strong>
-            <span style="opacity:0.9; font-size:11.5px;">${m.complianceDetailHr}</span>
+            <span style="opacity:0.9; font-size:11px;">${m.complianceDetailHr}</span>
           </div>`;
-      } else {
-        const showFixX = m.shape === 'straight';
-        const showFixNos = m.treadDepth < 245 && m.treadNosing < 20;
-        compHost.innerHTML = `
-          <div class="alert-banner" style="background:rgba(224,173,83,0.14); border-color:rgba(224,173,83,0.52); color:#ffe4b0; flex-direction:column; align-items:flex-start; gap:7px;">
-            <div>
-              <strong>${m.complianceTitleHr}</strong>
-              <div style="opacity:0.92; font-size:11.5px; margin-top:3px;">${m.complianceDetailHr}</div>
-            </div>
-            <div style="display:flex; gap:7px; flex-wrap:wrap;">
-              ${showFixX ? `<button type="button" id="btnCompFixX" class="mini-btn">⚡ Produlji X na ${m.idealRunForTerrain} mm (Standard)</button>` : ''}
-              ${showFixNos ? `<button type="button" id="btnCompAddNos" class="mini-btn">+ Dodaj prepust 25 mm</button>` : ''}
-            </div>
-          </div>`;
-        if ($('btnCompFixX')) {
-          $('btnCompFixX').onclick = () => {
-            state.totalRun = m.idealRunForTerrain;
-            state.stepCountMode = 'auto';
-            syncInputsFromState();
-            recalculate(false);
-            showToast(`Duljina X prilagođena standardu: ${state.totalRun} mm`);
-          };
-        }
-        if ($('btnCompAddNos')) {
-          $('btnCompAddNos').onclick = () => {
-            state.treadNosing = 25;
-            syncInputsFromState();
-            recalculate(false);
-            showToast('Dodan prepust gazišta 25 mm za sigurniji oslonac stopala');
-          };
-        }
       }
+      const showLenFix = m.shape === 'straight' && (m.lengthAdvice === 'longer' || m.lengthAdvice === 'shorter');
+      const lenBtnLbl = m.lengthAdvice === 'shorter'
+        ? `⚡ Skrati X na ${m.idealRunForTerrain} mm`
+        : `⚡ Produlji X na ${m.idealRunForTerrain} mm`;
+      const shapeBtnLbl = m.recommendedShape === 'l_shaped'
+        ? '↪ Prebaci na L-Oblik (Trokut)'
+        : (m.recommendedShape === 'u_shaped' ? '↪ Prebaci na U-Oblik (Trokut)' : (m.recommendedShape === 'u_winders' ? '↪ Uključi Trokut skale' : ''));
+      const bgStyle = m.recommendedShape
+        ? 'background:rgba(217,83,79,0.14); border-color:rgba(224,120,100,0.58); color:#ffd6cc;'
+        : 'background:rgba(224,173,83,0.14); border-color:rgba(224,173,83,0.52); color:#ffe4b0;';
+      return `
+        <div class="alert-banner" style="${bgStyle} flex-direction:column; align-items:flex-start; gap:6px;">
+          <div>
+            <strong>${m.complianceTitleHr}</strong>
+            ${m.lengthHintHr ? `<div style="font-size:11.5px; margin-top:3px;"><strong>${m.lengthAdvice === 'shorter' ? '↓' : '↑'} ${m.lengthHintHr}</strong></div>` : ''}
+            ${m.shapeAdviceHr ? `<div style="font-size:11.5px; margin-top:3px; color:#ffdf9e;">💡 ${m.shapeAdviceHr}</div>` : ''}
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            ${showLenFix ? `<button type="button" id="${idPrefix}FixX" class="mini-btn">${lenBtnLbl}</button>` : ''}
+            ${shapeBtnLbl ? `<button type="button" id="${idPrefix}SwitchShape" class="mini-btn" style="background:var(--gold); color:#10201d;">${shapeBtnLbl}</button>` : ''}
+          </div>
+        </div>`;
+    };
+
+    const wireAdviceButtons = (idPrefix) => {
+      const btnX = $(`${idPrefix}FixX`);
+      if (btnX) btnX.onclick = () => {
+        state.totalRun = m.idealRunForTerrain;
+        state.stepCountMode = 'auto';
+        syncInputsFromState();
+        recalculate(false);
+        showToast(`Duljina X prilagođena zlatnoj sredini: ${state.totalRun} mm`);
+      };
+      const btnSh = $(`${idPrefix}SwitchShape`);
+      if (btnSh) btnSh.onclick = () => {
+        if (m.recommendedShape === 'l_shaped') {
+          state.shape = 'l_shaped'; state.turnStyle = 'winders'; state.flightDistMode = 'auto';
+          state.planLengthA = Math.max(2600, Math.min(3600, state.totalRun));
+          state.planDepthB = 2400;
+        } else if (m.recommendedShape === 'u_shaped') {
+          state.shape = 'u_shaped'; state.turnStyle = 'winders'; state.flightDistMode = 'auto';
+          state.planLengthA = Math.max(2400, Math.min(3200, state.planLengthA));
+          state.planDepthB = Math.max(state.totalWidth * 2 + 120, 2140);
+        } else if (m.recommendedShape === 'u_winders') {
+          state.turnStyle = 'winders'; state.flightDistMode = 'auto';
+        }
+        const sug = global.SMS.Math.suggestIdealDistribution(state);
+        state.lowerFlightTreads = sug.lowerFlightTreads;
+        state.upperFlightTreads = sug.upperFlightTreads;
+        syncInputsFromState();
+        recalculate(true);
+        showToast(`Prebačeno na ${state.shape === 'l_shaped' ? 'L-Oblik (Trokut skale)' : 'U-Oblik (Trokut skale)'}!`);
+      };
+    };
+
+    if ($('sidebarAdviceHost')) {
+      $('sidebarAdviceHost').innerHTML = buildAdviceHtml('sbAdv');
+      wireAdviceButtons('sbAdv');
+    }
+    if ($('complianceBannerHost')) {
+      $('complianceBannerHost').innerHTML = buildAdviceHtml('cpAdv');
+      wireAdviceButtons('cpAdv');
     }
 
     const fsBar = $('flightSwitchBar');
@@ -357,6 +391,10 @@
     document.querySelectorAll('[data-strf]').forEach(b => b.classList.toggle('active', Number(b.dataset.strf) === state.stringerFlange));
 
     $('selStandard').value = state.standard;
+    if ($('inpRMin')) $('inpRMin').value = state.rMin;
+    if ($('inpRMax')) $('inpRMax').value = state.rMax;
+    if ($('inpGMin')) $('inpGMin').value = state.gMin;
+    if ($('inpGMax')) $('inpGMax').value = state.gMax;
     $('inpHeight').value = state.totalHeight;
     $('rngHeight').value = state.totalHeight;
     $('inpRun').value = state.totalRun;
@@ -537,10 +575,33 @@
 
     $('selStandard').addEventListener('change', (e) => {
       state.standard = e.target.value;
+      const baseStd = global.SMS.Math.STANDARDS[state.standard] || global.SMS.Math.STANDARDS.din18065;
+      state.rMin = baseStd.rMin;
+      state.rMax = baseStd.rMax;
+      state.gMin = baseStd.gMin;
+      state.gMax = baseStd.gMax;
       state.stepCountMode = 'auto';
       state.flightDistMode = 'auto';
+      syncInputsFromState();
       recalculate(false);
     });
+
+    const bindLimitInput = (id, key) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('input', () => {
+        const v = Number(el.value);
+        if (!Number.isFinite(v) || v < 100) return;
+        state[key] = v;
+        state.stepCountMode = 'auto';
+        state.flightDistMode = 'auto';
+        recalculate(false);
+      });
+    };
+    bindLimitInput('inpRMin', 'rMin');
+    bindLimitInput('inpRMax', 'rMax');
+    bindLimitInput('inpGMin', 'gMin');
+    bindLimitInput('inpGMax', 'gMax');
 
     // Dimensions (changing Y, X, A, or B keeps auto-optimization active if enabled!)
     bindNumRange('inpHeight', 'rngHeight', 'totalHeight');
@@ -577,7 +638,7 @@
 
     $('btnAutoBlondel').addEventListener('click', () => {
       state.stepCountMode = 'auto';
-      state.totalRun = global.SMS.Math.computeIdealRunForHeight(state.totalHeight, state.useUpperFloorAsTopStep, state.standard);
+      state.totalRun = global.SMS.Math.computeIdealRunForHeight(state.totalHeight, state.useUpperFloorAsTopStep, state);
       syncInputsFromState(); recalculate(false);
       showToast(`Idealan X po standardu (${state.standard.toUpperCase()}): X = ${state.totalRun} mm`);
     });

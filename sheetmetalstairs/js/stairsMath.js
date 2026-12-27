@@ -58,10 +58,14 @@
     lowerFlightTreads: 6,
     upperFlightTreads: 9,
 
-    // Step count mode (Straight)
-    stepCountMode: 'auto',        // 'auto' (DIN 18065 + Golden Middle) | 'manual'
+    // Step count mode (Straight) & Custom Min/Max Step Limits (Zlatna sredina!)
+    stepCountMode: 'auto',        // 'auto' (Zlatna sredina unutar min/max) | 'manual'
     manualRises: 17,
     treadNosing: 0,               // Optional tread overlap / prepust (0..40 mm)
+    rMin: 150,                    // Min visina koraka R (mm)
+    rMax: 190,                    // Max visina koraka R (mm)
+    gMin: 240,                    // Min dubina gazišta G (mm)
+    gMax: 310,                    // Max dubina gazišta G (mm)
 
     // Sheet Metal & L-Profile Stringer (SolidWorks master)
     thickness: 4,                 // 4 | 5 | 6 mm
@@ -188,14 +192,35 @@
     };
   }
 
+  function buildEffectiveStandard(cfgOrStd) {
+    const base = (cfgOrStd && typeof cfgOrStd === 'object' && cfgOrStd.rMin != null && cfgOrStd.bTarget != null && !cfgOrStd.totalHeight)
+      ? cfgOrStd
+      : (STANDARDS[(cfgOrStd && cfgOrStd.standard) || cfgOrStd] || STANDARDS.din18065);
+    if (!cfgOrStd || typeof cfgOrStd !== 'object' || !cfgOrStd.totalHeight) return base;
+
+    const rMin = clamp(Number(cfgOrStd.rMin) || base.rMin, 120, 220);
+    const rMax = clamp(Number(cfgOrStd.rMax) || base.rMax, rMin + 10, 240);
+    const gMin = clamp(Number(cfgOrStd.gMin) || base.gMin, 180, 340);
+    const gMax = clamp(Number(cfgOrStd.gMax) || base.gMax, gMin + 15, 420);
+    const rTarget = round((rMin + rMax) / 2, 1);
+    const gTarget = round((gMin + gMax) / 2, 1);
+    const rSpan = rMax - rMin, gSpan = gMax - gMin;
+    const bTarget = clamp(round(2 * rTarget + gTarget, 1), 605, 640);
+    return Object.assign({}, base, {
+      rMin, rMax, gMin, gMax,
+      rPrefMin: round(rMin + rSpan * 0.22, 1),
+      rPrefMax: round(rMax - rSpan * 0.22, 1),
+      gPrefMin: round(gMin + gSpan * 0.22, 1),
+      gPrefMax: round(gMax - gSpan * 0.22, 1),
+      rTarget, gTarget, bTarget,
+    });
+  }
+
   /**
-   * Solve optimal number of vertical rises N for given terrain (Y, X) and standard!
-   * - If a strict DIN 18065 / HRN solution exists for (Y, X), picks the closest to Blondel 630.
-   * - If terrain (Y, X) is too tight or too long for strict DIN 18065, finds the optimal
-   *   "Zlatna sredina" balancing R, G, and 2R+G so the stair remains as safe & walkable as possible!
+   * Solve optimal number of vertical rises N for given terrain (Y, X) and custom/standard bounds!
    */
-  function solveOptimalRises(Y, X, useUpperFloor = true, standardId = 'din18065') {
-    const std = STANDARDS[standardId] || STANDARDS.din18065;
+  function solveOptimalRises(Y, X, useUpperFloor = true, standardOrCfg = 'din18065') {
+    const std = buildEffectiveStandard(standardOrCfg);
     const minN = Math.max(3, Math.floor(Y / 245));
     const maxN = Math.min(34, Math.ceil(Y / 120));
 
@@ -217,29 +242,27 @@
       if (!bestCompromise || ev.score < bestCompromise.score) bestCompromise = ev;
     }
 
-    const chosen = bestStrict || bestAllowed || bestCompromise || { rises: Math.max(3, Math.round(Y / 178)), treads: Math.max(2, Math.round(Y / 178) - (useUpperFloor ? 1 : 0)) };
+    const chosen = bestStrict || bestAllowed || bestCompromise || { rises: Math.max(3, Math.round(Y / std.rTarget)), treads: Math.max(2, Math.round(Y / std.rTarget) - (useUpperFloor ? 1 : 0)) };
     return chosen.rises;
   }
 
   /**
-   * Compute ideal horizontal run X for height Y under the chosen standard
-   * (so user can click "Primijeni idealan X po standardu" if terrain allows extending X).
+   * Compute ideal horizontal run X for height Y in the golden middle of [rMin..rMax] & [gMin..gMax].
    */
-  function computeIdealRunForHeight(Y, useUpperFloor = true, standardId = 'din18065') {
-    const std = STANDARDS[standardId] || STANDARDS.din18065;
+  function computeIdealRunForHeight(Y, useUpperFloor = true, standardOrCfg = 'din18065') {
+    const std = buildEffectiveStandard(standardOrCfg);
     const idealN = Math.max(3, Math.round(Y / std.rTarget));
     const R = Y / idealN;
-    const idealG = clamp(std.bTarget - 2 * R, std.gPrefMin, std.gPrefMax);
+    const idealG = clamp(std.bTarget - 2 * R, std.gMin, std.gMax);
     const treads = useUpperFloor ? (idealN - 1) : idealN;
     return Math.round((treads * idealG) / 10) * 10;
   }
 
   /**
    * Suggest ideal lower / upper tread split for L-Shaped or U-Shaped stairs
-   * minimizing both standard deviation AND difference between lower & upper goings!
    */
   function suggestIdealDistribution(cfg) {
-    const std = STANDARDS[cfg.standard] || STANDARDS.din18065;
+    const std = buildEffectiveStandard(cfg);
     const W = cfg.totalWidth;
     const topAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
     const isWinders = (cfg.turnStyle || 'winders') === 'winders';
@@ -818,7 +841,9 @@
   /* ==================== MASTER MODEL SOLVER ==================== */
   function computeStairsModel(userCfg) {
     const cfg = Object.assign({}, DEFAULT_CONFIG, userCfg || {});
-    const std = STANDARDS[cfg.standard] || STANDARDS.din18065;
+    const std = buildEffectiveStandard(cfg);
+    cfg.rMin = std.rMin; cfg.rMax = std.rMax;
+    cfg.gMin = std.gMin; cfg.gMax = std.gMax;
 
     cfg.shape = ['straight', 'l_shaped', 'u_shaped'].includes(cfg.shape) ? cfg.shape : 'straight';
     cfg.turnStyle = cfg.turnStyle === 'platform' ? 'platform' : 'winders';
@@ -875,7 +900,7 @@
 
     if (cfg.shape === 'straight') {
       totalRises = cfg.stepCountMode === 'auto'
-        ? solveOptimalRises(cfg.totalHeight, cfg.totalRun, cfg.useUpperFloorAsTopStep, cfg.standard)
+        ? solveOptimalRises(cfg.totalHeight, cfg.totalRun, cfg.useUpperFloorAsTopStep, cfg)
         : clamp(Math.round(Number(cfg.manualRises) || 17), 3, 34);
       const riserHeight = cfg.totalHeight / totalRises;
       totalVisibleTreads = cfg.useUpperFloorAsTopStep ? (totalRises - 1) : totalRises;
@@ -1037,32 +1062,78 @@
     const allStrict = flights.every(f => f.evalResult.isStrictCompliant);
     const allStandard = flights.every(f => f.evalResult.isStandardCompliant);
 
+    const minGoing = Math.min(...flights.map(f => f.going));
+    const maxGoing = Math.max(...flights.map(f => f.going));
+    const maxAngle = Math.max(...flights.map(f => f.angleDeg));
+    const turnRises = cfg.shape === 'straight' ? 0 : (landing ? landing.turnRises : 1);
+    const topAdjAll = cfg.useUpperFloorAsTopStep ? 1 : 0;
+    const currentTotalRun = flights.reduce((s, f) => s + f.run, 0);
+
+    const minNForR = Math.max(3, Math.ceil(cfg.totalHeight / std.rMax));
+    const maxNForR = Math.max(minNForR, Math.floor(cfg.totalHeight / std.rMin));
+    const minTreadsNeeded = Math.max(2, minNForR - turnRises - topAdjAll);
+    const maxTreadsAllowed = Math.max(minTreadsNeeded, maxNForR - turnRises - topAdjAll);
+    const minFeasibleRun = Math.round((minTreadsNeeded * std.gMin) / 10) * 10;
+    const maxFeasibleRun = Math.round((maxTreadsAllowed * std.gMax) / 10) * 10;
+    const idealTotalRun = Math.round((Math.max(2, Math.round(cfg.totalHeight / std.rTarget) - turnRises - topAdjAll) * std.gTarget) / 10) * 10;
+    const idealRunForTerrain = cfg.shape === 'straight'
+      ? computeIdealRunForHeight(cfg.totalHeight, cfg.useUpperFloorAsTopStep, cfg)
+      : idealTotalRun;
+
+    let lengthAdvice = 'ok'; // 'ok' | 'longer' | 'shorter'
+    let lengthDeltaMm = 0;
+    let lengthHintHr = '';
+    if (!allStandard) {
+      if (minGoing < std.gMin || riserHeight > std.rMax || currentTotalRun < minFeasibleRun) {
+        lengthAdvice = 'longer';
+        lengthDeltaMm = Math.max(40, Math.round((Math.max(minFeasibleRun, currentTotalRun + 40) - currentTotalRun) / 10) * 10);
+        lengthHintHr = `Skale trebaju biti DUŽE za min. +${lengthDeltaMm} mm (idealno ukupno ~${idealRunForTerrain} mm).`;
+      } else if (maxGoing > std.gMax || riserHeight < std.rMin || currentTotalRun > maxFeasibleRun) {
+        lengthAdvice = 'shorter';
+        lengthDeltaMm = Math.max(40, Math.round((currentTotalRun - Math.min(maxFeasibleRun, currentTotalRun - 40)) / 10) * 10);
+        lengthHintHr = `Skale trebaju biti KRAĆE za min. −${lengthDeltaMm} mm (idealno ukupno ~${idealRunForTerrain} mm).`;
+      }
+    }
+
+    // Smart shape-upgrade suggestion when terrain deviates too far from Golden Middle!
+    let recommendedShape = null; // null | 'l_shaped' | 'u_shaped' | 'u_winders'
+    let shapeAdviceHr = '';
+    const severeSteep = (minGoing < std.gMin - 15) || (riserHeight > std.rMax + 10) || (maxAngle > 41.5) || (lengthAdvice === 'longer' && lengthDeltaMm >= 260);
+    if (severeSteep) {
+      if (cfg.shape === 'straight') {
+        recommendedShape = 'l_shaped';
+        shapeAdviceHr = 'Preveliko odstupanje od zlatne sredine za ravne skale — preporuka: prebaciti na L-Oblik (90° s 3 trokut skale) radi uštede prostora i ugodnijeg koraka!';
+      } else if (cfg.shape === 'l_shaped') {
+        recommendedShape = 'u_shaped';
+        shapeAdviceHr = 'Prostor je preuzak i za L-oblik — preporuka: prebaciti na U-Oblik (180° sa 6 trokut skala) da se visina i dubina vrate u zlatnu sredinu!';
+      } else if (cfg.shape === 'u_shaped' && cfg.turnStyle === 'platform') {
+        recommendedShape = 'u_winders';
+        shapeAdviceHr = 'Prebaci U-zaokret s Platforme na Trokut skale (6 zavojnih koraka) kako bi se gazišta vratila u zlatnu sredinu!';
+      }
+    }
+
     let complianceMode = 'standard'; // 'strict' | 'standard' | 'compromise'
     let complianceTitleHr = '';
     let complianceDetailHr = '';
-    const idealRunForTerrain = computeIdealRunForHeight(cfg.totalHeight, cfg.useUpperFloorAsTopStep, cfg.standard);
 
     if (allStrict) {
       complianceMode = 'strict';
-      complianceTitleHr = `✓ U potpunosti po standardu (${std.id === 'din18065' ? 'DIN 18065 / HRN' : 'EN ISO 14122-3'})`;
-      complianceDetailHr = `R = ${round(riserHeight,1)} mm (${std.rPrefMin}–${std.rPrefMax}), G = ${round(going,1)} mm (${std.gPrefMin}–${std.gPrefMax}), Blondel 2R+G = ${blondel} mm (600–650), Sigurnost R+G = ${mainFl.safety} mm.`;
+      complianceTitleHr = `✓ Zlatna sredina (unutar granica ${std.rMin}–${std.rMax} / ${std.gMin}–${std.gMax} mm)`;
+      complianceDetailHr = `R = ${round(riserHeight,1)} mm • G = ${round(going,1)} mm • Blondel 2R+G = ${blondel} mm • Nagib ${angleDeg}°.`;
     } else if (allStandard) {
       complianceMode = 'standard';
-      complianceTitleHr = `✓ Unutar dopuštenog standarda (${std.id === 'din18065' ? 'DIN 18065 / HRN' : 'EN ISO 14122-3'})`;
-      complianceDetailHr = `R = ${round(riserHeight,1)} mm (dopušteno ${std.rMin}–${std.rMax}), G = ${round(going,1)} mm (${std.gMin}–${std.gMax}), Blondel 2R+G = ${blondel} mm.`;
+      complianceTitleHr = `✓ Unutar zadanih granica (${std.rMin}–${std.rMax} / ${std.gMin}–${std.gMax} mm)`;
+      complianceDetailHr = `R = ${round(riserHeight,1)} mm • G = ${round(going,1)} mm • Blondel 2R+G = ${blondel} mm.`;
     } else {
       complianceMode = 'compromise';
       const reasons = [];
-      if (riserHeight > std.rMax) reasons.push(`korak R=${round(riserHeight,1)} mm > ${std.rMax} mm`);
-      if (riserHeight < std.rMin) reasons.push(`korak R=${round(riserHeight,1)} mm < ${std.rMin} mm`);
-      if (going < std.gMin) reasons.push(`gazište G=${round(going,1)} mm < ${std.gMin} mm`);
-      if (going > std.gMax) reasons.push(`gazište G=${round(going,1)} mm > ${std.gMax} mm`);
-      if (blondel < std.bMin || blondel > std.bMax) reasons.push(`Blondel 2R+G=${blondel} mm izvan ${std.bMin}–${std.bMax} mm`);
-      const terrainHint = going < std.gMin
-        ? `Teren je prekratak za puni standard — odabrana je najbolja zlatna sredina (${totalRises} koraka). Preporuka: dodati prepust 25 mm ili produljiti otvor na X ≈ ${idealRunForTerrain} mm.`
-        : `Teren odstupa od standarda — odabrana je najbolja ergonomska zlatna sredina (${totalRises} koraka). Za idealan standard: X ≈ ${idealRunForTerrain} mm.`;
-      complianceTitleHr = `⚖ Prilagođeno terenu — Zlatna sredina (${reasons.join(', ')})`;
-      complianceDetailHr = terrainHint;
+      if (riserHeight > std.rMax) reasons.push(`R=${round(riserHeight,1)} > max ${std.rMax}`);
+      if (riserHeight < std.rMin) reasons.push(`R=${round(riserHeight,1)} < min ${std.rMin}`);
+      if (minGoing < std.gMin) reasons.push(`G=${round(minGoing,1)} < min ${std.gMin}`);
+      if (maxGoing > std.gMax) reasons.push(`G=${round(maxGoing,1)} > max ${std.gMax}`);
+      if (!reasons.length && (blondel < std.bMin || blondel > std.bMax)) reasons.push(`2R+G=${blondel} izvan ${std.bMin}–${std.bMax}`);
+      complianceTitleHr = `⚠ Izvan granica — Zlatna sredina (${reasons.join(', ')})`;
+      complianceDetailHr = [lengthHintHr, shapeAdviceHr].filter(Boolean).join(' ');
     }
 
     // AUTO-COMPUTED L-PROFILE HEIGHT:
@@ -1094,6 +1165,13 @@
       complianceTitleHr,
       complianceDetailHr,
       idealRunForTerrain,
+      lengthAdvice,
+      lengthDeltaMm,
+      lengthHintHr,
+      recommendedShape,
+      shapeAdviceHr,
+      rMin: std.rMin, rMax: std.rMax,
+      gMin: std.gMin, gMax: std.gMax,
       shape: cfg.shape,
       turnStyle: cfg.turnStyle,
       totalHeight: cfg.totalHeight,

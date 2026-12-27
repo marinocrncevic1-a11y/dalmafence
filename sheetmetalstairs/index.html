@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227u" />
+  <link rel="stylesheet" href="styles.css?v=20261227v" />
 </head>
 <body>
 
@@ -127,12 +127,35 @@
         </div>
         <div class="card-body">
           <div class="field">
-            <label for="selStandard">Norma / Standard stepenica <span class="help-dot" title="DIN 18065 / HRN za stambene i glavne skale (2R+G = 600–650 mm) ili EN ISO 14122-3 za industrijske. Ako teren ne dopušta puni standard, konfigurator automatski bira najbolju zlatnu sredinu.">?</span></label>
+            <label for="selStandard">Norma / Standard stepenica <span class="help-dot" title="DIN 18065 / HRN za stambene i glavne skale ili EN ISO 14122-3 za industrijske. Ispod možete ručno prilagoditi min/max granice visine koraka i dubine gazišta.">?</span></label>
             <select id="selStandard">
               <option value="din18065">DIN 18065 / HRN (Stambene i glavne)</option>
               <option value="iso14122">EN ISO 14122-3 (Industrijske / tehničke)</option>
             </select>
           </div>
+
+          <!-- Min / Max Step Height (R) & Tread Depth (G) Bounds for Golden Middle Optimizer -->
+          <div class="grid-2">
+            <div class="field">
+              <label>Visina koraka R (Min – Max)</label>
+              <div style="display:flex; gap:5px; align-items:center;">
+                <div class="num-unit" style="flex:1;"><input id="inpRMin" type="number" min="120" max="210" step="5" value="150" /></div>
+                <span style="color:var(--text-soft);">–</span>
+                <div class="num-unit" style="flex:1;"><input id="inpRMax" type="number" min="140" max="240" step="5" value="190" /></div>
+              </div>
+            </div>
+            <div class="field">
+              <label>Dubina gazišta G (Min – Max)</label>
+              <div style="display:flex; gap:5px; align-items:center;">
+                <div class="num-unit" style="flex:1;"><input id="inpGMin" type="number" min="180" max="320" step="5" value="240" /></div>
+                <span style="color:var(--text-soft);">–</span>
+                <div class="num-unit" style="flex:1;"><input id="inpGMax" type="number" min="210" max="420" step="5" value="310" /></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Golden-Middle & Longer/Shorter + L/U Shape Upgrade Coach -->
+          <div id="sidebarAdviceHost"></div>
 
           <div class="field">
             <div class="field-row">
@@ -704,12 +727,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227u"></script>
-  <script src="js/stairsMath.js?v=20261227u"></script>
-  <script src="js/svgDrawings.js?v=20261227u"></script>
-  <script src="js/dxf.js?v=20261227u"></script>
-  <script src="js/view3d.js?v=20261227u"></script>
-  <script src="js/view2d.js?v=20261227u"></script>
-  <script src="js/app.js?v=20261227u"></script>
+  <script src="js/nesting.js?v=20261227v"></script>
+  <script src="js/stairsMath.js?v=20261227v"></script>
+  <script src="js/svgDrawings.js?v=20261227v"></script>
+  <script src="js/dxf.js?v=20261227v"></script>
+  <script src="js/view3d.js?v=20261227v"></script>
+  <script src="js/view2d.js?v=20261227v"></script>
+  <script src="js/app.js?v=20261227v"></script>
 </body>
 </html>
