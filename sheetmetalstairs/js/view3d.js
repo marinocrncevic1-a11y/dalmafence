@@ -248,16 +248,33 @@
       treadMesh.receiveShadow = true;
       grp.add(treadMesh);
 
-      // Solid Tab & Slot protruding tabs on left & right sides
+      // Solid Tab & Slot protruding tabs with TRUE 1.5 mm x 45° outer corner chamfers (depth = t - 1 mm!)
       const nTabs = m.tabCount;
       const off = m.tabEdgeOffset * SCALE;
+      const ch = Math.min((m.tabChamfer || 1.5) * SCALE, tabD * 0.9, tabL * 0.35);
+      // Build 2D chamfered tab shape in XZ (x: -tabL/2..+tabL/2, z: 0..tabD), extrude vertically by thickness `t`
+      const tabShape = new THREE.Shape();
+      tabShape.moveTo(-tabL / 2, 0);
+      tabShape.lineTo(-tabL / 2, tabD - ch);
+      tabShape.lineTo(-tabL / 2 + ch, tabD);
+      tabShape.lineTo(tabL / 2 - ch, tabD);
+      tabShape.lineTo(tabL / 2, tabD - ch);
+      tabShape.lineTo(tabL / 2, 0);
+      tabShape.closePath();
+      const tabGeoBase = new THREE.ExtrudeGeometry(tabShape, { depth: t, bevelEnabled: false });
+      tabGeoBase.rotateX(Math.PI / 2); // now shape X is X, shape Y (0..tabD) is +Z, extrusion depth is -Y (0..-t)!
+
       for (let k = 0; k < nTabs; k++) {
         const tx = xF + (nTabs === 1 ? plateD / 2 : (off + tabL / 2) + (k / (nTabs - 1)) * Math.max(0.01, plateD - 2 * off - tabL));
-        for (const zSign of [-1, 1]) {
-          const tab = new THREE.Mesh(new THREE.BoxGeometry(tabL, t, tabD), mats.tab);
-          tab.position.set(tx, -t / 2, zSign * (w / 2 + tabD / 2));
-          grp.add(tab);
-        }
+        // Right tab (+Z side)
+        const rTab = new THREE.Mesh(tabGeoBase, mats.tab);
+        rTab.position.set(tx, 0, w / 2);
+        grp.add(rTab);
+        // Left tab (-Z side, mirrored Z)
+        const lTab = new THREE.Mesh(tabGeoBase, mats.tab);
+        lTab.scale.z = -1;
+        lTab.position.set(tx, 0, -w / 2);
+        grp.add(lTab);
       }
 
       if (cfg.treadSurface === 'wood_inlay') {
@@ -473,7 +490,7 @@
       const mats = {
         steel: steelMat,
         treadTop: treadTopMat,
-        tab: new THREE.MeshStandardMaterial({ color: 0xc4a464, metalness: 0.72, roughness: 0.3, wireframe: this.wireframe }),
+        tab: new THREE.MeshStandardMaterial({ color: 0xc4a464, metalness: 0.72, roughness: 0.3, wireframe: this.wireframe, side: THREE.DoubleSide }),
         seam: new THREE.MeshBasicMaterial({ color: 0xe5c870 }),
         slot: new THREE.MeshBasicMaterial({ color: 0xd4af37 }),
         bolt: new THREE.MeshStandardMaterial({ color: 0xd8dee4, metalness: 0.88, roughness: 0.22 }),

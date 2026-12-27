@@ -77,9 +77,10 @@
     // Tab & Slot & Modular Splitting
     tabCount: 2,
     tabLength: 30,
+    tabChamfer: 1.5,              // 1.5 mm x 45° lead-in chamfer on outer tab corners!
     tabEdgeOffset: 20,
-    tabClearance: 0.20,
-    tabWeldPocket: 1.0,
+    tabClearance: 0.20,           // +0.20 mm clearance on EVERY side of the slot (30.4 x 4.4 mm for t=4)
+    tabWeldPocket: 1.0,           // Tab depth = t - 1.0 mm (3.0 mm for 4 mm sheet -> 1 mm outer weld pocket!)
     enableSplit: true,
     maxSegmentLen: 1980,
     mountingHoleDia: 13.0,
@@ -349,21 +350,42 @@
     }
 
     const xL = tabD, xR = tabD + bodyW;
+    const ch = Math.min(m.tabChamfer || 1.5, Math.max(0, tabD - 0.1), tabL * 0.35);
     const pts = [
       { x: xL + reliefW, y: 0 }, { x: xR - reliefW, y: 0 },
       { x: xR - reliefW, y: yB1 }, { x: xR, y: yB1 },
     ];
+    // Right tabs with exact 1.5 mm x 45° lead-in chamfers on outer corners!
     for (const [ty0, ty1] of tabsY) {
-      pts.push({ x: xR, y: ty0 }, { x: totalW, y: ty0 }, { x: totalW, y: ty1 }, { x: xR, y: ty1 });
+      pts.push({ x: xR, y: ty0 });
+      if (ch > 0.05) {
+        pts.push({ x: totalW - ch, y: ty0 });
+        pts.push({ x: totalW, y: ty0 + ch });
+        pts.push({ x: totalW, y: ty1 - ch });
+        pts.push({ x: totalW - ch, y: ty1 });
+      } else {
+        pts.push({ x: totalW, y: ty0 }, { x: totalW, y: ty1 });
+      }
+      pts.push({ x: xR, y: ty1 });
     }
     pts.push(
       { x: xR, y: yB2 }, { x: xR - reliefW, y: yB2 },
       { x: xR - reliefW, y: flatH }, { x: xL + reliefW, y: flatH },
       { x: xL + reliefW, y: yB2 }, { x: xL, y: yB2 }
     );
+    // Left tabs with exact 1.5 mm x 45° lead-in chamfers on outer corners!
     for (let i = tabsY.length - 1; i >= 0; i--) {
       const [ty0, ty1] = tabsY[i];
-      pts.push({ x: xL, y: ty1 }, { x: 0, y: ty1 }, { x: 0, y: ty0 }, { x: xL, y: ty0 });
+      pts.push({ x: xL, y: ty1 });
+      if (ch > 0.05) {
+        pts.push({ x: ch, y: ty1 });
+        pts.push({ x: 0, y: ty1 - ch });
+        pts.push({ x: 0, y: ty0 + ch });
+        pts.push({ x: ch, y: ty0 });
+      } else {
+        pts.push({ x: 0, y: ty1 }, { x: 0, y: ty0 });
+      }
+      pts.push({ x: xL, y: ty0 });
     }
     pts.push({ x: xL, y: yB1 }, { x: xL + reliefW, y: yB1 });
 
@@ -681,6 +703,7 @@
     cfg.stepReturnLip = clamp(Number(cfg.stepReturnLip) || 20, 12, 45);
     cfg.tabCount = clamp(Math.round(Number(cfg.tabCount) || 2), 1, 4);
     cfg.tabLength = clamp(Number(cfg.tabLength) || 30, 15, 60);
+    cfg.tabChamfer = clamp(Number(cfg.tabChamfer ?? 1.5), 0, 5);
     cfg.tabClearance = clamp(Number(cfg.tabClearance) || 0.2, 0.05, 0.5);
     cfg.maxSegmentLen = clamp(Number(cfg.maxSegmentLen) || 1980, 1000, 2980);
     cfg.partSpacing = clamp(Number(cfg.partSpacing) || 8, 2, 25);
@@ -947,6 +970,7 @@
       stepReturnLip: cfg.stepReturnLip,
       tabCount: cfg.tabCount,
       tabLength: cfg.tabLength,
+      tabChamfer: round(cfg.tabChamfer, 2),
       tabDepth: round(tabDepth, 2),
       tabEdgeOffset: cfg.tabEdgeOffset,
       tabClearance: cfg.tabClearance,

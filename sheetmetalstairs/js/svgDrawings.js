@@ -362,8 +362,8 @@
           <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">t=${m.thickness}mm R_un=${m.bendRadius} R_v=${m.outerBendRadius} K=${m.kFactor}</text>
           <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: U-lim 2×${m.stepFrontLip} mm (dolje)</text>
           <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: ${m.stringerHeight}×${m.stringerFlange} mm (L-profil)</text>
-          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Jezičci: ${m.tabCount}×${m.tabLength}mm (dub. ${m.tabDepth}mm)</text>
-          <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Zazor laser: ±${m.tabClearance.toFixed(2)} mm</text>
+          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}</text>
+          <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
           <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">Donji razmak L: ${m.stringerClearanceMm} mm</text>
           <text x="12" y="178" fill="#76b8ad" font-size="10.5" font-family="JetBrains Mono, monospace">BA=${m.bendAllowance90}  BD=${m.bendDeduction90}</text>
