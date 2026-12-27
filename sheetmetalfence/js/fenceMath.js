@@ -69,10 +69,11 @@
     autoBendRadius: true,     // R_in = t (R_out = R_in + t = 4.0 mm @ 2 mm)
     bendRadius: 2.0,          // Inner BendRadius = 0.002 m
     kFactor: 0.50,            // KFactor = 0.50
-    reliefType: 'tear',       // SolidWorks Tear relief (exact match to 1.SLDPRT / template.SLDPRT)
-    flangeDepth: 40,          // 40 mm 90° box return depth
-    enableReturnLip: true,    // Edge-Flange1 = 20 mm inward return lip
-    returnLip: 20,            // 20 mm return lip
+    reliefType: 'tear',       // SolidWorks Tear relief: sides bent first, top/bottom tuck inside
+    cornerRipGap: 0.5,        // mm rip/clearance gap between side inner face & top/bottom flange
+    flangeDepth: 40,          // 40 mm 90° box return depth (outer dim, all 4 sides)
+    enableReturnLip: true,    // Edge-Flange1 = 20 mm downward lip ONLY ON TOP (rukohvat + LED skrivalo)
+    returnLip: 20,            // 20 mm outer dim top LED return lip
     frameMargin: 45,          // Solid perimeter frame border around laser cutout (mm)
     holeFromEdge: 80,         // 80 mm from panel top/bottom
     holeFromFront: 21,        // 21 mm from panel front face
@@ -88,8 +89,8 @@
     balconySlabThick: 220,    // balcony concrete slab thickness (mm)
     stairWidth: 1100,         // concrete stair width (mm)
     sheetFormat: 'auto',      // 'auto' | '2000x1000' | '2500x1250' | '3000x1500'
-    partSpacing: 8,           // mm laser kerf/nest spacing
-    sheetMargin: 10,          // mm sheet edge margin
+    partSpacing: 6,           // mm laser kerf/nest spacing
+    sheetMargin: 4,           // mm sheet edge margin (1797×990.1 mm fits directly on 2000×1000!)
     dxfLayerMode: 'cypcut2',  // 'cypcut2' | 'cad3'
     // Internal Admin Cost & Outsource 3 kW N2 Fiber Laser Economics (saved in localStorage)
     costCfg: {
@@ -360,43 +361,43 @@
 
     const flFlat = Math.max(10, fl - bd);
     const lipFlat = lip > 0 ? Math.max(5, lip - bd) : 0;
-    const extSide = flFlat + lipFlat;
-    const extTopBot = flFlat + lipFlat;
+    // Left, Right & Bottom: single 40 mm bend ONLY.
+    // Top ONLY: 40 mm + 20 mm downward return lip (rukohvat + skrivalo za LED traku)!
+    const extSide = flFlat;
+    const extBot = flFlat;
+    const extTop = flFlat + lipFlat;
 
     const flatW = effW + 2 * extSide;
-    const flatH = H + 2 * extTopBot;
+    const flatH = H + extBot + extTop;
 
-    const fx0 = extSide, fy0 = extTopBot;
+    const fx0 = extSide, fy0 = extBot;
     const fx1 = fx0 + effW, fy1 = fy0 + H;
 
-    // True SolidWorks TEAR corner relief:
-    //  - 40 mm primary flanges meet cleanly in a sharp Tear right at the bend intersection (fx0, fy0)
-    //  - 20 mm secondary inward return lips (Edge-Flange1) are 45° mitered so they meet cleanly at 45° on the back with zero collision!
-    const miter = lipFlat;
-    const rawPts = lipFlat > 0
-      ? [
-          [fx0 + miter, 0], [fx1 - miter, 0],
-          [fx1, lipFlat], [fx1, fy0], [fx1 + flFlat, fy0],
-          [flatW, fy0 + miter], [flatW, fy1 - miter],
-          [fx1 + flFlat, fy1], [fx1, fy1], [fx1, fy1 + flFlat],
-          [fx1 - miter, flatH], [fx0 + miter, flatH],
-          [fx0, fy1 + flFlat], [fx0, fy1], [lipFlat, fy1],
-          [0, fy1 - miter], [0, fy0 + miter],
-          [lipFlat, fy0], [fx0, fy0], [fx0, lipFlat],
-        ]
-      : [
-          [fx0, 0], [fx1, 0],
-          [fx1, fy0], [flatW, fy0], [flatW, fy1], [fx1, fy1],
-          [fx1, flatH], [fx0, flatH],
-          [fx0, fy1], [0, fy1], [0, fy0], [fx0, fy0],
-        ];
+    // Exact SolidWorks bending order & Tear relief (NO 45° miter!):
+    //  1. Left & Right flanges (full outer height [fy0..fy1], single 40 mm bend) are bent FIRST.
+    //  2. Top (40 + 20 mm LED lip) & Bottom (40 mm) are inset by (t + ripGap) on both ends so they
+    //     tuck cleanly INSIDE between the bent Left & Right flanges, with straight Tear corners!
+    const ripGap = Math.max(0.2, Number(m.cornerRipGap != null ? m.cornerRipGap : 0.5));
+    const inset = t + ripGap; // 2.0 + 0.5 = 2.5 mm inset from outer bend line (fx0, fx1)
 
-    // Deduplicate any consecutive coincident vertices
-    const outerPts = [];
-    for (const p of rawPts) {
-      const prev = outerPts[outerPts.length - 1];
-      if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-3) outerPts.push(p);
-    }
+    const outerPts = [
+      // Bottom 40 mm flange (tucks inside between Left & Right!)
+      [fx0 + inset, 0],
+      [fx1 - inset, 0],
+      [fx1 - inset, fy0],
+      // Right 40 mm flange (full outer height fy0..fy1, bent FIRST)
+      [flatW, fy0],
+      [flatW, fy1],
+      // Top 40 mm + 20 mm LED flange (tucks inside between Left & Right, NO 45° miter!)
+      [fx1 - inset, fy1],
+      [fx1 - inset, flatH],
+      [fx0 + inset, flatH],
+      [fx0 + inset, fy1],
+      // Left 40 mm flange (full outer height fy0..fy1, bent FIRST)
+      [0, fy1],
+      [0, fy0],
+      [fx0 + inset, fy0],
+    ];
 
     const outer = [];
     let outerCutMm = 0;
@@ -406,18 +407,16 @@
       outerCutMm += Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
 
+    // Exact 5 SolidWorks bend lines (SharpBend1..4 + EdgeBend1 on TOP only!):
     const bendLines = [
-      { x1: fx0, y1: fy0, x2: fx1, y2: fy0, label: `90° UP (${fl}mm)` },
-      { x1: fx0, y1: fy1, x2: fx1, y2: fy1, label: `90° UP (${fl}mm)` },
-      { x1: fx0, y1: fy0, x2: fx0, y2: fy1, label: `90° UP (${fl}mm)` },
-      { x1: fx1, y1: fy0, x2: fx1, y2: fy1, label: `90° UP (${fl}mm)` },
+      { x1: fx0, y1: fy0, x2: fx0, y2: fy1, label: `1. Lijeva 90° (${fl}mm)` },
+      { x1: fx1, y1: fy0, x2: fx1, y2: fy1, label: `2. Desna 90° (${fl}mm)` },
+      { x1: fx0 + inset, y1: fy0, x2: fx1 - inset, y2: fy0, label: `4. Donja 90° (${fl}mm)` },
+      { x1: fx0 + inset, y1: fy1, x2: fx1 - inset, y2: fy1, label: `5. Gornja 90° (${fl}mm)` },
     ];
-    if (lip > 0) {
+    if (lipFlat > 0) {
       bendLines.push(
-        { x1: fx0, y1: fy0 - flFlat, x2: fx1, y2: fy0 - flFlat, label: `90° UP (${lip}mm)` },
-        { x1: fx0, y1: fy1 + flFlat, x2: fx1, y2: fy1 + flFlat, label: `90° UP (${lip}mm)` },
-        { x1: fx0 - flFlat, y1: fy0, x2: fx0 - flFlat, y2: fy1, label: `90° UP (${lip}mm)` },
-        { x1: fx1 + flFlat, y1: fy0, x2: fx1 + flFlat, y2: fy1, label: `90° UP (${lip}mm)` },
+        { x1: fx0 + inset, y1: fy1 + flFlat, x2: fx1 - inset, y2: fy1 + flFlat, label: `3. Gornji LED rub 90° (${lip}mm)` },
       );
     }
 
@@ -441,7 +440,7 @@
     }
 
     const holesCutMm = holes.length * Math.PI * m.panelHoleDia;
-    const grossBlankAreaMm2 = effW * H + 2 * effW * extTopBot + 2 * H * extSide;
+    const grossBlankAreaMm2 = effW * H + (effW - 2 * inset) * (extBot + extTop) + 2 * H * extSide;
     const holesAreaMm2 = holes.length * Math.PI * rHole * rHole;
     const netAreaMm2 = Math.max(grossBlankAreaMm2 * 0.25, grossBlankAreaMm2 - cutoutAreaMm2 - holesAreaMm2);
     const weightPerPcKg = (netAreaMm2 / 1e6) * (t / 1000) * STEEL_DENSITY_KG_M3;
@@ -463,7 +462,7 @@
       panelLoopsLocal,
       holes,
       bendLines,
-      bendsPerPc: lip > 0 ? 8 : 4,
+      bendsPerPc: lipFlat > 0 ? 5 : 4,
       piercesPerPc: 1 + holes.length + cutouts.length,
       cutLengthMm: round(outerCutMm + holesCutMm + cutoutPerimMm, 1),
       netAreaMm2: round(netAreaMm2, 1),
@@ -609,6 +608,7 @@
       outerBendRadius: round(bendRadius + thickness, 2),
       kFactor,
       reliefType: 'tear',
+      cornerRipGap: cfg.cornerRipGap != null ? cfg.cornerRipGap : 0.5,
       flangeDepth,
       enableReturnLip,
       returnLip,

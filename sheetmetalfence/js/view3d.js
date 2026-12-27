@@ -269,8 +269,20 @@
       faceMesh.receiveShadow = true;
       proto.add(faceMesh);
 
-      // 2. TOP & BOTTOM 40 MM FLANGES (angled along slope if sloped!)
-      const slopeLen = Math.hypot(W, W * tanS);
+      // 2. LEFT & RIGHT VERTICAL 40 MM FLANGES (full outer height H, bent FIRST!)
+      const leftFlange = new THREE.Mesh(new THREE.BoxGeometry(t, H, D), steelMat);
+      leftFlange.position.set(-W / 2 + t / 2, -halfRise, 0);
+      leftFlange.castShadow = true;
+      proto.add(leftFlange);
+
+      const rightFlange = new THREE.Mesh(new THREE.BoxGeometry(t, H, D), steelMat);
+      rightFlange.position.set(W / 2 - t / 2, halfRise, 0);
+      rightFlange.castShadow = true;
+      proto.add(rightFlange);
+
+      // 3. TOP & BOTTOM 40 MM FLANGES (tuck INSIDE between Left & Right flanges!)
+      const innerSpanW = Math.max(0.02, W - 2 * t);
+      const slopeLen = Math.hypot(innerSpanW, innerSpanW * tanS);
       const topFlange = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, t, D), steelMat);
       topFlange.position.set(0, H / 2 - t / 2, 0);
       topFlange.rotation.z = slopeRad;
@@ -283,38 +295,14 @@
       botFlange.castShadow = true;
       proto.add(botFlange);
 
-      // 3. LEFT & RIGHT VERTICAL 40 MM FLANGES (always vertical against posts/walls!)
-      const sideH = Math.max(0.01, H - 2 * t);
-      const leftFlange = new THREE.Mesh(new THREE.BoxGeometry(t, sideH, D), steelMat);
-      leftFlange.position.set(-W / 2 + t / 2, -halfRise, 0);
-      leftFlange.castShadow = true;
-      proto.add(leftFlange);
-
-      const rightFlange = new THREE.Mesh(new THREE.BoxGeometry(t, sideH, D), steelMat);
-      rightFlange.position.set(W / 2 - t / 2, halfRise, 0);
-      rightFlange.castShadow = true;
-      proto.add(rightFlange);
-
-      // 4. OPTIONAL 20 MM INWARD RETURN LIPS (Edge-Flange1 at back edge -D/2)
+      // 4. TOP-ONLY 20 MM DOWNWARD RETURN LIP (Edge-Flange1: rukohvat + skrivalo za LED traku!)
       if (lip > 0.002) {
         const backZ = -D / 2 + t / 2;
-        const topLip = new THREE.Mesh(new THREE.BoxGeometry(slopeLen - 2 * t, lip, t), steelMat);
+        const topLip = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, lip, t), steelMat);
         topLip.position.set(0, H / 2 - lip / 2, backZ);
         topLip.rotation.z = slopeRad;
+        topLip.castShadow = true;
         proto.add(topLip);
-
-        const botLip = new THREE.Mesh(new THREE.BoxGeometry(slopeLen - 2 * t, lip, t), steelMat);
-        botLip.position.set(0, -H / 2 + lip / 2, backZ);
-        botLip.rotation.z = slopeRad;
-        proto.add(botLip);
-
-        const leftLip = new THREE.Mesh(new THREE.BoxGeometry(lip, Math.max(0.01, H - 2 * lip), t), steelMat);
-        leftLip.position.set(-W / 2 + lip / 2, -halfRise, backZ);
-        proto.add(leftLip);
-
-        const rightLip = new THREE.Mesh(new THREE.BoxGeometry(lip, Math.max(0.01, H - 2 * lip), t), steelMat);
-        rightLip.position.set(W / 2 - lip / 2, halfRise, backZ);
-        proto.add(rightLip);
       }
 
       // Perimeter CAD edges (for horizontal panels)

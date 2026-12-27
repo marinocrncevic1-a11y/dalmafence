@@ -360,7 +360,7 @@
       ...segLines,
       '',
       'SAVIJANJE LIMA (Sheet-Metal5):',
-      `  t = ${m.thickness} mm | R_in = ${m.bendRadius} mm | R_out = ${m.outerBendRadius} mm | K = ${m.kFactor} | Relief: Tear (SW)${m.enableReturnLip ? ' + 45° miter (20 mm)' : ''}`,
+      `  t = ${m.thickness} mm | R_in = ${m.bendRadius} mm | R_out = ${m.outerBendRadius} mm | K = ${m.kFactor} | Relief: Tear (SW, bocni prvi pa gornji/donji izmedu, samo gore 40+20 mm LED rub)`,
       `  BA(90°) = ${m.bendAllowance90} mm | BD(90°) = ${m.bendDeduction90} mm`,
       `  Montazne rupe na rubovima: 4x Ø${m.panelHoleDia} mm (${m.holeFromEdge} mm od vrha/dna, ${m.holeFromFront} mm od lica)`,
       '',

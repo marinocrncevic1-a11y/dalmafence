@@ -422,7 +422,7 @@
     }
 
     if ($('valBendRadii')) $('valBendRadii').textContent = `${m.bendRadius.toFixed(1)} / ${m.outerBendRadius.toFixed(1)} mm`;
-    if ($('valReliefSpec')) $('valReliefSpec').textContent = m.enableReturnLip ? 'Tear (SW) + 45°' : 'Tear (SW)';
+    if ($('valReliefSpec')) $('valReliefSpec').textContent = m.enableReturnLip ? 'Tear (SW) · 5 sav.' : 'Tear (SW) · 4 sav.';
     $('valBA').textContent = `${m.bendAllowance90} mm`;
     $('valBD').textContent = `${m.bendDeduction90} mm`;
     $('valFlatPanel').textContent = `${pp.width} × ${pp.height} mm`;
