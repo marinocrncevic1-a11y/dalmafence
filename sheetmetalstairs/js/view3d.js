@@ -591,16 +591,16 @@
         fGrp.position.set(-L / 2, 0, 0);
         root.add(fGrp);
 
-        // Top & bottom mounting plates
+        // Top mounting plates (PL_GORNJA): exact vertical cut height (webH / cosA) flush against upper slab face!
         const t = m.thickness * SCALE, flW = m.stringerFlange * SCALE, halfW = W / 2;
-        const topH = Math.max(0.18, ((m.stringerHeight / Math.cos(fl.angleRad)) * 0.688) * SCALE);
+        const topH = (m.stringerHeight / Math.cos(fl.angleRad)) * SCALE;
         for (const zSign of [-1, 1]) {
           const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
           p.position.set(L / 2 + t / 2, H - topH / 2, zSign * (halfW - flW / 2));
           root.add(p);
         }
 
-        addUpperSlab(L / 2 + 0.72, 0, 1.4, W + 0.9);
+        addUpperSlab(L / 2 + t + 0.70, 0, 1.4, W + 0.9);
         addDim(new THREE.Vector3(L / 2 + 0.25, 0, W / 2 + 0.35), new THREE.Vector3(L / 2 + 0.25, H, W / 2 + 0.35), `Y = ${m.totalHeight} mm`);
         addDim(new THREE.Vector3(-L / 2, 0.04, W / 2 + 0.45), new THREE.Vector3(L / 2, 0.04, W / 2 + 0.45), `X = ${m.totalRun} mm`);
         addDim(new THREE.Vector3(-L / 2 - 0.3, 0.04, -W / 2), new THREE.Vector3(-L / 2 - 0.3, 0.04, W / 2), `W = ${m.totalWidth} mm`);

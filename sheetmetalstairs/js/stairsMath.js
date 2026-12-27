@@ -676,7 +676,7 @@
   function buildMountingPlates(m, topAngleRad, botGoing) {
     const t = m.thickness;
     const plateW = m.stringerFlange;
-    const topH = round(Math.max(180, (m.stringerHeight / Math.cos(topAngleRad)) * 0.688), 2);
+    const topH = round(Math.max(180, m.stringerHeight / Math.cos(topAngleRad)), 2);
     const r = Math.min(m.cornerFillet, plateW * 0.25);
     const holeR = m.mountingHoleDia / 2;
     const d12 = Math.max(60, m.riserHeight - 50);
