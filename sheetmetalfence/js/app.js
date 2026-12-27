@@ -421,6 +421,8 @@
         `<br/><b>UKUPNO</b>: ${m.panelCount} panela • ${m.postCount} stupova (kutni: ${m.sharedCornerPosts}, ušteda na zid: ${m.savedWallPosts})`;
     }
 
+    if ($('valBendRadii')) $('valBendRadii').textContent = `${m.bendRadius.toFixed(1)} / ${m.outerBendRadius.toFixed(1)} mm`;
+    if ($('valReliefSpec')) $('valReliefSpec').textContent = m.enableReturnLip ? 'Tear (SW) + 45°' : 'Tear (SW)';
     $('valBA').textContent = `${m.bendAllowance90} mm`;
     $('valBD').textContent = `${m.bendDeduction90} mm`;
     $('valFlatPanel').textContent = `${pp.width} × ${pp.height} mm`;

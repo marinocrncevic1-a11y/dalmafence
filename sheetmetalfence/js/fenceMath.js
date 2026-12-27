@@ -66,9 +66,10 @@
     baseHoleSpacing: 70,      // 70 mm anchor hole spacing
     bottomClearance: 50,      // 50 mm gap above wall/slab/stair nosing
     thickness: 2.0,           // Sheet metal thickness t (1.5, 2.0, 2.5, 3.0 mm)
-    autoBendRadius: true,     // R = t
-    bendRadius: 2.0,          // BendRadius = 2.0 mm
+    autoBendRadius: true,     // R_in = t (R_out = R_in + t = 4.0 mm @ 2 mm)
+    bendRadius: 2.0,          // Inner BendRadius = 0.002 m
     kFactor: 0.50,            // KFactor = 0.50
+    reliefType: 'tear',       // SolidWorks Tear relief (exact match to 1.SLDPRT / template.SLDPRT)
     flangeDepth: 40,          // 40 mm 90° box return depth
     enableReturnLip: true,    // Edge-Flange1 = 20 mm inward return lip
     returnLip: 20,            // 20 mm return lip
@@ -357,9 +358,10 @@
     const cosSlope = Math.cos((slopeDeg || 0) * DEG2RAD);
     const effW = cosSlope > 0.2 ? W / cosSlope : W; // true sloped panel length along handrail!
 
-    const extSide = Math.max(10, fl - bd) + (lip > 0 ? Math.max(5, lip - bd) : 0);
-    const extTopBot = Math.max(10, fl - bd) + (lip > 0 ? Math.max(5, lip - bd) : 0);
     const flFlat = Math.max(10, fl - bd);
+    const lipFlat = lip > 0 ? Math.max(5, lip - bd) : 0;
+    const extSide = flFlat + lipFlat;
+    const extTopBot = flFlat + lipFlat;
 
     const flatW = effW + 2 * extSide;
     const flatH = H + 2 * extTopBot;
@@ -367,16 +369,34 @@
     const fx0 = extSide, fy0 = extTopBot;
     const fx1 = fx0 + effW, fy1 = fy0 + H;
 
-    const cRelief = Math.max(2.0, m.bendRadius + t * 0.5);
-    const nx0 = fx0 - cRelief, nx1 = fx1 + cRelief;
-    const ny0 = fy0 - cRelief, ny1 = fy1 + cRelief;
+    // True SolidWorks TEAR corner relief:
+    //  - 40 mm primary flanges meet cleanly in a sharp Tear right at the bend intersection (fx0, fy0)
+    //  - 20 mm secondary inward return lips (Edge-Flange1) are 45° mitered so they meet cleanly at 45° on the back with zero collision!
+    const miter = lipFlat;
+    const rawPts = lipFlat > 0
+      ? [
+          [fx0 + miter, 0], [fx1 - miter, 0],
+          [fx1, lipFlat], [fx1, fy0], [fx1 + flFlat, fy0],
+          [flatW, fy0 + miter], [flatW, fy1 - miter],
+          [fx1 + flFlat, fy1], [fx1, fy1], [fx1, fy1 + flFlat],
+          [fx1 - miter, flatH], [fx0 + miter, flatH],
+          [fx0, fy1 + flFlat], [fx0, fy1], [lipFlat, fy1],
+          [0, fy1 - miter], [0, fy0 + miter],
+          [lipFlat, fy0], [fx0, fy0], [fx0, lipFlat],
+        ]
+      : [
+          [fx0, 0], [fx1, 0],
+          [fx1, fy0], [flatW, fy0], [flatW, fy1], [fx1, fy1],
+          [fx1, flatH], [fx0, flatH],
+          [fx0, fy1], [0, fy1], [0, fy0], [fx0, fy0],
+        ];
 
-    const outerPts = [
-      [fx0, 0], [fx1, 0], [fx1, ny0], [nx1, ny0], [nx1, fy0],
-      [flatW, fy0], [flatW, fy1], [nx1, fy1], [nx1, ny1], [fx1, ny1],
-      [fx1, flatH], [fx0, flatH], [fx0, ny1], [nx0, ny1], [nx0, fy1],
-      [0, fy1], [0, fy0], [nx0, fy0], [nx0, ny0], [fx0, ny0],
-    ];
+    // Deduplicate any consecutive coincident vertices
+    const outerPts = [];
+    for (const p of rawPts) {
+      const prev = outerPts[outerPts.length - 1];
+      if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) > 1e-3) outerPts.push(p);
+    }
 
     const outer = [];
     let outerCutMm = 0;
@@ -586,7 +606,9 @@
       spacerGap,
       thickness,
       bendRadius,
+      outerBendRadius: round(bendRadius + thickness, 2),
       kFactor,
+      reliefType: 'tear',
       flangeDepth,
       enableReturnLip,
       returnLip,
