@@ -219,8 +219,8 @@
       mountOnSideSkirt: true,
       nameHr: 'Bočni Konzolni 3D Nosač za Moršu (u ravnini stola)',
       nameEn: 'Side-Mount Cantilever 3D Bench Vice Bracket (Flush)',
-      funcHr: '4-dijelna kompaktna bočna konzola 200×200 mm bez savijanja: zadnja ploča 200×200 mm s rupama na mreži bočne stranice stola, polica 200×200 mm u ravnini ploče sa 45° X-longo rupama za SVAKU moršu + 2 rebra.',
-      funcEn: '4-part compact 200×200 mm zero-bend side cantilever bracket: 200×200 mm back plate matching exact table side-skirt grid, flush 200×200 mm shelf with 45° X-longo slots for ANY vice + 2 outer gussets.',
+      funcHr: '4-dijelna kompaktna bočna konzola 200×200 mm bez savijanja: zadnja ploča 200×200 mm na mreži bočne stranice, polica 200×200 mm s rubnim rebrima (184 mm čiste širine) i Euro-univerzalnim prorezima za 16/20 standardnih manjih i većih morši (Heuer, York, Unior, Matador, Record, Wilton, Bessey).',
+      funcEn: '4-part compact 200×200 mm zero-bend side cantilever bracket: 200×200 mm back plate on table side-skirt grid, flush 200×200 mm shelf with flush outer gussets (184 mm clear width) and Euro-universal slot matrix fitting 16/20 standard small & large vices (Heuer, York, Unior, Matador, Record, Wilton, Bessey).',
       subPartsCount: 4,
       dimsLabel: (d) => `200 × 200 × ${d.skirtH} mm (4 dij., s boka)`,
     },
@@ -1572,12 +1572,14 @@
       const Hb = skirtH;
       const backH = Hb;     // Exact 200×200 mm Back Plate on standard 200 mm skirt!
       const gussetH = Hb - t;
-      const gx = 86;        // Gussets at ±86 mm -> 14..24 mm clear of ±50 mm holes & all vice slots!
+      const gx = Wb / 2 - t / 2; // Flush outer-edge gussets (±96 mm on t=8 -> 184 mm clear nut width!)
       const shelfTabXs = [-38, 38], shelfTabW = 24;
       const hShelfNotch = (shelfTabW + c) / 2;
       const notchD = t + c * 0.5;
       const gTopTabYs = [-t - 144, -t - 54], gTopTabLen = 24;
+      const hGTopNotch = (gTopTabLen + c) / 2;
       const gBackTabZs = [Math.round(gussetH * 0.28), Math.round(gussetH * 0.72)], gBackTabH = 24;
+      const hGBackNotch = (gBackTabH + c) / 2;
 
       // Compute exact table side-skirt hole row Z heights (matches geometry.js 1:1!)
       const usableH = Hb - 2 * edgeMargin;
@@ -1597,11 +1599,24 @@
         : (skirtRowZs.length === 1 ? [skirtRowZs[0]] : [gussetH * 0.25, gussetH * 0.75]);
 
       // 1) Back Mounting Plate: EXACT 200 × skirtH mm (wallXZ, local y in [-backH/2 .. +backH/2], maps to z in [0 .. backH])
-      const backPts = [{ x: -Wb / 2, y: -backH / 2 }, { x: Wb / 2, y: -backH / 2 }];
-      // Top edge (right -> left) with 2 clean OPEN notches receiving Flush Shelf rearward tabs!
+      //    Open perimeter notches on TOP (for Shelf tabs) AND LEFT/RIGHT edges (for flush outer Gussets)!
+      const backPts = [{ x: -Wb / 2, y: -backH / 2 }];
+      // Right edge (bottom -> top) with 2 clean OPEN notches for right flush gusset tabs
+      appendOpenNotchedEdgePts(
+        backPts, Wb / 2, -backH / 2, Wb / 2, backH / 2,
+        gBackTabZs.map(gz => ({ lo: gz - hGBackNotch, hi: gz + hGBackNotch })),
+        notchD
+      );
+      // Top edge (right -> left) with 2 clean OPEN notches receiving Flush Shelf rearward tabs
       appendOpenNotchedEdgePts(
         backPts, Wb / 2, backH / 2, -Wb / 2, backH / 2,
         [...shelfTabXs].reverse().map(tx => ({ lo: Wb / 2 - tx - hShelfNotch, hi: Wb / 2 - tx + hShelfNotch })),
+        notchD
+      );
+      // Left edge (top -> bottom) with 2 clean OPEN notches for left flush gusset tabs
+      appendOpenNotchedEdgePts(
+        backPts, -Wb / 2, backH / 2, -Wb / 2, -backH / 2,
+        [...gBackTabZs].reverse().map(gz => ({ lo: backH - gz - hGBackNotch, hi: backH - gz + hGBackNotch })),
         notchD
       );
 
@@ -1614,46 +1629,65 @@
           backHoles.push({ x: bx, y: ly, d: holeDia, kind: 'fixture' });
         }
       }
-      // Gusset rear vertical through-slots at x = ±86 mm (100% outside ±50 mm mounting holes!)
       const backCutouts = [];
-      for (const gz of gBackTabZs) {
-        const ly = gz - backH / 2;
-        backCutouts.push(
-          buildRectSlotPrimitives(-gx, ly, t + c, gBackTabH + c, reliefR),
-          buildRectSlotPrimitives( gx, ly, t + c, gBackTabH + c, reliefR)
-        );
-      }
 
-      // 2) Horizontal Universal Vice Shelf: EXACT 200 × 200 mm (flat at z = Hb - t/2, y in [-D - t .. -t] projecting forward!)
+      // 2) Horizontal Euro-Universal Vice Shelf: EXACT 200 × 200 mm (flat at z = Hb - t/2, y in [-D - t .. -t])
+      //    Open notches on LEFT/RIGHT outer edges receive flush gusset upward tabs -> 184 mm clear width!
       const chF = 12;
+      const shYStart = -D - t + chF;
       const shPts = [
         { x: -Wb / 2 + chF, y: -D - t }, { x: Wb / 2 - chF, y: -D - t },
-        { x: Wb / 2, y: -D - t + chF }, { x: Wb / 2, y: -t },
       ];
-      // Rear edge (y = -t, right -> left) with 2 rearward chamfered tabs locking into Back Plate's top open notches!
+      // Right vertical edge (front chamfer -> rear) with 2 clean OPEN notches for right flush gusset tabs
+      appendOpenNotchedEdgePts(
+        shPts, Wb / 2, shYStart, Wb / 2, -t,
+        gTopTabYs.map(gy => ({ lo: gy - shYStart - hGTopNotch, hi: gy - shYStart + hGTopNotch })),
+        notchD
+      );
+      // Rear edge (y = -t, right -> left) with 2 rearward chamfered tabs locking into Back Plate's top open notches
       for (const tx of [...shelfTabXs].reverse()) {
         pushAccChamferedTab(shPts, tx + shelfTabW / 2, -t, tx - shelfTabW / 2, -t, p.tabProtrusion, p.tabChamfer);
       }
-      shPts.push({ x: -Wb / 2, y: -t }, { x: -Wb / 2, y: -D - t + chF });
+      // Left vertical edge (rear -> front chamfer) with 2 clean OPEN notches for left flush gusset tabs
+      appendOpenNotchedEdgePts(
+        shPts, -Wb / 2, -t, -Wb / 2, shYStart,
+        [...gTopTabYs].reverse().map(gy => ({ lo: (-t) - gy - hGTopNotch, hi: (-t) - gy + hGTopNotch })),
+        notchD
+      );
 
-      const yMid = -t - D / 2; // centered at -108 mm
-      const viceSlotW = 14;
-      const shCutouts = [
-        // Gusset upward tab slots at x = ±86 mm
-        buildRectSlotPrimitives(-gx, gTopTabYs[0], t + c, gTopTabLen + c, reliefR),
-        buildRectSlotPrimitives(-gx, gTopTabYs[1], t + c, gTopTabLen + c, reliefR),
-        buildRectSlotPrimitives( gx, gTopTabYs[0], t + c, gTopTabLen + c, reliefR),
-        buildRectSlotPrimitives( gx, gTopTabYs[1], t + c, gTopTabLen + c, reliefR),
-        // 2 axis slots for 3-bolt vises
-        buildVertPillSlotPrimitives(0, yMid - 62, viceSlotW, 26),
-        buildVertPillSlotPrimitives(0, yMid + 62, viceSlotW, 26),
+      const yMid = -t - D / 2; // centered at -108 mm (+dy towards table rear, -dy towards front jaws)
+      const shCutouts = [];
+      const pushViceSlot = (dx1, dy1, dx2, dy2, w) => {
+        const cx = (dx1 + dx2) / 2;
+        const cy = yMid + (dy1 + dy2) / 2;
+        const segLen = Math.hypot(dx2 - dx1, dy2 - dy1);
+        const ang = Math.atan2(dy2 - dy1, dx2 - dx1);
+        shCutouts.push(buildAngledPillSlotPrimitives(cx, cy, segLen + w, w, ang));
+      };
+      // Euro-Universal 16/20 Vice Slot Matrix (min steel web >= 6 mm, all M8/M10/M12 standard vices!):
+      // 1) Rear 45° outer slots (56..81) -> Wilton 4"-6", Unior 721 125 & 150
+      pushViceSlot( 56,  56,  81,  81, 14);
+      pushViceSlot(-56,  56, -81,  81, 14);
+      // 2) Front 45° outer slots (45..81) -> Wilton, Unior, York 125/150/160, Record 4", Heuer 140 & Matador 100 front
+      pushViceSlot( 45, -45,  81, -81, 14);
+      pushViceSlot(-45, -45, -81, -81, 14);
+      // 3) Centerline Y-slots (+Y, -Y) -> all 3-bolt 120°/triangular vices + 45°-rotated Bessey
+      pushViceSlot(  0,  24,   0,  86, 14);
+      pushViceSlot(  0, -24,   0, -86, 14);
+      // 4) Front-mid horizontal X-slots (y = -18) -> Bessey 4.5", York 80/100, Record 3", Heuer 100/120 front
+      pushViceSlot( 26, -18,  80, -18, 14);
+      pushViceSlot(-26, -18, -80, -18, 14);
+      // 5) Upper Euro rear slots -> Heuer 120, Matador 100, Heuer 140
+      pushViceSlot( 37,  80,  47.5, 74, 13);
+      pushViceSlot(-37,  80, -47.5, 74, 13);
+
+      const shHoles = [
+        { x:   0, y: yMid,      d: 18, kind: 'fixture' }, // Center clearance hole
+        { x: -28, y: yMid + 55, d: 11, kind: 'fixture' }, // Heuer Front 100 rear M8
+        { x:  28, y: yMid + 55, d: 11, kind: 'fixture' }, // Heuer Front 100 rear M8
       ];
-      for (const deg of [45, 135, 225, 315]) {
-        const a = (deg * Math.PI) / 180;
-        shCutouts.push(buildAngledPillSlotPrimitives(54 * Math.cos(a), yMid + 54 * Math.sin(a), 34, viceSlotW, a));
-      }
 
-      // 3) 2× Heavy Triangular Cantilever Gussets (wallYZ at x = ±86 mm, local x = flat y in [-D-t+16 .. -t], local y in [-gussetH/2 .. +gussetH/2])
+      // 3) 2× Heavy Triangular Cantilever Gussets (wallYZ at x = ±gx, flush with outer 200 mm edges!)
       const gFrontY = -D - t + 16;
       const gBackY = -t;
       const gBotY = -gussetH / 2 + 8;
@@ -1676,7 +1710,7 @@
       gPts.push({ x: gFrontY, y: gTopY });
 
       subParts.push({ subId: 'acc_t8_back',   codeName: 'T17 VICE BACK',   width: Wb, height: backH, perToolQty: 1, outer: polygonToPrimitives(backPts, reliefR), cutouts: backCutouts, holes: backHoles, engrave: [] });
-      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T17 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.90, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: [{ x: 0, y: yMid, d: 24, kind: 'fixture' }], engrave: [] });
+      subParts.push({ subId: 'acc_t8_shelf',  codeName: 'T17 VICE SHELF',  width: Wb, height: D, perToolQty: 1, areaFactor: 0.86, outer: polygonToPrimitives(shPts, reliefR), cutouts: shCutouts, holes: shHoles, engrave: [] });
       subParts.push({ subId: 'acc_t8_gusset', codeName: 'T17 VICE GUSSET', width: Math.round(gBackY - gFrontY), height: gussetH, perToolQty: 2, areaFactor: 0.56, outer: polygonToPrimitives(gPts, reliefR), cutouts: [], holes: [], engrave: [] });
 
       assembly3D.push({ subId: 'acc_t8_back',   orient: 'wallXZ', pos: [0, -t / 2, backH / 2],   explode: [  0,  22,  0] });
