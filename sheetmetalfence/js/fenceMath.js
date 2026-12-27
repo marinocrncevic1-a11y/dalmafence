@@ -856,10 +856,15 @@
     const setupCost = 45 + Math.max(0, segResults.length - 1) * 10;
 
     const productionCost = sheetSteelCost + postTubeCost + laserCost + bendCost + weldPostCost + hardwareCost + finishCost + setupCost;
-    const priceNet = Math.round(productionCost * 1.42);
-    const vatAmount = Math.round(priceNet * 0.25);
-    const priceGross = priceNet + vatAmount;
-    const pricePerMeterGross = round(priceGross / Math.max(0.5, totalFenceLength / 1000), 1);
+    // Nije u sustavu PDV-a: zadržana ista ukupna cijena (ranijih 25% PDV-a prelazi direktno u profit)
+    const baseMarginPrice = Math.round(productionCost * 1.42);
+    const priceTotal = baseMarginPrice + Math.round(baseMarginPrice * 0.25);
+    const profitEur = Math.round(priceTotal - productionCost);
+    const vatAmount = 0;
+    const priceNet = priceTotal;
+    const priceGross = priceTotal;
+    const pricePerMeter = round(priceTotal / Math.max(0.5, totalFenceLength / 1000), 1);
+    const pricePerMeterGross = pricePerMeter;
 
     const firstSeg = segResults[0];
     const metrics = Object.assign({}, baseMetrics, {
@@ -898,6 +903,7 @@
       nesting,
       hardwareBom,
       quote: {
+        inVatSystem: false,
         netWeightKg: netSteelWeightKg,
         grossWeightKg: grossSteelWeightKg,
         totalTubeLenM: round(totalTubeLenM, 2),
@@ -907,9 +913,13 @@
         totalBends,
         totalSurfaceM2,
         finishLabel: finishObj.labelHr,
+        productionCost: Math.round(productionCost),
+        profitEur,
+        priceTotal,
         priceNet,
         vatAmount,
         priceGross,
+        pricePerMeter,
         pricePerMeterGross,
       },
     };

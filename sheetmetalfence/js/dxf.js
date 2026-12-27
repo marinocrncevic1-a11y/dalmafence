@@ -214,7 +214,7 @@
     }
     lines.push('');
     lines.push(`UKUPNO CELIK NETO (kg);${q.netWeightKg};BRUTO (kg);${q.grossWeightKg};POVRSINA BOJANJA (m2);${q.totalSurfaceM2}`);
-    lines.push(`CIJENA BEZ PDV (EUR);${q.priceNet};PDV 25% (EUR);${q.vatAmount};UKUPNO S PDV (EUR);${q.priceGross}`);
+    lines.push(`UKUPNA CIJENA (EUR);${q.priceTotal};CIJENA PO M' (EUR);${q.pricePerMeter};NAPOMENA;Nije u sustavu PDV-a`);
     return '\uFEFF' + lines.join('\r\n');
   }
 
@@ -365,7 +365,7 @@
       `  Montazne rupe na rubovima: 4x Ø${m.panelHoleDia} mm (${m.holeFromEdge} mm od vrha/dna, ${m.holeFromFront} mm od lica)`,
       '',
       `NESTING: ${model.nesting ? model.nesting.formatSummary : '-'} (${model.nesting ? model.nesting.utilizationPct : 0}% iskoristenost)`,
-      `CIJENA: ${q.priceNet} EUR bez PDV | ${q.priceGross} EUR s PDV (${q.pricePerMeterGross} EUR/m')`,
+      `CIJENA: ${q.priceTotal} EUR (${q.pricePerMeter} EUR/m') — nije u sustavu PDV-a`,
     ].join('\r\n');
 
     files.push({ name: 'README_SOLIDWORKS_SPECIFIKACIJA.txt', content: readme });

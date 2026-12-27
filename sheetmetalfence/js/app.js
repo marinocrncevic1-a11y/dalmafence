@@ -426,9 +426,8 @@
       $('nestBendVal').textContent = `${q.totalBends} sav.`;
     }
 
-    $('priceGrossVal').textContent = fmtEur(q.priceGross);
-    $('priceNetVal').textContent = fmtEur(q.priceNet);
-    $('pricePerMVal').textContent = `${q.pricePerMeterGross} €/m'`;
+    $('priceGrossVal').textContent = fmtEur(q.priceTotal);
+    $('pricePerMVal').textContent = `${q.pricePerMeter} €/m'`;
     $('priceMetaVal').textContent = `${q.netWeightKg} kg • ${n ? n.totalSheets : '-'} lim(a) • t=${m.thickness} mm`;
   }
 
@@ -476,7 +475,7 @@
         <div class="bom-stat"><span>Stupovi / Na zid</span><strong>${m.postCount} stupova • ${m.wallMountCount}× na zid</strong></div>
         <div class="bom-stat"><span>Nesting limova (t=${m.thickness}mm)</span><strong>${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
         <div class="bom-stat"><span>Čelik neto / bruto</span><strong>${q.netWeightKg} / ${q.grossWeightKg} kg</strong></div>
-        <div class="bom-stat"><span>Cijena s PDV / po m'</span><strong class="gold-text">${fmtEur(q.priceGross)} (${q.pricePerMeterGross} €/m')</strong></div>
+        <div class="bom-stat"><span>Ukupna cijena / po m'</span><strong class="gold-text">${fmtEur(q.priceTotal)} (${q.pricePerMeter} €/m')</strong></div>
       `;
     }
 
@@ -779,7 +778,7 @@
         <div><strong>Dezen &amp; Paneli:</strong> Tip ${m.patternId} (${m.patternName}) — ${m.panelCount}× panel (t=${m.thickness} mm)</div>
         <div><strong>Stupovi &amp; montaža na zid:</strong> ${m.postCount}× stup ${m.postSize}×${m.postSize} mm${m.wallMountCount ? ` • ${m.wallMountCount}× kraj na zid (bez stupa)` : ''} • ${q.finishLabel}</div>
         <div><strong>Nesting &amp; masa:</strong> ${currentModel.nesting.formatSummary} (${currentModel.nesting.utilizationPct}%), ${q.netWeightKg} kg neto</div>
-        <div class="quote-total-line"><strong>Informativna ponuda s PDV:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(${q.pricePerMeterGross} €/m' • ${fmtEur(q.priceNet)} + PDV)</small></div>
+        <div class="quote-total-line"><strong>Informativna ponuda:</strong> <span>${fmtEur(q.priceTotal)}</span> <small>(${q.pricePerMeter} €/m' • nije u sustavu PDV-a)</small></div>
       `;
       $('quoteModal').classList.add('open');
     });
@@ -821,8 +820,7 @@
       fd.append('Paneli_Stupovi_Zid', `${m.panelCount} panela | ${m.postCount} stupova (${m.sharedCornerPosts} kutnih) | ${m.wallMountCount} krajeva na zid`);
       fd.append('Boja', q.finishLabel);
       fd.append('Nesting_CypCut', `${n.formatSummary} | ${n.utilizationPct}% | ${q.netWeightKg} kg neto`);
-      fd.append('PONUDA_BEZ_PDV_EUR', `${q.priceNet} €`);
-      fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${q.priceGross} € (${q.pricePerMeterGross} €/m')`);
+      fd.append('UKUPNA_PONUDA_EUR', `${q.priceTotal} € (${q.pricePerMeter} €/m') — nije u sustavu PDV-a`);
       fd.append('recipient', 'dalmafence@gmail.com');
       fd.append('attachment', pkg.blob, pkg.filename);
 
