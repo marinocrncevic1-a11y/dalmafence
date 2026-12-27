@@ -588,6 +588,15 @@
       b.classList.toggle('active', b.dataset.build === q.buildOption);
     });
 
+    const hasVat = (Number(q.vatPct) || 0) > 0;
+    if ($('qNetRow')) $('qNetRow').style.display = hasVat ? 'flex' : 'none';
+    if ($('qVatRow')) $('qVatRow').style.display = hasVat ? 'flex' : 'none';
+    if ($('qVatExemptRow')) $('qVatExemptRow').style.display = hasVat ? 'none' : 'flex';
+    if ($('qVatExemptNote')) {
+      $('qVatExemptNote').textContent = state.lang === 'en'
+        ? 'VAT not charged (not in the VAT system)'
+        : 'PDV nije obračunat (nismo u sustavu PDV-a)';
+    }
     $('qPriceNet').textContent = Pricing.fmtEur(q.priceNet, q.currency);
     $('qVatLabel').textContent = state.lang === 'en' ? `VAT (${q.vatPct}%)` : `PDV (${q.vatPct}%)`;
     $('qVatAmount').textContent = Pricing.fmtEur(q.vatAmount, q.currency);
@@ -649,8 +658,8 @@
       if (q.accessoriesCount > 0) {
         qAccRow.style.display = 'flex';
         $('qAccLabel').textContent = state.lang === 'en'
-          ? `Clamping tools (${q.accessoriesCount} pcs, incl. VAT)`
-          : `Alati za pričvršćivanje (${q.accessoriesCount} kom, s PDV)`;
+          ? `Clamping tools (${q.accessoriesCount} pcs${hasVat ? ', incl. VAT' : ''})`
+          : `Alati za pričvršćivanje (${q.accessoriesCount} kom${hasVat ? ', s PDV' : ''})`;
         $('qAccAmount').textContent = Pricing.fmtEur(q.accessoriesPriceGross, q.currency);
       } else {
         qAccRow.style.display = 'none';
@@ -926,9 +935,10 @@
     }
     const modalTotals = $('modalAccTotals');
     if (modalTotals) {
+      const mHasVat = (Number(q.vatPct) || 0) > 0;
       modalTotals.textContent = isEn
-        ? `Total: ${q.accessoriesCount} tools (${q.accessoriesLaserParts} laser parts) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (incl. VAT)`
-        : `Ukupno: ${q.accessoriesCount} alata (${q.accessoriesLaserParts} laser dijelova) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (s PDV-om)`;
+        ? `Total: ${q.accessoriesCount} tools (${q.accessoriesLaserParts} laser parts) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)}${mHasVat ? ' (incl. VAT)' : ''}`
+        : `Ukupno: ${q.accessoriesCount} alata (${q.accessoriesLaserParts} laser dijelova) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)}${mHasVat ? ' (s PDV-om)' : ''}`;
     }
 
     // Update 3D Tool Preview overlays, spec card & WebGL stage
@@ -1026,7 +1036,8 @@
     }
     if ($('admLaserSubDetail')) {
       const setupPart = q.laserSubcontractSetupCost > 0 ? ` + Setup ${q.laserSubcontractSetupCost.toFixed(0)}€` : '';
-      $('admLaserSubDetail').textContent = `Rez ${(q.laserSubcontractCutCost || 0).toFixed(0)}€ (${q.cutLengthM} m) + Prob. ${(q.laserSubcontractPierceCost || 0).toFixed(0)}€ (${q.holesCount}) + Grav. ${(q.laserSubcontractEngraveCost || 0).toFixed(0)}€${setupPart} • S PDV: ${Pricing.fmtEur(q.laserSubcontractGross || 0, cur)}`;
+      const vendorVatLbl = q.vatPct > 0 ? q.vatPct : 25;
+      $('admLaserSubDetail').textContent = `Rez ${(q.laserSubcontractCutCost || 0).toFixed(0)}€ (${q.cutLengthM} m) + Prob. ${(q.laserSubcontractPierceCost || 0).toFixed(0)}€ (${q.holesCount}) + Grav. ${(q.laserSubcontractEngraveCost || 0).toFixed(0)}€${setupPart} • S ${vendorVatLbl}% PDV: ${Pricing.fmtEur(q.laserSubcontractGross || 0, cur)}`;
     }
     if ($('admLaserSubRuntime')) {
       $('admLaserSubRuntime').textContent = `Vrijeme lasera ~${Math.round(q.laserRunMinutes || 0)} min (${(q.laserRunHours || 0).toFixed(2)} h) • Efektivna naplata ~${Math.round(q.laserEffectiveHourlyRate || 0)} €/h`;
@@ -1044,8 +1055,11 @@
 
     $('admProfit').textContent = Pricing.fmtEur(q.profit, cur);
     $('admMarginInfo').textContent = `Marža ${q.marginPct}% na trošak (${q.profitMarginOnRevenuePct}% udio)`;
-    $('admOfferNet').textContent = Pricing.fmtEur(q.priceNet, cur);
-    $('admOfferGross').textContent = `S PDV-om (${q.vatPct}%): ${Pricing.fmtEur(q.priceGross, cur)}`;
+    const hasVat = (Number(q.vatPct) || 0) > 0;
+    $('admOfferNet').textContent = Pricing.fmtEur(hasVat ? q.priceNet : q.priceGross, cur);
+    $('admOfferGross').textContent = hasVat
+      ? `S PDV-om (${q.vatPct}%): ${Pricing.fmtEur(q.priceGross, cur)}`
+      : 'Nije u sustavu PDV-a (0% PDV — sav iznos u prihod/profit)';
   }
 
   function openQuoteModal(triggerPrint) {
@@ -1079,6 +1093,15 @@
       ${accRowHtml}
       <div><span>Ukupna masa:</span><strong>${q.netWeightKg.toFixed(1)} kg</strong></div>
     `;
+    const hasVat = (Number(q.vatPct) || 0) > 0;
+    if ($('mNetRow')) $('mNetRow').style.display = hasVat ? 'flex' : 'none';
+    if ($('mVatRow')) $('mVatRow').style.display = hasVat ? 'flex' : 'none';
+    if ($('mVatExemptRow')) $('mVatExemptRow').style.display = hasVat ? 'none' : 'flex';
+    if ($('mVatExemptNote')) {
+      $('mVatExemptNote').textContent = state.lang === 'en'
+        ? 'VAT not charged (seller is outside the VAT system).'
+        : 'PDV nije obračunat temeljem čl. 90. st. 2. Zakona o PDV-u (nije u sustavu PDV-a).';
+    }
     $('mNetPrice').textContent = Pricing.fmtEur(q.priceNet, q.currency);
     $('mVatLbl').textContent = state.lang === 'en' ? `VAT (${q.vatPct}%)` : `PDV (${q.vatPct}%)`;
     $('mVatPrice').textContent = Pricing.fmtEur(q.vatAmount, q.currency);

@@ -44,7 +44,7 @@
 
     const accItems = (quote.accessoriesBreakdown || []).filter(a => a.qty > 0);
     const accSummary = accItems.length > 0
-      ? `${quote.accessoriesCount} kom (${quote.accessoriesWeightKg.toFixed(1)} kg, ${quote.accessoriesPriceGross.toFixed(2)} € s PDV): ` +
+      ? `${quote.accessoriesCount} kom (${quote.accessoriesWeightKg.toFixed(1)} kg, ${quote.accessoriesPriceGross.toFixed(2)} €${(Number(quote.vatPct) || 0) > 0 ? ' s PDV' : ''}): ` +
         accItems.map(a => `${a.code} ×${a.qty}`).join(', ')
       : 'Bez dodatnih alata';
 
@@ -76,7 +76,7 @@
     fd.append('NAS_TROSAK_EUR', `${quote.totalCost.toFixed(2)} €`);
     fd.append('CISTI_PROFIT_EUR', `${quote.profit.toFixed(2)} € (${quote.marginPct}% marža)`);
     fd.append('PONUDA_BEZ_PDV_EUR', `${quote.priceNet.toFixed(2)} €`);
-    fd.append('PDV_EUR', `${quote.vatAmount.toFixed(2)} € (${quote.vatPct}%)`);
+    fd.append('PDV_EUR', (Number(quote.vatPct) || 0) > 0 ? `${quote.vatAmount.toFixed(2)} € (${quote.vatPct}%)` : '0.00 € (nije u sustavu PDV-a)');
     const direct3dUrl = typeof global.WTG.DXF.buildConfiguratorDirectUrl === 'function'
       ? global.WTG.DXF.buildConfiguratorDirectUrl(model)
       : 'https://dalmafence.com/weldingtableconfigurator/';

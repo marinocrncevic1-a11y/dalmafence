@@ -581,17 +581,20 @@
               <span id="qAccLabel">Alati za pričvršćivanje (0 kom)</span>
               <strong id="qAccAmount">—</strong>
             </div>
-            <div class="q-row">
+            <div class="q-row" id="qNetRow" style="display:none;">
               <span data-i18n="priceNetLabel">Cijena bez PDV-a</span>
               <strong id="qPriceNet">—</strong>
             </div>
-            <div class="q-row">
-              <span id="qVatLabel" data-i18n="vatLabel">PDV (25%)</span>
+            <div class="q-row" id="qVatRow" style="display:none;">
+              <span id="qVatLabel" data-i18n="vatLabel">PDV (0%)</span>
               <strong id="qVatAmount">—</strong>
             </div>
             <div class="q-row q-total">
               <span data-i18n="priceGrossLabel">Ukupna cijena ponude</span>
               <strong id="qPriceGross">—</strong>
+            </div>
+            <div class="q-row q-delivery" id="qVatExemptRow">
+              <span id="qVatExemptNote" style="font-size:10.5px;opacity:0.85;">PDV nije obračunat (nismo u sustavu PDV-a)</span>
             </div>
             <div class="q-row q-delivery">
               <span data-i18n="deliveryLabel">Rok izrade</span>
@@ -633,7 +636,7 @@
                 <small id="admMarginInfo">—</small>
               </div>
               <div class="admin-kpi kpi-offer">
-                <span>Ponuda (bez / s PDV)</span>
+                <span id="admOfferTitle">Ponuda klijentu</span>
                 <strong id="admOfferNet">—</strong>
                 <small id="admOfferGross">—</small>
               </div>
@@ -674,7 +677,7 @@
               </label>
               <label class="field">
                 <span>Marža / profit (%)</span>
-                <input type="number" id="admMarginPct" step="1" min="0" max="300" />
+                <input type="number" id="admMarginPct" step="0.25" min="0" max="400" />
               </label>
               <label class="field">
                 <span>PDV (%)</span>
@@ -1066,9 +1069,10 @@
         </div>
         <div class="offer-specs" id="mQuoteSpecs"></div>
         <div class="offer-totals">
-          <div class="q-row"><span>Cijena bez PDV-a</span><strong id="mNetPrice">—</strong></div>
-          <div class="q-row"><span id="mVatLbl">PDV (25%)</span><strong id="mVatPrice">—</strong></div>
+          <div class="q-row" id="mNetRow" style="display:none;"><span>Cijena bez PDV-a</span><strong id="mNetPrice">—</strong></div>
+          <div class="q-row" id="mVatRow" style="display:none;"><span id="mVatLbl">PDV (0%)</span><strong id="mVatPrice">—</strong></div>
           <div class="q-row q-total"><span>UKUPNO ZA PLATITI</span><strong id="mGrossPrice">—</strong></div>
+          <div class="q-row" id="mVatExemptRow" style="font-size:11px;opacity:0.85;"><span id="mVatExemptNote">PDV nije obračunat temeljem čl. 90. st. 2. Zakona o PDV-u (nije u sustavu PDV-a).</span></div>
         </div>
         <div class="offer-footnote" id="modalOfferNote" data-i18n="offerFootDisclaimer">Napomena: Kotači i nivelirajuće stope nisu uključeni u cijenu ponude (prikazani su samo za ideju; u cijenu je uključena čelična priprema i nosači za njihovu ugradnju).</div>
       </div>
@@ -1172,12 +1176,12 @@
   <script src="js/assemblyGuide.js?v=20261223e"></script>
   <script src="js/procurementPdf.js?v=20261222c"></script>
   <script src="js/dxf.js?v=20261227e"></script>
-  <script src="js/pricing.js?v=20261227d"></script>
-  <script src="js/excel.js?v=20261221y"></script>
-  <script src="js/mailer.js?v=20261223j"></script>
+  <script src="js/pricing.js?v=20261227f"></script>
+  <script src="js/excel.js?v=20261227f"></script>
+  <script src="js/mailer.js?v=20261227f"></script>
   <script src="js/view2d.js?v=20261222l"></script>
   <script src="js/viewTubes.js?v=20261221u"></script>
   <script src="js/view3d.js?v=20261226z"></script>
-  <script src="js/app.js?v=20261227d"></script>
+  <script src="js/app.js?v=20261227f"></script>
 </body>
 </html>

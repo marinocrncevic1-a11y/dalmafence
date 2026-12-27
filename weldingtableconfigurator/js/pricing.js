@@ -4,7 +4,8 @@
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'wtg_dalmafence_pricing_v2';
+  const STORAGE_KEY = 'wtg_dalmafence_pricing_v3';
+  const LEGACY_STORAGE_KEY = 'wtg_dalmafence_pricing_v2';
 
   const DEFAULT_PRICING = {
     recipientEmail: 'dalmafence@gmail.com',
@@ -32,8 +33,8 @@
     optionLegsFee: 20,           // € surcharge when tube legs + brackets enabled (+ tube steel)
     weldingBaseFee: 220,         // € base labor if "Gotov zavareni stol"
     weldingPerKg: 0.45,          // €/kg handling/welding/grinding labor
-    marginPercent: 45,           // % markup on production cost
-    vatPercent: 25,              // % PDV (Croatia)
+    marginPercent: 81.25,        // % markup on production cost (1.45×1.25 = 1.8125 -> keeps exact final price while 0% VAT goes into profit!)
+    vatPercent: 0,               // % PDV (0% = izvan sustava PDV-a; set 25% when VAT-registered)
     deliveryDaysKit: '5–7 radnih dana',
     deliveryDaysWelded: '10–14 radnih dana',
   };
@@ -41,7 +42,19 @@
   function loadPricing() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return Object.assign({}, DEFAULT_PRICING);
+      if (!raw) {
+        const base = Object.assign({}, DEFAULT_PRICING);
+        // Preserve recipient email & mail mode from previous storage version if present
+        try {
+          const oldRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (oldRaw) {
+            const oldParsed = JSON.parse(oldRaw);
+            if (oldParsed && oldParsed.recipientEmail) base.recipientEmail = oldParsed.recipientEmail;
+            if (oldParsed && oldParsed.mailMode) base.mailMode = oldParsed.mailMode;
+          }
+        } catch (_) {}
+        return base;
+      }
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') delete parsed.adminPin;
       return Object.assign({}, DEFAULT_PRICING, parsed);
@@ -190,7 +203,8 @@
     const laserSubcontractTotal = round2(
       laserSubcontractCutCost + laserSubcontractPierceCost + laserSubcontractEngraveCost + laserSubcontractSetupCost
     );
-    const laserSubcontractGross = round2(laserSubcontractTotal * (1 + vatPct / 100));
+    const laserVendorVatPct = vatPct > 0 ? vatPct : 25;
+    const laserSubcontractGross = round2(laserSubcontractTotal * (1 + laserVendorVatPct / 100));
 
     // Per-checkbox paid option surcharges (every checked option adds cost!)
     const cfg = model.cfg || {};

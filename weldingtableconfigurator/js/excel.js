@@ -304,10 +304,11 @@
       cellFormula('E24', 'ROUND(E21*B24,2)', quote.profit, 7),
     ], 22);
 
-    // Row 25: Net Sales Price (bez PDV-a)
+    // Row 25: Sales Price
+    const hasVat = (Number(quote.vatPct) || 0) > 0;
     addRow(25, [
-      cellStr('A25', 'PRODAJNA CIJENA ZA KLIJENTA (BEZ PDV-a)', 4),
-      cellStr('B25', '', 0), cellStr('C25', '', 0), cellStr('D25', 'Neto ponuda:', 4),
+      cellStr('A25', hasVat ? 'PRODAJNA CIJENA ZA KLIJENTA (BEZ PDV-a)' : 'PRODAJNA CIJENA ZA KLIJENTA (NIJE U SUSTAVU PDV-a)', 4),
+      cellStr('B25', '', 0), cellStr('C25', '', 0), cellStr('D25', hasVat ? 'Neto ponuda:' : 'Ponuda:', 4),
       cellFormula('E25', 'E21+E24', quote.priceNet, 6),
     ], 21);
 
@@ -316,13 +317,13 @@
       cellStr('A26', 'Udio profita u prodajnoj cijeni (%)', 0),
       cellFormula('B26', 'IF(E25>0,E24/E25,0)', quote.profitMarginOnRevenuePct / 100, 11),
       cellStr('C26', '', 0),
-      cellStr('D26', `PDV (${quote.vatPct}%):`, 4),
+      cellStr('D26', hasVat ? `PDV (${quote.vatPct}%):` : 'PDV (0% - izvan sustava):', 4),
       cellFormula('E26', `ROUND(E25*${(quote.vatPct / 100).toFixed(4)},2)`, quote.vatAmount, 5),
     ]);
 
-    // Row 27: GRAND TOTAL OFFER WITH VAT
+    // Row 27: GRAND TOTAL OFFER
     addRow(27, [
-      cellStr('A27', 'UKUPNA CIJENA PONUDE ZA KLIJENTA (S PDV-om)', 8),
+      cellStr('A27', hasVat ? 'UKUPNA CIJENA PONUDE ZA KLIJENTA (S PDV-om)' : 'UKUPNA CIJENA PONUDE ZA KLIJENTA (BEZ PDV-a)', 8),
       cellStr('B27', '', 8), cellStr('C27', '', 8), cellStr('D27', 'ZA PLATITI:', 8),
       cellFormula('E27', 'E25+E26', quote.priceGross, 8),
     ], 26);
@@ -427,7 +428,7 @@
         cellStr('E3', 'KOM', 3),
         cellStr('F3', 'MASA (kg)', 3),
         cellStr('G3', 'CIJENA/KOM (€)', 3),
-        cellStr('H3', 'UKUPNO S PDV (€)', 3),
+        cellStr('H3', (Number(quote.vatPct) || 0) > 0 ? 'UKUPNO S PDV (€)' : 'UKUPNO (€)', 3),
       ],
     });
 
