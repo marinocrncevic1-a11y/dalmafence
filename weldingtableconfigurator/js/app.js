@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  const { I18N, Geometry, DXF, Pricing, Excel, Mailer, View2D, ViewTubes, View3D, AssemblyGuide } = global.WTG;
+  const { I18N, Geometry, DXF, Pricing, Excel, Mailer, View2D, ViewTubes, View3D, ToolPreview3D, AssemblyGuide } = global.WTG;
 
   let state = JSON.parse(JSON.stringify(Geometry.DEFAULT_STATE));
   state.buildOption = 'kit'; // Kit za sastavljanje (always kit)
@@ -24,6 +24,11 @@
   let view2d = null;
   let viewTubes = null;
   let view3d = null;
+  let toolPreview3D = null;
+  let accSidebarTab = null;      // null = collapsed; 'standard' | 'advanced' | 'precision' when unlocked
+  let accModalTab = 'standard';  // 'standard' | 'advanced' | 'precision' | 'all'
+  let accPreviewToolId = 'fence_stop_100';
+  let accPreviewExploded = false;
   let rebuildTimer = null;
   let toastTimer = null;
   let hasInitial3D = false;
@@ -758,12 +763,81 @@
       return '3D spoj';
     };
 
+    const allItems = q.accessoriesBreakdown || [];
+    const catTotals = { standard: 0, advanced: 0, precision: 0, all: 0 };
+    const catCounts = { standard: 0, advanced: 0, precision: 0, all: allItems.length };
+    for (const it of allItems) {
+      const cat = it.category || 'standard';
+      catCounts[cat] = (catCounts[cat] || 0) + 1;
+      catTotals[cat] = (catTotals[cat] || 0) + (it.qty || 0);
+      catTotals.all += (it.qty || 0);
+    }
+
+    // Update sidebar & modal category tab badges + active states
+    for (const catKey of ['standard', 'advanced', 'precision']) {
+      const qtyInCat = catTotals[catKey] || 0;
+      const sbBadge = $(`accCatBadge_${catKey}`);
+      if (sbBadge) {
+        sbBadge.textContent = qtyInCat > 0 ? `${qtyInCat} kom` : `${catCounts[catKey]}`;
+        sbBadge.classList.toggle('has-selected', qtyInCat > 0);
+      }
+      const mBadge = $(`modalCatBadge_${catKey}`);
+      if (mBadge) {
+        mBadge.textContent = qtyInCat > 0 ? `${qtyInCat} kom` : `${catCounts[catKey]}`;
+        mBadge.classList.toggle('has-selected', qtyInCat > 0);
+      }
+    }
+    const mAllBadge = $('modalCatBadge_all');
+    if (mAllBadge) {
+      mAllBadge.textContent = catTotals.all > 0 ? `${catTotals.all} kom` : `${catCounts.all}`;
+      mAllBadge.classList.toggle('has-selected', catTotals.all > 0);
+    }
+
+    document.querySelectorAll('#accSidebarTabs .acc-cat-tab').forEach(b => {
+      const isActive = b.dataset.accCat === accSidebarTab;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+    document.querySelectorAll('#modalAccCatTabs .acc-cat-tab').forEach(b => {
+      const isActive = b.dataset.modalCat === accModalTab;
+      b.classList.toggle('active', isActive);
+      b.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+
+    // Sidebar unlocked category drawer
+    const drawer = $('sidebarAccDrawer');
+    if (drawer) {
+      if (accSidebarTab) {
+        drawer.style.display = 'block';
+        const cats = (global.WTG && global.WTG.Accessories && global.WTG.Accessories.CATEGORIES) || [];
+        const catMeta = cats.find(c => c.id === accSidebarTab);
+        if ($('sidebarAccCatTitle') && catMeta) $('sidebarAccCatTitle').textContent = isEn ? catMeta.nameEn : catMeta.nameHr;
+        if ($('sidebarAccCatDesc') && catMeta) $('sidebarAccCatDesc').textContent = isEn ? catMeta.descEn : catMeta.descHr;
+      } else {
+        drawer.style.display = 'none';
+      }
+    }
+
+    const sidebarItems = accSidebarTab ? allItems.filter(it => (it.category || 'standard') === accSidebarTab) : [];
+    const modalItems = accModalTab === 'all' ? allItems : allItems.filter(it => (it.category || 'standard') === accModalTab);
+
+    // Ensure accPreviewToolId belongs to the currently visible list (when a tab is open)
+    const modalOpen = $('accessoriesModal') && $('accessoriesModal').style.display !== 'none';
+    const activeVisibleItems = modalOpen ? modalItems : (accSidebarTab ? sidebarItems : allItems);
+    if (activeVisibleItems.length > 0 && !activeVisibleItems.some(it => it.id === accPreviewToolId)) {
+      accPreviewToolId = activeVisibleItems[0].id;
+    }
+
     const miniTbody = $('sidebarAccTableBody');
     if (miniTbody) {
       miniTbody.innerHTML = '';
-      for (const item of (q.accessoriesBreakdown || [])) {
+      for (const item of sidebarItems) {
         const tr = document.createElement('tr');
-        if (item.qty > 0) tr.className = 'has-qty';
+        const classes = [];
+        if (item.qty > 0) classes.push('has-qty');
+        if (item.id === accPreviewToolId) classes.push('is-preview');
+        tr.className = classes.join(' ');
+        tr.dataset.accPreview = item.id;
         const tag = `<span class="acc-tag ${item.kind === '3d' ? 'acc-tag-3d' : 'acc-tag-flat'}">${tierLabel(item.tier)}</span>`;
         tr.innerHTML = `
           <td>
@@ -791,20 +865,22 @@
     const fullTbody = $('modalAccTableBody');
     if (fullTbody) {
       fullTbody.innerHTML = '';
-      for (const item of (q.accessoriesBreakdown || [])) {
+      for (const item of modalItems) {
         const tr = document.createElement('tr');
-        if (item.qty > 0) tr.className = 'has-qty';
+        const classes = [];
+        if (item.qty > 0) classes.push('has-qty');
+        if (item.id === accPreviewToolId) classes.push('is-preview');
+        tr.className = classes.join(' ');
+        tr.dataset.accPreview = item.id;
         const tag = item.kind === '3d'
           ? `<span class="acc-tag acc-tag-3d">${tierLabel(item.tier)} · ${item.subPartsPerTool} dij.</span>`
           : `<span class="acc-tag acc-tag-flat">${tierLabel(item.tier)} · 1 dio</span>`;
         tr.innerHTML = `
           <td><strong>${item.code}</strong></td>
           <td>
-            <div><strong>${isEn ? item.nameEn : item.nameHr}</strong> ${tag}</div>
-            <div class="acc-full-func">${isEn ? item.funcEn : item.funcHr}</div>
+            <div class="acc-modal-item-name"><strong>${isEn ? item.nameEn : item.nameHr}</strong> ${tag}</div>
+            <div class="acc-mini-sub">${item.dimsText} • ${item.unitWeightKg.toFixed(2)} kg</div>
           </td>
-          <td style="font-family:var(--font-mono);font-size:11.5px;white-space:nowrap;">${item.dimsText}</td>
-          <td class="num">${item.unitWeightKg.toFixed(2)} kg</td>
           <td class="num">${Pricing.fmtEur(item.unitPriceGross, q.currency)}</td>
           <td class="ctr">
             <div class="acc-qty-ctrl">
@@ -824,6 +900,84 @@
         ? `Total: ${q.accessoriesCount} tools (${q.accessoriesLaserParts} laser parts) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (incl. VAT)`
         : `Ukupno: ${q.accessoriesCount} alata (${q.accessoriesLaserParts} laser dijelova) • ${q.accessoriesWeightKg.toFixed(1)} kg • ${Pricing.fmtEur(q.accessoriesPriceGross, q.currency)} (s PDV-om)`;
     }
+
+    // Update 3D Tool Preview overlays, spec card & WebGL stage
+    syncToolPreviewUI(true);
+  }
+
+  function ensureToolPreview3D(hostEl) {
+    if (!ToolPreview3D || !hostEl) return null;
+    if (!toolPreview3D) {
+      toolPreview3D = new ToolPreview3D(hostEl);
+      toolPreview3D.setTheme(state.theme !== 'light');
+      toolPreview3D.setExploded(accPreviewExploded);
+    } else {
+      toolPreview3D.attach(hostEl);
+    }
+    return toolPreview3D;
+  }
+
+  function syncToolPreviewUI(preserveCamera) {
+    if (!currentModel || !currentQuote) return;
+    const isEn = state.lang === 'en';
+    const q = currentQuote;
+    const catalogDetails = (currentModel.accessories && currentModel.accessories.catalogDetails) || [];
+    const breakdown = q.accessoriesBreakdown || [];
+    const detail = catalogDetails.find(c => c.id === accPreviewToolId) || catalogDetails[0];
+    const priceItem = breakdown.find(b => b.id === (detail && detail.id)) || breakdown[0];
+    if (!detail || !priceItem) return;
+
+    const shortTitle = `${detail.code} · ${isEn ? detail.nameEn : detail.nameHr}`;
+    const metaTxt = `${detail.subPartsPerTool} ${isEn ? 'pcs' : 'dij.'} · ${detail.unitWeightKg.toFixed(2)} kg`;
+    const expLabel = accPreviewExploded ? t('accAssembleBtn') : t('accExplodeBtn');
+
+    if ($('sidebarAccPreviewTitle')) $('sidebarAccPreviewTitle').textContent = shortTitle;
+    if ($('sidebarAccPreviewMeta')) $('sidebarAccPreviewMeta').textContent = metaTxt;
+    if ($('modalAccPreviewTitle')) $('modalAccPreviewTitle').textContent = shortTitle;
+    if ($('modalAccPreviewMeta')) $('modalAccPreviewMeta').textContent = metaTxt;
+
+    for (const btnId of ['btnSidebarAccExplode', 'btnModalAccExplode']) {
+      const b = $(btnId);
+      if (b) {
+        b.textContent = expLabel;
+        b.classList.toggle('active', accPreviewExploded);
+      }
+    }
+
+    // Update modal right-side spec card
+    if ($('modalAccSpecName')) $('modalAccSpecName').textContent = shortTitle;
+    if ($('modalAccSpecDims')) $('modalAccSpecDims').textContent = detail.dimsText;
+    if ($('modalAccSpecPrice')) $('modalAccSpecPrice').textContent = Pricing.fmtEur(priceItem.unitPriceGross, q.currency);
+    if ($('modalAccSpecDesc')) $('modalAccSpecDesc').textContent = isEn ? detail.funcEn : detail.funcHr;
+    if ($('modalAccSpecWeight')) {
+      $('modalAccSpecWeight').textContent = isEn
+        ? `${detail.subPartsPerTool} laser parts • ${detail.unitWeightKg.toFixed(2)} kg / pc • t=${currentModel.dims.t} mm`
+        : `${detail.subPartsPerTool} laser dijelova • ${detail.unitWeightKg.toFixed(2)} kg / kom • t=${currentModel.dims.t} mm`;
+    }
+    if ($('modalPreviewQtyVal')) $('modalPreviewQtyVal').textContent = String(priceItem.qty || 0);
+
+    // Dock the single shared ToolPreview3D WebGL stage into whichever host is currently visible!
+    const modalOpen = $('accessoriesModal') && $('accessoriesModal').style.display !== 'none';
+    const hostEl = modalOpen ? $('modalAccPreviewHost') : (accSidebarTab ? $('sidebarAccPreviewHost') : null);
+    if (hostEl) {
+      const pv = ensureToolPreview3D(hostEl);
+      if (pv) {
+        pv.setVisible(true);
+        pv.showTool(detail, currentModel.dims.t, !!preserveCamera);
+        requestAnimationFrame(() => pv.resize());
+      }
+    } else if (toolPreview3D) {
+      toolPreview3D.setVisible(false);
+    }
+  }
+
+  function selectPreviewTool(toolId) {
+    if (!toolId) return;
+    accPreviewToolId = toolId;
+    document.querySelectorAll('#sidebarAccTableBody tr, #modalAccTableBody tr').forEach(tr => {
+      tr.classList.toggle('is-preview', tr.dataset.accPreview === toolId);
+    });
+    syncToolPreviewUI(false);
   }
 
   function updateAdminKpis() {
@@ -1033,6 +1187,7 @@
     $('iconSun').style.display = isDark ? 'block' : 'none';
     $('iconMoon').style.display = isDark ? 'none' : 'block';
     if (view3d) view3d.setTheme(isDark);
+    if (toolPreview3D) toolPreview3D.setTheme(isDark);
   }
 
   function setViewMode(mode) {
@@ -1423,37 +1578,102 @@
       });
     }
 
-    // Zero-Bend Laser-Cut Accessories Packages, Inline Table Steppers & Full Table Modal
+    // Zero-Bend Laser-Cut Accessories Packages, Category Tabs, 3D Tool Preview & Full Studio Modal
     document.querySelectorAll('#accPackagePresets .preset-btn').forEach(btn => {
       btn.addEventListener('click', () => applyAccessoryPackage(btn.dataset.pkg));
     });
     document.querySelectorAll('#modalAccPkgGrid .acc-pkg-card').forEach(btn => {
       btn.addEventListener('click', () => applyAccessoryPackage(btn.dataset.pkg));
     });
+
+    // Sidebar Category Tabs (Standard · Napredno · Precizno) — click to unlock 3D preview & tools
+    document.querySelectorAll('#accSidebarTabs .acc-cat-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cat = btn.dataset.accCat;
+        accSidebarTab = (accSidebarTab === cat) ? null : cat;
+        if (accSidebarTab) accModalTab = accSidebarTab;
+        renderAccessoriesUI();
+      });
+    });
+    if ($('btnCloseSidebarAccDrawer')) {
+      $('btnCloseSidebarAccDrawer').addEventListener('click', () => {
+        accSidebarTab = null;
+        renderAccessoriesUI();
+      });
+    }
+
+    // Modal Category Tabs (Standard · Napredno · Precizno · Svi)
+    document.querySelectorAll('#modalAccCatTabs .acc-cat-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        accModalTab = btn.dataset.modalCat || 'standard';
+        renderAccessoriesUI();
+      });
+    });
+
+    // Explode / Reset buttons on both Sidebar & Modal 3D Tool Preview stages
+    const togglePreviewExplode = () => {
+      accPreviewExploded = !accPreviewExploded;
+      if (toolPreview3D) toolPreview3D.setExploded(accPreviewExploded);
+      syncToolPreviewUI(true);
+    };
+    if ($('btnSidebarAccExplode')) $('btnSidebarAccExplode').addEventListener('click', togglePreviewExplode);
+    if ($('btnModalAccExplode')) $('btnModalAccExplode').addEventListener('click', togglePreviewExplode);
+    if ($('btnModalAccReset')) {
+      $('btnModalAccReset').addEventListener('click', () => {
+        if (toolPreview3D) toolPreview3D.resetView();
+      });
+    }
+
+    // Modal right-side Spec Card quick +/- steppers for the currently previewed 3D tool
+    if ($('btnModalPreviewInc')) {
+      $('btnModalPreviewInc').addEventListener('click', () => {
+        if (accPreviewToolId) setAccessoryQty(accPreviewToolId, +1, false);
+      });
+    }
+    if ($('btnModalPreviewDec')) {
+      $('btnModalPreviewDec').addEventListener('click', () => {
+        if (accPreviewToolId) setAccessoryQty(accPreviewToolId, -1, false);
+      });
+    }
+
     const bindAccTableClicks = (tbodyId) => {
       const tb = $(tbodyId);
       if (!tb) return;
       tb.addEventListener('click', (e) => {
         const inc = e.target.closest('[data-acc-inc]');
         if (inc) {
+          accPreviewToolId = inc.dataset.accInc;
           setAccessoryQty(inc.dataset.accInc, +1, false);
           return;
         }
         const dec = e.target.closest('[data-acc-dec]');
         if (dec) {
+          accPreviewToolId = dec.dataset.accDec;
           setAccessoryQty(dec.dataset.accDec, -1, false);
+          return;
+        }
+        const row = e.target.closest('tr[data-acc-preview]');
+        if (row) {
+          selectPreviewTool(row.dataset.accPreview);
         }
       });
     };
     bindAccTableClicks('sidebarAccTableBody');
     bindAccTableClicks('modalAccTableBody');
 
+    const openAccModal = () => {
+      if (!$('accessoriesModal')) return;
+      if (accSidebarTab) accModalTab = accSidebarTab;
+      $('accessoriesModal').style.display = 'flex';
+      renderAccessoriesUI();
+    };
     if ($('btnOpenAccModal') && $('accessoriesModal')) {
-      const closeAccModal = () => { $('accessoriesModal').style.display = 'none'; };
-      $('btnOpenAccModal').addEventListener('click', () => {
-        renderAccessoriesUI();
-        $('accessoriesModal').style.display = 'flex';
-      });
+      const closeAccModal = () => {
+        $('accessoriesModal').style.display = 'none';
+        syncToolPreviewUI(true);
+      };
+      $('btnOpenAccModal').addEventListener('click', openAccModal);
+      if ($('btnSidebarAccExpand')) $('btnSidebarAccExpand').addEventListener('click', openAccModal);
       if ($('btnCloseAccModal')) $('btnCloseAccModal').addEventListener('click', closeAccModal);
       if ($('btnDoneAccModal')) $('btnDoneAccModal').addEventListener('click', closeAccModal);
       $('accessoriesModal').addEventListener('click', (e) => {

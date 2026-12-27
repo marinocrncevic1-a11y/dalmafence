@@ -128,6 +128,7 @@
       accessoriesBreakdown.push({
         id: item.id,
         code: item.code,
+        category: item.category || 'standard',
         tier: item.tier,
         kind: item.kind,
         nameHr: item.nameHr,

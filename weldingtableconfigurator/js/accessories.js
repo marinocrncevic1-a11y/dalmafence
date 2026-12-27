@@ -15,13 +15,20 @@
 
   const STEEL_DENSITY_KG_PER_MM3 = 7.85e-6;
 
+  const CATEGORIES = [
+    { id: 'standard',  nameHr: 'Standard',  nameEn: 'Standard',  descHr: 'Graničnici, V-blok i nosač za moršu',  descEn: 'Stops, V-block & bench vice bracket' },
+    { id: 'advanced',  nameHr: 'Napredno',  nameEn: 'Advanced',  descHr: 'Svi 3D kutni alati (L, Mutant, Box)',  descEn: 'All 3D corner squares (L, Mutant, Box)' },
+    { id: 'precision', nameHr: 'Precizno',  nameEn: 'Precision', descHr: 'Kutomjeri, hybridi i pomična mjerila', descEn: 'Protractors, hybrids & V-tooth gauges' },
+  ];
+
   // ==========================================================================
-  // 14-Tool Approved Zero-Bend Catalog (Complete Small + Large Pairs + V50 + Side Vice)
+  // 17-Tool Approved Zero-Bend Catalog (Standard · Napredno · Precizno)
   // ==========================================================================
   const CATALOG = [
     {
       id: 'fence_stop_100',
       code: 'T1',
+      category: 'standard',
       tier: 'simple',
       kind: '3d',
       nameHr: 'Mali 3D Ukrućeni L-Graničnik 100×50×50',
@@ -34,6 +41,7 @@
     {
       id: 'fence_stop_190',
       code: 'T2',
+      category: 'standard',
       tier: 'simple',
       kind: '3d',
       nameHr: 'Veliki 3D Ukrućeni L-Graničnik 200×50×50',
@@ -46,6 +54,7 @@
     {
       id: 'corner_sq_150',
       code: 'T3',
+      category: 'advanced',
       tier: 'simple',
       kind: '3d',
       nameHr: 'Mali 3D L-Kutnik 150×150×50 (Krak 50 mm)',
@@ -58,6 +67,7 @@
     {
       id: 'corner_sq_250',
       code: 'T4',
+      category: 'advanced',
       tier: 'simple',
       kind: '3d',
       nameHr: 'Veliki 3D L-Kutnik 200×200×50 (Krak 50 mm)',
@@ -70,6 +80,7 @@
     {
       id: 'v_block_50',
       code: 'T5',
+      category: 'standard',
       tier: '3d',
       kind: '3d',
       nameHr: 'Kompaktni 3D V-Blok 50×50×34 (4× V-utor)',
@@ -82,6 +93,7 @@
     {
       id: 'mutant_sq_100',
       code: 'T6',
+      category: 'advanced',
       tier: '3d',
       kind: '3d',
       nameHr: 'Mali Otvoreni "Mutant" 3D Kutnik 100×100×50',
@@ -94,6 +106,7 @@
     {
       id: 'mutant_sq_160',
       code: 'T7',
+      category: 'advanced',
       tier: '3d',
       kind: '3d',
       nameHr: 'Veliki Otvoreni "Mutant" 3D Kutnik 200×200×50',
@@ -106,6 +119,7 @@
     {
       id: 'box_sq_100',
       code: 'T8',
+      category: 'advanced',
       tier: '3d',
       kind: '3d',
       nameHr: 'Mali 3D Box Kutnik 100×100×50 (BPT)',
@@ -118,6 +132,7 @@
     {
       id: 'box_sq_160',
       code: 'T9',
+      category: 'advanced',
       tier: '3d',
       kind: '3d',
       nameHr: 'Veliki 3D Box Kutnik 200×200×50 (BPT)',
@@ -130,6 +145,7 @@
     {
       id: 'adj_angle_150',
       code: 'T10',
+      category: 'precision',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Mali 3D Podesivi Kutnik 150×150×50 (Kutomjer)',
@@ -142,6 +158,7 @@
     {
       id: 'adj_angle_3d',
       code: 'T11',
+      category: 'precision',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Veliki 3D Podesivi Kutnik 200×200×50 (Kutomjer)',
@@ -154,6 +171,7 @@
     {
       id: 'u_rack_stop_50',
       code: 'T12',
+      category: 'precision',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Mini 3D Zupčasti U-Graničnik 50×50×50 (0–5 cm, korak 5 mm)',
@@ -166,6 +184,7 @@
     {
       id: 'u_rack_stop_100',
       code: 'T13',
+      category: 'precision',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Mali 3D Zupčasti U-Graničnik 100×100×50 (korak 5 mm)',
@@ -178,6 +197,7 @@
     {
       id: 'u_rack_stop_150',
       code: 'T14',
+      category: 'precision',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Veliki 3D Zupčasti U-Graničnik 150×150×50 (korak 5 mm)',
@@ -190,6 +210,7 @@
     {
       id: 'hybrid_angle_150',
       code: 'T15',
+      category: 'precision',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Mali Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 150×150×50 (korak 5 mm)',
@@ -202,6 +223,7 @@
     {
       id: 'hybrid_angle_3d',
       code: 'T16',
+      category: 'precision',
       tier: 'innovative',
       kind: '3d',
       nameHr: 'Veliki Hybrid 3D Podesivi Kutnik + Pomično Mjerilo 200×200×50 (korak 5 mm)',
@@ -214,6 +236,7 @@
     {
       id: 'vice_side_mount',
       code: 'T17',
+      category: 'standard',
       tier: 'vice',
       kind: '3d',
       mountOnSideSkirt: true,
@@ -1811,6 +1834,7 @@
       catalogDetails.push({
         id: meta.id,
         code: meta.code,
+        category: meta.category || 'standard',
         tier: meta.tier,
         kind: meta.kind,
         mountOnSideSkirt: !!meta.mountOnSideSkirt,
@@ -1828,6 +1852,7 @@
         unitHolesCount: tpl.unitHolesCount,
         totalHolesCount: tpl.unitHolesCount * qty,
         subParts: tpl.subParts,
+        assembly3D: tpl.assembly3D,
       });
 
       if (qty > 0) {
@@ -1898,6 +1923,7 @@
 
   global.WTG = global.WTG || {};
   global.WTG.Accessories = {
+    CATEGORIES,
     CATALOG,
     PACKAGES,
     getDefaultQuantities,

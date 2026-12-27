@@ -1460,6 +1460,286 @@
     }
   }
 
+  /**
+   * Dedicated lightweight single-tool 3D studio preview (shared across sidebar
+   * category tabs and the wide 3D Tool Catalog modal — 1 WebGL context total!).
+   */
+  class ToolPreview3D {
+    constructor(initialContainer) {
+      this.container = initialContainer;
+      this.isVisible = false;
+      this.isDark = true;
+      this.targetExplode = 0;
+      this.curExplode = 0;
+      this.items = [];
+      this.lastToolKey = '';
+
+      this.scene = new THREE.Scene();
+      this.camera = new THREE.PerspectiveCamera(34, 1, 2, 8000);
+      this.camera.position.set(220, 175, 240);
+
+      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      this.renderer.outputEncoding = THREE.sRGBEncoding;
+      this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      this.renderer.toneMappingExposure = 1.12;
+      this.renderer.domElement.style.display = 'block';
+      this.renderer.domElement.style.width = '100%';
+      this.renderer.domElement.style.height = '100%';
+      this.renderer.domElement.style.outline = 'none';
+
+      this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
+      this.controls.enableDamping = true;
+      this.controls.dampingFactor = 0.08;
+      this.controls.enablePan = false;
+      this.controls.minDistance = 60;
+      this.controls.maxDistance = 1200;
+      this.controls.autoRotate = true;
+      this.controls.autoRotateSpeed = 1.25;
+      this.controls.addEventListener('start', () => {
+        this.controls.autoRotate = false;
+      });
+
+      const amb = new THREE.AmbientLight(0xffffff, 0.68);
+      this.scene.add(amb);
+      const hemi = new THREE.HemisphereLight(0xf6f8fc, 0x1e2b27, 0.52);
+      this.scene.add(hemi);
+      const key = new THREE.DirectionalLight(0xfff5e4, 0.92);
+      key.position.set(260, 420, 310);
+      this.scene.add(key);
+      const fill = new THREE.DirectionalLight(0xc2e2da, 0.42);
+      fill.position.set(-280, 180, -240);
+      this.scene.add(fill);
+
+      this.matAccessory = new THREE.MeshStandardMaterial({
+        color: 0xc4a464,
+        metalness: 0.60,
+        roughness: 0.34,
+      });
+      this.edgeMat = new THREE.LineBasicMaterial({ color: 0x0d1413, transparent: true, opacity: 0.48 });
+      this.engraveMat = new THREE.LineBasicMaterial({ color: 0x1a1408, transparent: true, opacity: 0.94 });
+
+      this.toolGroup = new THREE.Group();
+      this.scene.add(this.toolGroup);
+      this.gridHelper = null;
+      this.setTheme(true);
+
+      if (initialContainer) this.attach(initialContainer);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        this._ro = new ResizeObserver(() => this.resize());
+        if (initialContainer) this._ro.observe(initialContainer);
+      }
+      window.addEventListener('resize', () => this.resize());
+      this._animate();
+    }
+
+    attach(containerEl) {
+      if (!containerEl) return;
+      if (this._ro && this.container && this.container !== containerEl) {
+        try { this._ro.unobserve(this.container); } catch (_) {}
+      }
+      this.container = containerEl;
+      if (this.renderer.domElement.parentNode !== containerEl) {
+        containerEl.innerHTML = '';
+        containerEl.appendChild(this.renderer.domElement);
+      }
+      if (this._ro) {
+        try { this._ro.observe(containerEl); } catch (_) {}
+      }
+      this.resize();
+    }
+
+    resize() {
+      if (!this.container) return;
+      const w = this.container.clientWidth;
+      const h = this.container.clientHeight;
+      if (w < 20 || h < 20) return;
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+      this.renderer.setSize(w, h, false);
+    }
+
+    setVisible(visible) {
+      this.isVisible = !!visible;
+      if (this.isVisible) {
+        this.resize();
+      }
+    }
+
+    setTheme(isDark) {
+      this.isDark = !!isDark;
+      this.scene.background = new THREE.Color(isDark ? 0x0f1715 : 0xf4f1ea);
+      if (this.gridHelper) {
+        this.scene.remove(this.gridHelper);
+        if (this.gridHelper.geometry) this.gridHelper.geometry.dispose();
+      }
+      this.gridHelper = new THREE.GridHelper(
+        500,
+        10,
+        isDark ? 0x2a3b36 : 0x99aba6,
+        isDark ? 0x182320 : 0xdfdace
+      );
+      this.gridHelper.position.y = -0.5;
+      this.scene.add(this.gridHelper);
+    }
+
+    setExploded(isExploded) {
+      this.targetExplode = isExploded ? 0.85 : 0;
+    }
+
+    resetView() {
+      this._frameTool(true);
+    }
+
+    _disposeToolGroup() {
+      while (this.toolGroup.children.length > 0) {
+        const ch = this.toolGroup.children[0];
+        this.toolGroup.remove(ch);
+        ch.traverse(obj => {
+          if (obj.geometry) obj.geometry.dispose();
+        });
+      }
+      this.items = [];
+    }
+
+    showTool(toolDetail, thickness, preserveCamera) {
+      if (!toolDetail || !toolDetail.subParts || !toolDetail.assembly3D) return;
+      const t = Math.max(2, Number(thickness) || 8);
+      const key = `${toolDetail.id}_${t}_${toolDetail.dimsText || ''}`;
+      const sameTool = preserveCamera && this.lastToolKey.startsWith(`${toolDetail.id}_`);
+      this.lastToolKey = key;
+
+      this._disposeToolGroup();
+
+      const partById = {};
+      const geoCache = {};
+      for (const sp of toolDetail.subParts) {
+        partById[sp.subId] = sp;
+        geoCache[sp.subId] = buildPartGeometry(sp, t, true);
+      }
+
+      const rawGroup = new THREE.Group();
+      const rawItems = [];
+
+      for (const piece of toolDetail.assembly3D) {
+        const sp = partById[piece.subId];
+        const geo = geoCache[piece.subId];
+        if (!sp || !geo) continue;
+
+        let rotX = 0, rotY = 0;
+        if (typeof piece.rotY === 'number') {
+          rotX = 0;
+          rotY = piece.rotY;
+        } else if (piece.orient === 'flat') {
+          rotX = -Math.PI / 2;
+          rotY = 0;
+        } else if (piece.orient === 'wallYZ') {
+          rotX = 0;
+          rotY = Math.PI / 2;
+        }
+
+        const mesh = new THREE.Mesh(geo, this.matAccessory);
+        mesh.rotation.order = 'YXZ';
+        mesh.rotation.set(rotX, rotY, 0);
+        const basePos = new THREE.Vector3(piece.pos[0], piece.pos[2], -piece.pos[1]);
+        const expVec = new THREE.Vector3(
+          (piece.explode && piece.explode[0]) || 0,
+          (piece.explode && piece.explode[2]) || 0,
+          -((piece.explode && piece.explode[1]) || 0)
+        );
+        mesh.position.copy(basePos);
+
+        const edgeGeo = new THREE.EdgesGeometry(geo, 32);
+        mesh.add(new THREE.LineSegments(edgeGeo, this.edgeMat));
+
+        if (sp.engrave && sp.engrave.length > 0) {
+          const zOff = t / 2 + 0.35;
+          const posArr = new Float32Array(sp.engrave.length * 6);
+          for (let i = 0; i < sp.engrave.length; i++) {
+            const seg = sp.engrave[i];
+            const k = i * 6;
+            posArr[k]     = seg.x1;
+            posArr[k + 1] = seg.y1;
+            posArr[k + 2] = zOff;
+            posArr[k + 3] = seg.x2;
+            posArr[k + 4] = seg.y2;
+            posArr[k + 5] = zOff;
+          }
+          const engGeo = new THREE.BufferGeometry();
+          engGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+          mesh.add(new THREE.LineSegments(engGeo, this.engraveMat));
+        }
+
+        rawGroup.add(mesh);
+        rawItems.push({ mesh, basePos, expVec });
+      }
+
+      // Compute exact assembled bounding box and center cleanly on floor y = 0
+      rawGroup.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(rawGroup);
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+      box.getCenter(center);
+      box.getSize(size);
+
+      const shiftX = -center.x;
+      const shiftY = -box.min.y;
+      const shiftZ = -center.z;
+
+      for (const it of rawItems) {
+        it.basePos.x += shiftX;
+        it.basePos.y += shiftY;
+        it.basePos.z += shiftZ;
+        it.mesh.position.copy(it.basePos);
+        this.toolGroup.add(it.mesh);
+        this.items.push(it);
+      }
+
+      this._toolSize = size;
+      this._applyExplode(this.curExplode);
+      if (!sameTool) {
+        this._frameTool(true);
+      }
+    }
+
+    _frameTool(enableAutoRotate) {
+      const sz = this._toolSize || new THREE.Vector3(150, 60, 150);
+      const maxDim = Math.max(sz.x, sz.y, sz.z, 65);
+      const targetY = sz.y * 0.45;
+      this.controls.target.set(0, targetY, 0);
+      const dist = maxDim * 1.65;
+      this.camera.position.set(dist * 0.72, targetY + dist * 0.62, dist * 0.78);
+      this.controls.minDistance = Math.max(40, maxDim * 0.55);
+      this.controls.maxDistance = Math.max(500, maxDim * 5.0);
+      if (enableAutoRotate) this.controls.autoRotate = true;
+      this.controls.update();
+    }
+
+    _applyExplode(f) {
+      for (let i = 0; i < this.items.length; i++) {
+        const it = this.items[i];
+        it.mesh.position.set(
+          it.basePos.x + it.expVec.x * f,
+          it.basePos.y + it.expVec.y * f,
+          it.basePos.z + it.expVec.z * f
+        );
+      }
+    }
+
+    _animate() {
+      requestAnimationFrame(() => this._animate());
+      if (!this.isVisible) return;
+      if (Math.abs(this.curExplode - this.targetExplode) > 0.004) {
+        this.curExplode += (this.targetExplode - this.curExplode) * 0.16;
+        this._applyExplode(this.curExplode);
+      }
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
   global.WTG = global.WTG || {};
   global.WTG.View3D = View3D;
+  global.WTG.ToolPreview3D = ToolPreview3D;
 })(window);
