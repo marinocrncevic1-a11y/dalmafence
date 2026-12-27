@@ -664,12 +664,36 @@
     }
   }
 
+  function syncAccOrderWithQty(toolId, cur, next) {
+    if (!Array.isArray(state.accOrder)) {
+      state.accOrder = [];
+      const Acc = global.WTG && global.WTG.Accessories;
+      const cat = (Acc && Acc.CATALOG) || [];
+      for (const m of cat) {
+        const q = Math.max(0, parseInt((state.accessories && state.accessories[m.id]) || 0, 10) || 0);
+        for (let i = 0; i < q; i++) state.accOrder.push(m.id);
+      }
+    }
+    if (next > cur) {
+      for (let i = 0; i < next - cur; i++) state.accOrder.push(toolId);
+    } else if (next < cur) {
+      let rem = cur - next;
+      for (let i = state.accOrder.length - 1; i >= 0 && rem > 0; i--) {
+        if (state.accOrder[i] === toolId) {
+          state.accOrder.splice(i, 1);
+          rem--;
+        }
+      }
+    }
+  }
+
   function setAccessoryQty(toolId, deltaOrExact, isExact) {
     if (!state.accessories || typeof state.accessories !== 'object') {
       state.accessories = {};
     }
     const cur = Math.max(0, parseInt(state.accessories[toolId], 10) || 0);
     const next = isExact ? Math.max(0, Math.min(50, parseInt(deltaOrExact, 10) || 0)) : Math.max(0, Math.min(50, cur + deltaOrExact));
+    syncAccOrderWithQty(toolId, cur, next);
     state.accessories[toolId] = next;
     scheduleRebuild(true);
   }
@@ -704,10 +728,16 @@
     if (!Acc || !Acc.PACKAGES[pkgId]) return;
     const next = Acc.getDefaultQuantities();
     const items = Acc.PACKAGES[pkgId].items || {};
-    for (const k of Object.keys(items)) {
-      next[k] = items[k];
+    const order = [];
+    for (const m of (Acc.CATALOG || [])) {
+      const q = Math.max(0, parseInt(items[m.id], 10) || 0);
+      if (q > 0) {
+        next[m.id] = q;
+        for (let i = 0; i < q; i++) order.push(m.id);
+      }
     }
     state.accessories = next;
+    state.accOrder = order;
     rebuildAll(true);
   }
 

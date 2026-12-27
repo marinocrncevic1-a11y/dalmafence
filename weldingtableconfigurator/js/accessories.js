@@ -1823,6 +1823,7 @@
     let totalWeightKg = 0;
     let totalCutLengthMm = 0;
     let totalHolesCount = 0;
+    const activeById = {};
 
     for (const meta of CATALOG) {
       const qty = Math.max(0, Math.min(50, parseInt(qtyMap[meta.id], 10) || 0));
@@ -1860,6 +1861,7 @@
         totalWeightKg += tpl.unitWeightKg * qty;
         totalCutLengthMm += tpl.unitCutLengthMm * qty;
         totalHolesCount += tpl.unitHolesCount * qty;
+        activeById[meta.id] = { meta, tpl, qty };
 
         for (const sp of tpl.subParts) {
           const spQty = sp.perToolQty * qty;
@@ -1886,25 +1888,56 @@
             unitEngraveMm: sp.unitEngraveMm || 0,
           });
         }
+      }
+    }
 
-        const activeTopTypes = CATALOG.reduce((acc, m) => acc + (!m.mountOnSideSkirt && (parseInt(qtyMap[m.id], 10) || 0) > 0 ? 1 : 0), 0);
-        const showCount = Math.min(qty, (meta.id === 'v_block_50' && activeTopTypes <= 8) ? 2 : 1);
-        for (let k = 0; k < showCount; k++) {
-          active3DTools.push({
-            toolId: meta.id,
-            code: meta.code,
-            nameHr: meta.nameHr,
-            nameEn: meta.nameEn,
-            kind: meta.kind,
-            mountOnSideSkirt: !!meta.mountOnSideSkirt,
-            copyIdx: k,
-            orderedQty: qty,
-            subParts: tpl.subParts,
-            assembly3D: tpl.assembly3D,
-            anchorHole: tpl.anchorHole || [0, 0],
-          });
+    // Build 1:1 3D placement list in exact user-addition order (cfg.accOrder) so every added tool
+    // lands smoothly on the welding table in the order added without reshuffling earlier pieces!
+    const placedCounts = {};
+    const orderedIds = [];
+    if (Array.isArray(cfg.accOrder)) {
+      for (const tid of cfg.accOrder) {
+        const entry = activeById[tid];
+        if (!entry) continue;
+        const soFar = placedCounts[tid] || 0;
+        if (soFar < entry.qty) {
+          placedCounts[tid] = soFar + 1;
+          orderedIds.push(tid);
         }
       }
+    }
+    // Append any remaining copies (e.g., from legacy saved links without accOrder)
+    for (const meta of CATALOG) {
+      const entry = activeById[meta.id];
+      if (!entry) continue;
+      let soFar = placedCounts[meta.id] || 0;
+      while (soFar < entry.qty) {
+        soFar++;
+        placedCounts[meta.id] = soFar;
+        orderedIds.push(meta.id);
+      }
+    }
+
+    const copyCounters = {};
+    const MAX_3D_COPIES = 60;
+    for (const tid of orderedIds) {
+      if (active3DTools.length >= MAX_3D_COPIES) break;
+      const { meta, tpl, qty } = activeById[tid];
+      const copyIdx = copyCounters[tid] || 0;
+      copyCounters[tid] = copyIdx + 1;
+      active3DTools.push({
+        toolId: meta.id,
+        code: meta.code,
+        nameHr: meta.nameHr,
+        nameEn: meta.nameEn,
+        kind: meta.kind,
+        mountOnSideSkirt: !!meta.mountOnSideSkirt,
+        copyIdx,
+        orderedQty: qty,
+        subParts: tpl.subParts,
+        assembly3D: tpl.assembly3D,
+        anchorHole: tpl.anchorHole || [0, 0],
+      });
     }
 
     return {
