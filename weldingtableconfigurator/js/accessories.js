@@ -922,17 +922,19 @@
       subParts = res.subParts; assembly3D = res.assembly3D; anchorHole = res.anchorHole;
     } else if (toolId === 'v_block_50') {
       // ======================================================================
-      // T4: COMPACT LOW-PROFILE 3D V-BLOCK 50×50×34 mm (5-Part Zero-Bend!)
-      //   1 center pin hole (rotates to any angle!) + 4 MATCHING V-notches (X & Y)!
+      // T5: COMPACT LOW-PROFILE 3D V-BLOCK 50×50×34 mm (5-Part Zero-Bend!)
+      //   1 center pin hole (rotates to any angle!) + 4 IDENTICAL ~120° V-notches
+      //   spanning exact inner clear width [-bIn .. +bIn] on ALL 4 walls so
+      //   corner flats sit flush at H/2 and ZERO tips poke into the perpendicular V!
       // ======================================================================
       const S = p.v50Size; // Exact 50×50 mm for Ø16, t <= 10 mm!
       const H = 34;
-      const vDrop = 11;    // Crisp 120°–131° V-notch on ALL 4 walls!
       const bIn = S / 2 - t;
+      const vDrop = Math.max(6, Math.min(11, Math.round(bIn * 0.58 * 2) / 2)); // Exact ~120° V-notch on ALL 4 walls!
       const baseTabW = 14, hbt = baseTabW / 2, hbn = (baseTabW + c) / 2;
       const notchD = t + c * 0.5;
       const cLo = -H / 2 + t + 3;
-      const cHi = Math.min(H / 2 - vDrop - 2, cLo + 10);
+      const cHi = Math.min(H / 2 - 4, cLo + 10);
 
       // 1) 50×50 Base Plate with 1 single centered pin hole + 4 chamfered tabs
       const bPts = [{ x: -bIn, y: -bIn }];
@@ -944,26 +946,26 @@
       bPts.push({ x: -bIn, y: bIn });
       pushAccChamferedTab(bPts, -bIn, hbt, -bIn, -hbt, p.tabProtrusion, p.tabChamfer);
 
-      // 2) 2× X-Axis V-Walls (wallXZ, V-notch + corner finger tabs!)
+      // 2) 2× X-Axis V-Walls (wallXZ, spans [-bIn..+bIn], V-notch from -bIn to +bIn + corner finger tabs!)
       const vPtsA = [
         { x: -bIn, y: -H / 2 }, { x: -hbn, y: -H / 2 }, { x: -hbn, y: -H / 2 + notchD },
         { x:  hbn, y: -H / 2 + notchD }, { x: hbn, y: -H / 2 }, { x: bIn, y: -H / 2 },
       ];
       pushAccChamferedTab(vPtsA, bIn, cLo, bIn, cHi, p.tabProtrusion, p.tabChamfer);
       vPtsA.push(
-        { x: bIn, y: H / 2 }, { x: bIn - 2, y: H / 2 }, { x: 0, y: H / 2 - vDrop },
-        { x: -bIn + 2, y: H / 2 }, { x: -bIn, y: H / 2 }
+        { x: bIn, y: H / 2 }, { x: 0, y: H / 2 - vDrop }, { x: -bIn, y: H / 2 }
       );
       pushAccChamferedTab(vPtsA, -bIn, cHi, -bIn, cLo, p.tabProtrusion, p.tabChamfer);
 
-      // 3) 2× Y-Axis V-Walls (wallYZ, MATCHING V-notch + corner finger notches!)
+      // 3) 2× Y-Axis V-Walls (wallYZ, spans [-S/2..+S/2], flat corner shoulders [-S/2..-bIn] & [+bIn..+S/2]
+      //    at H/2 flush with Wall A + IDENTICAL V-notch [-bIn..+bIn] so ZERO corner tips intrude!)
       const sNotchX = S / 2 - notchD;
       const vPtsB = [
         { x: -S / 2, y: -H / 2 }, { x: -hbn, y: -H / 2 }, { x: -hbn, y: -H / 2 + notchD },
         { x:  hbn, y: -H / 2 + notchD }, { x: hbn, y: -H / 2 }, { x: S / 2, y: -H / 2 },
         { x: S / 2, y: cLo - c / 2 }, { x: sNotchX, y: cLo - c / 2 }, { x: sNotchX, y: cHi + c / 2 }, { x: S / 2, y: cHi + c / 2 },
-        { x: S / 2, y: H / 2 }, { x: S / 2 - 2, y: H / 2 }, { x: 0, y: H / 2 - vDrop },
-        { x: -S / 2 + 2, y: H / 2 }, { x: -S / 2, y: H / 2 },
+        { x: S / 2, y: H / 2 }, { x: bIn, y: H / 2 }, { x: 0, y: H / 2 - vDrop },
+        { x: -bIn, y: H / 2 }, { x: -S / 2, y: H / 2 },
         { x: -S / 2, y: cHi + c / 2 }, { x: -sNotchX, y: cHi + c / 2 }, { x: -sNotchX, y: cLo - c / 2 }, { x: -S / 2, y: cLo - c / 2 },
       ];
 
