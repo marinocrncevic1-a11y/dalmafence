@@ -58,14 +58,10 @@
     lowerFlightTreads: 6,
     upperFlightTreads: 9,
 
-    // Step count mode (Straight) & Custom Min/Max Step Limits (Zlatna sredina!)
-    stepCountMode: 'auto',        // 'auto' (Zlatna sredina unutar min/max) | 'manual'
+    // Step count mode (Straight) — fully automatic by DIN 18065 / ISO 14122-3 standards
+    stepCountMode: 'auto',        // 'auto' (Zlatna sredina po standardu) | 'manual'
     manualRises: 17,
     treadNosing: 0,               // Optional tread overlap / prepust (0..40 mm)
-    rMin: 150,                    // Min visina koraka R (mm)
-    rMax: 190,                    // Max visina koraka R (mm)
-    gMin: 240,                    // Min dubina gazišta G (mm)
-    gMax: 310,                    // Max dubina gazišta G (mm)
 
     // Sheet Metal & L-Profile Stringer (SolidWorks master)
     thickness: 4,                 // 4 | 5 | 6 mm
@@ -193,27 +189,11 @@
   }
 
   function buildEffectiveStandard(cfgOrStd) {
-    const base = (cfgOrStd && typeof cfgOrStd === 'object' && cfgOrStd.rMin != null && cfgOrStd.bTarget != null && !cfgOrStd.totalHeight)
-      ? cfgOrStd
-      : (STANDARDS[(cfgOrStd && cfgOrStd.standard) || cfgOrStd] || STANDARDS.din18065);
-    if (!cfgOrStd || typeof cfgOrStd !== 'object' || !cfgOrStd.totalHeight) return base;
-
-    const rMin = clamp(Number(cfgOrStd.rMin) || base.rMin, 120, 220);
-    const rMax = clamp(Number(cfgOrStd.rMax) || base.rMax, rMin + 10, 240);
-    const gMin = clamp(Number(cfgOrStd.gMin) || base.gMin, 180, 340);
-    const gMax = clamp(Number(cfgOrStd.gMax) || base.gMax, gMin + 15, 420);
-    const rTarget = round((rMin + rMax) / 2, 1);
-    const gTarget = round((gMin + gMax) / 2, 1);
-    const rSpan = rMax - rMin, gSpan = gMax - gMin;
-    const bTarget = clamp(round(2 * rTarget + gTarget, 1), 605, 640);
-    return Object.assign({}, base, {
-      rMin, rMax, gMin, gMax,
-      rPrefMin: round(rMin + rSpan * 0.22, 1),
-      rPrefMax: round(rMax - rSpan * 0.22, 1),
-      gPrefMin: round(gMin + gSpan * 0.22, 1),
-      gPrefMax: round(gMax - gSpan * 0.22, 1),
-      rTarget, gTarget, bTarget,
-    });
+    if (cfgOrStd && typeof cfgOrStd === 'object' && cfgOrStd.rMin != null && cfgOrStd.bTarget != null && !cfgOrStd.totalHeight) {
+      return cfgOrStd;
+    }
+    const stdId = (cfgOrStd && typeof cfgOrStd === 'object') ? cfgOrStd.standard : cfgOrStd;
+    return STANDARDS[stdId] || STANDARDS.din18065;
   }
 
   /**

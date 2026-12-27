@@ -391,10 +391,6 @@
     document.querySelectorAll('[data-strf]').forEach(b => b.classList.toggle('active', Number(b.dataset.strf) === state.stringerFlange));
 
     $('selStandard').value = state.standard;
-    if ($('inpRMin')) $('inpRMin').value = state.rMin;
-    if ($('inpRMax')) $('inpRMax').value = state.rMax;
-    if ($('inpGMin')) $('inpGMin').value = state.gMin;
-    if ($('inpGMax')) $('inpGMax').value = state.gMax;
     $('inpHeight').value = state.totalHeight;
     $('rngHeight').value = state.totalHeight;
     $('inpRun').value = state.totalRun;
@@ -575,33 +571,11 @@
 
     $('selStandard').addEventListener('change', (e) => {
       state.standard = e.target.value;
-      const baseStd = global.SMS.Math.STANDARDS[state.standard] || global.SMS.Math.STANDARDS.din18065;
-      state.rMin = baseStd.rMin;
-      state.rMax = baseStd.rMax;
-      state.gMin = baseStd.gMin;
-      state.gMax = baseStd.gMax;
       state.stepCountMode = 'auto';
       state.flightDistMode = 'auto';
       syncInputsFromState();
       recalculate(false);
     });
-
-    const bindLimitInput = (id, key) => {
-      const el = $(id);
-      if (!el) return;
-      el.addEventListener('input', () => {
-        const v = Number(el.value);
-        if (!Number.isFinite(v) || v < 100) return;
-        state[key] = v;
-        state.stepCountMode = 'auto';
-        state.flightDistMode = 'auto';
-        recalculate(false);
-      });
-    };
-    bindLimitInput('inpRMin', 'rMin');
-    bindLimitInput('inpRMax', 'rMax');
-    bindLimitInput('inpGMin', 'gMin');
-    bindLimitInput('inpGMax', 'gMax');
 
     // Dimensions (changing Y, X, A, or B keeps auto-optimization active if enabled!)
     bindNumRange('inpHeight', 'rngHeight', 'totalHeight');
