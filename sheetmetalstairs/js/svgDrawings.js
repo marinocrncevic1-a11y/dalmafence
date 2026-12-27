@@ -103,26 +103,38 @@
       <text x="${(slabX + slabW / 2).toFixed(1)}" y="${(slabY + slabH / 2 + 3).toFixed(1)}" fill="#76b8ad" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="middle">${m.topSlabThickness} mm</text>
     `;
 
-    // L-Profile Stringer band: TOP EDGE kisses exact theoretical sharp front nosing line of every step!
+    // L-Profile Stringer band:
+    //   - TOP EDGE kisses exact theoretical sharp front nosing line of every step
+    //   - BOTTOM END drops straight down at Step 1 and sits 100% FLAT/FLUSH on floor Y = 0!
+    //   - TOP END sits 100% vertically FLUSH against the upper concrete slab (X = run)!
     const alpha = fl.angleRad;
-    const nx = -Math.sin(alpha), ny = Math.cos(alpha);
+    const cosA = Math.cos(alpha), sinA = Math.sin(alpha), tanA = Math.tan(alpha);
+    const nx = -sinA, ny = cosA;
     const nos = m.treadNosing || 0;
     const strH = m.stringerHeight;
     const xTop0 = -nos, yTop0 = fl.riserHeight;
-    const xTop1 = run - nos, yTop1 = fl.riserHeight + run * Math.tan(alpha);
-    const pTop0 = [sx(xTop0), sy(yTop0)];
-    const pTop1 = [sx(xTop1), sy(yTop1)];
-    const pBot1 = [sx(xTop1 - nx * strH), sy(Math.max(0, yTop1 - ny * strH))];
-    const pBot0 = [sx(xTop0 - nx * strH), sy(Math.max(0, yTop0 - ny * strH))];
+    const xAtTopRise = Math.min(run, -nos + (rise - fl.riserHeight) / tanA);
+    const yBotTop = Math.max(0, fl.riserHeight + (run + nos) * tanA - strH / cosA);
+    const xBotFloor = Math.max(-nos + 15, Math.min(run - 15, -nos + (strH / cosA - fl.riserHeight) / tanA));
+
+    const polyPts = [
+      [sx(xTop0), sy(0)],
+      [sx(xTop0), sy(yTop0)],
+      [sx(xAtTopRise), sy(rise)],
+    ];
+    if (xAtTopRise < run - 1) polyPts.push([sx(run), sy(rise)]);
+    polyPts.push([sx(run), sy(yBotTop)]);
+    polyPts.push([sx(xBotFloor), sy(0)]);
 
     partsSvg += `
-      <polygon points="${pTop0.join(',')} ${pTop1.join(',')} ${pBot1.join(',')} ${pBot0.join(',')}"
-               fill="rgba(196,164,100,0.14)" stroke="#d6bc86" stroke-width="1.6"/>
+      <polygon points="${polyPts.map(p => p.join(',')).join(' ')}"
+               fill="rgba(196,164,100,0.16)" stroke="#d6bc86" stroke-width="1.7"/>
+      <line x1="${sx(xTop0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xBotFloor).toFixed(1)}" y2="${sy(0).toFixed(1)}"
+            stroke="#55c48c" stroke-width="2.6"/>
     `;
 
     // Modular split lines along stringer (every 1980 mm!)
     const segs = opts.segBounds || model.segBounds || [0, fl.slopeLength];
-    const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
     for (let i = 1; i < segs.length - 1; i++) {
       const s = segs[i];
       const cx = xTop0 + s * cosA, cy = yTop0 + s * sinA;

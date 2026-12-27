@@ -316,51 +316,100 @@
       }
 
       // 2. Modular L-Profile Stringer Segments (Left & Right)
-      // EXACT GEOMETRY: TOP EDGE (y_local = 0) passes through (-nos, h) at step 1 and rises at angle alpha = atan2(R, G),
-      // so it kisses the EXACT theoretical sharp front nosing corner ("nevidljivi špic") of EVERY step!
+      // EXACT GEOMETRY:
+      //   - TOP EDGE (y_local = 0) passes through (-nosM, h) at Step 1 and rises at angle alpha,
+      //     kissing the exact theoretical sharp front nosing corner ("nevidljivi špic") of EVERY step!
+      //   - BOTTOM END (si === 0): extends ALL THE WAY DOWN to the floor (y = 0) with a vertical front drop
+      //     flush with Step 1 and a 100% HORIZONTAL FLAT FLOOR SEAT CUT flush with y = 0!
+      //   - TOP END (si === last): vertical plumb cut flush with the upper concrete slab / landing (x = fl.run)!
       const nosM = (m.treadNosing || 0) * SCALE;
-      const floorClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.0005); // Clean horizontal floor cut at y = 0!
-      const stringerMat = mats.steel.clone();
-      stringerMat.clippingPlanes = [floorClipPlane];
-      stringerMat.clipShadows = true;
+      const runM = fl.run * SCALE;
+      const riseM = fl.riseTotal * SCALE;
+      const rIn = Math.min(m.bendRadius * SCALE, flW * 0.35);
+      const rOut = rIn + t;
+
+      // Exact slope coordinates (in meters) relative to Step 1 sharp nosing (-nosM, h)
+      const sBotFrontM = -h * sinA;
+      const vBotFrontM = Math.min(webH - 0.001, h * cosA);
+      const sBotFloorM = (webH * cosA - h) / sinA;
+      const sTopTopM = Math.min((runM + nosM) / cosA, (riseM - h) / sinA);
+      const sTopBotM = ((runM + nosM) - webH * sinA) / cosA;
 
       for (const side of ['L', 'R']) {
         const zSign = side === 'L' ? -1 : 1;
 
         for (let si = 0; si < segBounds.length - 1; si++) {
           const s0 = segBounds[si], s1 = segBounds[si + 1];
-          const len = (s1 - s0) * SCALE;
+          const s0M = s0 * SCALE, s1M = s1 * SCALE;
+          const isFirst = si === 0, isLast = si === segBounds.length - 2;
           const seg = new THREE.Group();
 
-          // TRUE SOLID extruded L-Profile stringer:
-          // yTop = 0 (kisses theoretical sharp front corner of every step!), yBot = -webH!
-          const rIn = Math.min(m.bendRadius * SCALE, flW * 0.35);
-          const rOut = rIn + t;
-          const lShape = new THREE.Shape();
-          const yBot = -webH, yTop = 0;
-          lShape.moveTo(0, yTop);
-          lShape.lineTo(t, yTop);
-          lShape.lineTo(t, yBot + t + rIn);
-          lShape.absarc(t + rIn, yBot + t + rIn, rIn, Math.PI, Math.PI * 1.5, false);
-          lShape.lineTo(flW, yBot + t);
-          lShape.lineTo(flW, yBot);
-          lShape.lineTo(rOut, yBot);
-          lShape.absarc(rOut, yBot + rOut, rOut, Math.PI * 1.5, Math.PI, true);
-          lShape.closePath();
+          // Local sloped X bounds relative to s0M
+          const xTopL = isFirst ? 0 : 0;
+          const xTopR = (isLast ? sTopTopM : s1M) - s0M;
+          const xBotL = (isFirst ? Math.max(sBotFrontM + 0.005, sBotFloorM) : s0M) - s0M;
+          const xBotR = (isLast ? Math.max(sBotFloorM + 0.03, sTopBotM) : s1M) - s0M;
+          const xFrontBot = sBotFrontM - s0M;
+          const yFrontBot = -vBotFrontM;
+          const gapR = isLast ? 0 : 0.0015;
 
-          const lGeo = new THREE.ExtrudeGeometry(lShape, { depth: len - 0.002, bevelEnabled: false, curveSegments: 8 });
-          lGeo.rotateY(Math.PI / 2);
-          if (zSign === -1) {
-            lGeo.scale(1, 1, -1);
-            lGeo.translate(0, 0, -halfW);
+          // (A) TRUE SOLID VERTICAL WEB (extruded by exact thickness t along Z)
+          // Full solid mitered floor seat cut on S1 (y_world = 0) & vertical slab plumb cut on S_last!
+          const xBotRWeb = isLast ? (xBotR + rOut * Math.tan(alpha)) : (xBotR - gapR);
+          const webShape = new THREE.Shape();
+          if (isFirst) {
+            webShape.moveTo(xFrontBot, yFrontBot);
+            webShape.lineTo(xTopL, 0);
+            webShape.lineTo(xTopR - gapR, 0);
+            webShape.lineTo(xBotRWeb, -(webH - rOut));
+            webShape.lineTo(xBotL, -(webH - rOut));
+            webShape.lineTo(xBotL, -webH);
+            webShape.closePath();
           } else {
-            lGeo.translate(0, 0, halfW);
+            webShape.moveTo(0, -(webH - rOut));
+            webShape.lineTo(0, 0);
+            webShape.lineTo(xTopR - gapR, 0);
+            webShape.lineTo(xBotRWeb, -(webH - rOut));
+            webShape.closePath();
           }
-          lGeo.computeVertexNormals();
-          const lMesh = new THREE.Mesh(lGeo, stringerMat);
-          lMesh.castShadow = true;
-          lMesh.receiveShadow = true;
-          seg.add(lMesh);
+          const webGeo = new THREE.ExtrudeGeometry(webShape, { depth: t, bevelEnabled: false });
+          if (zSign === -1) {
+            webGeo.translate(0, 0, -halfW);
+          } else {
+            webGeo.translate(0, 0, halfW - t);
+          }
+          const webMesh = new THREE.Mesh(webGeo, mats.steel);
+          webMesh.castShadow = true;
+          webMesh.receiveShadow = true;
+          seg.add(webMesh);
+
+          // (B) TRUE SOLID ROUNDED 90° BEND (R_in = t / R_out = 2t) + 80 mm BOTTOM INWARD FLANGE
+          // Runs cleanly from xBotL (touching floor y = 0!) to xBotR (touching upper slab x = run!)
+          const flangeLen = Math.max(0.01, (xBotR - gapR) - xBotL);
+          const cornerShape = new THREE.Shape();
+          const yBot = -webH;
+          cornerShape.moveTo(0, yBot + rOut);
+          cornerShape.lineTo(t, yBot + rOut);
+          cornerShape.absarc(t + rIn, yBot + t + rIn, rIn, Math.PI, Math.PI * 1.5, false);
+          cornerShape.lineTo(flW, yBot + t);
+          cornerShape.lineTo(flW, yBot);
+          cornerShape.lineTo(rOut, yBot);
+          cornerShape.absarc(rOut, yBot + rOut, rOut, Math.PI * 1.5, Math.PI, true);
+          cornerShape.closePath();
+
+          const flGeo = new THREE.ExtrudeGeometry(cornerShape, { depth: flangeLen, bevelEnabled: false, curveSegments: 8 });
+          flGeo.rotateY(Math.PI / 2);
+          if (zSign === -1) {
+            flGeo.scale(1, 1, -1);
+            flGeo.translate(xBotL, 0, -halfW);
+          } else {
+            flGeo.translate(xBotL, 0, halfW);
+          }
+          flGeo.computeVertexNormals();
+          const flMesh = new THREE.Mesh(flGeo, mats.steel);
+          flMesh.castShadow = true;
+          flMesh.receiveShadow = true;
+          seg.add(flMesh);
 
           if (s0 > 1) {
             const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, webH, 0.004), mats.seam);
@@ -372,8 +421,8 @@
           const tabL = (m.tabLength + 2 * m.tabClearance) * SCALE;
           const slotH = (m.thickness + 2 * m.tabClearance) * SCALE;
           const plateD = fl.treadPlateDepth;
+          const len = (s1 - s0) * SCALE;
           for (let i = 1; i <= fl.treads; i++) {
-            const xFront = (i - 1) * fl.going - (m.treadNosing || 0);
             const sNose = (i - 1) * Math.hypot(fl.going, fl.riserHeight);
             if (sNose < s0 - 300 || sNose > s1 + 150) continue;
             for (let k = 0; k < m.tabCount; k++) {
@@ -392,7 +441,7 @@
           }
 
           // Origin of segment s0 on the exact theoretical nosing line starting at (-nosM, h)
-          const basePos = new THREE.Vector3(-nosM + (s0 * SCALE) * cosA, h + (s0 * SCALE) * sinA, 0);
+          const basePos = new THREE.Vector3(-nosM + s0M * cosA, h + s0M * sinA, 0);
           seg.position.copy(basePos);
           seg.rotation.z = alpha;
           fGrp.add(seg);

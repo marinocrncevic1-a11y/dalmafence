@@ -453,37 +453,53 @@
     const yBendBot = fBot;
     const yBendTop = flatH;
 
+    const alpha = flight.angleRad;
+    const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
+    const nos = m.treadNosing || 0;
+    const R = flight.riserHeight;
+    const riseTotal = flight.riseTotal;
+    const runTotal = flight.run;
+
+    // Exact slope coordinates relative to Step 1 sharp nosing (-nos, R):
+    //   x(s, v) = -nos + s*cosA + v*sinA
+    //   y(s, v) = R    + s*sinA - v*cosA
+    // Bottom floor seat cut (y = 0) & front vertical drop (x = -nos, y: R -> 0):
+    const sBotFront = -R * sinA;
+    const vBotFront = Math.min(webH - 1, R * cosA);
+    const sBotFloor = (webH * cosA - R) / sinA; // exact point where bottom bend line hits floor y = 0!
+    // Top vertical plumb cut against upper concrete slab (x = runTotal, y <= riseTotal):
+    const sTopTop = Math.min((runTotal + nos) / cosA, (riseTotal - R) / sinA);
+    const sTopBot = ((runTotal + nos) - webH * sinA) / cosA;
+    const usableSlope = Math.max(400, sTopTop);
+
     const segBounds = [0];
-    if (m.enableSplit && m.maxSegmentLen >= 600 && totalSlope > m.maxSegmentLen) {
-      const nSegs = Math.ceil(totalSlope / m.maxSegmentLen);
+    if (m.enableSplit && m.maxSegmentLen >= 600 && usableSlope > m.maxSegmentLen) {
+      const nSegs = Math.ceil(usableSlope / m.maxSegmentLen);
       let cur = m.maxSegmentLen;
-      while (cur < totalSlope - 150) {
+      while (cur < usableSlope - 150) {
         segBounds.push(round(cur, 2));
         cur += m.maxSegmentLen;
       }
-      if (totalSlope - segBounds[segBounds.length - 1] < 400 && nSegs >= 2) {
+      if (usableSlope - segBounds[segBounds.length - 1] < 400 && nSegs >= 2) {
         segBounds.length = 1;
-        for (let i = 1; i < nSegs; i++) segBounds.push(round((totalSlope * i) / nSegs, 2));
+        for (let i = 1; i < nSegs; i++) segBounds.push(round((usableSlope * i) / nSegs, 2));
       }
     }
-    segBounds.push(round(totalSlope, 2));
+    segBounds.push(round(usableSlope, 2));
 
     const segments = [];
-    const alpha = flight.angleRad;
-    const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
     const slotW = m.tabLength + 2 * m.tabClearance;
     const slotH = t + 2 * m.tabClearance;
 
     const treadMidS = [];
-    const nNose = (flight.riserHeight + m.treadNosing * Math.tan(alpha)) * cosA;
     for (let i = 1; i <= flight.treads; i++) {
-      // Exact position of step i relative to the theoretical sharp nosing line (top edge of L-profile!)
-      const xFront = (i - 1) * flight.going - m.treadNosing;
+      // Exact position of step i relative to Step 1 sharp nosing (-nos, R)
+      const xFront = (i - 1) * flight.going - nos;
       const xCenter = xFront + flight.treadPlateDepth / 2;
-      const yTop = i * flight.riserHeight - t / 2;
-      const sCenter = xCenter * cosA + yTop * sinA;
-      const nVal = -xCenter * sinA + yTop * cosA;
-      treadMidS.push({ idx: i, sCenter, distBelowTopEdge: nNose - nVal });
+      const yTop = i * R - t / 2;
+      const sCenter = (xCenter + nos) * cosA + (yTop - R) * sinA;
+      const distBelowTopEdge = (xCenter + nos) * sinA - (yTop - R) * cosA;
+      treadMidS.push({ idx: i, sCenter, distBelowTopEdge });
     }
 
     const prefix = flight.tag ? `${flight.tag}_` : '';
@@ -491,34 +507,56 @@
 
     for (let si = 0; si < segBounds.length - 1; si++) {
       const s0 = segBounds[si], s1 = segBounds[si + 1];
-      const segLen = round(s1 - s0, 2);
       const isFirst = si === 0, isLast = si === segBounds.length - 2;
       const relief = round(m.reliefWidth, 2);
 
-      const pts = [
-        { x: relief, y: 0 }, { x: segLen - relief, y: 0 },
-        { x: segLen - relief, y: yBendBot }, { x: segLen, y: yBendBot },
-        { x: segLen, y: flatH }, { x: 0, y: flatH },
-        { x: 0, y: yBendBot }, { x: relief, y: yBendBot },
-      ];
+      // Local X origin shifts so first segment starts at x = 0 (at sBotFront on the floor y = 0)
+      const sOrig = isFirst ? Math.min(s0, sBotFront) : s0;
+      const sRightMax = isLast ? Math.max(sTopTop, sTopBot) : s1;
+      const segLen = round(sRightMax - sOrig, 2);
+
+      const xTopL = round((isFirst ? 0 : s0) - sOrig, 2);
+      const xTopR = round((isLast ? sTopTop : s1) - sOrig, 2);
+      const xBotL = round((isFirst ? Math.max(sBotFront + 10, sBotFloor) : s0) - sOrig, 2);
+      const xBotR = round((isLast ? Math.max(sBotFloor + 40, sTopBot) : s1) - sOrig, 2);
+      const xFlL = round(xBotL + (isFirst ? 0 : relief), 2);
+      const xFlR = round(xBotR - (isLast ? 0 : relief), 2);
+      const yFrontFloor = round(flatH - vBotFront, 2);
+
+      // Build exact CCW outer contour of Left L-obrazina flat pattern:
+      // Includes flat horizontal floor seat cut (y=0) on S1 and vertical upper slab plumb cut on S_last!
+      const pts = [];
+      pts.push({ x: xFlL, y: 0 });
+      pts.push({ x: xFlR, y: 0 });
+      pts.push({ x: xFlR, y: yBendBot });
+      if (!isLast && xFlR !== xBotR) pts.push({ x: xBotR, y: yBendBot });
+      pts.push({ x: xTopR, y: flatH });
+      pts.push({ x: xTopL, y: flatH });
+      if (isFirst) {
+        pts.push({ x: 0, y: yFrontFloor });        // Vertical front drop at Step 1 -> floor y = 0
+        pts.push({ x: xBotL, y: yBendBot });       // Horizontal floor seat cut along y = 0 -> bottom bend!
+      } else {
+        pts.push({ x: xBotL, y: yBendBot });
+        if (xFlL !== xBotL) pts.push({ x: xFlL, y: yBendBot });
+      }
+
       const outer = [];
       for (let i = 0; i < pts.length; i++) {
         const a = pts[i], b = pts[(i + 1) % pts.length];
-        if (Math.hypot(b.x - a.x, b.y - a.y) > 0.01) outer.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+        if (Math.hypot(b.x - a.x, b.y - a.y) > 0.05) outer.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
       }
 
       const cutouts = [];
       const holes = [];
 
       // Exact slot mapping: L-profile top edge = yBendTop (flatH), bottom bend = yBendBot
-      // Every point at distance `distBelowTop` below the theoretical nosing line maps to y = yBendTop - distBelowTop!
       for (const st of treadMidS) {
         const halfP = flight.treadPlateDepth / 2;
         const tabOffs = treadPart.tabsYLocal.map(([a, b]) => ((a + b) / 2) - halfP);
         for (const u of tabOffs) {
           const sx = st.sCenter + u * cosA;
           const distBelowTop = st.distBelowTopEdge + u * sinA;
-          const localX = sx - s0;
+          const localX = sx - sOrig;
           const localY = yBendTop - distBelowTop;
           if (localX > 18 && localX < segLen - 18 && localY > yBendBot + 10 && localY < yBendTop - 6) {
             cutouts.push({
@@ -541,7 +579,7 @@
       }
 
       const bendLines = [
-        { x1: 0, y1: yBendBot, x2: segLen, y2: yBendBot, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
+        { x1: xBotL, y1: yBendBot, x2: xBotR, y2: yBendBot, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
       ];
 
       const outerLen = outer.reduce((s, p) => s + Math.hypot(p.x2 - p.x1, p.y2 - p.y1), 0);
@@ -562,16 +600,12 @@
         massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
       });
 
-      const mirrorOuter = [
-        { x: 0, y: 0 }, { x: segLen, y: 0 },
-        { x: segLen, y: webFlat }, { x: segLen - relief, y: webFlat },
-        { x: segLen - relief, y: flatH }, { x: relief, y: flatH },
-        { x: relief, y: webFlat }, { x: 0, y: webFlat },
-      ];
+      // Exact Y-mirrored Right L-obrazina flat pattern (keeps identical floor seat & top slab plumb cuts!)
+      const mirrorPts = pts.slice().reverse().map(p => ({ x: p.x, y: round(flatH - p.y, 2) }));
       const mirrorOuterPrims = [];
-      for (let i = 0; i < mirrorOuter.length; i++) {
-        const a = mirrorOuter[i], b = mirrorOuter[(i + 1) % mirrorOuter.length];
-        if (Math.hypot(b.x - a.x, b.y - a.y) > 0.01) mirrorOuterPrims.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+      for (let i = 0; i < mirrorPts.length; i++) {
+        const a = mirrorPts[i], b = mirrorPts[(i + 1) % mirrorPts.length];
+        if (Math.hypot(b.x - a.x, b.y - a.y) > 0.05) mirrorOuterPrims.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
       }
       const mirrorCutouts = cutouts.map(c => {
         const my = round(flatH - c.cy, 2);
@@ -579,7 +613,7 @@
       });
       const mirrorHoles = holes.map(h => ({ cx: h.cx, cy: round(flatH - h.cy, 2), r: h.r }));
       const mirrorBends = [
-        { x1: 0, y1: webFlat, x2: segLen, y2: webFlat, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
+        { x1: xBotL, y1: webFlat, x2: xBotR, y2: webFlat, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` },
       ];
 
       segments.push({
