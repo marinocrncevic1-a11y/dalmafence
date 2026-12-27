@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="origin" />
   <title>DALMAFENCE — 3D Configurator for Welding Table</title>
-  <link rel="stylesheet" href="styles.css?v=20261226y" />
+  <link rel="stylesheet" href="styles.css?v=20261227c" />
   <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 </head>
 <body>
@@ -430,12 +430,10 @@
           </div>
           <div class="hint-text" style="margin-top:0;margin-bottom:8px;" id="accSpecHint">100% ravno rezani lim bez savijanja (zupci-utori, 50 mm standard) + bočni nosač za moršu.</div>
 
-          <div class="sub-label" style="margin-top:0;" data-i18n="accPackagesLabel">Paketi pribora</div>
-          <div class="preset-row preset-row-4" id="accPackagePresets">
+          <div class="sub-label" style="margin-top:0;" data-i18n="accPackagesLabel">Brzi odabir pribora</div>
+          <div class="preset-row preset-row-2" id="accPackagePresets">
             <button type="button" class="preset-btn active" data-pkg="none" data-i18n="pkgNone">Bez</button>
-            <button type="button" class="preset-btn" data-pkg="starter" data-i18n="pkgStarter">Start</button>
-            <button type="button" class="preset-btn" data-pkg="pro" data-i18n="pkgPro">Pro</button>
-            <button type="button" class="preset-btn" data-pkg="master">Majstor + Morša</button>
+            <button type="button" class="preset-btn" data-pkg="master" data-i18n="pkgAll">Sve</button>
           </div>
 
           <!-- Category Tabs (Standard · Napredno · Precizno) — click a tab to unlock 3D tool preview & selection! -->
@@ -929,26 +927,16 @@
         <button class="modal-close" id="btnCloseAccModal">×</button>
       </div>
 
-      <!-- Package Selector Cards -->
+      <!-- Package Selector Cards (Bez / Sve) -->
       <div class="acc-pkg-grid" id="modalAccPkgGrid">
         <button type="button" class="acc-pkg-card active" data-pkg="none">
           <strong data-i18n="pkgNoneFull">Bez pribora</strong>
           <span>0 kom</span>
           <em id="pkgPrice_none">0,00 €</em>
         </button>
-        <button type="button" class="acc-pkg-card" data-pkg="starter">
-          <strong data-i18n="pkgStarterFull">Start paket</strong>
-          <span>14 kom — Svi kompaktni (2× Graničnik 100, 2× Kutnik 150, 2× V-Blok 50, 2× Mali Mutant 100, 2× Mali Box 100, 1× Mali Kutomjer 150, 1× Mini + 1× Mali U-Graničnik, 1× Mali Hybrid 150)</span>
-          <em id="pkgPrice_starter">—</em>
-        </button>
-        <button type="button" class="acc-pkg-card" data-pkg="pro">
-          <strong data-i18n="pkgProFull">Pro paket</strong>
-          <span>25 kom (T1–T16: Mali + Veliki parovi Graničnika, Kutnika, Mutanta, Boxa, Kutomjera, sva 3 V-zupčasta U-Graničnika 5/10/15 cm i Hybrid Kutnika + V-Blok!)</span>
-          <em id="pkgPrice_pro">—</em>
-        </button>
         <button type="button" class="acc-pkg-card" data-pkg="master">
-          <strong>Majstor + Morša</strong>
-          <span>26 kom — Svih 17 alata (T1–T17: kompletni parovi + 3 veličine 5 mm U-Graničnika + 2 Hybrid Kutnika + bočni nosač za moršu!)</span>
+          <strong data-i18n="pkgAllFull">Sve (svih 17 alata)</strong>
+          <span>26 kom — Svi alati iz kategorija Standard, Napredno i Precizno (T1–T17 + bočni nosač za moršu)</span>
           <em id="pkgPrice_master">—</em>
         </button>
       </div>
@@ -1155,7 +1143,7 @@
   <script src="vendor/three.min.js"></script>
   <script src="vendor/OrbitControls.js"></script>
   <!-- Application Modules (cache-busted so browser always loads latest CAD updates) -->
-  <script src="js/i18n.js?v=20261226y"></script>
+  <script src="js/i18n.js?v=20261227c"></script>
   <script src="js/strokeFont.js?v=20261221s"></script>
   <script src="js/nesting.js?v=20261226p"></script>
   <script src="js/tubeNesting.js?v=20261221s"></script>
