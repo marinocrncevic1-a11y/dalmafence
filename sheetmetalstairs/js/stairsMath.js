@@ -68,8 +68,8 @@
     bendRadius: 4.0,              // Inner bend radius (mm)
     kFactor: 0.50,
     reliefRatio: 0.50,
-    stringerThroat: 110,          // Structural throat depth below rear lip of tread -> auto-computes L-height!
-    stringerHeight: 300,          // Auto-computed from step geometry + stringerThroat
+    stringerThroat: 20,           // Bottom clearance from step lowest corner to bottom L-flange (default 20 mm = 2 cm!)
+    stringerHeight: 214,          // Auto-computed from step geometry + stringerThroat + t
     stringerFlange: 80,           // L-profile bottom inward flange (mm)
     stepFrontLip: 50,             // Folded tread front lip (mm)
     stepReturnLip: 20,            // Folded tread lower return (mm)
@@ -675,7 +675,7 @@
     cfg.kFactor = clamp(Number(cfg.kFactor) || 0.5, 0.25, 0.55);
     cfg.reliefRatio = clamp(Number(cfg.reliefRatio) || 0.5, 0.1, 1.5);
     cfg.bendRadius = cfg.autoBendRadius ? round(cfg.thickness * 1.0, 2) : clamp(Number(cfg.bendRadius) || 4, 1.5, 16);
-    cfg.stringerThroat = clamp(Number(cfg.stringerThroat) || 110, 60, 200);
+    cfg.stringerThroat = clamp(Number(cfg.stringerThroat ?? 20), 5, 200);
     cfg.stringerFlange = clamp(Number(cfg.stringerFlange) || 80, 50, 130);
     cfg.stepFrontLip = clamp(Number(cfg.stepFrontLip) || 50, 30, 80);
     cfg.stepReturnLip = clamp(Number(cfg.stepReturnLip) || 20, 12, 45);
@@ -872,18 +872,19 @@
       complianceDetailHr = terrainHint;
     }
 
-    // AUTO-COMPUTED L-PROFILE HEIGHT (Top edge kisses theoretical sharp nosing corner of every step!)
-    // Exact perpendicular distance from theoretical front nosing corner down to rear bottom lip of tread:
+    // AUTO-COMPUTED L-PROFILE HEIGHT:
+    // Top edge kisses theoretical sharp front nosing corner of every step;
+    // Bottom inner face of L-flange sits exactly `stringerThroat` (default 20 mm = 2 cm) below lowest rear corner of step!
     //   deltaN = (R + stepFrontLip) * cos(alpha) + nosing * sin(alpha)
-    // Plus structural throat below rear lip (`stringerThroat`, default 110 mm) -> auto-gives ~300 mm on SW default!
+    //   h_L = deltaN + stringerThroat + t
     let maxTreadPerpDepth = 0;
     for (const fl of flights) {
       const dPerp = (fl.riserHeight + cfg.stepFrontLip) * Math.cos(fl.angleRad) + cfg.treadNosing * Math.sin(fl.angleRad);
       if (dPerp > maxTreadPerpDepth) maxTreadPerpDepth = dPerp;
     }
-    const autoStringerHeight = Math.ceil((maxTreadPerpDepth + cfg.stringerThroat) / 5) * 5;
+    const autoStringerHeight = round(maxTreadPerpDepth + cfg.stringerThroat + cfg.thickness, 1);
     cfg.stringerHeight = autoStringerHeight;
-    const stringerClearanceMm = round(autoStringerHeight - maxTreadPerpDepth - cfg.thickness, 1);
+    const stringerClearanceMm = round(cfg.stringerThroat, 1);
     const minRecommendedStringerH = autoStringerHeight;
     const headroomMm = round(cfg.totalHeight - cfg.topSlabThickness - riserHeight * 1.5, 0);
 

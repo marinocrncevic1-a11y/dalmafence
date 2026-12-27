@@ -76,7 +76,7 @@
     const alertHost = $('clearanceAlertHost');
     alertHost.innerHTML = `
       <div class="alert-banner ok-banner">
-        <span>✓ Auto visina L-profila: <strong>${m.stringerHeight} mm</strong> — gornji rub poljubljen uz špic gazišta (nosivo grlo +${m.stringerClearanceMm} mm).</span>
+        <span>✓ Auto visina L-profila: <strong>${m.stringerHeight} mm</strong> — gornji rub uz špic gazišta, donji razmak <strong>${m.stringerClearanceMm} mm</strong>.</span>
       </div>`;
 
     // 2. Overview SVGs (Plan for L/U + Side Elevation)
@@ -350,6 +350,7 @@
     $('inpReliefRatio').value = state.reliefRatio;
     $('inpStepLip').value = state.stepFrontLip;
     if ($('inpStrThroat')) $('inpStrThroat').value = state.stringerThroat;
+    if ($('rngStrThroat')) $('rngStrThroat').value = state.stringerThroat;
     $('inpStepReturn').value = state.stepReturnLip;
     $('inpMaxSeg').value = state.maxSegmentLen;
     $('inpPartSpacing').value = state.partSpacing;
@@ -548,7 +549,7 @@
     bindNumRange('inpTabClearance', null, 'tabClearance');
     bindNumRange('inpReliefRatio', null, 'reliefRatio');
     bindNumRange('inpStepLip', null, 'stepFrontLip');
-    bindNumRange('inpStrThroat', null, 'stringerThroat');
+    bindNumRange('inpStrThroat', 'rngStrThroat', 'stringerThroat');
     bindNumRange('inpStepReturn', null, 'stepReturnLip');
     bindNumRange('inpMaxSeg', null, 'maxSegmentLen');
     bindNumRange('inpPartSpacing', null, 'partSpacing');

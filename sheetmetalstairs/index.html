@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261227g" />
+  <link rel="stylesheet" href="styles.css?v=20261227h" />
 </head>
 <body>
 
@@ -91,12 +91,20 @@
           </div>
 
           <div class="field">
-            <label>Donja prirubnica L-profila (1 savijanje 90°) <span class="help-dot" title="Visina L-profila računa se automatski tako da gornji rub dodiruje teoretski špic svih gazišta, a donji ostavlja nosivo grlo ispod gazišta.">?</span></label>
+            <label>Donja prirubnica L-profila (1 savijanje 90°) <span class="help-dot" title="Visina L-profila računa se automatski tako da gornji rub dodiruje teoretski špic svih gazišta, a donji ostavlja zadani razmak ispod najniže točke gazišta.">?</span></label>
             <div class="pill-row cols-3">
               <button type="button" class="pill-btn" data-strf="60">60 mm</button>
               <button type="button" class="pill-btn active" data-strf="80">80 mm</button>
               <button type="button" class="pill-btn" data-strf="100">100 mm</button>
             </div>
+          </div>
+
+          <div class="field">
+            <div class="field-row">
+              <label for="inpStrThroat">Donji razmak gazišta do L-profila <span class="help-dot" title="Okomiti razmak od donjeg stražnjeg ruba gazišta do donje prirubnice L-profila (default 20 mm = 2 cm). Direktno određuje auto visinu L-profila!">?</span></label>
+              <div class="num-unit"><input id="inpStrThroat" type="number" min="5" max="200" step="5" value="20" /><span>mm</span></div>
+            </div>
+            <input id="rngStrThroat" type="range" min="10" max="150" step="5" value="20" />
           </div>
 
           <!-- Live Cross Section SVG -->
@@ -269,10 +277,6 @@
             <div class="field">
               <label for="inpStepLip">Savijeni rub gazišta (2× dolje)</label>
               <div class="num-unit"><input id="inpStepLip" type="number" min="30" max="80" step="5" value="50" /><span>mm</span></div>
-            </div>
-            <div class="field">
-              <label for="inpStrThroat">Grlo L-nosača ispod gazišta</label>
-              <div class="num-unit"><input id="inpStrThroat" type="number" min="60" max="200" step="10" value="110" /><span>mm</span></div>
             </div>
             <div class="field" style="display:none;">
               <label for="inpStepReturn">Povratni rub</label>
@@ -551,12 +555,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261227g"></script>
-  <script src="js/stairsMath.js?v=20261227g"></script>
-  <script src="js/svgDrawings.js?v=20261227g"></script>
-  <script src="js/dxf.js?v=20261227g"></script>
-  <script src="js/view3d.js?v=20261227g"></script>
-  <script src="js/view2d.js?v=20261227g"></script>
-  <script src="js/app.js?v=20261227g"></script>
+  <script src="js/nesting.js?v=20261227h"></script>
+  <script src="js/stairsMath.js?v=20261227h"></script>
+  <script src="js/svgDrawings.js?v=20261227h"></script>
+  <script src="js/dxf.js?v=20261227h"></script>
+  <script src="js/view3d.js?v=20261227h"></script>
+  <script src="js/view2d.js?v=20261227h"></script>
+  <script src="js/app.js?v=20261227h"></script>
 </body>
 </html>

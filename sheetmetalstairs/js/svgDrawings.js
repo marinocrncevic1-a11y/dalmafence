@@ -61,7 +61,7 @@
         <text x="138" y="52" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">R_un=${m.bendRadius} / R_v=${m.outerBendRadius} • K=${m.kFactor}</text>
         <text x="138" y="69" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BA = ${m.bendAllowance90} mm</text>
         <text x="138" y="86" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BD = ${m.bendDeduction90} mm</text>
-        <text x="132" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Uz špic (grlo +${Math.round(m.stringerClearanceMm)} mm)</text>
+        <text x="132" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Uz špic (donji razm. ${m.stringerClearanceMm} mm)</text>
       </svg>`;
   }
 
@@ -365,7 +365,7 @@
           <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Jezičci: ${m.tabCount}×${m.tabLength}mm (dub. ${m.tabDepth}mm)</text>
           <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Zazor laser: ±${m.tabClearance.toFixed(2)} mm</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
-          <text x="12" y="158" fill="${m.stringerFitOk ? '#55c48c' : '#e06c6c'}" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">Rezerva obraz.: ${m.stringerClearanceMm} mm</text>
+          <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">Donji razmak L: ${m.stringerClearanceMm} mm</text>
           <text x="12" y="178" fill="#76b8ad" font-size="10.5" font-family="JetBrains Mono, monospace">BA=${m.bendAllowance90}  BD=${m.bendDeduction90}</text>
         </g>
       </svg>`;
