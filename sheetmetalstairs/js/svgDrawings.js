@@ -55,9 +55,8 @@
                  L ${ox + dw} ${oy + dh - dt} L ${ox + dw} ${oy + dh}
                  L ${ox + 8} ${oy + dh} Q ${ox} ${oy + dh} ${ox} ${oy + dh - 8} Z"
               fill="rgba(196,164,100,0.42)" stroke="#e5c870" stroke-width="1.5" stroke-linejoin="round"/>
-        ${svgDimArrow(ox - 16, oy, ox - 16, oy + dh, `${H}`, '#d6bc86', 14, true)}
         ${svgDimArrow(ox, oy + dh + 15, ox + dw, oy + dh + 15, `${F} mm`, '#d6bc86', 12, false)}
-        <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">L-${H}×${F}×${t} mm (Auto)</text>
+        <text x="138" y="34" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">L-profil (${F}×${t} mm · Auto)</text>
         <text x="138" y="52" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">R_un=${m.bendRadius} / R_v=${m.outerBendRadius} • K=${m.kFactor}</text>
         <text x="138" y="69" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BA = ${m.bendAllowance90} mm</text>
         <text x="138" y="86" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">BD = ${m.bendDeduction90} mm</text>
@@ -373,7 +372,7 @@
           <text x="12" y="22" fill="#e5c870" font-size="11" font-weight="700">DETALJ LIMA &amp; TAB-SLOT</text>
           <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">t=${m.thickness}mm R_un=${m.bendRadius} R_v=${m.outerBendRadius} K=${m.kFactor}</text>
           <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: U-lim 2×${m.stepFrontLip} mm (dolje)</text>
-          <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: ${m.stringerHeight}×${m.stringerFlange} mm (L-profil)</text>
+          <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: L-profil (krak ${m.stringerFlange} mm)</text>
           <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}</text>
           <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>

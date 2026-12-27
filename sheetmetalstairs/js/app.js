@@ -92,7 +92,7 @@
     const alertHost = $('clearanceAlertHost');
     alertHost.innerHTML = `
       <div class="alert-banner ok-banner">
-        <span>✓ Auto visina L-profila: <strong>${m.stringerHeight} mm</strong> — gornji rub uz špic gazišta, donji razmak <strong>${m.stringerClearanceMm} mm</strong>.</span>
+        <span>✓ L-profil automatski prati špic gazišta — donji razmak <strong>${m.stringerClearanceMm} mm</strong>.</span>
       </div>`;
 
     // 2. Overview SVGs (Plan for L/U + Side Elevation)
