@@ -173,7 +173,7 @@
       <div class="res-cell"><span>Laser Nesting tabli</span><strong class="badge-ok">${n ? n.formatSummary : '-'} (${n ? n.utilizationPct : 0}%)</strong></div>
       <div class="res-cell"><span>Neto / Bruto masa</span><strong>${q.netWeightKg} / ${q.grossWeightKg} kg</strong></div>
       <div class="res-cell"><span>Prolazna visina (procjena)</span><strong class="${m.headroomMm >= 2000 ? 'badge-ok' : 'badge-warn'}">~${m.headroomMm} mm</strong></div>
-      <div class="res-cell"><span>Informativna ponuda (${shapeLabel})</span><strong class="gold-text">${fmtEur(q.priceGross)} s PDV</strong></div>
+      <div class="res-cell"><span>Informativna ponuda (${shapeLabel})</span><strong class="gold-text">${fmtEur(q.priceGross)}</strong></div>
     `;
   }
 
@@ -216,9 +216,8 @@
       <div class="cost-row"><span>Završna obrada (${currentModel.finishInfo.labelHr})</span><strong class="mono">${fmtEur(q.finishCost)}</strong></div>
       ${q.treadSurfaceCost > 0 ? `<div class="cost-row"><span>Dodatak površina gazišta</span><strong class="mono">${fmtEur(q.treadSurfaceCost)}</strong></div>` : ''}
       ${q.railingCost > 0 ? `<div class="cost-row"><span>Čelična ograda / rukohvat</span><strong class="mono">${fmtEur(q.railingCost)}</strong></div>` : ''}
-      <div class="cost-row"><span>Cijena bez PDV-a (s inženjeringom)</span><strong class="mono">${fmtEur(q.priceNet)}</strong></div>
-      <div class="cost-row"><span>PDV (${q.vatPct}%)</span><strong class="mono">${fmtEur(q.vatAmount)}</strong></div>
-      <div class="cost-row total"><span>UKUPNO S PDV-om</span><span class="mono">${fmtEur(q.priceGross)}</span></div>
+      <div class="cost-row total"><span>UKUPNA CIJENA PONUDE</span><span class="mono">${fmtEur(q.priceGross)}</span></div>
+      <div class="cost-row" style="font-size:11.5px; opacity:0.85; border-bottom:none; padding-top:4px;"><span>PDV nije obračunat (nismo u sustavu PDV-a)</span><span class="mono">PDV 0%</span></div>
     `;
 
     const tbody = $('bomTableBody');
@@ -387,7 +386,7 @@
       <div><strong>Oblik &amp; Dimenzije:</strong> ${shapeHr} • Y=${m.totalHeight} × ${m.shape === 'straight' ? `X=${m.totalRun}` : `A=${m.planLengthA}×B=${m.planDepthB}`} × W=${m.totalWidth} mm (${m.angleDeg}°)</div>
       <div><strong>Lim &amp; Savijanje:</strong> t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, ${m.visibleTreads} gazišta (R=${m.riserHeight} mm)</div>
       <div><strong>Nesting &amp; Masa:</strong> ${currentModel.nesting.formatSummary} (${currentModel.nesting.utilizationPct}%), ${q.netWeightKg} kg neto</div>
-      <div class="quote-total-line"><strong>Informativna ponuda s PDV:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(${fmtEur(q.priceNet)} + PDV)</small></div>
+      <div class="quote-total-line"><strong>Ukupna cijena ponude:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(PDV nije obračunat — nismo u sustavu PDV-a)</small></div>
     `;
     $('quoteModal').classList.add('open');
   }
@@ -411,7 +410,7 @@
       fd.append('Oblik_i_Dimenzije', `${m.shape} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
       fd.append('Lim_Savijanje', `t=${m.thickness}mm, R=${m.bendRadius}mm, K=${m.kFactor}, BA=${m.bendAllowance90}, BD=${m.bendDeduction90}`);
       fd.append('Nesting_CypCut', `${n.formatSummary} (${n.utilizationPct}%) | Masa ${q.netWeightKg} kg neto`);
-      fd.append('UKUPNA_PONUDA_S_PDV_EUR', `${q.priceGross} €`);
+      fd.append('UKUPNA_CIJENA_PONUDE_EUR', `${q.priceGross} € (nije u sustavu PDV-a)`);
       fd.append('recipient', 'dalmafence@gmail.com');
       fd.append('attachment', pkg.blob, pkg.filename);
 

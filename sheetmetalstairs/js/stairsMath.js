@@ -1064,17 +1064,20 @@
     if (cfg.treadSurface === 'wood_inlay') treadSurfaceCost = totalVisibleTreads * 48 + (landing ? 190 : 0);
 
     const directCost = materialCost + laserCost + bendingCost + weldAssemblyEur + finishCost + railingCost + treadSurfaceCost;
-    const priceNet = Math.round((directCost * 1.32) / 10) * 10;
-    const vatPct = 25;
-    const vatAmount = round(priceNet * (vatPct / 100), 2);
-    const priceGross = round(priceNet + vatAmount, 2);
+    // Dalmafence nije u sustavu PDV-a: zadržavamo ukupnu prodajnu razinu (1.32 * 1.25 = 1.65x na direktne troškove), PDV = 0%
+    const priceFinal = Math.round((directCost * 1.65) / 10) * 10;
+    const priceNet = priceFinal;
+    const vatPct = 0;
+    const vatAmount = 0;
+    const priceGross = priceFinal;
+    const marginEur = round(priceFinal - directCost, 2);
 
     const quote = {
       materialCost: round(materialCost, 2), laserCost: round(laserCost, 2),
       bendingCost: round(bendingCost, 2), weldAssemblyEur: round(weldAssemblyEur, 2),
       finishCost: round(finishCost, 2), railingCost: round(railingCost, 2),
       treadSurfaceCost: round(treadSurfaceCost, 2), directCost: round(directCost, 2),
-      priceNet, vatPct, vatAmount, priceGross,
+      marginEur, priceNet, vatPct, vatAmount, priceGross,
       netWeightKg: round(totalNetWeightKg + landingPostWeightKg + railingWeightKg, 1),
       sheetNetWeightKg: round(totalNetWeightKg, 1),
       grossWeightKg: round(grossWeightKg, 1),
