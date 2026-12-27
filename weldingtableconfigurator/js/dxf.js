@@ -615,9 +615,8 @@
    *  - Trosak_i_Profit_{quoteId}.xlsx
    *  - DXF_NESTING_CYPCUT/NEST_LIM_1_{w}x{h}_CypCut.dxf, ...
    *  - IGS_NESTING_CIJEVI/NEST_CIJEV_1_{bar}_{prof}.igs, ...
-   *  - UPUTE_SASTAVLJANJE_I_VARENJE_{quoteId}.html
+   *  - UPUTE_SASTAVLJANJE_I_VARENJE_{quoteId}.pdf
    *  - KONFIGURACIJA_3D_{quoteId}.json + OTVORI_3D_KONFIGURATOR_{quoteId}.html
-   *  - README_PONUDA.txt
    */
   function buildOrderPackageEntries(model, quote, clientInfo, quoteId, pricingCfg) {
     const unit = model.cfg.unit || 'mm';
@@ -634,18 +633,15 @@
     }
 
     // 1b. Material Procurement Order PDF (.pdf) — exact raw steel sheets & tube bars to purchase
-    let procurementPdfName = '';
     if (global.WTG && global.WTG.ProcurementPDF) {
-      procurementPdfName = `Nabava_Materijala_${quoteId}.pdf`;
       const pdfBytes = global.WTG.ProcurementPDF.generateProcurementPdfBytes(model, quote, c, quoteId);
       zipFiles.push({
-        name: procurementPdfName,
+        name: `Nabava_Materijala_${quoteId}.pdf`,
         content: pdfBytes,
       });
     }
 
     // 2. Ready-to-Cut CypCut Nested Sheet DXFs ONLY (2 layers: CUT Green ACI 3 + ENGRAVE Soft Pink ACI 211)
-    const nestLines = [];
     if (model.nesting && model.nesting.sheets && model.nesting.sheets.length > 0) {
       for (const sh of model.nesting.sheets) {
         const baseName = `NEST_LIM_${sh.index}_${sh.w}x${sh.h}_CypCut.dxf`;
@@ -654,46 +650,15 @@
           name: `DXF_NESTING_CYPCUT/${baseName}`,
           content: dxfStr,
         });
-        nestLines.push(
-          ` - DXF_NESTING_CYPCUT/${baseName.padEnd(32)} | Uspravni lim ${sh.w}×${sh.h} mm | Dijelova: ${sh.instances.length} | Iskorištenost: ${sh.utilizationPct.toFixed(1)}% (otpad ${sh.scrapPct.toFixed(1)}%)`
-        );
-      }
-    }
-
-    // BOM reference list for README_PONUDA.txt (parts are already nested inside NEST_LIM_*_CypCut.dxf!)
-    const bomLines = [];
-    for (const part of model.parts) {
-      const prefix = part.isAccessory ? '[PRIBOR] ' : '';
-      bomLines.push(
-        ` - ${(prefix + part.codeName).padEnd(34)} | Kom: ${String(part.qty).padEnd(3)} | ${Math.round(part.width)} x ${Math.round(part.height)} mm | ${part.unitWeightKg.toFixed(1)} kg/kom | ${part.holes.length} rupa/kom`
-      );
-    }
-
-    const accSummaryLines = [];
-    const selectedAcc = (quote.accessoriesBreakdown || []).filter(a => a.qty > 0);
-    if (selectedAcc.length > 0) {
-      accSummaryLines.push('');
-      accSummaryLines.push(`ALATI ZA PRIČVRŠĆIVANJE / PRIBOR (${quote.accessoriesCount} kom, ${quote.accessoriesWeightKg.toFixed(1)} kg, ${quote.accessoriesPriceGross.toFixed(2)} EUR s PDV-om):`);
-      for (const a of selectedAcc) {
-        accSummaryLines.push(
-          ` - [${a.code}] ${a.nameHr.padEnd(32)} | ×${String(a.qty).padEnd(3)} | ${a.dimsText.padEnd(20)} | ${a.totalWeightKg.toFixed(1)} kg | ${a.linePriceGross.toFixed(2)} EUR`
-        );
       }
     }
 
     // 3. Ready-to-Cut Nested Tube Bar IGES 5.3 (.igs) ONLY (3m/6m bars, 0 mm common-line cut, 30 cm chuck dead zone!)
-    const tubeLines = [];
     const tn = model.tubeNesting;
     if (model.dims.enableLegs && tn && tn.totalBars > 0 && global.WTG && global.WTG.IGES) {
       const IGES = global.WTG.IGES;
       const d = model.dims;
-      const cornerSlots = Array.isArray(d.cornerLegTubeSlots) ? d.cornerLegTubeSlots : [];
-      const hasCornerSlots = cornerSlots.length > 0;
-
       const rOutVal = d.legTubeOuterRadius != null ? d.legTubeOuterRadius : d.legTubeWall * 2;
-      tubeLines.push('');
-      tubeLines.push(`NESTING CIJEVI ZA LASER CIJEVI — IGES 5.3 (.igs) [Profil ${d.legTubeW}×${d.legTubeD}×${d.legTubeWall} mm, R=${rOutVal} mm]:`);
-      tubeLines.push(` - Šipke: ${tn.formatSummary} (${tn.totalStockM.toFixed(1)} m) | Iskorištenost: ${tn.utilizationPct.toFixed(1)}% | Mrtva zona čeljusti: ${tn.deadZoneMm} mm (${(tn.deadZoneMm / 10).toFixed(0)} cm)/šipki | Razmak reza: ${tn.kerfMm} mm${hasCornerSlots ? ' | 3 utora na kutnim cijevima za spoj nosača kotača' : ''}`);
       for (const bar of tn.bars) {
         const barBase = `NEST_CIJEV_${bar.index}_${bar.spec.id}_${d.legTubeW}x${d.legTubeD}x${d.legTubeWall}_R${rOutVal}.igs`;
         const barPath = `IGS_NESTING_CIJEVI/${barBase}`;
@@ -702,19 +667,14 @@
           name: barPath,
           content: barIgsStr,
         });
-        tubeLines.push(
-          ` - ${barPath.padEnd(48)} | Šipka ${bar.lengthMm} mm (rez max ${bar.usableLenMm} mm, čeljust ${bar.deadZoneMm} mm) | Kom: ${bar.pieces.length} | Iskor: ${bar.utilizationPct.toFixed(1)}% | Ostatak: ${Math.round(bar.remnantMm)} mm`
-        );
       }
     }
 
     // 4. Step-by-Step SolidWorks HLR Multilingual Assembly & Anti-Warp Welding Manual (native A4 PDF, ZIP-only!)
-    let guideFilename = '';
     if (global.WTG && global.WTG.AssemblyGuide && typeof global.WTG.AssemblyGuide.generateAssemblyPdfBytes === 'function') {
-      guideFilename = `UPUTE_SASTAVLJANJE_I_VARENJE_${quoteId}.pdf`;
       const guidePdfBytes = global.WTG.AssemblyGuide.generateAssemblyPdfBytes(model, c, quoteId);
       zipFiles.push({
-        name: guideFilename,
+        name: `UPUTE_SASTAVLJANJE_I_VARENJE_${quoteId}.pdf`,
         content: guidePdfBytes,
       });
     }
@@ -733,62 +693,6 @@
       content: buildConfiguratorLauncherHtml(direct3dUrl, c, quoteId, model),
     });
 
-    // 5. README_PONUDA.txt
-    const nst = model.nesting;
-    const readmeLines = [
-      `DALMAFENCE — NARUDŽBA / PONUDA STOLA ZA ZAVARIVANJE (${quoteId})`,
-      '====================================================================',
-      `Datum: ${new Date().toLocaleString('hr-HR')}`,
-      `Klijent: ${c.name || '-'}`,
-      `E-mail:  ${c.email || '-'}`,
-      `Telefon: ${c.phone || '-'}`,
-      `Napomena: ${c.notes || '-'}`,
-      '',
-      'SPECIFIKACIJA STOLA:',
-      ` - Dimenzije: ${model.dims.L} x ${model.dims.W} x ${model.dims.H} mm`,
-      ` - Debljina lima: ${model.dims.t} mm | Zazor spoja: ${model.dims.c} mm`,
-      ` - Sustav rupa: ${model.cfg.fixturePreset} (Ø${model.cfg.holeDiameter} mm, korak ${model.cfg.pitch} mm, ${model.cfg.holePattern})`,
-      ` - Izvedba: Kit za sastavljanje (laserski rezani dijelovi)`,
-      ` - Neto masa čelika: ${quote.netWeightKg.toFixed(1)} kg (bruto s ${quote.wastePercent}% otpada: ${quote.grossWeightKg.toFixed(1)} kg)`,
-      ` - Duljina rezanja: ${quote.cutLengthM.toFixed(2)} m | Broj rupa: ${quote.holesCount} | Graviranje: ${quote.engraveLengthM.toFixed(2)} m`,
-      '',
-      'OPTIMALNI NESTING LIMOVA (USPRAVNO POZICIONIRANO — CYPCUT 2 LAYERA):',
-      ' - Layer CUT     (ZELENA, ACI 3   / CypCut Layer 1): rezanje kontura, rupa i utora',
-      ' - Layer ENGRAVE (ROZA,   ACI 211 / CypCut Layer 2): graviranje mreže i oznaka',
-      nst && nst.totalSheets > 0
-        ? ` - Ukupno limova: ${nst.totalSheets} kom (${nst.formatSummary}) | Površina limova: ${nst.totalSheetAreaM2.toFixed(2)} m² | Iskorištenost: ${nst.utilizationPct.toFixed(1)}% (otpad ${nst.scrapPct.toFixed(1)}%)`
-        : ' - Nema nesting podataka',
-      ...nestLines,
-      ...tubeLines,
-      ...accSummaryLines,
-      '',
-      'FINANCIJSKA KALKULACIJA (detalji i formule u Excel tablici):',
-      ` - Naš ukupni trošak:       ${quote.totalCost.toFixed(2)} EUR`,
-      ` - Čisti profit (${quote.marginPct}%):   ${quote.profit.toFixed(2)} EUR`,
-      ` - Ponuda za klijenta neto: ${quote.priceNet.toFixed(2)} EUR`,
-      ` - PDV (${quote.vatPct}%):               ${quote.vatAmount.toFixed(2)} EUR`,
-      ` - UKUPNA PONUDA S PDV-om:  ${quote.priceGross.toFixed(2)} EUR`,
-      ...(procurementPdfName ? [
-        '',
-        'NALOG ZA NABAVU MATERIJALA (PDF ZA DOBAVLJAČA):',
-        ` - ${procurementPdfName} (točni formati limova, šipke cijevi 3m/6m, bruto masa i procjena nabave)`,
-      ] : []),
-      ...(guideFilename ? [
-        '',
-        'UPUTE ZA SASTAVLJANJE I ZAVARIVANJE BEZ UVIJANJA (SOLIDWORKS HLR PDF):',
-        ` - ${guideFilename} (višenamjenski A4 PDF s HLR 3D crtežima ovog stola, mjerama svih komada i uputama na više jezika)`,
-      ] : []),
-      '',
-      'DATOTEKA 3D KONFIGURATORA (ZA NAKNADNE IZMJENE KLIJENTOVIH I ADMIN PARAMETARA):',
-      ` - ${projectJsonName} (učitati gumbom "Otvori" ili u Admin modu gumbom "Učitaj klijentov .json")`,
-      ` - ${launcherHtmlName} (dvoklik otvara točnu 3D konfiguraciju klijenta direktno na webu)`,
-      ` - Direktan link: ${direct3dUrl}`,
-      '',
-      'POPIS DIJELOVA (BOM — svi dijelovi su složeni u NEST_LIM_*_CypCut.dxf):',
-      ...bomLines,
-    ];
-
-    zipFiles.push({ name: 'README_PONUDA.txt', content: readmeLines.join('\r\n') });
     return { zipFiles, directNestedFiles: [] };
   }
 
@@ -804,24 +708,11 @@
   }
 
   /**
-   * Build ZIP archive containing each unique part DXF (with qty in filename) + README_BOM.txt
+   * Build ZIP archive containing each unique part DXF (with qty in filename)
    */
   function exportPartsZipBlob(model) {
     const unit = model.cfg.unit || 'mm';
     const files = [];
-    const lines = [
-      'WELDING TABLE LASER CUTTING PACKAGE (BOM)',
-      '=========================================',
-      `Dimensions: ${model.dims.L} x ${model.dims.W} x ${model.dims.H} mm`,
-      `Metal Thickness: ${model.dims.t} mm | Clearance: ${model.dims.c} mm`,
-      `Fixture System: ${model.cfg.fixturePreset} (Hole ${model.cfg.holeDiameter} mm, Pitch ${model.cfg.pitch} mm, Margin ${model.cfg.margin} mm)`,
-      `DXF Units: ${unit}`,
-      `Estimated Steel Weight: ${model.metrics.totalWeightKg.toFixed(1)} kg`,
-      `Total Cut Length: ${(model.metrics.totalCutLengthMm / 1000).toFixed(2)} m`,
-      `Total Holes: ${model.metrics.totalHolesCount}`,
-      '',
-      'PARTS LIST:',
-    ];
 
     for (const part of model.parts) {
       const safeName = part.codeName.replace(/\s+/g, '_');
@@ -830,19 +721,8 @@
         name: fname,
         content: exportPartDXF(part, unit),
       });
-      lines.push(
-        ` - ${fname.padEnd(26)} | Qty: ${String(part.qty).padEnd(3)} | ${Math.round(part.width)} x ${Math.round(part.height)} mm | ${part.unitWeightKg.toFixed(1)} kg/pc | ${part.holes.length} holes/pc`
-      );
     }
 
-    lines.push('');
-    lines.push('LAYERS (CYPCUT COMPATIBLE):');
-    lines.push(' - CUT     (Green / ACI 3)   : Laser cut outer contours (LINE + ARC dog-bones), internal slots, and holes (CIRCLE).');
-    lines.push(' - ENGRAVE (Magenta / ACI 6) : Laser marking grid lines and optional part name markings.');
-    lines.push('');
-    lines.push('NOTE: Always verify material thickness and kerf/clearance tolerances in your CAM software before cutting.');
-
-    files.push({ name: 'README_BOM.txt', content: lines.join('\r\n') });
     return createZipBlob(files);
   }
 
