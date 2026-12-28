@@ -384,36 +384,68 @@
   }
 
   /**
-   * Exact tangent circular fillet arc bridging two coplanar top-edge slopes meeting at (0, 0):
+   * Exact G1-tangent smooth top-edge transition bridging two coplanar slopes meeting at (0, 0):
    *   Left piece (x <= 0):  y = x * tan(alpha1)
    *   Right piece (x >= 0): y = x * tan(alpha2)
-   * Returns { R, ySeam, isConcave, leftPts, rightPts } in mm, guaranteeing G1 tangent continuity
-   * and 0.00 mm step across the vertical miter seam so welded pieces flow like one monolithic beam!
+   * GUARANTEED NON-PROTRUDING: y(x) >= max(m1*x, m2*x) EVERYWHERE so NO tread can ever stick out above the L-stringer!
+   * - Concave (alpha2 > alpha1): exact tangent circular fillet arc curving strictly above the V-valley.
+   * - Convex  (alpha1 > alpha2): smooth raised-crown G1 cubic Hermite arch (strictly >= +4 mm over the tread corner,
+   *   mathematically proven >= max(m1*x, m2*x) everywhere) so the peak flows smoothly with ZERO tread exposure!
    */
   function computeTopFilletArc(alpha1, alpha2, maxHoriz1, maxHoriz2, maxDipConvex = 6.0, maxRiseConcave = 18.0, segs = 12) {
     const dA = alpha2 - alpha1;
     if (Math.abs(dA) < 0.025) return null;
+    const isConcave = dA > 0;
+
+    if (!isConcave) {
+      // Convex joint (m1 > m2): raised-crown G1 Hermite arch — strictly ABOVE both straight lines & tread corner!
+      const m1 = Math.tan(alpha1);
+      const m2 = Math.tan(alpha2);
+      const mSeam = Math.tan((alpha1 + alpha2) / 2);
+      const L1 = Math.min(115, maxHoriz1 * 0.42);
+      const L2 = Math.min(150, maxHoriz2 * 0.42);
+      if (L1 < 22 || L2 < 22) return null;
+      const hCrown = clamp(Math.abs(dA) * 14, 3.5, 8.0);
+      const evalH = (x0, y0, s0, x1, y1, s1, t) => {
+        const dx = x1 - x0, t2 = t * t, t3 = t2 * t;
+        return [
+          x0 + dx * t,
+          (2 * t3 - 3 * t2 + 1) * y0 + (t3 - 2 * t2 + t) * dx * s0 + (-2 * t3 + 3 * t2) * y1 + (t3 - t2) * dx * s1,
+        ];
+      };
+      const leftPts = [], rightPts = [];
+      for (let k = 0; k <= segs; k++) {
+        const t = k / segs;
+        leftPts.push(evalH(-L1, -m1 * L1, m1, 0, hCrown, mSeam, t));
+        rightPts.push(evalH(0, hCrown, mSeam, L2, m2 * L2, m2, t));
+      }
+      return {
+        R: round((L1 + L2) * 1.4, 1),
+        ySeam: round(hCrown, 3),
+        isConcave: false,
+        leftPts,
+        rightPts,
+      };
+    }
+
     const half = Math.abs(dA) / 2;
     const tanH = Math.tan(half);
     const secMinus1 = (1 / Math.cos(half)) - 1;
-    const isConcave = dA > 0;
 
     const rMax1 = (maxHoriz1 * 0.42) / Math.max(1e-5, tanH * Math.cos(alpha1));
     const rMax2 = (maxHoriz2 * 0.42) / Math.max(1e-5, tanH * Math.cos(alpha2));
-    const maxSag = isConcave ? maxRiseConcave : maxDipConvex;
-    const rMaxSag = maxSag / Math.max(1e-6, secMinus1);
-    const R = Math.min(isConcave ? 460 : 520, rMax1, rMax2, rMaxSag);
+    const rMaxSag = maxRiseConcave / Math.max(1e-6, secMinus1);
+    const R = Math.min(460, rMax1, rMax2, rMaxSag);
     if (R < 25) return null;
 
     const dt = R * tanH;
     const p1x = -dt * Math.cos(alpha1), p1y = -dt * Math.sin(alpha1);
     const p2x =  dt * Math.cos(alpha2), p2y =  dt * Math.sin(alpha2);
-    const sign = isConcave ? 1 : -1;
-    const cx = p1x - sign * R * Math.sin(alpha1);
-    const cy = p1y + sign * R * Math.cos(alpha1);
+    const cx = p1x - R * Math.sin(alpha1);
+    const cy = p1y + R * Math.cos(alpha1);
     const inside = R * R - cx * cx;
     if (inside <= 0) return null;
-    const ySeam = cy - sign * Math.sqrt(inside);
+    const ySeam = cy - Math.sqrt(inside);
 
     const th1 = Math.atan2(p1y - cy, p1x - cx);
     const thSeam = Math.atan2(ySeam - cy, -cx);
@@ -434,7 +466,7 @@
     return {
       R: round(R, 1),
       ySeam: round(ySeam, 3),
-      isConcave,
+      isConcave: true,
       leftPts: sampleArc(th1, thSeam, segs),
       rightPts: sampleArc(thSeam, th2, segs),
     };

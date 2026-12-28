@@ -837,10 +837,10 @@
             const yTop = ws.elevationY * SCALE;
             const insetPts = ws.pts.map(([uMm, vMm]) => {
               let u = uMm * SCALE, v = vMm * SCALE;
-              if (u < 0.001) u = t;
-              if (v < 0.001) v = t;
-              if (Math.abs(u - W) < 0.001 && v >= W - 0.001) u = W - t;
-              if (Math.abs(v - W) < 0.001 && u >= W - 0.001) v = W - t;
+              if (u < 0.001) u = t + 0.0004;
+              if (v < 0.001) v = t + 0.0004;
+              if (Math.abs(u - W) < 0.001 && v >= W - 0.001) u = W - t - 0.0004;
+              if (Math.abs(v - W) < 0.001 && u >= W - 0.001) v = W - t - 0.0004;
               return [u, v];
             });
             const pts2 = insetPts.map(([u, v]) => new THREE.Vector2(u, -v));
@@ -853,10 +853,17 @@
             topMesh.receiveShadow = true;
             wGrp.add(topMesh);
 
+            // Folded downward skirts ONLY on free front/rear step edges (never poking sideways into L-stringer webs!)
             for (let i = 0; i < insetPts.length; i++) {
               const [x1, z1] = insetPts[i], [x2, z2] = insetPts[(i + 1) % insetPts.length];
               const edgeLen = Math.hypot(x2 - x1, z2 - z1);
               if (edgeLen < 0.015) continue;
+              const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
+              const onWall = (Math.abs(u1) < 1 && Math.abs(u2) < 1)
+                || (Math.abs(v1) < 1 && Math.abs(v2) < 1)
+                || (Math.abs(u1 - landing.width) < 1 && Math.abs(u2 - landing.width) < 1 && v1 >= landing.width - 1 && v2 >= landing.width - 1)
+                || (Math.abs(v1 - landing.width) < 1 && Math.abs(v2 - landing.width) < 1 && u1 >= landing.width - 1 && u2 >= landing.width - 1);
+              if (onWall) continue;
               const skirt = new THREE.Mesh(new THREE.BoxGeometry(edgeLen, lipH - t, t), mats.treadTop);
               skirt.position.set((x1 + x2) / 2, yTop - t - (lipH - t) / 2, (z1 + z2) / 2);
               skirt.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
@@ -940,14 +947,21 @@
         return grp;
       }
 
-      // U-Shaped 6-step winder turn (centered at 0,0)
+      // U-Shaped 6-step winder turn (centered at 0,0) — cleanly inset inside outer L-stringer webs!
       const hW = (landing.width / 2) * SCALE;
       const hD = (landing.depth / 2) * SCALE;
       if (this.showTreads) {
         landing.winderSteps.forEach((ws, wIdx) => {
           const wGrp = new THREE.Group();
           const yTop = ws.elevationY * SCALE;
-          const pts2 = ws.pts.map(([u, v]) => new THREE.Vector2(u * SCALE, -v * SCALE));
+          const insetU = ws.pts.map(([uMm, vMm]) => {
+            let u = uMm * SCALE, v = vMm * SCALE;
+            if (u > hD - 0.001) u = hD - t - 0.0004;
+            if (v > hW - 0.001) v = hW - t - 0.0004;
+            if (v < -hW + 0.001) v = -hW + t + 0.0004;
+            return [u, v];
+          });
+          const pts2 = insetU.map(([u, v]) => new THREE.Vector2(u, -v));
           const sh = new THREE.Shape(pts2);
           const topGeo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
           topGeo.rotateX(-Math.PI / 2);
@@ -956,11 +970,16 @@
           topMesh.castShadow = true;
           topMesh.receiveShadow = true;
           wGrp.add(topMesh);
-          for (let i = 0; i < ws.pts.length; i++) {
-            const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
-            const x1 = u1 * SCALE, z1 = v1 * SCALE, x2 = u2 * SCALE, z2 = v2 * SCALE;
+          for (let i = 0; i < insetU.length; i++) {
+            const [x1, z1] = insetU[i], [x2, z2] = insetU[(i + 1) % insetU.length];
             const edgeLen = Math.hypot(x2 - x1, z2 - z1);
             if (edgeLen < 0.01) continue;
+            const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
+            const hDm = landing.depth / 2, hWm = landing.width / 2;
+            const onWall = (Math.abs(u1 - hDm) < 1 && Math.abs(u2 - hDm) < 1)
+              || (Math.abs(v1 - hWm) < 1 && Math.abs(v2 - hWm) < 1)
+              || (Math.abs(v1 + hWm) < 1 && Math.abs(v2 + hWm) < 1);
+            if (onWall) continue;
             const skirt = new THREE.Mesh(new THREE.BoxGeometry(edgeLen, lipH - t, t), mats.treadTop);
             skirt.position.set((x1 + x2) / 2, yTop - t - (lipH - t) / 2, (z1 + z2) / 2);
             skirt.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
