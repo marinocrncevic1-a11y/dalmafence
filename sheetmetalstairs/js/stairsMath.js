@@ -252,6 +252,23 @@
   }
 
   /**
+   * Compute balanced 6-step U-winder parameters (EXACT same DIN 18065 & zero-post sheet-metal policy as L-Oblik!):
+   * Inner U-well has 3 separate 1×90° L-stringer pieces (inWing + gap + inWing = 6 × dIn),
+   * Outer U-wall has 3 separate 1×90° L-stringer pieces (turnDepth + planB + turnDepth).
+   */
+  function computeUWinderParams(W, planA, planB, uGap) {
+    const gap = Math.max(120, Math.round(Math.max(uGap || 140, planB - 2 * W)));
+    const landW = Math.max(planB, 2 * W + gap);
+    const rawDin = clamp(round(W * 0.11, 1), 95, 125);
+    const maxInWing = Math.max(90, planA - W - 560);
+    const idealInWing = Math.max(90, (6 * rawDin - gap) / 2);
+    const inWing = round(Math.min(idealInWing, maxInWing), 1);
+    const dIn = round((2 * inWing + gap) / 6, 1);
+    const turnDepth = round(W + inWing, 1);
+    return { dIn, gap, landW, inWing, turnDepth, nWinders: 6 };
+  }
+
+  /**
    * Suggest ideal lower / upper tread split for L-Shaped or U-Shaped stairs
    */
   function suggestIdealDistribution(cfg) {
@@ -266,6 +283,10 @@
       const lw = computeLWinderParams(W, cfg.planLengthA, cfg.planDepthB);
       lowRun = Math.max(360, cfg.planDepthB - lw.turnSpan);
       upRun = Math.max(500, cfg.planLengthA - lw.turnSpan);
+    } else if (cfg.shape === 'u_shaped' && isWinders) {
+      const uw = computeUWinderParams(W, cfg.planLengthA, cfg.planDepthB, cfg.uGap);
+      lowRun = Math.max(500, cfg.planLengthA - uw.turnDepth);
+      upRun = Math.max(500, cfg.planLengthA - uw.turnDepth);
     } else {
       lowRun = cfg.shape === 'l_shaped' ? Math.max(600, cfg.planDepthB - W) : Math.max(600, cfg.planLengthA - W);
       upRun = Math.max(600, cfg.planLengthA - W);
@@ -357,21 +378,44 @@
         });
       });
     } else {
-      // U-shaped 180° turn box: u in [-hD..+hD], v in [-hW..+hW]; inner pivot at (-hD, 0)
+      // U-shaped 180° balanced 6-step winder fan around an open inner U-well (ZERO center post, same DIN 18065 policy as L-Oblik!)
       const hW = landW / 2, hD = landD / 2;
-      const P = [-hD, 0];
-      const angles = [90, 60, 30, 0, -30, -60, -90].map(d => d * Math.PI / 180);
-      const hits = angles.map(a => rayHitBox(P[0], P[1], Math.cos(a), Math.sin(a), -hD, hD, -hW, hW));
-      const cornerBot = [hD, hW];
-      const cornerTop = [hD, -hW];
+      const gap = Math.max(120, typeof dInOpt === 'object' && dInOpt ? dInOpt.gap : 160);
+      const inWing = Math.max(90, typeof dInOpt === 'object' && dInOpt ? dInOpt.inWing : (landD - (landW - gap) / 2));
+      const hG = gap / 2, xIn = -hD + inWing;
+      const polyOut = [[-hD, hW], [hD, hW], [hD, -hW], [-hD, -hW]];
+      const polyIn  = [[-hD, hG], [xIn, hG], [xIn, -hG], [-hD, -hG]];
 
+      const samplePolyRange = (poly, s0, s1) => {
+        const cum = [0];
+        for (let i = 0; i < poly.length - 1; i++) {
+          cum.push(cum[i] + Math.hypot(poly[i + 1][0] - poly[i][0], poly[i + 1][1] - poly[i][1]));
+        }
+        const ptAt = (s) => {
+          const sc = clamp(s, 0, cum[cum.length - 1]);
+          for (let i = 0; i < poly.length - 1; i++) {
+            if (sc <= cum[i + 1] + 1e-4) {
+              const segL = Math.max(1e-6, cum[i + 1] - cum[i]);
+              const fr = clamp((sc - cum[i]) / segL, 0, 1);
+              return [poly[i][0] + (poly[i + 1][0] - poly[i][0]) * fr, poly[i][1] + (poly[i + 1][1] - poly[i][1]) * fr];
+            }
+          }
+          return poly[poly.length - 1];
+        };
+        const out = [ptAt(s0)];
+        for (let i = 1; i < poly.length - 1; i++) {
+          if (cum[i] > s0 + 1 && cum[i] < s1 - 1) out.push(poly[i]);
+        }
+        out.push(ptAt(s1));
+        return out;
+      };
+
+      const pOutTotal = 2 * landD + landW;
+      const pInTotal  = 2 * inWing + gap;
       for (let i = 0; i < 6; i++) {
-        const a = hits[i], b = hits[i + 1];
-        const poly = [P, [a.u, a.v]];
-        if (a.edge === 3 && b.edge === 2) poly.push(cornerBot);
-        if (a.edge === 2 && b.edge === 1) poly.push(cornerTop);
-        if (a.edge === 3 && b.edge === 1) { poly.push(cornerBot); poly.push(cornerTop); }
-        poly.push([b.u, b.v]);
+        const outChain = samplePolyRange(polyOut, (i / 6) * pOutTotal, ((i + 1) / 6) * pOutTotal);
+        const inChain  = samplePolyRange(polyIn,  (i / 6) * pInTotal,  ((i + 1) / 6) * pInTotal);
+        const poly = [...outChain, ...inChain.slice().reverse()];
         steps.push({
           index: i + 1,
           stepNum: startStepNum + i,
@@ -562,6 +606,8 @@
     };
 
     return {
+      evalY,
+      sampAbs,
       lowEndPts:   sampRel(-best.dLow, 0, 0, yEntry, 16),              // relative to (run, yEntry) on lowFlight
       wing1Full:   sampAbs(0, wingLen, 22),                            // (uLocal 0..wingLen, yWorld) on wing 1
       wing2Full:   sampAbs(wingLen, totalSpan2W, 22),                  // (uLocal 0..wingLen, yWorld) on wing 2
@@ -1366,12 +1412,13 @@
       const turnEntryY = (nLow + 1) * riserHeight;
       const turnExitY = (nLow + turnRises) * riserHeight;
 
-      const landDepth = cfg.totalWidth;
-      const landWidth = Math.max(cfg.totalWidth * 2 + cfg.uGap, cfg.planDepthB);
+      const uw = isWinders ? computeUWinderParams(cfg.totalWidth, cfg.planLengthA, cfg.planDepthB, cfg.uGap) : null;
+      const landDepth = isWinders ? uw.turnDepth : cfg.totalWidth;
+      const landWidth = isWinders ? uw.landW : Math.max(cfg.totalWidth * 2 + cfg.uGap, cfg.planDepthB);
       cfg.planDepthB = landWidth;
       cfg.uGap = round(landWidth - cfg.totalWidth * 2, 0);
 
-      const flightRun = Math.max(600, cfg.planLengthA - landDepth);
+      const flightRun = Math.max(500, cfg.planLengthA - landDepth);
       const lowRise = turnEntryY, upRise = cfg.totalHeight - turnExitY;
       const lowGoing = flightRun / nLow;
       const upGoing = flightRun / nUp;
@@ -1398,9 +1445,12 @@
         blondel: round(evUp.blondel, 1), safety: round(evUp.safety, 1), comfort: round(evUp.comfort, 1),
         evalResult: evUp, startY: turnExitY,
       });
-      const winderSteps = isWinders ? buildWinderSteps('u_shaped', landWidth, landDepth, nLow + 1, nLow * riserHeight, riserHeight) : [];
+      const winderSteps = isWinders ? buildWinderSteps('u_shaped', landWidth, landDepth, nLow + 1, nLow * riserHeight, riserHeight, uw) : [];
       landing = {
         width: landWidth, depth: landDepth,
+        gap: isWinders ? uw.gap : cfg.uGap,
+        inWing: isWinders ? uw.inWing : 0,
+        dIn: isWinders ? uw.dIn : 0,
         turnStyle: cfg.turnStyle, turnRises,
         elevationY: round(turnEntryY, 1),
         exitY: round(turnExitY, 1),
@@ -1728,23 +1778,92 @@
             outerCornerGusset
           );
         } else if (cfg.shape === 'u_shaped') {
-          const dropU = Math.max(metrics.stringerHeight / Math.cos(flLow.angleRad), metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
-          const yE = landing.elevationY, yX = landing.exitY;
-          const yQ1 = yE + (yX - yE) * 0.25, yQ3 = yE + (yX - yE) * 0.75;
-          const aU1 = Math.atan2(yQ1 - yE, landing.depth);
-          const aU3 = Math.atan2(yX - yQ3, landing.depth);
-          const fULow = computeTopFilletArc(flLow.angleRad, aU1, flLow.run, landing.depth, 6.0, 45.0, 16);
-          const fUUp  = computeTopFilletArc(aU3, flUp.angleRad, landing.depth, flUp.run, 6.0, 45.0, 16);
+          // EXACT SAME POLICY AS L-OBLIK:
+          //   - ZERO center post! 3 separate outer 1×90° L-stringers + 3 separate inner 1×90° L-stringers
+          //   - ONE continuous silky-smooth C1 top ribbon on BOTH outer & inner U-walls (over all 6 winder treads!)
+          //   - 4 matching horizontal 80×80 R4 corner plates (PL_KUT_VANJ_1/2 + PL_KUT_UNUT_1/2)
+          //   - Real punched Tab & Slot laser cutouts on every single piece!
+          const dropLow = metrics.stringerHeight / Math.cos(flLow.angleRad);
+          const dropUp  = metrics.stringerHeight / Math.cos(flUp.angleRad);
+          const dropCorner = Math.max(dropLow, dropUp, metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
+          const Rstep = metrics.riserHeight;
+          const yEntry = landing.elevationY;
+          const yEnd = yEntry + 6.0 * Rstep; // exact top height of Upper Tread #1 (0.00 mm step!)
+          const D = landing.depth, Bw = landing.width, tM = metrics.thickness, flW = metrics.stringerFlange;
+          const gapU = landing.gap || 160, inW = landing.inWing || 250;
+          const hD = D / 2, hW = Bw / 2, hG = gapU / 2, xIn = -hD + inW;
+
+          const outTot = 2 * D + Bw;
+          const inTot  = 2 * inW + gapU;
+          const yO1 = yEntry + (D / outTot) * 6 * Rstep;
+          const yO2 = yEntry + ((D + Bw) / outTot) * 6 * Rstep;
+          const yI1 = yEntry + (inW / inTot) * 6 * Rstep;
+          const yI2 = yEntry + ((inW + gapU) / inTot) * 6 * Rstep;
+
+          // Build continuous C1 outer & inner ribbons over all 6 winder steps!
+          const outChecks = [], inChecks = [];
+          for (let k = 0; k <= 6; k++) {
+            outChecks.push([(k / 6) * outTot, yEntry + k * Rstep]);
+            inChecks.push([(k / 6) * inTot,  yEntry + k * Rstep]);
+          }
+          const outRibbon = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, outTot / 2, flLow.run, flUp.run, yEntry, yEnd, outChecks);
+          const inRibbon  = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, inTot / 2,  flLow.run, flUp.run, yEntry, yEnd, inChecks);
+
           topJointBlends = {
-            lowFlight: { L: {}, R: { endPts: fULow ? fULow.leftPts : null } },
-            upFlight:  { L: {}, R: { startPts: fUUp ? fUUp.rightPts : null } },
-            u1: { startPts: fULow ? fULow.rightPts : null, endPts: null },
-            u3: { startPts: null, endPts: fUUp ? fUUp.leftPts : null },
+            lowFlight: { L: { endPts: inRibbon ? inRibbon.lowEndPts : null }, R: { endPts: outRibbon ? outRibbon.lowEndPts : null } },
+            upFlight:  { L: { startPts: inRibbon ? inRibbon.upStartPts : null }, R: { startPts: outRibbon ? outRibbon.upStartPts : null } },
+            u1:    { fullPts: outRibbon ? outRibbon.sampAbs(0, D, 18) : null },
+            u2:    { fullPts: outRibbon ? outRibbon.sampAbs(D, D + Bw, 24) : null },
+            u3:    { fullPts: outRibbon ? outRibbon.sampAbs(D + Bw, outTot, 18) : null },
+            uInD:  { fullPts: inRibbon ? inRibbon.sampAbs(0, inW, 16) : null },
+            uInS:  { fullPts: inRibbon ? inRibbon.sampAbs(inW, inW + gapU, 12) : null },
+            uInG:  { fullPts: inRibbon ? inRibbon.sampAbs(inW + gapU, inTot, 16) : null },
           };
+
+          // Collect exact punched Tab & Slot positions on all 6 U-corner L-stringers!
+          const slU1 = [], slU2 = [], slU3 = [], slInD = [], slInS = [], slInG = [];
+          for (const ws of landing.winderSteps) {
+            const ySlot = ws.elevationY - tM / 2;
+            for (let i = 0; i < ws.pts.length; i++) {
+              const [x1, z1] = ws.pts[i], [x2, z2] = ws.pts[(i + 1) % ws.pts.length];
+              const elen = Math.hypot(x2 - x1, z2 - z1);
+              if (elen < 45) continue;
+              const fracs = elen > 190 ? [0.28, 0.72] : [0.5];
+              if (Math.abs(z1 - hW) < 1 && Math.abs(z2 - hW) < 1) fracs.forEach(f => slU1.push({ u: (x1 + (x2 - x1) * f) + hD, y: ySlot }));
+              else if (Math.abs(x1 - hD) < 1 && Math.abs(x2 - hD) < 1) fracs.forEach(f => slU2.push({ u: hW - (z1 + (z2 - z1) * f), y: ySlot }));
+              else if (Math.abs(z1 + hW) < 1 && Math.abs(z2 + hW) < 1) fracs.forEach(f => slU3.push({ u: hD - (x1 + (x2 - x1) * f), y: ySlot }));
+              else if (Math.abs(z1 - hG) < 1 && Math.abs(z2 - hG) < 1 && x1 <= xIn + 1 && x2 <= xIn + 1) fracs.forEach(f => slInD.push({ u: (x1 + (x2 - x1) * f) + hD, y: ySlot }));
+              else if (Math.abs(x1 - xIn) < 1 && Math.abs(x2 - xIn) < 1 && Math.abs(z1) <= hG + 1 && Math.abs(z2) <= hG + 1) fracs.forEach(f => slInS.push({ u: hG - (z1 + (z2 - z1) * f), y: ySlot }));
+              else if (Math.abs(z1 + hG) < 1 && Math.abs(z2 + hG) < 1 && x1 <= xIn + 1 && x2 <= xIn + 1) fracs.forEach(f => slInG.push({ u: xIn - (x1 + (x2 - x1) * f), y: ySlot }));
+            }
+          }
+
+          // 4 identical horizontal 80×80 R4 corner plates (2 outer + 2 inner)
+          const rCorner = 4;
+          const gusOuter = polygonToPrimitives([
+            { x: 0, y: 0, r: 0 }, { x: flW, y: 0, r: rCorner }, { x: flW, y: flW, r: 0 }, { x: 0, y: flW, r: rCorner },
+          ]);
+          const gusArea = flW * flW - 2 * (1 - Math.PI / 4) * rCorner * rCorner;
+          const gusCut  = 4 * flW - 2 * (2 - Math.PI / 2) * rCorner;
+          const makeUPlate = (id, nameHr, qty = 2) => ({
+            id, nameHr, category: 'plate', qty,
+            flatW: flW, flatH: flW, thickness: tM, bends: 0,
+            outer: gusOuter, cutouts: [], holes: [], bendLines: [],
+            cutLengthMm: round(gusCut, 1), pierces: 1,
+            areaMm2: round(gusArea, 1),
+            massKgEach: round((gusArea * tM * 1e-9) * STEEL_DENSITY_KG_M3, 3),
+          });
+          bottomBridges = { rCorner, inLow: null, inUp: null, lowFlight: null, upFlight: null };
+
           cornerStringers.push(
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U1', 'Vanjska L-obrazina U-zaokreta — Komad 1 (Donji bok, 1×90°)', landing.depth, yE, dropU, yQ1, dropU, true, [], topJointBlends.u1),
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U2', 'Vanjska L-obrazina U-zaokreta — Komad 2 (Stražnji zid, 1×90°)', landing.width, yQ1, dropU, yQ3, dropU, true, [], null),
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U3', 'Vanjska L-obrazina U-zaokreta — Komad 3 (Gornji bok, 1×90°)', landing.depth, yQ3, dropU, yX, dropU, true, [], topJointBlends.u3)
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U1', 'Vanjska L-obrazina U-zaokreta — Komad 1 (Donji bok, 1×90°)', D, yEntry, dropLow, yO1, dropCorner, true, slU1, topJointBlends.u1, { horzCapEnd: flW }),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U2', 'Vanjska L-obrazina U-zaokreta — Komad 2 (Stražnji zid, 1×90°)', Bw, yO1, dropCorner, yO2, dropCorner, true, slU2, topJointBlends.u2, { horzCapStart: flW, horzCapEnd: flW }),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U3', 'Vanjska L-obrazina U-zaokreta — Komad 3 (Gornji bok, 1×90°)', D, yO2, dropCorner, yEnd, dropUp, true, slU3, topJointBlends.u3, { horzCapStart: flW }),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U_UNUT_D', 'Unutarnja L-obrazina U-zaokreta — Komad 4 (Donji krak, 1×90°)', inW, yEntry, dropLow, yI1, dropCorner, false, slInD, topJointBlends.uInD),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U_UNUT_S', 'Unutarnja L-obrazina U-zaokreta — Komad 5 (Srednji most, 1×90°)', gapU, yI1, dropCorner, yI2, dropCorner, false, slInS, topJointBlends.uInS),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U_UNUT_G', 'Unutarnja L-obrazina U-zaokreta — Komad 6 (Gornji krak, 1×90°)', inW, yI2, dropCorner, yEnd, dropUp, false, slInG, topJointBlends.uInG),
+            makeUPlate('PL_KUT_VANJ', `Donja horizontalna kutna ploča vanjskih 90° kutova (${flW}×${flW} mm, R${rCorner})`, 2),
+            makeUPlate('PL_KUT_UNUT', `Donja horizontalna kutna ploča unutarnjih 90° kutova (${flW}×${flW} mm, R${rCorner})`, 2)
           );
         }
         const sLow = buildFlightStringerSegments(metrics, flLow, lowTreadPart, topJointBlends ? topJointBlends.lowFlight : null);

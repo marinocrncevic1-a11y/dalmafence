@@ -1098,9 +1098,29 @@
         return grp;
       }
 
-      // U-Shaped 6-step winder turn (centered at 0,0) — cleanly inset inside outer L-stringer webs!
+      // U-Shaped 6-step balanced winder turn (centered at 0,0) — EXACT same policy as L-Oblik!
+      // ZERO center post: 3 outer 1×90° L-stringers + 3 inner 1×90° L-stringers + 4 horizontal 80×80 R4 corner plates + Tab & Slot!
       const hW = (landing.width / 2) * SCALE;
       const hD = (landing.depth / 2) * SCALE;
+      const gapM = (landing.gap || 160) * SCALE;
+      const inWingM = (landing.inWing || 250) * SCALE;
+      const hG = gapM / 2, xIn = -hD + inWingM;
+      const flLow = flights[0], flUp = flights[1] || flights[0];
+      const R = m.riserHeight * SCALE;
+      const dropLow = webH / Math.cos(flLow.angleRad);
+      const dropUp  = webH / Math.cos(flUp.angleRad);
+      const dropCorner = Math.max(dropLow, dropUp, R + lipH + m.stringerThroat * SCALE + t);
+      const yEndU = yEntry + 6.0 * R;
+
+      const D = landing.depth * SCALE, Bw = landing.width * SCALE;
+      const outTot = 2 * D + Bw, inTot = 2 * inWingM + gapM;
+      const yO1 = yEntry + (D / outTot) * 6 * R;
+      const yO2 = yEntry + ((D + Bw) / outTot) * 6 * R;
+      const yI1 = yEntry + (inWingM / inTot) * 6 * R;
+      const yI2 = yEntry + ((inWingM + gapM) / inTot) * 6 * R;
+
+      const slU1 = [], slU2 = [], slU3 = [], slInD = [], slInS = [], slInG = [];
+
       if (this.showTreads) {
         landing.winderSteps.forEach((ws, wIdx) => {
           const wGrp = new THREE.Group();
@@ -1110,6 +1130,9 @@
             if (u > hD - 0.001) u = hD - t - 0.0004;
             if (v > hW - 0.001) v = hW - t - 0.0004;
             if (v < -hW + 0.001) v = -hW + t + 0.0004;
+            if (Math.abs(v - hG) < 0.001 && u <= xIn + 0.001) v = hG + t + 0.0004;
+            if (Math.abs(v + hG) < 0.001 && u <= xIn + 0.001) v = -hG - t - 0.0004;
+            if (Math.abs(u - xIn) < 0.001 && Math.abs(v) <= hG + 0.001) u = xIn + t + 0.0004;
             return [u, v];
           });
           const pts2 = insetU.map(([u, v]) => new THREE.Vector2(u, -v));
@@ -1121,15 +1144,19 @@
           topMesh.castShadow = true;
           topMesh.receiveShadow = true;
           wGrp.add(topMesh);
+
+          const hDm = landing.depth / 2, hWm = landing.width / 2, hGm = (landing.gap || 160) / 2, xInMm = -hDm + (landing.inWing || 250);
           for (let i = 0; i < insetU.length; i++) {
             const [x1, z1] = insetU[i], [x2, z2] = insetU[(i + 1) % insetU.length];
             const edgeLen = Math.hypot(x2 - x1, z2 - z1);
             if (edgeLen < 0.01) continue;
             const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
-            const hDm = landing.depth / 2, hWm = landing.width / 2;
             const onWall = (Math.abs(u1 - hDm) < 1 && Math.abs(u2 - hDm) < 1)
               || (Math.abs(v1 - hWm) < 1 && Math.abs(v2 - hWm) < 1)
-              || (Math.abs(v1 + hWm) < 1 && Math.abs(v2 + hWm) < 1);
+              || (Math.abs(v1 + hWm) < 1 && Math.abs(v2 + hWm) < 1)
+              || (Math.abs(v1 - hGm) < 1 && Math.abs(v2 - hGm) < 1 && u1 <= xInMm + 1 && u2 <= xInMm + 1)
+              || (Math.abs(v1 + hGm) < 1 && Math.abs(v2 + hGm) < 1 && u1 <= xInMm + 1 && u2 <= xInMm + 1)
+              || (Math.abs(u1 - xInMm) < 1 && Math.abs(u2 - xInMm) < 1 && Math.abs(v1) <= hGm + 1 && Math.abs(v2) <= hGm + 1);
             if (onWall) continue;
             const skirt = new THREE.Mesh(new THREE.BoxGeometry(edgeLen, lipH - t, t), mats.treadTop);
             skirt.position.set((x1 + x2) / 2, yTop - t - (lipH - t) / 2, (z1 + z2) / 2);
@@ -1137,6 +1164,29 @@
             skirt.castShadow = true;
             wGrp.add(skirt);
           }
+
+          // Real chamfered Tab & Slot tabs into all 6 U-corner L-stringers!
+          for (let i = 0; i < ws.pts.length; i++) {
+            const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
+            const x1 = u1 * SCALE, z1 = v1 * SCALE, x2 = u2 * SCALE, z2 = v2 * SCALE;
+            const elen = Math.hypot(x2 - x1, z2 - z1);
+            if (elen < 0.045) continue;
+            const fracs = elen > 0.19 ? [0.28, 0.72] : [0.5];
+            if (Math.abs(z1 - hW) < 0.001 && Math.abs(z2 - hW) < 0.001) {
+              fracs.forEach(fr => { const xc = x1 + (x2 - x1) * fr; slU1.push({ u: xc + hD, y: yTop - t / 2 }); wGrp.add(makeChamferedTab(xc, yTop, hW - t, 0, 1)); });
+            } else if (Math.abs(x1 - hD) < 0.001 && Math.abs(x2 - hD) < 0.001) {
+              fracs.forEach(fr => { const zc = z1 + (z2 - z1) * fr; slU2.push({ u: hW - zc, y: yTop - t / 2 }); wGrp.add(makeChamferedTab(hD - t, yTop, zc, Math.PI / 2, 1)); });
+            } else if (Math.abs(z1 + hW) < 0.001 && Math.abs(z2 + hW) < 0.001) {
+              fracs.forEach(fr => { const xc = x1 + (x2 - x1) * fr; slU3.push({ u: hD - xc, y: yTop - t / 2 }); wGrp.add(makeChamferedTab(xc, yTop, -hW + t, 0, -1)); });
+            } else if (Math.abs(z1 - hG) < 0.001 && Math.abs(z2 - hG) < 0.001 && x1 <= xIn + 0.001 && x2 <= xIn + 0.001) {
+              fracs.forEach(fr => { const xc = x1 + (x2 - x1) * fr; slInD.push({ u: xc + hD, y: yTop - t / 2 }); wGrp.add(makeChamferedTab(xc, yTop, hG + t, 0, -1)); });
+            } else if (Math.abs(x1 - xIn) < 0.001 && Math.abs(x2 - xIn) < 0.001 && Math.abs(z1) <= hG + 0.001 && Math.abs(z2) <= hG + 0.001) {
+              fracs.forEach(fr => { const zc = z1 + (z2 - z1) * fr; slInS.push({ u: hG - zc, y: yTop - t / 2 }); wGrp.add(makeChamferedTab(xIn + t, yTop, zc, -Math.PI / 2, 1)); });
+            } else if (Math.abs(z1 + hG) < 0.001 && Math.abs(z2 + hG) < 0.001 && x1 <= xIn + 0.001 && x2 <= xIn + 0.001) {
+              fracs.forEach(fr => { const xc = x1 + (x2 - x1) * fr; slInG.push({ u: xIn - xc, y: yTop - t / 2 }); wGrp.add(makeChamferedTab(xc, yTop, -hG - t, 0, 1)); });
+            }
+          }
+
           if (cfg.treadSurface === 'wood_inlay') {
             const woodGeo = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false });
             woodGeo.rotateX(-Math.PI / 2);
@@ -1151,25 +1201,57 @@
           this.partNodes.push({ obj: wGrp, basePos: wGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0.16 + wIdx * 0.06, 0) });
         });
       }
-      const dropU = Math.max(webH / Math.cos(flights[0].angleRad), m.riserHeight * SCALE + lipH + m.stringerThroat * SCALE + t);
-      const yQ1 = yEntry + (yExit - yEntry) * 0.25;
-      const yQ3 = yEntry + (yExit - yEntry) * 0.75;
-      const addUC = (partId, segObj, ex, ey, ez) => {
+
+      const addUC = (partId, segObj, ex, ey, ez, instTag) => {
         grp.add(segObj);
-        this._registerHoverable(segObj, partMap[partId] || { id: partId, nameHr: partId, thickness: m.thickness, bends: 1, qty: 1 });
+        const baseP = partMap[partId] || { id: partId, nameHr: partId, thickness: m.thickness, bends: 1, qty: 1 };
+        this._registerHoverable(segObj, instTag ? Object.assign({}, baseP, { instanceTag: instTag }) : baseP);
         this.partNodes.push({ obj: segObj, basePos: segObj.position.clone(), explodeVec: new THREE.Vector3(ex, ey, ez) });
       };
-      addUC('OBR_ZAVOJ_U1', this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats, blends && blends.u1), 0, -0.04, 0.36);
-      addUC('OBR_ZAVOJ_U2', this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats, null), 0.38, 0, 0);
-      addUC('OBR_ZAVOJ_U3', this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats, blends && blends.u3), 0, 0.04, -0.36);
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, yExit, 0.07), mats.steel);
-      post.position.set(-hD + 0.035, yExit / 2, 0);
-      post.castShadow = true;
-      grp.add(post);
-      this._registerHoverable(post, {
-        id: 'STUP_CENTAR', nameHr: 'Središnji oslonac U-zaokreta (SHS 70×70)',
-        flatW: 70, flatH: Math.round(landing.exitY), thickness: 4, bends: 0, qty: 1,
-      });
+
+      // 3 Separate Outer 1×90° L-Stringers (with horizontal cap seats over PL_KUT_VANJ_1/2!)
+      addUC('OBR_ZAVOJ_U1', this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropLow, hD, hW, yO1, dropCorner, -1, slU1, m, mats, blends && blends.u1, { horzCapEnd: m.stringerFlange }), 0, -0.04, 0.36);
+      addUC('OBR_ZAVOJ_U2', this._buildMiteredLStringerSeg(hD, hW, yO1, dropCorner, hD, -hW, yO2, dropCorner, -1, slU2, m, mats, blends && blends.u2, { horzCapStart: m.stringerFlange, horzCapEnd: m.stringerFlange }), 0.38, 0, 0);
+      addUC('OBR_ZAVOJ_U3', this._buildMiteredLStringerSeg(hD, -hW, yO2, dropCorner, -hD, -hW, yEndU, dropUp, -1, slU3, m, mats, blends && blends.u3, { horzCapStart: m.stringerFlange }), 0, 0.04, -0.36);
+
+      // 3 Separate Inner 1×90° L-Stringers around the stairwell well (ZERO center post!)
+      addUC('OBR_ZAVOJ_U_UNUT_D', this._buildMiteredLStringerSeg(-hD, hG, yEntry, dropLow, xIn, hG, yI1, dropCorner, +1, slInD, m, mats, blends && blends.uInD), -0.14, -0.04, 0.22);
+      addUC('OBR_ZAVOJ_U_UNUT_S', this._buildMiteredLStringerSeg(xIn, hG, yI1, dropCorner, xIn, -hG, yI2, dropCorner, +1, slInS, m, mats, blends && blends.uInS), -0.26, 0, 0);
+      addUC('OBR_ZAVOJ_U_UNUT_G', this._buildMiteredLStringerSeg(xIn, -hG, yI2, dropCorner, -hD, -hG, yEndU, dropUp, +1, slInG, m, mats, blends && blends.uInG), -0.14, 0.04, -0.22);
+
+      // 4 Identical Horizontal 80×80 R4 Corner Plates (2 Outer + 2 Inner — exact same policy as L-Oblik!)
+      const flW = m.stringerFlange * SCALE;
+      const rCor = ((bridges && bridges.rCorner) || 4) * SCALE;
+      const makeHorzPlate = (x0, x1, z0, z1, yBot, roundBL, roundBR, roundTR, roundTL) => {
+        // sx in [x0..x1], sy in [-z1..-z0] -> rotateX(-PI/2) -> world x in [x0..x1], y in [yBot..yBot+t], z in [z0..z1]
+        const sy0 = -z1, sy1 = -z0;
+        const ps = new THREE.Shape();
+        const rBL = roundBL ? rCor : 0, rBR = roundBR ? rCor : 0, rTR = roundTR ? rCor : 0, rTL = roundTL ? rCor : 0;
+        ps.moveTo(x0 + rBL, sy0);
+        ps.lineTo(x1 - rBR, sy0);
+        if (rBR > 0) ps.absarc(x1 - rBR, sy0 + rBR, rBR, -Math.PI / 2, 0, false);
+        ps.lineTo(x1, sy1 - rTR);
+        if (rTR > 0) ps.absarc(x1 - rTR, sy1 - rTR, rTR, 0, Math.PI / 2, false);
+        ps.lineTo(x0 + rTL, sy1);
+        if (rTL > 0) ps.absarc(x0 + rTL, sy1 - rTL, rTL, Math.PI / 2, Math.PI, false);
+        ps.lineTo(x0, sy0 + rBL);
+        if (rBL > 0) ps.absarc(x0 + rBL, sy0 + rBL, rBL, Math.PI, Math.PI * 1.5, false);
+        ps.closePath();
+        const pg = new THREE.ExtrudeGeometry(ps, { depth: t, bevelEnabled: false, curveSegments: 10 });
+        pg.rotateX(-Math.PI / 2);
+        const pm = new THREE.Mesh(pg, mats.steel);
+        pm.position.set(0, yBot, 0);
+        pm.castShadow = true; pm.receiveShadow = true;
+        return pm;
+      };
+      // Outer Corner 1 (+hD, +hW): round BL(x0,z1) & TR(x1,z0)? Check: sy0=-z1=-hW, sy1=-z0=-(hW-flW); outer (+hD,+hW) is BR(x1,sy0), inner is TL(x0,sy1)!
+      addUC('PL_KUT_VANJ', makeHorzPlate(hD - flW, hD, hW - flW, hW, yO1 - dropCorner, false, true, false, true), 0.24, -0.22, 0.24, 'Vanjski donji 90° kut');
+      // Outer Corner 2 (+hD, -hW): sy0=-z1=-(-hW+flW), sy1=-z0=+hW; outer (+hD,-hW) is TR(x1,sy1), inner is BL(x0,sy0)!
+      addUC('PL_KUT_VANJ', makeHorzPlate(hD - flW, hD, -hW, -hW + flW, yO2 - dropCorner, true, false, true, false), 0.24, -0.22, -0.24, 'Vanjski gornji 90° kut');
+      // Inner Corner 1 (xIn, +hG): x in [xIn..xIn+flW], z in [hG..hG+flW]; outer (xIn,+hG) is TL(x0,sy1), inner is BR(x1,sy0)!
+      addUC('PL_KUT_UNUT', makeHorzPlate(xIn, xIn + flW, hG, hG + flW, yI1 - dropCorner, false, true, false, true), -0.22, -0.22, 0.22, 'Unutarnji donji 90° kut');
+      // Inner Corner 2 (xIn, -hG): x in [xIn..xIn+flW], z in [-hG-flW..-hG]; outer (xIn,-hG) is BL(x0,sy0), inner is TR(x1,sy1)!
+      addUC('PL_KUT_UNUT', makeHorzPlate(xIn, xIn + flW, -hG - flW, -hG, yI2 - dropCorner, true, false, true, false), -0.22, -0.22, -0.22, 'Unutarnji gornji 90° kut');
 
       return grp;
     }
@@ -1370,8 +1452,10 @@
 
         // Full-width turn box at +X end: x center = A/2 - landD/2, z center = 0
         const blendsU = model.topJointBlends || null;
+        const bridgesU = model.bottomBridges || null;
+        const t = m.thickness * SCALE, flW = m.stringerFlange * SCALE;
         const turnMesh = land.turnStyle === 'winders'
-          ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats, partMap, blendsU)
+          ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats, partMap, blendsU, bridgesU)
           : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
         turnMesh.position.set(A / 2 - landD / 2, 0, 0);
         root.add(turnMesh);
@@ -1387,7 +1471,21 @@
         upGrp.rotation.y = Math.PI; // local +X points along -X!
         root.add(upGrp);
 
-        addUpperSlab(-A / 2 - 0.65, -B / 2 + W / 2, 1.3, W + 0.7);
+        // Top anchor plates (PL_GORNJA) at x = -A/2 flush against upper concrete slab!
+        const topH = (m.stringerHeight / Math.cos(flUp.angleRad)) * SCALE;
+        const uz = -B / 2 + W / 2;
+        for (const zSign of [-1, 1]) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
+          p.position.set(-A / 2 - t / 2, H - topH / 2, uz + zSign * (W / 2 - flW / 2));
+          root.add(p);
+          if (partMap['PL_GORNJA']) {
+            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
+              instanceTag: zSign < 0 ? 'Vanjska gornja ploča' : 'Unutarnja gornja ploča',
+            }));
+          }
+        }
+
+        addUpperSlab(-A / 2 - t - 0.65, uz, 1.3, W + 0.7);
         addDim(new THREE.Vector3(A / 2 + 0.3, 0, B / 2 + 0.2), new THREE.Vector3(A / 2 + 0.3, H, B / 2 + 0.2), `Y = ${m.totalHeight} mm`);
         addDim(new THREE.Vector3(-A / 2, 0.04, B / 2 + 0.35), new THREE.Vector3(A / 2, 0.04, B / 2 + 0.35), `A = ${m.planLengthA} mm`);
         addDim(new THREE.Vector3(A / 2 + 0.35, 0.04, -B / 2), new THREE.Vector3(A / 2 + 0.35, 0.04, B / 2), `B = ${m.planDepthB} mm`);
