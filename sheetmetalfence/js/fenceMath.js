@@ -70,7 +70,7 @@
     bendRadius: 2.0,          // Inner BendRadius = 0.002 m
     kFactor: 0.50,            // KFactor = 0.50
     reliefType: 'tear',       // SolidWorks Tear relief: sides bent first, top/bottom tuck inside
-    cornerRipGap: 0.5,        // mm rip/clearance gap between side inner face & top/bottom flange
+    cornerRipGap: 0.2,        // mm rip/clearance gap (SW Arc Length = 6.54 mm @ R_out=4, t=2 -> inset=2.2 mm!)
     flangeDepth: 40,          // 40 mm 90° box return depth (outer dim, all 4 sides)
     enableReturnLip: true,    // Edge-Flange1 = 20 mm downward lip ONLY ON TOP (rukohvat + LED skrivalo)
     returnLip: 20,            // 20 mm outer dim top LED return lip
@@ -381,8 +381,8 @@
     //     (xFlare, yIn), followed by the 4 mm relief step back up to the side flange edge!
     const ba = m.bendAllowance90;
     const halfBA = ba * 0.5;
-    const ripGap = Math.max(0.2, Number(m.cornerRipGap != null ? m.cornerRipGap : 0.5));
-    const inset = t + ripGap; // 2.0 + 0.5 = 2.5 mm inset from virtual outer corner
+    const ripGap = Math.max(0.15, Number(m.cornerRipGap != null ? m.cornerRipGap : 0.2));
+    const inset = t + ripGap; // 2.0 + 0.2 = 2.2 mm inset from virtual outer corner (Arc Length = 6.54 mm!)
 
     // True physical bend centerlines & outer/inner bend tangents:
     const bxL = fl - bd * 0.5;

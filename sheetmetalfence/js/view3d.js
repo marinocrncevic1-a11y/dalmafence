@@ -235,8 +235,8 @@
       const rIn = Math.max(0.0005, (m.bendRadius || m.thickness) * S);
       const rOut = Math.min(D * 0.35, rIn + t);
       const lip = m.enableReturnLip ? m.returnLip * S : 0;
-      const ripGap = Math.max(0.0002, (m.cornerRipGap != null ? m.cornerRipGap : 0.5) * S);
-      const inset = t + ripGap; // 2.5 mm inset -> visible 0.5 mm Tear gap against Left/Right inner walls!
+      const ripGap = Math.max(0.00015, (m.cornerRipGap != null ? m.cornerRipGap : 0.2) * S);
+      const inset = t + ripGap; // 2.2 mm inset -> tight 0.2 mm SW Tear slit (Arc Length = 6.54 mm!)
       const slopeRad = (seg.slopeDeg || 0) * DEG2RAD;
       const tanS = Math.tan(slopeRad);
       const halfRise = (W / 2) * tanS;
@@ -318,24 +318,61 @@
           wallGeo.translate(0, -H / 2, 0);
           addSheetMesh(wallGeo);
 
-          // 2b. Vertical 90° bend arc (height = H - 2*rOut, stops cleanly below Top/Bottom bends!)
-          const arcShape = new THREE.Shape();
-          if (!isRight) {
-            arcShape.moveTo(uInner, vc);
-            arcShape.absarc(uc, vc, rIn, Math.PI, Math.PI * 1.5, false);
-            arcShape.lineTo(uc, -D / 2);
-            arcShape.absarc(uc, vc, rOut, Math.PI * 1.5, Math.PI, true);
-            arcShape.closePath();
-          } else {
-            arcShape.moveTo(uOuter, vc);
-            arcShape.absarc(uc, vc, rOut, 0, -Math.PI / 2, true);
-            arcShape.lineTo(uc, -D / 2 + t);
-            arcShape.absarc(uc, vc, rIn, -Math.PI / 2, 0, false);
-            arcShape.closePath();
+          // 2b. Vertical 90° bend arc WITH TRUE 3D HELICAL TEAR CURVE (SharpBend2):
+          //     Starts at y = ±(H/2 - t) at the side wall (u=0, z=D/2-rOut) and sweeps smoothly
+          //     to y = ±(H/2 - rOut) at the front face (u=1, z=D/2), leaving only the 2×2 mm square
+          //     above it and closing the corner hole to the exact tiny SolidWorks Tear sliver!
+          const N = 12;
+          const pos = [];
+          const pushQuad = (a, b, c, d) => { pos.push(...a, ...b, ...c, ...a, ...c, ...d); };
+          const xSign = isRight ? 1 : -1;
+          const xCtr = xSign * (W / 2 - rOut);
+          const zCtr = D / 2 - rOut;
+
+          const sRings = [];
+          for (let i = 0; i <= N; i++) {
+            const u = i / N;
+            const th = u * (Math.PI / 2);
+            const cs = Math.cos(th), sn = Math.sin(th);
+            const xO = xCtr + xSign * rOut * cs;
+            const zO = zCtr + rOut * sn;
+            const xI = xCtr + xSign * rIn * cs;
+            const zI = zCtr + rIn * sn;
+            const yT = (H / 2 - t) - u * (rOut - t);
+            const yB = -(H / 2 - t) + u * (rOut - t);
+            sRings.push({
+              to: [xO, yT, zO], bo: [xO, yB, zO],
+              ti: [xI, yT, zI], bi: [xI, yB, zI],
+            });
           }
-          const arcGeo = new THREE.ExtrudeGeometry(arcShape, { depth: bendSpanY, bevelEnabled: false, curveSegments: arcSegs });
-          arcGeo.rotateX(-Math.PI / 2);
-          arcGeo.translate(0, -bendSpanY / 2, 0);
+
+          for (let i = 0; i < N; i++) {
+            const r0 = sRings[i], r1 = sRings[i + 1];
+            if (!isRight) {
+              pushQuad(r0.to, r0.bo, r1.bo, r1.to); // outer R_out vertical cylinder
+              pushQuad(r0.ti, r1.ti, r1.bi, r0.bi); // inner R_in vertical cylinder
+              pushQuad(r0.to, r1.to, r1.ti, r0.ti); // top 3D helical Tear cut face
+              pushQuad(r0.bo, r0.bi, r1.bi, r1.bo); // bottom 3D helical Tear cut face
+            } else {
+              pushQuad(r0.to, r1.to, r1.bo, r0.bo);
+              pushQuad(r0.ti, r0.bi, r1.bi, r1.ti);
+              pushQuad(r0.to, r0.ti, r1.ti, r1.to);
+              pushQuad(r0.bo, r1.bo, r1.bi, r0.bi);
+            }
+          }
+          // End seals at u=0 (meeting side wall) and u=1 (meeting front face)
+          const rs0 = sRings[0], rsN = sRings[N];
+          if (!isRight) {
+            pushQuad(rs0.to, rs0.ti, rs0.bi, rs0.bo);
+            pushQuad(rsN.to, rsN.bo, rsN.bi, rsN.ti);
+          } else {
+            pushQuad(rs0.to, rs0.bo, rs0.bi, rs0.ti);
+            pushQuad(rsN.to, rsN.ti, rsN.bi, rsN.bo);
+          }
+
+          const arcGeo = new THREE.BufferGeometry();
+          arcGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          arcGeo.computeVertexNormals();
           addSheetMesh(arcGeo);
         };
         buildSideFlange(false);
