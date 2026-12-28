@@ -537,7 +537,9 @@
     return loops;
   }
 
-  /* ==================== LOCALSTORAGE PERSISTENCE ==================== */
+  /* ==================== LOCALSTORAGE CACHE + PUBLISHED STATE ==================== */
+  const PUBLISHED_KEY = 'dalmafence_published_pattern_ids_v1';
+
   function loadCustomPatterns() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -555,6 +557,24 @@
     } catch (_) {}
   }
 
+  function loadPublishedIds() {
+    try {
+      const raw = localStorage.getItem(PUBLISHED_KEY);
+      if (!raw) return null; // null = default (all built-in patterns published, custom DXFs admin-only)
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr.map(String) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function savePublishedIds(ids) {
+    try {
+      if (ids === null || ids === undefined) localStorage.removeItem(PUBLISHED_KEY);
+      else localStorage.setItem(PUBLISHED_KEY, JSON.stringify(Array.from(new Set(ids.map(String)))));
+    } catch (_) {}
+  }
+
   global.SMF = global.SMF || {};
   global.SMF.DxfPattern = {
     BUILTIN_DEZEN_1,
@@ -562,6 +582,8 @@
     clipPatternToWindow,
     loadCustomPatterns,
     saveCustomPatterns,
+    loadPublishedIds,
+    savePublishedIds,
     polyArea,
     polyBounds,
   };

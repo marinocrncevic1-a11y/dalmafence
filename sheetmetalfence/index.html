@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Ograda (Zidić · Balkon · Stubište)</title>
-  <link rel="stylesheet" href="styles.css?v=20261228d" />
+  <link rel="stylesheet" href="styles.css?v=20261228e" />
 </head>
 <body>
   <div class="app-shell">
@@ -172,10 +172,10 @@
           </div>
         </section>
 
-        <!-- 4. VISINA, DEBLJINA & DEZEN (DXF + TIP 1–11) -->
+        <!-- 4. VISINA, DEBLJINA & DEZEN -->
         <section class="acc-card">
           <div class="acc-head">
-            <span class="acc-title">4. Visina, debljina &amp; Dezen (DXF + Tip 1–11)</span>
+            <span class="acc-title">4. Visina, debljina &amp; Dezen</span>
             <span class="acc-chev">▼</span>
           </div>
           <div class="acc-body">
@@ -198,13 +198,6 @@
             </div>
 
             <div id="swAutoBadge" class="info-tag">7× Lim • 8× Stup 40×40</div>
-
-            <!-- PUBLIC DXF PATTERN UPLOADER -->
-            <div class="dxf-upload-box">
-              <input id="inpUploadDxf" type="file" accept=".dxf,.DXF" hidden />
-              <button type="button" id="btnUploadDxf" class="subtle-btn dxf-upload-btn">+ Učitaj vlastiti .DXF dezen</button>
-              <div class="dxf-upload-hint">Jednolično skaliranje ≥ 2×1 m · centriranje · rez na 4 cm okvir</div>
-            </div>
 
             <div id="patternGrid" class="pattern-grid"></div>
             <div id="patternActiveInfo" class="info-tag">Dezen 1 (DXF) — 4 cm okvir</div>
@@ -358,10 +351,34 @@
           </div>
         </section>
 
-        <!-- 8. ADMIN: TROŠAK, VANJSKI LASER & PROFIT (VIDLJIVO NAKON PIN PRIJAVE) -->
+        <!-- 8. ADMIN: DXF DEZENI & OBJAVA U KLIJENT MOD (VIDLJIVO NAKON PIN PRIJAVE) -->
+        <section class="acc-card card-admin admin-only" id="adminPatternsCard">
+          <div class="acc-head">
+            <span class="acc-title">8. DXF Dezeni &amp; Objava klijentima <span class="admin-pill">ADMIN</span></span>
+            <span class="acc-chev">▼</span>
+          </div>
+          <div class="acc-body">
+            <div class="dxf-upload-box">
+              <input id="inpUploadDxf" type="file" accept=".dxf,.DXF" multiple hidden />
+              <button type="button" id="btnUploadDxf" class="subtle-btn dxf-upload-btn">+ Učitaj nove .DXF dezene (Admin)</button>
+              <div class="dxf-upload-hint">Novi DXF-ovi se spremaju u Admin · jednolično skaliranje ≥ 2×1 m · centriranje · 4 cm okvir. Označi koje želiš objaviti klijentima!</div>
+            </div>
+
+            <div id="adminSyncStatus" class="filter-badge muted">☁ Čeka sinkronizaciju s poslužiteljem</div>
+
+            <div id="adminPatternManagerList" class="adm-pat-list"></div>
+
+            <div class="btn-row">
+              <button type="button" id="btnPublishPatternsSave" class="btn-primary" style="font-size:11.5px; padding:7px 8px;">☁ Spremi &amp; Objavi</button>
+              <button type="button" id="btnPreviewClientMode" class="subtle-btn">👁 Pogledaj klijent mod</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 9. ADMIN: TROŠAK, VANJSKI LASER & PROFIT (VIDLJIVO NAKON PIN PRIJAVE) -->
         <section class="acc-card card-admin admin-only" id="adminProfitCard">
           <div class="acc-head">
-            <span class="acc-title">8. Trošak, Vanjski Laser &amp; Profit <span class="admin-pill">ADMIN</span></span>
+            <span class="acc-title">9. Trošak, Vanjski Laser &amp; Profit <span class="admin-pill">ADMIN</span></span>
             <span class="acc-chev">▼</span>
           </div>
           <div class="acc-body">
@@ -618,14 +635,14 @@
   <!-- Shared Local Three.js Vendor + Fence Configurator Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/dxfPattern.js?v=20261228d"></script>
-  <script src="js/patterns.js?v=20261228d"></script>
-  <script src="js/nesting.js?v=20261228d"></script>
-  <script src="js/fenceMath.js?v=20261228d"></script>
-  <script src="js/dxf.js?v=20261228d"></script>
-  <script src="js/iges.js?v=20261228d"></script>
-  <script src="js/view3d.js?v=20261228d"></script>
-  <script src="js/view2d.js?v=20261228d"></script>
-  <script src="js/app.js?v=20261228d"></script>
+  <script src="js/dxfPattern.js?v=20261228e"></script>
+  <script src="js/patterns.js?v=20261228e"></script>
+  <script src="js/nesting.js?v=20261228e"></script>
+  <script src="js/fenceMath.js?v=20261228e"></script>
+  <script src="js/dxf.js?v=20261228e"></script>
+  <script src="js/iges.js?v=20261228e"></script>
+  <script src="js/view3d.js?v=20261228e"></script>
+  <script src="js/view2d.js?v=20261228e"></script>
+  <script src="js/app.js?v=20261228e"></script>
 </body>
 </html>

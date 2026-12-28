@@ -17,12 +17,124 @@
   } catch (e) {}
 
   let adminUnlocked = false;
+  let adminToken = '';
   let addForm = { side: 'right', turnDir: 'up', angleDeg: 90, length: 2500, gapMm: 0, slopeDeg: 0 };
   let currentModel = null;
   let view3d = null;
   let view2d = null;
   let activeTab = '3d';
   let theme = 'dark';
+
+  function getApiBase() {
+    const host = (window.location && window.location.hostname) || '';
+    return (host === 'dalmafence.com' || host === 'www.dalmafence.com')
+      ? ''
+      : 'https://dalmafence.com';
+  }
+
+  function setAdminSyncBadge(text, cls = 'muted') {
+    const el = $('adminSyncStatus');
+    if (!el) return;
+    el.textContent = text;
+    el.className = `filter-badge ${cls}`;
+  }
+
+  function ensurePublishedIdsInitialized() {
+    let pub = global.SMF.Patterns.getPublishedIds();
+    if (pub === null) {
+      // Initialize explicit publish list from built-in patterns (custom uploaded DXFs start UNPUBLISHED / Admin-only!)
+      pub = global.SMF.Patterns.CATALOG.map(p => String(p.id));
+    }
+    return pub.slice();
+  }
+
+  async function loadPatternsFromServer() {
+    try {
+      const headers = { Accept: 'application/json' };
+      if (adminUnlocked && adminToken) headers.Authorization = `Bearer ${adminToken}`;
+      const res = await fetch(`${getApiBase()}/api/patterns`, {
+        method: 'GET',
+        headers,
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => null);
+      if (!data || data.ok !== true) return false;
+
+      const custom = Array.isArray(data.customPatterns) ? data.customPatterns : [];
+      const pubIds = Array.isArray(data.publishedIds) ? data.publishedIds.map(String) : null;
+
+      global.SMF.Patterns.setRuntimeStore(custom, pubIds);
+      global.SMF.DxfPattern.saveCustomPatterns(custom);
+      global.SMF.DxfPattern.savePublishedIds(pubIds);
+
+      if (adminUnlocked) {
+        const pubCount = global.SMF.Patterns.getAllPatterns({ includeDrafts: false }).length;
+        setAdminSyncBadge(`☁ Sinkronizirano (${custom.length} DXF · ${pubCount} objavljeno klijentima)`, 'ok');
+      }
+
+      refreshPatternViewsAfterStoreChange();
+      return true;
+    } catch (_) {
+      if (adminUnlocked) {
+        setAdminSyncBadge('⚠ Lokalni način (nema veze s poslužiteljem)', 'warn');
+      }
+      return false;
+    }
+  }
+
+  async function savePatternsToServer(showOkToast = false) {
+    const custom = global.SMF.Patterns.getCustomPatterns();
+    const pubIds = ensurePublishedIdsInitialized();
+
+    // Always persist locally right away for instant UI feedback
+    global.SMF.Patterns.setRuntimeStore(custom, pubIds);
+    global.SMF.DxfPattern.saveCustomPatterns(custom);
+    global.SMF.DxfPattern.savePublishedIds(pubIds);
+
+    if (!adminUnlocked || !adminToken) {
+      setAdminSyncBadge('⚠ Prijavi se kao Admin za objavu na server', 'warn');
+      return false;
+    }
+
+    setAdminSyncBadge('☁ Spremam na dalmafence.com...', 'muted');
+    try {
+      const res = await fetch(`${getApiBase()}/api/patterns`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ customPatterns: custom, publishedIds: pubIds }),
+        credentials: 'omit',
+        cache: 'no-store',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data && data.ok === true) {
+        setAdminSyncBadge(`☁ Objavljeno na dalmafence.com (${data.count} DXF · ${data.publishedCount} u klijent modu)`, 'ok');
+        if (showOkToast) showToast(`Spremljeno na dalmafence.com! Klijentima je sada vidljivo ${data.publishedCount} dezena.`);
+        return true;
+      }
+      setAdminSyncBadge(`⚠ Greška spremanja: ${data.error || 'HTTP ' + res.status}`, 'warn');
+      if (showOkToast) showToast(data.error || 'Greška pri objavi na poslužitelj.', true);
+      return false;
+    } catch (_) {
+      setAdminSyncBadge('⚠ Spremljeno lokalno (server nije dostupan)', 'warn');
+      if (showOkToast) showToast('Spremljeno lokalno — server trenutno nije dostupan.', true);
+      return false;
+    }
+  }
+
+  function refreshPatternViewsAfterStoreChange() {
+    const visiblePatterns = global.SMF.Patterns.getAllPatterns({ includeDrafts: adminUnlocked });
+    if (!visiblePatterns.some(p => String(p.id) === String(state.patternId))) {
+      state.patternId = String(visiblePatterns[0] ? visiblePatterns[0].id : 'dxf-1');
+    }
+    buildPatternGrid();
+    renderAdminPatternManager();
+    recalculate(false);
+  }
 
   const $ = (id) => document.getElementById(id);
 
@@ -306,24 +418,26 @@
     }
   }
 
-  /* ==================== PATTERN GRID & RAL SWATCHES ==================== */
+  /* ==================== PATTERN GRID & ADMIN PUBLISH MANAGER ==================== */
   function buildPatternGrid() {
     const grid = $('patternGrid');
     if (!grid) return;
     grid.innerHTML = '';
-    const allPatterns = global.SMF.Patterns.getAllPatterns
-      ? global.SMF.Patterns.getAllPatterns()
+    // Client Mode: ONLY published patterns! Admin Mode: all patterns (unpublished tagged with ADMIN pill)
+    const visiblePatterns = global.SMF.Patterns.getAllPatterns
+      ? global.SMF.Patterns.getAllPatterns({ includeDrafts: adminUnlocked })
       : global.SMF.Patterns.CATALOG;
 
-    for (const pat of allPatterns) {
+    for (const pat of visiblePatterns) {
+      const isPub = global.SMF.Patterns.isPatternPublished(pat);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'pattern-card' + (String(pat.id) === String(state.patternId) ? ' active' : '') + (pat.kind === 'dxf_mm' ? ' is-dxf' : '');
       btn.dataset.patternId = pat.id;
-      const badgeLabel = pat.kind === 'dxf_mm' ? (pat.isCustom ? 'MOJ DXF' : 'DXF') : `TIP ${pat.id}`;
-      btn.title = `${badgeLabel}: ${pat.name} — ${pat.descHr || ''}`;
+      const badgeLabel = pat.kind === 'dxf_mm' ? (pat.isCustom ? 'DXF' : 'DXF') : `TIP ${pat.id}`;
+      btn.title = `${badgeLabel}: ${pat.name} — ${pat.descHr || ''}${!isPub ? ' [SAMO ADMIN — nije objavljeno klijentima]' : ''}`;
       btn.innerHTML = `
-        ${pat.isCustom ? '<span class="pattern-del-btn" title="Obriši ovaj vlastiti DXF dezen">×</span>' : ''}
+        ${(adminUnlocked && !isPub) ? '<span class="pattern-draft-pill">ADMIN</span>' : ''}
         <div class="pattern-thumb">${global.SMF.Patterns.renderThumbnailSvg(pat)}</div>
         <div class="pattern-meta">
           <span class="pattern-num">${badgeLabel}</span>
@@ -332,27 +446,95 @@
         <div class="pattern-name">${pat.name}</div>
       `;
 
-      const delEl = btn.querySelector('.pattern-del-btn');
-      if (delEl) {
-        delEl.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          const list = global.SMF.DxfPattern.loadCustomPatterns().filter(p => String(p.id) !== String(pat.id));
-          global.SMF.DxfPattern.saveCustomPatterns(list);
-          if (String(state.patternId) === String(pat.id)) state.patternId = 'dxf-1';
-          buildPatternGrid();
-          recalculate(false);
-          showToast(`Obrisan vlastiti DXF dezen: ${pat.name}`);
-        });
-      }
-
       btn.addEventListener('click', () => {
         state.patternId = String(pat.id);
         document.querySelectorAll('.pattern-card').forEach(c => {
           c.classList.toggle('active', c.dataset.patternId === state.patternId);
         });
+        renderAdminPatternManager();
         recalculate(false);
       });
       grid.appendChild(btn);
+    }
+  }
+
+  function renderAdminPatternManager() {
+    const listEl = $('adminPatternManagerList');
+    if (!listEl) return;
+    listEl.innerHTML = '';
+
+    const allPatterns = global.SMF.Patterns.getAllPatterns({ includeDrafts: true });
+    for (const pat of allPatterns) {
+      const isPub = global.SMF.Patterns.isPatternPublished(pat);
+      const row = document.createElement('div');
+      row.className = 'adm-pat-row' + (String(pat.id) === String(state.patternId) ? ' is-active' : '');
+
+      const kindLbl = pat.isCustom
+        ? `ADMIN DXF · ${Math.round(pat.w)}×${Math.round(pat.h)} mm`
+        : (pat.kind === 'dxf_mm' ? 'Ugrađeni DXF' : `Tip ${pat.id}`);
+
+      row.innerHTML = `
+        <div class="adm-pat-thumb" title="Klikni za 3D pregled">${global.SMF.Patterns.renderThumbnailSvg(pat)}</div>
+        <div class="adm-pat-info" title="Klikni za 3D pregled">
+          <div class="adm-pat-title">${pat.name}</div>
+          <div class="adm-pat-sub">${kindLbl}</div>
+        </div>
+        <label class="adm-pat-pub ${isPub ? 'published' : 'draft'}" title="Označi za objavu u klijent modu">
+          <input type="checkbox" ${isPub ? 'checked' : ''} />
+          <span>${isPub ? 'Klijent' : 'Admin'}</span>
+        </label>
+        ${pat.isCustom ? '<button type="button" class="adm-pat-del" title="Obriši ovaj DXF dezen">×</button>' : ''}
+      `;
+
+      const selectThis = () => {
+        state.patternId = String(pat.id);
+        buildPatternGrid();
+        renderAdminPatternManager();
+        recalculate(false);
+      };
+      row.querySelector('.adm-pat-thumb').addEventListener('click', selectThis);
+      row.querySelector('.adm-pat-info').addEventListener('click', selectThis);
+
+      const chk = row.querySelector('.adm-pat-pub input');
+      chk.addEventListener('change', async () => {
+        const pubIds = ensurePublishedIdsInitialized();
+        const idStr = String(pat.id);
+        const idx = pubIds.indexOf(idStr);
+        if (chk.checked) {
+          if (idx === -1) pubIds.push(idStr);
+        } else {
+          if (pubIds.length <= 1 && idx !== -1) {
+            chk.checked = true;
+            showToast('Bar jedan dezen mora ostati objavljen u klijent modu.', true);
+            return;
+          }
+          if (idx !== -1) pubIds.splice(idx, 1);
+        }
+        global.SMF.Patterns.setRuntimeStore(global.SMF.Patterns.getCustomPatterns(), pubIds);
+        buildPatternGrid();
+        renderAdminPatternManager();
+        await savePatternsToServer(false);
+        showToast(chk.checked ? `"${pat.name}" objavljen u klijent modu!` : `"${pat.name}" sakriven (samo Admin).`);
+      });
+
+      const delBtn = row.querySelector('.adm-pat-del');
+      if (delBtn) {
+        delBtn.addEventListener('click', async () => {
+          const nextCustom = global.SMF.Patterns.getCustomPatterns().filter(p => String(p.id) !== String(pat.id));
+          const pubIds = ensurePublishedIdsInitialized().filter(id => id !== String(pat.id));
+          global.SMF.Patterns.setRuntimeStore(nextCustom, pubIds);
+          if (String(state.patternId) === String(pat.id)) {
+            state.patternId = pubIds[0] || 'dxf-1';
+          }
+          buildPatternGrid();
+          renderAdminPatternManager();
+          recalculate(false);
+          await savePatternsToServer(false);
+          showToast(`Obrisan DXF dezen: ${pat.name}`);
+        });
+      }
+
+      listEl.appendChild(row);
     }
   }
 
@@ -839,31 +1021,46 @@
     if ($('inpLedHoleFromTop')) $('inpLedHoleFromTop').addEventListener('change', (e) => { state.ledHoleFromTop = Math.max(8, Math.min(50, Number(e.target.value) || 10)); recalculate(false); });
     if ($('inpFrameMargin')) $('inpFrameMargin').addEventListener('change', (e) => { state.frameMargin = Math.max(20, Math.min(120, Number(e.target.value) || 40)); recalculate(false); });
 
-    // Public DXF Pattern Uploader (available to everyone, saved in localStorage)
+    // Admin-ONLY DXF Pattern Uploader (supports 1 or multiple .DXF files -> saved as Admin Draft until published!)
     if ($('btnUploadDxf') && $('inpUploadDxf')) {
       $('btnUploadDxf').addEventListener('click', () => $('inpUploadDxf').click());
-      $('inpUploadDxf').addEventListener('change', (e) => {
-        const file = e.target.files && e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
+      $('inpUploadDxf').addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        if (!files.length) return;
+        const currentCustom = global.SMF.Patterns.getCustomPatterns().slice();
+        const added = [];
+        for (const file of files) {
           try {
-            const parsed = global.SMF.DxfPattern.parseDxfPattern(String(reader.result || ''), file.name);
-            const saved = global.SMF.DxfPattern.loadCustomPatterns();
-            saved.unshift(parsed);
-            global.SMF.DxfPattern.saveCustomPatterns(saved.slice(0, 12));
-            state.patternId = parsed.id;
-            buildPatternGrid();
-            recalculate(false);
-            showToast(`Učitan DXF "${parsed.name}" (${parsed.rawW}×${parsed.rawH} → ${parsed.w}×${parsed.h} mm · ${parsed.holesMm.length} kontura)`);
+            const text = await file.text();
+            const parsed = global.SMF.DxfPattern.parseDxfPattern(String(text || ''), file.name);
+            parsed.id = 'custom-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5);
+            currentCustom.unshift(parsed);
+            added.push(parsed);
           } catch (err) {
-            showToast(`Greška kod DXF uvoza: ${err && err.message ? err.message : 'neispravan DXF'}`, true);
-          } finally {
-            e.target.value = '';
+            showToast(`Greška kod "${file.name}": ${err && err.message ? err.message : 'neispravan DXF'}`, true);
           }
-        };
-        reader.readAsText(file);
+        }
+        e.target.value = '';
+        if (!added.length) return;
+
+        const trimmed = currentCustom.slice(0, 30);
+        const pubIds = ensurePublishedIdsInitialized(); // Newly uploaded DXFs stay Admin-only until Marino checks "Klijent"!
+        global.SMF.Patterns.setRuntimeStore(trimmed, pubIds);
+        state.patternId = added[0].id;
+        buildPatternGrid();
+        renderAdminPatternManager();
+        recalculate(false);
+        await savePatternsToServer(false);
+        showToast(
+          added.length === 1
+            ? `DXF "${added[0].name}" spremljen u Admin (${added[0].w}×${added[0].h} mm). Označi "Klijent" kad ga želiš objaviti!`
+            : `Spremljeno ${added.length} novih DXF dezena u Admin. Označi koje želiš objaviti klijentima!`
+        );
       });
+    }
+
+    if ($('btnPublishPatternsSave')) {
+      $('btnPublishPatternsSave').addEventListener('click', () => savePatternsToServer(true));
     }
 
     // Public Smart Small-Border-Hole Auto-Filter controls
@@ -1016,7 +1213,7 @@
 
     const openAdmin = () => {
       if (adminUnlocked) {
-        const card = $('adminProfitCard');
+        const card = $('adminPatternsCard') || $('adminProfitCard');
         if (card) { card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
         return;
       }
@@ -1028,10 +1225,12 @@
 
     const lockAdmin = () => {
       adminUnlocked = false;
+      adminToken = '';
       document.body.classList.remove('admin-unlocked');
       $('btnAdmin').classList.remove('admin-active');
       $('btnAdmin').textContent = '🔒';
-      showToast('Admin prikaz zaključan.');
+      refreshPatternViewsAfterStoreChange();
+      showToast('Prebačeno u Klijent mod — vidljivi su samo objavljeni dezeni.');
     };
 
     const tryUnlockAdmin = async () => {
@@ -1047,10 +1246,7 @@
       btn.disabled = true;
       btn.textContent = 'Provjeravam PIN...';
       try {
-        const host = (window.location && window.location.hostname) || '';
-        const authUrl = (host === 'dalmafence.com' || host === 'www.dalmafence.com')
-          ? '/api/admin-auth'
-          : 'https://dalmafence.com/api/admin-auth';
+        const authUrl = `${getApiBase()}/api/admin-auth`;
         const res = await fetch(authUrl, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1061,14 +1257,17 @@
         const data = await res.json().catch(() => ({}));
         if (res.ok && data && data.ok === true && typeof data.token === 'string' && data.token.length > 20) {
           adminUnlocked = true;
+          adminToken = data.token;
           document.body.classList.add('admin-unlocked');
           $('btnAdmin').classList.add('admin-active');
           $('btnAdmin').textContent = '🔓';
           $('adminModal').classList.remove('open');
           $('inpAdminPin').value = '';
-          const card = $('adminProfitCard');
+          refreshPatternViewsAfterStoreChange();
+          loadPatternsFromServer();
+          const card = $('adminPatternsCard') || $('adminProfitCard');
           if (card) { card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-          showToast('Admin način otključan — vidite vanjski laser, profit kooperanta i svoj čisti profit!');
+          showToast('Admin način otključan — dodajte DXF dezene, označite koje objavljujete klijentima i pratite profit!');
         } else {
           errEl.textContent = 'Neispravan Admin PIN.';
           errEl.style.display = 'block';
@@ -1089,6 +1288,7 @@
     $('btnUnlockAdmin').addEventListener('click', tryUnlockAdmin);
     $('inpAdminPin').addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlockAdmin(); });
     $('btnLockAdmin').addEventListener('click', lockAdmin);
+    if ($('btnPreviewClientMode')) $('btnPreviewClientMode').addEventListener('click', lockAdmin);
 
     document.querySelectorAll('.acc-head').forEach(h => h.addEventListener('click', () => h.parentElement.classList.toggle('collapsed')));
     window.addEventListener('resize', () => { if (view2d && (activeTab === 'nesting' || activeTab === 'flat')) view2d.render(); });
@@ -1148,6 +1348,7 @@
   /* ==================== INIT ==================== */
   document.addEventListener('DOMContentLoaded', () => {
     buildPatternGrid();
+    renderAdminPatternManager();
     buildFinishControls();
     view3d = new global.SMF.View3D($('viewport3d'));
     view2d = new global.SMF.View2D($('canvas2d'), $('canvasTooltip'));
@@ -1155,5 +1356,7 @@
     syncInputsFromState();
     recalculate(true);
     setActiveTab('3d');
+    // Fetch live published patterns from Cloudflare KV (/api/patterns)
+    loadPatternsFromServer();
   });
 })(window);

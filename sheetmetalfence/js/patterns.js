@@ -309,11 +309,50 @@
     }
   }
 
-  function getAllPatterns() {
-    const custom = (global.SMF && global.SMF.DxfPattern)
+  // In-memory runtime cache synced from Cloudflare KV (/api/patterns) or localStorage
+  let runtimeCustomPatterns = null;
+  let runtimePublishedIds = null;
+
+  function setRuntimeStore(customPatterns, publishedIds) {
+    if (Array.isArray(customPatterns)) runtimeCustomPatterns = customPatterns;
+    if (publishedIds === null || Array.isArray(publishedIds)) {
+      runtimePublishedIds = publishedIds ? publishedIds.map(String) : null;
+    }
+  }
+
+  function getCustomPatterns() {
+    if (Array.isArray(runtimeCustomPatterns)) return runtimeCustomPatterns;
+    return (global.SMF && global.SMF.DxfPattern)
       ? global.SMF.DxfPattern.loadCustomPatterns()
       : [];
-    return [...CATALOG, ...custom];
+  }
+
+  function getPublishedIds() {
+    if (runtimePublishedIds !== null) return runtimePublishedIds;
+    return (global.SMF && global.SMF.DxfPattern && global.SMF.DxfPattern.loadPublishedIds)
+      ? global.SMF.DxfPattern.loadPublishedIds()
+      : null;
+  }
+
+  function isPatternPublished(pat, pubIds) {
+    const ids = pubIds !== undefined ? pubIds : getPublishedIds();
+    if (ids === null) {
+      // Default before admin customizes publish list: built-in patterns published, newly uploaded custom DXFs stay Admin-only!
+      return !pat.isCustom;
+    }
+    return ids.includes(String(pat.id));
+  }
+
+  function getAllPatterns(opts) {
+    const includeDrafts = !opts || opts.includeDrafts !== false;
+    const custom = getCustomPatterns();
+    // Put newly uploaded custom DXFs first for Admin visibility, or merge cleanly with built-in catalog
+    const all = [...custom, ...CATALOG];
+    if (includeDrafts) return all;
+    const pubIds = getPublishedIds();
+    const visible = all.filter(p => isPatternPublished(p, pubIds));
+    // Safety fallback: never leave Client Mode with 0 patterns
+    return visible.length ? visible : [CATALOG[0]];
   }
 
   function renderThumbnailSvg(pattern) {
@@ -346,5 +385,13 @@
   }
 
   global.SMF = global.SMF || {};
-  global.SMF.Patterns = { CATALOG, getAllPatterns, renderThumbnailSvg };
+  global.SMF.Patterns = {
+    CATALOG,
+    getAllPatterns,
+    getCustomPatterns,
+    getPublishedIds,
+    isPatternPublished,
+    setRuntimeStore,
+    renderThumbnailSvg,
+  };
 })(window);
