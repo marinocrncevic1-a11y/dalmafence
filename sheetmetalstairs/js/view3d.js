@@ -42,9 +42,16 @@
       const w = this.container.clientWidth || 800;
       const h = this.container.clientHeight || 600;
 
+      // CRITICAL for Three.js r147: enable true sRGB -> Linear ColorManagement so RAL hex colors
+      // render at their exact physical darkness/saturation instead of washing out pale/white!
+      if (THREE.ColorManagement) {
+        if ('legacyMode' in THREE.ColorManagement) THREE.ColorManagement.legacyMode = false;
+        if ('enabled' in THREE.ColorManagement) THREE.ColorManagement.enabled = true;
+      }
+
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x181f21);
-      this.scene.fog = new THREE.FogExp2(0x181f21, 0.036);
+      this.scene.background = new THREE.Color(0x161c1e);
+      this.scene.fog = new THREE.FogExp2(0x161c1e, 0.032);
 
       this.camera = new THREE.PerspectiveCamera(38, w / h, 0.005, 90);
       this.camera.position.set(-4.2, 4.1, 4.8);
@@ -61,7 +68,7 @@
         this.renderer.outputEncoding = THREE.sRGBEncoding;
       }
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.14;
+      this.renderer.toneMappingExposure = 1.00;
 
       this.container.innerHTML = '';
       this.container.appendChild(this.renderer.domElement);
@@ -73,39 +80,40 @@
       this.controls.minDistance = 0.06;
       this.controls.maxDistance = 28;
 
-      // Studio 3-Point Architectural Lighting calibrated for deep realistic shadows + matte RAL highlights!
-      this.ambientLight = new THREE.AmbientLight(0xdce4ea, 0.18);
+      // Calibrated Studio 3-Point Lighting for Three.js r147 linear PBR (rich true RAL colors + deep soft shadows!)
+      this.ambientLight = new THREE.AmbientLight(0xdce4ea, 0.07);
       this.scene.add(this.ambientLight);
 
-      this.hemiLight = new THREE.HemisphereLight(0xf6f8fb, 0x22282a, 0.48);
+      this.hemiLight = new THREE.HemisphereLight(0xf2f5f9, 0x1b2123, 0.20);
       this.scene.add(this.hemiLight);
 
       // Primary Overhead Architectural Softbox Key Light (casts crisp soft self-shadows & floor shadows!)
-      this.keyLight = new THREE.DirectionalLight(0xfff5e8, 2.35);
-      this.keyLight.position.set(-4.6, 9.6, 6.4);
+      this.keyLight = new THREE.DirectionalLight(0xfff5e6, 1.32);
+      this.keyLight.position.set(-4.2, 8.2, 5.4);
       this.keyLight.castShadow = true;
       this.keyLight.shadow.mapSize.width = 2048;
       this.keyLight.shadow.mapSize.height = 2048;
-      this.keyLight.shadow.camera.near = 1.5;
-      this.keyLight.shadow.camera.far = 26;
-      const d = 5.2;
+      this.keyLight.shadow.camera.near = 1.2;
+      this.keyLight.shadow.camera.far = 24;
+      const d = 4.2;
       this.keyLight.shadow.camera.left = -d;
       this.keyLight.shadow.camera.right = d;
       this.keyLight.shadow.camera.top = d;
       this.keyLight.shadow.camera.bottom = -d;
-      this.keyLight.shadow.bias = -0.0002;
-      this.keyLight.shadow.normalBias = 0.012;
-      this.keyLight.shadow.radius = 3.2;
+      this.keyLight.shadow.bias = -0.00025;
+      this.keyLight.shadow.normalBias = 0.014;
+      this.keyLight.shadow.radius = 2.6;
       this.scene.add(this.keyLight);
+      this.scene.add(this.keyLight.target);
 
-      // Cool Architectural Skylight Fill (separates dark RAL 9005 matte black faces without washing out shadows!)
-      this.rimLight = new THREE.DirectionalLight(0xcbe0f5, 0.75);
-      this.rimLight.position.set(6.5, 5.2, -5.5);
+      // Cool Architectural Skylight Fill (subtly separates dark RAL 9005 faces while preserving shadow depth!)
+      this.rimLight = new THREE.DirectionalLight(0xc4dcf5, 0.36);
+      this.rimLight.position.set(6.5, 4.8, -5.2);
       this.scene.add(this.rimLight);
 
-      // Warm Back Rim Strip Light (catches rounded R_out=8mm bends & continuous curved top edge!)
-      this.fillLight = new THREE.DirectionalLight(0xffe7c2, 0.52);
-      this.fillLight.position.set(2.5, 2.8, 7.2);
+      // Gentle Warm Front Edge Rim (catches rounded R_out=8mm bends & matte powder texture!)
+      this.fillLight = new THREE.DirectionalLight(0xffe6c0, 0.22);
+      this.fillLight.position.set(2.2, 2.4, 6.8);
       this.scene.add(this.fillLight);
 
       this._texCache = null;
@@ -137,7 +145,8 @@
 
     /**
      * Procedural Architectural Softbox Studio HDRI baked once via PMREMGenerator!
-     * Gives matte RAL powder coat, galvanized zinc, brushed steel & oak realistic studio reflections.
+     * High-contrast dark studio surround with focused softboxes so matte RAL colors stay rich
+     * and deep while rounded R8 sheet-metal bends and bare/galvanized steel get crisp reflections.
      */
     _buildStudioEnvironment() {
       if (typeof THREE.PMREMGenerator !== 'function') return;
@@ -145,7 +154,7 @@
       const isLight = this.theme === 'light';
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       const envScene = new THREE.Scene();
-      envScene.background = new THREE.Color(isLight ? 0xe8e6e0 : 0x1e2528);
+      envScene.background = new THREE.Color(isLight ? 0x6e7272 : 0x0c1012);
 
       const addPanel = (col, inten, w, h, px, py, pz, rx, ry) => {
         const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(inten), side: THREE.DoubleSide });
@@ -154,18 +163,16 @@
         mesh.rotation.set(rx, ry, 0);
         envScene.add(mesh);
       };
-      // Overhead softbox ceiling panel
-      addPanel(0xfff7ec, isLight ? 1.85 : 2.25, 10, 8, 0, 7.5, 0, Math.PI / 2, 0);
+      // Focused overhead studio softbox
+      addPanel(0xfff8ee, isLight ? 1.75 : 2.1, 6.5, 4.5, -1.5, 8.0, 1.5, Math.PI / 2, 0);
       // Cool left architectural window strip
-      addPanel(0xd4e6fa, isLight ? 1.35 : 1.75, 9, 5.5, -8, 3.2, 2, 0, Math.PI / 2);
-      // Warm right rim light strip
-      addPanel(0xffecd0, isLight ? 1.15 : 1.45, 8, 4.2, 8, 2.8, -1.5, 0, -Math.PI / 2);
-      // Front gentle fill
-      addPanel(0xeef3f6, isLight ? 0.95 : 1.05, 8, 4, 0, 2.5, 8.5, 0, Math.PI);
-      // Subtle floor bounce
-      addPanel(isLight ? 0xd2cfc7 : 0x2a3235, 0.75, 16, 16, 0, -4, 0, -Math.PI / 2, 0);
+      addPanel(0xcde2fa, isLight ? 1.15 : 1.35, 6.5, 3.8, -8.5, 3.4, 2.0, 0, Math.PI / 2);
+      // Warm right rim light strip (catches bevels & bends!)
+      addPanel(0xffebd0, isLight ? 1.05 : 1.25, 5.5, 3.0, 8.5, 2.8, -2.0, 0, -Math.PI / 2);
+      // Subtle dark floor bounce
+      addPanel(isLight ? 0x8d8b84 : 0x1a2022, 0.5, 16, 16, 0, -4.5, 0, -Math.PI / 2, 0);
 
-      const rt = pmrem.fromScene(envScene, 0.045);
+      const rt = pmrem.fromScene(envScene, 0.04);
       this._envTex = rt.texture;
       this.scene.environment = this._envTex;
       envScene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
@@ -174,11 +181,11 @@
 
     /**
      * Build and cache high-resolution procedural PBR surface textures (zero external CDN files!):
-     *  - Fine-structure matte powder coat micro-grain bump + roughness maps ("mat tekstura")
-     *  - Hot-rolled mill-scale raw steel map + bump + roughness
-     *  - Crystalline galvanized zinc spangle map + bump + roughness
-     *  - Natural oiled European oak wood grain map + bump + roughness
-     *  - Architectural poured concrete slab map + bump
+     *  - Fine-structure matte powder coat micro-grain NORMAL + ROUGHNESS maps ("mat fina struktura")
+     *  - Hot-rolled mill-scale raw steel map + normal + roughness
+     *  - Crystalline galvanized zinc spangle map + roughness
+     *  - Natural oiled European oak wood grain map
+     *  - Architectural poured concrete slab map
      */
     _ensureTextures() {
       if (this._texCache) return this._texCache;
@@ -198,43 +205,65 @@
       let seed = 13379;
       const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
-      // 1. Fine-structure Matte Powder Coat (RAL Fina Struktura) — Bump + Roughness!
-      const pBumpC = document.createElement('canvas'); pBumpC.width = pBumpC.height = 256;
-      const pRoughC = document.createElement('canvas'); pRoughC.width = pRoughC.height = 256;
-      const pbCtx = pBumpC.getContext('2d'), prCtx = pRoughC.getContext('2d');
-      const pbImg = pbCtx.createImageData(256, 256), prImg = prCtx.createImageData(256, 256);
-      for (let i = 0; i < 256 * 256; i++) {
-        // Fine sand micro-stipple (two octaves blended)
-        const n1 = rnd(), n2 = rnd();
-        const grain = Math.round(92 + (n1 * 0.65 + n2 * 0.35) * 118);
-        const rough = Math.round(176 + (n1 * 0.5 + n2 * 0.5) * 46); // ~0.70..0.87 matte!
-        const k = i * 4;
-        pbImg.data[k] = pbImg.data[k + 1] = pbImg.data[k + 2] = grain; pbImg.data[k + 3] = 255;
-        prImg.data[k] = prImg.data[k + 1] = prImg.data[k + 2] = rough; prImg.data[k + 3] = 255;
+      // 1. Fine-structure Matte Powder Coat (RAL Fina Struktura) — Heightfield -> Sobel Normal Map + Matte Roughness!
+      const N = 256;
+      const hField = new Float32Array(N * N);
+      for (let i = 0; i < N * N; i++) {
+        hField[i] = rnd() * 0.65 + rnd() * 0.35;
       }
-      pbCtx.putImageData(pbImg, 0, 0);
+      // Add micro-stipple powder domes (fine sandblasted texture visible up-close & medium distance)
+      for (let s = 0; s < 2600; s++) {
+        const cx = Math.floor(rnd() * N), cy = Math.floor(rnd() * N);
+        const amp = (rnd() > 0.5 ? 1 : -1) * (0.28 + rnd() * 0.32);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const wx = (cx + dx + N) & 255, wy = (cy + dy + N) & 255;
+            const w = (dx === 0 && dy === 0) ? 1.0 : 0.42;
+            hField[wy * N + wx] += amp * w;
+          }
+        }
+      }
+      const pNormC = document.createElement('canvas'); pNormC.width = pNormC.height = N;
+      const pRoughC = document.createElement('canvas'); pRoughC.width = pRoughC.height = N;
+      const pnCtx = pNormC.getContext('2d'), prCtx = pRoughC.getContext('2d');
+      const pnImg = pnCtx.createImageData(N, N), prImg = prCtx.createImageData(N, N);
+      const strength = 2.6;
+      for (let y = 0; y < N; y++) {
+        const ym = (y - 1 + N) & 255, yp = (y + 1) & 255;
+        for (let x = 0; x < N; x++) {
+          const xm = (x - 1 + N) & 255, xp = (x + 1) & 255;
+          const dX = (hField[y * N + xp] - hField[y * N + xm]) * strength;
+          const dY = (hField[yp * N + x] - hField[ym * N + x]) * strength;
+          const invL = 1 / Math.hypot(dX, dY, 1.0);
+          const nx = -dX * invL, ny = -dY * invL, nz = invL;
+          const k = (y * N + x) * 4;
+          pnImg.data[k]     = Math.round((nx * 0.5 + 0.5) * 255);
+          pnImg.data[k + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+          pnImg.data[k + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+          pnImg.data[k + 3] = 255;
+          // Matte fine-structure roughness ~0.76..0.92 with subtle micro-sparkle variation
+          const rv = Math.max(185, Math.min(242, Math.round(196 + hField[y * N + x] * 38)));
+          prImg.data[k] = prImg.data[k + 1] = prImg.data[k + 2] = rv;
+          prImg.data[k + 3] = 255;
+        }
+      }
+      pnCtx.putImageData(pnImg, 0, 0);
       prCtx.putImageData(prImg, 0, 0);
-      // Slight soft stipple dots for authentic powder-coat orange-peel/sand feel
-      for (let s = 0; s < 1400; s++) {
-        const x = rnd() * 256, y = rnd() * 256, r = 0.7 + rnd() * 1.3;
-        pbCtx.fillStyle = rnd() > 0.5 ? 'rgba(245,245,245,0.22)' : 'rgba(20,20,20,0.22)';
-        pbCtx.beginPath(); pbCtx.arc(x, y, r, 0, Math.PI * 2); pbCtx.fill();
-      }
 
       // 2. Raw Hot-Rolled Mill-Scale Steel (S235/S355)
       const rsC = document.createElement('canvas'); rsC.width = rsC.height = 256;
       const rsCtx = rsC.getContext('2d');
-      rsCtx.fillStyle = '#6c747c'; rsCtx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 90; i++) {
+      rsCtx.fillStyle = '#5e666e'; rsCtx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 95; i++) {
         const x = rnd() * 256, y = rnd() * 256, r = 18 + rnd() * 44;
         const gr = rsCtx.createRadialGradient(x, y, 2, x, y, r);
         const dark = rnd() > 0.45;
-        gr.addColorStop(0, dark ? 'rgba(42,48,54,0.22)' : 'rgba(145,156,166,0.16)');
-        gr.addColorStop(1, 'rgba(108,116,124,0)');
+        gr.addColorStop(0, dark ? 'rgba(32,37,42,0.28)' : 'rgba(135,146,156,0.20)');
+        gr.addColorStop(1, 'rgba(94,102,110,0)');
         rsCtx.fillStyle = gr; rsCtx.fillRect(x - r, y - r, r * 2, r * 2);
       }
       for (let y = 0; y < 256; y++) {
-        rsCtx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.04)';
+        rsCtx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
         rsCtx.fillRect(0, y, 256, 1);
       }
 
@@ -243,7 +272,7 @@
       const gR = document.createElement('canvas'); gR.width = gR.height = 256;
       const gCtx = gC.getContext('2d'), grCtx = gR.getContext('2d');
       const seeds = [];
-      for (let i = 0; i < 72; i++) seeds.push([rnd() * 256, rnd() * 256, 168 + Math.round(rnd() * 54), 56 + Math.round(rnd() * 72)]);
+      for (let i = 0; i < 72; i++) seeds.push([rnd() * 256, rnd() * 256, 152 + Math.round(rnd() * 58), 58 + Math.round(rnd() * 76)]);
       const gImg = gCtx.createImageData(256, 256), grImg = grCtx.createImageData(256, 256);
       for (let y = 0; y < 256; y++) {
         for (let x = 0; x < 256; x++) {
@@ -265,43 +294,58 @@
       // 4. Natural Oiled European Oak Wood Grain
       const wC = document.createElement('canvas'); wC.width = 512; wC.height = 256;
       const wCtx = wC.getContext('2d');
-      wCtx.fillStyle = '#a47544'; wCtx.fillRect(0, 0, 512, 256);
+      wCtx.fillStyle = '#996a3b'; wCtx.fillRect(0, 0, 512, 256);
       for (let y = 0; y < 256; y++) {
         const wave = Math.sin(y * 0.14) * 14 + Math.sin(y * 0.045) * 22;
         const shade = Math.round(wave + (rnd() - 0.5) * 12);
-        wCtx.fillStyle = `rgb(${158 + shade},${112 + Math.round(shade * 0.72)},${64 + Math.round(shade * 0.45)})`;
+        wCtx.fillStyle = `rgb(${152 + shade},${106 + Math.round(shade * 0.72)},${58 + Math.round(shade * 0.45)})`;
         wCtx.fillRect(0, y, 512, 1.5);
       }
       for (let s = 0; s < 260; s++) {
         const x = rnd() * 512, y = rnd() * 256, l = 35 + rnd() * 90;
-        wCtx.fillStyle = rnd() > 0.4 ? 'rgba(65,40,18,0.16)' : 'rgba(215,175,120,0.12)';
+        wCtx.fillStyle = rnd() > 0.4 ? 'rgba(55,32,12,0.18)' : 'rgba(210,170,115,0.12)';
         wCtx.fillRect(x, y, l, 1.2);
       }
 
-      // 5. Architectural Poured Concrete (for upper floor slab!)
+      // 5. Architectural Poured Concrete (for upper floor slab) + Smooth Micro-Cement Studio Floor!
       const cC = document.createElement('canvas'); cC.width = cC.height = 256;
       const cCtx = cC.getContext('2d');
       cCtx.fillStyle = '#8b908e'; cCtx.fillRect(0, 0, 256, 256);
       for (let i = 0; i < 160; i++) {
         const x = rnd() * 256, y = rnd() * 256, r = 10 + rnd() * 34;
         const gr = cCtx.createRadialGradient(x, y, 1, x, y, r);
-        gr.addColorStop(0, rnd() > 0.5 ? 'rgba(60,64,63,0.16)' : 'rgba(215,218,215,0.14)');
+        gr.addColorStop(0, rnd() > 0.5 ? 'rgba(58,62,61,0.16)' : 'rgba(215,218,215,0.14)');
         gr.addColorStop(1, 'rgba(139,144,142,0)');
         cCtx.fillStyle = gr; cCtx.fillRect(x - r, y - r, r * 2, r * 2);
       }
       for (let i = 0; i < 650; i++) {
-        cCtx.fillStyle = rnd() > 0.5 ? 'rgba(40,42,42,0.18)' : 'rgba(235,235,230,0.15)';
+        cCtx.fillStyle = rnd() > 0.5 ? 'rgba(38,40,40,0.16)' : 'rgba(235,235,230,0.14)';
         cCtx.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5);
+      }
+      const fC = document.createElement('canvas'); fC.width = fC.height = 256;
+      const fCtx = fC.getContext('2d');
+      fCtx.fillStyle = '#d4d6d2'; fCtx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 110; i++) {
+        const x = rnd() * 256, y = rnd() * 256, r = 18 + rnd() * 48;
+        const gr = fCtx.createRadialGradient(x, y, 2, x, y, r);
+        gr.addColorStop(0, rnd() > 0.5 ? 'rgba(110,114,112,0.055)' : 'rgba(248,248,244,0.055)');
+        gr.addColorStop(1, 'rgba(212,214,210,0)');
+        fCtx.fillStyle = gr; fCtx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < 420; i++) {
+        fCtx.fillStyle = rnd() > 0.5 ? 'rgba(70,74,72,0.05)' : 'rgba(255,255,255,0.05)';
+        fCtx.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5);
       }
 
       this._texCache = {
-        powderBump:  prep(pBumpC, 14, 14, false),
-        powderRough: prep(pRoughC, 14, 14, false),
-        rawSteelMap: prep(rsC, 2.5, 2.5, true),
-        galvMap:     prep(gC, 3.2, 3.2, true),
-        galvRough:   prep(gR, 3.2, 3.2, false),
-        oakMap:      prep(wC, 2.2, 1.6, true),
-        concreteMap: prep(cC, 2.0, 2.0, true),
+        powderNormal:  prep(pNormC, 16, 16, false),
+        powderRough:   prep(pRoughC, 16, 16, false),
+        rawSteelMap:   prep(rsC, 2.5, 2.5, true),
+        galvMap:       prep(gC, 3.2, 3.2, true),
+        galvRough:     prep(gR, 3.2, 3.2, false),
+        oakMap:        prep(wC, 2.2, 1.6, true),
+        concreteMap:   prep(cC, 2.0, 2.0, true),
+        floorConcrete: prep(fC, 7, 7, true),
       };
       return this._texCache;
     }
@@ -397,11 +441,13 @@
       const isLight = this.theme === 'light';
 
       // Architectural studio floor disc receiving rich realistic soft cast shadows!
+      const tex = this._ensureTextures();
       const floorMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xe5e2da : 0x222a2d,
-        roughness: 0.90,
+        color: isLight ? 0xe0ddd4 : 0x384144,
+        map: tex.floorConcrete,
+        roughness: 0.92,
         metalness: 0.02,
-        envMapIntensity: isLight ? 0.55 : 0.45,
+        envMapIntensity: isLight ? 0.35 : 0.25,
       });
       this.shadowPlane = new THREE.Mesh(new THREE.CircleGeometry(18, 64), floorMat);
       this.shadowPlane.rotation.x = -Math.PI / 2;
@@ -410,11 +456,11 @@
       this.scene.add(this.shadowPlane);
 
       // Subtle architectural reference grid floating 1mm above studio floor
-      this.gridHelper = new THREE.GridHelper(18, 36, isLight ? 0xb5b8b4 : 0x334245, isLight ? 0xd8d7d0 : 0x283336);
+      this.gridHelper = new THREE.GridHelper(18, 36, isLight ? 0xb0b3ae : 0x3b494c, isLight ? 0xd0cfc7 : 0x2b3639);
       this.gridHelper.position.y = -0.0005;
       if (this.gridHelper.material) {
         this.gridHelper.material.transparent = true;
-        this.gridHelper.material.opacity = isLight ? 0.42 : 0.32;
+        this.gridHelper.material.opacity = isLight ? 0.38 : 0.28;
       }
       this.scene.add(this.gridHelper);
     }
@@ -422,11 +468,12 @@
     setTheme(theme) {
       this.theme = theme;
       const isLight = theme === 'light';
-      const bgHex = isLight ? 0xeceae3 : 0x181f21;
+      const bgHex = isLight ? 0xe6e4dc : 0x161c1e;
       this.scene.background = new THREE.Color(bgHex);
-      this.scene.fog = new THREE.FogExp2(bgHex, isLight ? 0.028 : 0.036);
-      this.ambientLight.intensity = isLight ? 0.28 : 0.18;
-      this.hemiLight.intensity = isLight ? 0.65 : 0.48;
+      this.scene.fog = new THREE.FogExp2(bgHex, isLight ? 0.025 : 0.032);
+      this.ambientLight.intensity = isLight ? 0.14 : 0.07;
+      this.hemiLight.intensity = isLight ? 0.34 : 0.20;
+      this.keyLight.intensity = isLight ? 1.25 : 1.32;
       this._buildStudioEnvironment();
       this._buildFloorGrid();
       if (this.lastModel) this.updateModel(this.lastModel, false);
@@ -1522,35 +1569,35 @@
       const baseMetal = isGalvRaw ? 0.82 : fin.metalness;
       const baseRough = isGalvRaw ? 0.32 : fin.roughness;
 
-      // Photorealistic PBR Steel / Matte Powder Coat / Galvanized Spangle material!
+      // Photorealistic PBR Steel / Matte Fine-Structure Powder Coat / Galvanized Spangle material!
+      const isMetallicPowder = effectiveKind === 'powder' && baseMetal > 0.35;
       const steelOpts = {
         color: baseColor,
         metalness: baseMetal,
         roughness: baseRough,
         wireframe: this.wireframe,
         side: THREE.DoubleSide,
-        envMapIntensity: effectiveKind === 'powder' ? 0.85 : 1.15,
+        envMapIntensity: (effectiveKind === 'powder' && !isMetallicPowder) ? 0.42 : 1.05,
       };
       if (effectiveKind === 'powder') {
-        // Real RAL fine-structure matte texture (fina struktura / mat plastifikacija)!
-        // Note: Three.js multiplies roughness * roughnessMap.g (0.70..0.87) -> roughness: 1.0 gives authentic deep matte!
-        steelOpts.bumpMap = tex.powderBump;
-        steelOpts.bumpScale = 0.0028;
+        // Real RAL Fine-Structure Matte Texture (mat fina struktura plastifikacija) via crisp Sobel normalMap + matte roughnessMap!
+        steelOpts.normalMap = tex.powderNormal;
+        steelOpts.normalScale = isMetallicPowder ? new THREE.Vector2(0.36, 0.36) : new THREE.Vector2(0.58, 0.58);
         steelOpts.roughnessMap = tex.powderRough;
-        steelOpts.roughness = baseRough > 0.6 ? 1.0 : Math.min(1.0, baseRough / 0.72);
+        steelOpts.roughness = isMetallicPowder ? 0.56 : 1.0;
       } else if (effectiveKind === 'galv') {
-        steelOpts.color = 0xffffff;
+        steelOpts.color = 0xdce4ea;
         steelOpts.map = tex.galvMap;
         steelOpts.roughnessMap = tex.galvRough;
         steelOpts.roughness = 1.0;
-        steelOpts.bumpMap = tex.powderBump;
-        steelOpts.bumpScale = 0.0009;
+        steelOpts.normalMap = tex.powderNormal;
+        steelOpts.normalScale = new THREE.Vector2(0.18, 0.18);
       } else {
         // Raw hot-rolled mill-scale steel S235/S355
-        steelOpts.color = 0xd2dae0;
+        steelOpts.color = 0xb8c0c8;
         steelOpts.map = tex.rawSteelMap;
-        steelOpts.bumpMap = tex.powderBump;
-        steelOpts.bumpScale = 0.0012;
+        steelOpts.normalMap = tex.powderNormal;
+        steelOpts.normalScale = new THREE.Vector2(0.22, 0.22);
       }
       const steelMat = new THREE.MeshStandardMaterial(steelOpts);
 
@@ -1558,11 +1605,11 @@
         ? new THREE.MeshStandardMaterial({
             color: 0xffffff,
             map: this._makeCheckeredTexture(baseColor),
-            bumpMap: tex.powderBump,
-            bumpScale: 0.0020,
-            metalness: Math.min(0.85, baseMetal + 0.08),
-            roughness: effectiveKind === 'powder' ? 0.74 : Math.max(0.28, baseRough - 0.06),
-            envMapIntensity: 0.95,
+            normalMap: tex.powderNormal,
+            normalScale: new THREE.Vector2(0.45, 0.45),
+            metalness: Math.min(0.82, baseMetal + 0.08),
+            roughness: effectiveKind === 'powder' ? 0.80 : Math.max(0.30, baseRough - 0.04),
+            envMapIntensity: effectiveKind === 'powder' ? 0.48 : 0.95,
             wireframe: this.wireframe,
             side: THREE.DoubleSide,
           })
@@ -1575,15 +1622,16 @@
         slot: new THREE.MeshBasicMaterial({ color: 0xd4af37 }),
         bolt: new THREE.MeshStandardMaterial({ color: 0xd8dee4, metalness: 0.88, roughness: 0.22 }),
         wood: new THREE.MeshStandardMaterial({
-          color: 0xffffff, map: tex.oakMap, bumpMap: tex.oakMap, bumpScale: 0.0025,
-          metalness: 0.03, roughness: 0.48, envMapIntensity: 0.75,
+          color: 0xffffff, map: tex.oakMap, bumpMap: tex.oakMap, bumpScale: 0.0022,
+          metalness: 0.02, roughness: 0.56, envMapIntensity: 0.48,
         }),
         rail: new THREE.MeshStandardMaterial({
-          color: cfg.finish === 'ral9003' ? 0x1e2226 : baseColor,
-          metalness: effectiveKind === 'powder' ? 0.16 : 0.75,
-          roughness: effectiveKind === 'powder' ? 0.74 : 0.36,
-          bumpMap: tex.powderBump, bumpScale: 0.0018,
-          envMapIntensity: 0.9,
+          color: cfg.finish === 'ral9003' ? 0x1a1d21 : baseColor,
+          metalness: effectiveKind === 'powder' ? (isMetallicPowder ? 0.65 : 0.06) : 0.75,
+          roughness: effectiveKind === 'powder' ? (isMetallicPowder ? 0.52 : 0.84) : 0.36,
+          normalMap: tex.powderNormal,
+          normalScale: new THREE.Vector2(0.42, 0.42),
+          envMapIntensity: effectiveKind === 'powder' ? 0.45 : 0.95,
         }),
       };
 
@@ -1767,6 +1815,27 @@
       this.envGroup.visible = this.showSlabs;
       this.dimGroup.visible = this.showDimensions;
 
+      // Tightly fit directional keyLight shadow frustum to the actual stair bounding box for ultra-crisp shadows!
+      if (this.keyLight) {
+        const box = new THREE.Box3().setFromObject(root);
+        if (!box.isEmpty()) {
+          const ctr = new THREE.Vector3(), sz = new THREE.Vector3();
+          box.getCenter(ctr);
+          box.getSize(sz);
+          const rad = Math.max(2.6, Math.hypot(sz.x, sz.y, sz.z) * 0.62);
+          this.keyLight.target.position.set(ctr.x, ctr.y * 0.5, ctr.z);
+          this.keyLight.target.updateMatrixWorld();
+          this.keyLight.position.set(ctr.x - rad * 1.15, ctr.y + rad * 2.15, ctr.z + rad * 1.45);
+          this.keyLight.shadow.camera.left = -rad;
+          this.keyLight.shadow.camera.right = rad;
+          this.keyLight.shadow.camera.top = rad;
+          this.keyLight.shadow.camera.bottom = -rad;
+          this.keyLight.shadow.camera.near = Math.max(0.5, rad * 0.4);
+          this.keyLight.shadow.camera.far = rad * 5.2;
+          this.keyLight.shadow.camera.updateProjectionMatrix();
+        }
+      }
+
       if (this.explodeAmount > 0) this.setExplode(this.explodeAmount);
       if (resetCamera) this.setCameraPreset('iso');
     }
@@ -1789,14 +1858,35 @@
       } else if (preset === 'top') {
         this.camera.position.set(0, span * 1.55, 0.01);
       } else if (preset === 'detail') {
-        // Close-up macro view of real punched-through laser slots & chamfered recessed tabs on Step 3
+        // Close-up macro view of real punched-through laser slots, chamfered tabs & matte fine-structure texture!
         const fl0 = this.lastModel.flights[0];
+        const fl1 = this.lastModel.flights[1];
+        const land = this.lastModel.landing;
+        const zFlip = (this.lastModel.cfg && this.lastModel.cfg.flipLR) ? -1 : 1;
         if (m.shape === 'straight' && fl0) {
           const stepIdx = Math.min(3, Math.max(1, Math.floor(fl0.treads / 2)));
           const tx = -fl0.run * SCALE / 2 + (stepIdx - 0.5) * fl0.going * SCALE;
           const ty = stepIdx * fl0.riserHeight * SCALE;
-          target.set(tx, ty - 0.01, W * 0.5);
-          this.camera.position.set(tx - 0.14, ty + 0.10, W * 0.5 + 0.24);
+          target.set(tx, ty - 0.01, zFlip * W * 0.5);
+          this.camera.position.set(tx - 0.14, ty + 0.10, zFlip * (W * 0.5 + 0.28));
+        } else if (m.shape === 'l_shaped' && fl1 && land) {
+          const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
+          const turnSpanM = (land.turnSpan || land.width) * SCALE;
+          const exitY = (land.exitY != null ? land.exitY : land.elevationY) * SCALE;
+          const stepIdx = Math.min(3, Math.max(1, Math.floor(fl1.treads / 2)));
+          const tx = -A / 2 + turnSpanM + (stepIdx - 0.5) * fl1.going * SCALE;
+          const ty = exitY + stepIdx * fl1.riserHeight * SCALE;
+          const tz = (-B / 2 + land.depth * SCALE / 2 + W * 0.5) * zFlip;
+          target.set(tx, ty - 0.01, tz);
+          this.camera.position.set(tx - 0.16, ty + 0.12, tz + zFlip * 0.34);
+        } else if (m.shape === 'u_shaped' && fl0) {
+          const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
+          const stepIdx = Math.min(3, Math.max(1, Math.floor(fl0.treads / 2)));
+          const tx = -A / 2 + (stepIdx - 0.5) * fl0.going * SCALE;
+          const ty = stepIdx * fl0.riserHeight * SCALE;
+          const tz = (B / 2) * zFlip;
+          target.set(tx, ty - 0.01, tz);
+          this.camera.position.set(tx - 0.16, ty + 0.12, tz + zFlip * 0.34);
         } else {
           target.set(0, H * 0.48, W * 0.45);
           this.camera.position.set(-0.35, H * 0.54, W * 0.5 + 0.42);

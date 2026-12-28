@@ -103,14 +103,14 @@
   };
 
   const FINISH_CATALOG = {
-    raw:        { labelHr: 'Sirovi čelik (S235/S355)',             color: 0x646d75, metalness: 0.84, roughness: 0.42, kind: 'raw',    eurPerM2: 0 },
-    galvanized: { labelHr: 'Vruće cinčanje (HDG)',                 color: 0xc2cbd2, metalness: 0.82, roughness: 0.34, kind: 'galv',   eurPerM2: 24 },
-    ral9005:    { labelHr: 'Plastifikacija RAL 9005 Crna mat',     color: 0x16181b, metalness: 0.14, roughness: 0.78, kind: 'powder', eurPerM2: 28 },
-    ral7016:    { labelHr: 'Plastifikacija RAL 7016 Antracit mat', color: 0x2e353b, metalness: 0.16, roughness: 0.76, kind: 'powder', eurPerM2: 28 },
-    ral8019:    { labelHr: 'Plastifikacija RAL 8019 Bronca mat',   color: 0x3b2f2a, metalness: 0.18, roughness: 0.76, kind: 'powder', eurPerM2: 28 },
-    ral9006:    { labelHr: 'Plastifikacija RAL 9006 Aluminij mat', color: 0xa2aab0, metalness: 0.62, roughness: 0.44, kind: 'powder', eurPerM2: 30 },
-    ral7035:    { labelHr: 'Plastifikacija RAL 7035 Siva mat',     color: 0xc6ccc9, metalness: 0.08, roughness: 0.80, kind: 'powder', eurPerM2: 28 },
-    ral9003:    { labelHr: 'Plastifikacija RAL 9003 Bijela mat',   color: 0xeeede8, metalness: 0.05, roughness: 0.78, kind: 'powder', eurPerM2: 30 },
+    raw:        { labelHr: 'Sirovi čelik (S235/S355)',             color: 0x5c646c, metalness: 0.82, roughness: 0.44, kind: 'raw',    eurPerM2: 0 },
+    galvanized: { labelHr: 'Vruće cinčanje (HDG)',                 color: 0xc2cbd2, metalness: 0.84, roughness: 0.34, kind: 'galv',   eurPerM2: 24 },
+    ral9005:    { labelHr: 'Plastifikacija RAL 9005 Crna mat',     color: 0x15171a, metalness: 0.06, roughness: 0.84, kind: 'powder', eurPerM2: 28 },
+    ral7016:    { labelHr: 'Plastifikacija RAL 7016 Antracit mat', color: 0x333c44, metalness: 0.07, roughness: 0.82, kind: 'powder', eurPerM2: 28 },
+    ral8019:    { labelHr: 'Plastifikacija RAL 8019 Bronca mat',   color: 0x41332c, metalness: 0.08, roughness: 0.82, kind: 'powder', eurPerM2: 28 },
+    ral9006:    { labelHr: 'Plastifikacija RAL 9006 Aluminij mat', color: 0xa4aaaf, metalness: 0.68, roughness: 0.46, kind: 'powder', eurPerM2: 30 },
+    ral7035:    { labelHr: 'Plastifikacija RAL 7035 Siva mat',     color: 0xc5cbc7, metalness: 0.04, roughness: 0.84, kind: 'powder', eurPerM2: 28 },
+    ral9003:    { labelHr: 'Plastifikacija RAL 9003 Bijela mat',   color: 0xededeb, metalness: 0.03, roughness: 0.82, kind: 'powder', eurPerM2: 30 },
   };
 
   const DEFAULT_ADMIN_PRICING = {
