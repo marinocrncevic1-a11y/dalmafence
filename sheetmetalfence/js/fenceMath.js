@@ -61,7 +61,8 @@
     maxPanelWidth: 1920,      // SW equation max panel width (mm)
     postSize: 40,             // 40×40 mm square post
     postWall: 2.0,            // 2.0 mm tube wall
-    basePlateSize: 100,       // 100×100 mm baseplate
+    postWeldRecess: 2.0,      // 2.0 mm lift above underside of 5 mm mounting plate (prostora za zavarit odozdo!) -> tube len = H - 2 mm
+    basePlateSize: 100,       // 100×100 mm baseplate (with 40×40 center socket cutout!)
     basePlateThick: 5.0,      // 5.0 mm baseplate
     baseHoleSpacing: 70,      // 70 mm anchor hole spacing
     bottomClearance: 50,      // 50 mm gap above wall/slab/stair nosing
@@ -574,6 +575,7 @@
     const s = m.basePlateSize;
     const t = m.basePlateThick;
     const sp = m.baseHoleSpacing;
+    const ps = m.postSize || 40;
     const rHole = 4.0;
     const ch = 10;
 
@@ -588,27 +590,33 @@
       outer.push({ type: 'LINE', x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
       perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
+    // Exact SolidWorks Sketch1 40×40 center square cutout so post tube inserts 3 mm into 5 mm plate (2 mm recess underneath for welding!)
+    const hps = ps * 0.5;
+    const cx = s * 0.5, cy = s * 0.5;
+    const cutouts = [
+      [[cx - hps, cy - hps], [cx + hps, cy - hps], [cx + hps, cy + hps], [cx - hps, cy + hps]],
+    ];
     const holes = [
       { cx: s / 2 - sp / 2, cy: s / 2, r: rHole, label: 'Ø8' },
       { cx: s / 2 + sp / 2, cy: s / 2, r: rHole, label: 'Ø8' },
     ];
-    const netAreaMm2 = s * s - 2 * ch * ch - 2 * Math.PI * rHole * rHole;
+    const netAreaMm2 = Math.max(1000, s * s - 2 * ch * ch - ps * ps - 2 * Math.PI * rHole * rHole);
     const weightPerPcKg = (netAreaMm2 / 1e6) * (t / 1000) * STEEL_DENSITY_KG_M3;
 
     return {
       id: `STOPA-${s}x${s}`,
-      name: `Stopa stupa ${s}×${s}×${t} mm (2× Ø8 mm @ ${sp} mm)`,
+      name: `Stopa stupa ${s}×${s}×${t} mm (otvor ${ps}×${ps} + 2× Ø8 @ ${sp} mm)`,
       qty: postCount,
       thickness: t,
       width: s,
       height: s,
       outer,
-      cutouts: [],
+      cutouts,
       holes,
       bendLines: [],
       bendsPerPc: 0,
-      piercesPerPc: 3,
-      cutLengthMm: round(perim + 2 * Math.PI * 8, 1),
+      piercesPerPc: 4,
+      cutLengthMm: round(perim + 4 * ps + 2 * Math.PI * 8, 1),
       netAreaMm2: round(netAreaMm2, 1),
       weightPerPcKg: round(weightPerPcKg, 3),
       totalWeightKg: round(weightPerPcKg * postCount, 2),
@@ -644,7 +652,9 @@
 
     const panelHeight = Math.max(250, H - bottomClearance);
     const postTotalHeight = H;
-    const postTubeLength = Math.max(200, H - cfg.basePlateThick);
+    const postWeldRecess = clamp(Number(cfg.postWeldRecess != null ? cfg.postWeldRecess : 2.0), 0, Math.max(0, cfg.basePlateThick - 1));
+    // Actual cut length of open tube for tube-laser IGES: H - 2 mm (raised 2 mm from underside of 5 mm mounting plate for underside welding!)
+    const postTubeLength = Math.max(200, H - postWeldRecess);
     const holeFromEdge = clamp(Number(cfg.holeFromEdge) || 80, 35, panelHeight * 0.35);
     const holeFromFront = round(flangeDepth * 0.5, 2); // ALWAYS exact center of bočno pero (flangeDepth / 2 = 20 mm @ 40 mm!)
     const ledHoleDia = clamp(Number(cfg.ledHoleDia) || 12.0, 6, 20);
@@ -702,6 +712,7 @@
       mountMode,
       postSize: postW,
       postWall,
+      postWeldRecess: round(postWeldRecess, 2),
       postTotalHeight: round(postTotalHeight, 1),
       postTubeLength: round(postTubeLength, 1),
       basePlateSize: cfg.basePlateSize,
@@ -954,9 +965,8 @@
     }
     if (totalPostCount > 0) {
       hardwareBom.push(
-        { code: 'STUP-40', name: `Čelični stup ${postW}×${postW}×${postWall} mm (visina ${postTotalHeight} mm, rez ${postTubeLength} mm)`, qty: totalPostCount, unit: 'kom', detail: `${round(totalTubeLenM, 2)} m (${tubeBars6m}× 6m)${sharedCornerPosts ? ` • ${sharedCornerPosts} kutni` : ''}${savedWallPosts ? ` • −${savedWallPosts} na zid` : ''}`, weightKg: round(totalTubeWeightKg, 1) },
-        { code: 'STOPA-5', name: `Stopa stupa ${cfg.basePlateSize}×${cfg.basePlateSize}×${cfg.basePlateThick} mm (2× Ø8 mm @ ${cfg.baseHoleSpacing} mm)`, qty: totalPostCount, unit: 'kom', detail: `Laserski rezani čelik ${cfg.basePlateThick} mm`, weightKg: basePlatePart.totalWeightKg },
-        { code: 'CEP-40',  name: `Čep za cijevi ${postW}×${postW} mm`, qty: totalPostCount, unit: 'kom', detail: 'Završni čep vrha stupa', weightKg: round(totalPostCount * 0.04, 2) },
+        { code: 'STUP-40', name: `Čelični stup ${postW}×${postW}×${postWall} mm — otvorena cijev (IGES L=${round(postTubeLength, 0)} mm, H−${postWeldRecess} mm za var odozdo, vrh zatvoren u ravnini)`, qty: totalPostCount, unit: 'kom', detail: `${round(totalTubeLenM, 2)} m (${tubeBars6m}× 6m)${sharedCornerPosts ? ` • ${sharedCornerPosts} kutni` : ''}${savedWallPosts ? ` • −${savedWallPosts} na zid` : ''}`, weightKg: round(totalTubeWeightKg, 1), isTubeRow: true },
+        { code: 'STOPA-5', name: `Stopa stupa ${cfg.basePlateSize}×${cfg.basePlateSize}×${cfg.basePlateThick} mm (otvor ${postW}×${postW} + 2× Ø8 @ ${cfg.baseHoleSpacing} mm)`, qty: totalPostCount, unit: 'kom', detail: `Laserski rezani čelik ${cfg.basePlateThick} mm · var odozdo 2 mm`, weightKg: basePlatePart.totalWeightKg },
       );
     }
     if (distanceQty > 0) {

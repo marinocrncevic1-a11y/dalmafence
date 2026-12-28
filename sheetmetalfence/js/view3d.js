@@ -595,21 +595,28 @@
       const ps = m.postSize * S;
       const bp = m.basePlateSize * S;
       const bpt = m.basePlateThick * S;
-      const tubeH = m.postTubeLength * S;
+      const weldRecess = (m.postWeldRecess != null ? m.postWeldRecess : 2.0) * S;
+      const tubeH = m.postTubeLength * S; // Exact H - 2 mm: sits from Y=2mm (inside 5mm plate for underside welding) to Y=H (flush with fence top!)
       const anchorSp = m.baseHoleSpacing * S;
       const isCorner = post.kind === 'corner';
       const isEnd = post.kind === 'end';
 
       const grp = new THREE.Group();
 
-      // 1. Beveled Base Plate (100×100×5 mm)
-      const ch = 0.01, hb = bp / 2;
+      // 1. Beveled Base Plate (100×100×5 mm) with 40×40 center socket cutout
+      const ch = 0.01, hb = bp / 2, hps = ps / 2;
       const bs = new THREE.Shape();
       bs.moveTo(-hb + ch, -hb); bs.lineTo(hb - ch, -hb);
       bs.lineTo(hb, -hb + ch); bs.lineTo(hb, hb - ch);
       bs.lineTo(hb - ch, hb); bs.lineTo(-hb + ch, hb);
       bs.lineTo(-hb, hb - ch); bs.lineTo(-hb, -hb + ch);
       bs.closePath();
+
+      const holeSq = new THREE.Path();
+      holeSq.moveTo(-hps, -hps); holeSq.lineTo(-hps, hps);
+      holeSq.lineTo(hps, hps); holeSq.lineTo(hps, -hps);
+      holeSq.closePath();
+      bs.holes.push(holeSq);
 
       const bpGeo = new THREE.ExtrudeGeometry(bs, { depth: bpt, bevelEnabled: false });
       bpGeo.rotateX(-Math.PI / 2);
@@ -626,10 +633,11 @@
         grp.add(aMesh);
       }
 
-      // 3. Square Steel Tube (40×40×2 mm)
+      // 3. Closed Square Steel Tube (40×40×2 mm) — NO plastic cap, flush in plane with fence top (Y = H),
+      //    socketed 3 mm into 5 mm baseplate with 2 mm underside weld recess (Y = 2 mm .. H)!
       const tubeGeo = new THREE.BoxGeometry(ps, tubeH, ps);
       const tubeMesh = new THREE.Mesh(tubeGeo, steelMat);
-      tubeMesh.position.set(0, bpt + tubeH / 2, 0);
+      tubeMesh.position.set(0, weldRecess + tubeH / 2, 0);
       tubeMesh.castShadow = true;
       tubeMesh.receiveShadow = true;
       grp.add(tubeMesh);
@@ -637,12 +645,7 @@
       tubeEdges.position.copy(tubeMesh.position);
       grp.add(tubeEdges);
 
-      // 4. Top End Cap
-      const capMesh = new THREE.Mesh(new THREE.BoxGeometry(ps + 0.002, 0.004, ps + 0.002), capMat);
-      capMesh.position.set(0, bpt + tubeH + 0.002, 0);
-      grp.add(capMesh);
-
-      // 5. M8 Mounting Bolts (80 mm from top, 130 mm from bottom)
+      // 4. M8 Mounting Bolts (80 mm from top, 130 mm from bottom)
       const yTopBolt = (m.postTotalHeight - m.postTopHole) * S;
       const yBotBolt = m.postBottomHole * S;
       const rodLen = m.mountMode === 'spacers' ? (isEnd ? 0.095 : 0.13) : (isEnd ? 0.064 : 0.086);

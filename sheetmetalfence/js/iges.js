@@ -545,6 +545,257 @@
     return ig.buildText();
   }
 
+  /* ==================== OPEN HOLLOW SQUARE TUBE & TUBE NEST IGES 5.3 ====================
+   * For Tube Laser (CypTube / TubePro / SolidWorks):
+   *  - OPEN hollow square tube (40×40×2 mm, smooth R_out = 2*w, R_in = w, OPEN at both ends!)
+   *  - Exact cut length = H - 2 mm (lifted 2 mm above underside of 5 mm mounting plate for underside welding!)
+   *  - Exact analytic Ø8 mm through-holes:
+   *      * Bottom hole at x = postBottomHole - 2 mm (e.g. 128 mm from tube bottom -> Y = 130 mm assembled!)
+   *      * Top hole at x = L - postTopHole (e.g. L - 80 mm -> Y = H - 80 mm assembled!)
+   *    (2 opposite faces for straight posts, all 4 faces for corner posts!)
+   * ==================================================================================== */
+  function emitOpenHollowSquareTube(ig, ox, oy, oz, L, S, w, xHolesLocal, rHole, allFourWalls) {
+    const hs = S * 0.5;
+    const hi = hs - w;
+    const rIn = Math.max(0.5, w);
+    const rOut = Math.min(hs * 0.45, rIn + w);
+    const f = hs - rOut; // Shared flat half-width for both outer and inner faces (hi - rIn === hs - rOut!)
+    const x0 = ox, x1 = ox + L;
+
+    const holeXs = (xHolesLocal || [])
+      .map(xh => ox + xh)
+      .filter(xg => xg > x0 + rHole + 2 && xg < x1 - rHole - 2);
+
+    // Helper: emit planar tube wall (with optional circular Ø8 holes via Entity 144)
+    const emitWall = (to3, u0, u1, v0, v1, holesUV) => {
+      if (!holesUV.length) {
+        ig.addPlane128(to3(u0, v0), to3(u1, v0), to3(u1, v1), to3(u0, v1), u0, u1, v0, v1);
+        return;
+      }
+      const sDe = ig.addPlane128(to3(u0, v0), to3(u1, v0), to3(u1, v1), to3(u0, v1), u0, u1, v0, v1, '00010000');
+      const outer142 = ig.addCos142(
+        sDe,
+        ig.addComp102([
+          ig.addLine126([u0, v0, 0], [u1, v0, 0]), ig.addLine126([u1, v0, 0], [u1, v1, 0]),
+          ig.addLine126([u1, v1, 0], [u0, v1, 0]), ig.addLine126([u0, v1, 0], [u0, v0, 0]),
+        ]),
+        ig.addComp102([
+          ig.addLine126(to3(u0, v0), to3(u1, v0)), ig.addLine126(to3(u1, v0), to3(u1, v1)),
+          ig.addLine126(to3(u1, v1), to3(u0, v1)), ig.addLine126(to3(u0, v1), to3(u0, v0)),
+        ])
+      );
+      const in142s = [];
+      for (const [uc, vc] of holesUV) {
+        // CW circle in UV space (4x 90° arcs)
+        const q = [
+          [[uc + rHole, vc], [uc + rHole, vc - rHole], [uc, vc - rHole]],
+          [[uc, vc - rHole], [uc - rHole, vc - rHole], [uc - rHole, vc]],
+          [[uc - rHole, vc], [uc - rHole, vc + rHole], [uc, vc + rHole]],
+          [[uc, vc + rHole], [uc + rHole, vc + rHole], [uc + rHole, vc]],
+        ];
+        in142s.push(ig.addCos142(
+          sDe,
+          ig.addComp102(q.map(([a, m0, b]) => ig.addArc90_126([a[0], a[1], 0], [m0[0], m0[1], 0], [b[0], b[1], 0]))),
+          ig.addComp102(q.map(([a, m0, b]) => ig.addArc90_126(to3(a[0], a[1]), to3(m0[0], m0[1]), to3(b[0], b[1]))))
+        ));
+      }
+      ig.addTrim144(sDe, outer142, in142s);
+    };
+
+    // Helper: emit cylindrical bore wall (4x 90° smooth Entity 128) through tube wall thickness w
+    const emitHoleBoreY = (xg, yOut, yIn, outwardPlus) => {
+      const q = [
+        [[xg + rHole, oz], [xg + rHole, oz + rHole], [xg, oz + rHole]],
+        [[xg, oz + rHole], [xg - rHole, oz + rHole], [xg - rHole, oz]],
+        [[xg - rHole, oz], [xg - rHole, oz - rHole], [xg, oz - rHole]],
+        [[xg, oz - rHole], [xg + rHole, oz - rHole], [xg + rHole, oz]],
+      ];
+      for (const [a, m0, b] of q) {
+        const po = [[a[0], yOut, a[1]], [m0[0], yOut, m0[1]], [b[0], yOut, b[1]]];
+        const pi = [[a[0], yIn, a[1]], [m0[0], yIn, m0[1]], [b[0], yIn, b[1]]];
+        if (outwardPlus) ig.addCyl90_128(pi[0], pi[1], pi[2], po[0], po[1], po[2]);
+        else ig.addCyl90_128(po[0], po[1], po[2], pi[0], pi[1], pi[2]);
+      }
+    };
+
+    const emitHoleBoreZ = (xg, zOut, zIn, outwardPlus) => {
+      const q = [
+        [[xg + rHole, oy], [xg + rHole, oy + rHole], [xg, oy + rHole]],
+        [[xg, oy + rHole], [xg - rHole, oy + rHole], [xg - rHole, oy]],
+        [[xg - rHole, oy], [xg - rHole, oy - rHole], [xg, oy - rHole]],
+        [[xg, oy - rHole], [xg + rHole, oy - rHole], [xg + rHole, oy]],
+      ];
+      for (const [a, m0, b] of q) {
+        const po = [[a[0], a[1], zOut], [m0[0], m0[1], zOut], [b[0], b[1], zOut]];
+        const pi = [[a[0], a[1], zIn], [m0[0], m0[1], zIn], [b[0], b[1], zIn]];
+        if (outwardPlus) ig.addCyl90_128(po[0], po[1], po[2], pi[0], pi[1], pi[2]);
+        else ig.addCyl90_128(pi[0], pi[1], pi[2], po[0], po[1], po[2]);
+      }
+    };
+
+    // 1. +Y & -Y WALLS (ALWAYS have Ø8 mounting holes!)
+    const yHolesUV = holeXs.map(xg => [xg, oz]);
+    // +Y outer (normal +Y: u=+X, v=-Z => d/du x d/dv = (1,0,0)x(0,0,-1) = (0,+1,0))
+    emitWall((u, v) => [u, oy + hs, 2 * oz - v], x0, x1, oz - f, oz + f, yHolesUV);
+    // +Y inner (normal -Y: u=+X, v=+Z)
+    emitWall((u, v) => [u, oy + hi, v], x0, x1, oz - f, oz + f, yHolesUV);
+    // -Y outer (normal -Y: u=+X, v=+Z)
+    emitWall((u, v) => [u, oy - hs, v], x0, x1, oz - f, oz + f, yHolesUV);
+    // -Y inner (normal +Y: u=+X, v=-Z)
+    emitWall((u, v) => [u, oy - hi, 2 * oz - v], x0, x1, oz - f, oz + f, yHolesUV);
+    for (const xg of holeXs) {
+      emitHoleBoreY(xg, oy + hs, oy + hi, true);
+      emitHoleBoreY(xg, oy - hs, oy - hi, false);
+    }
+
+    // 2. +Z & -Z WALLS (Ø8 holes only on corner posts!)
+    const zHolesUV = allFourWalls ? holeXs.map(xg => [xg, oy]) : [];
+    // +Z outer (normal +Z: u=+X, v=+Y => (1,0,0)x(0,1,0) = (0,0,+1))
+    emitWall((u, v) => [u, v, oz + hs], x0, x1, oy - f, oy + f, zHolesUV);
+    // +Z inner (normal -Z: u=+X, v=-Y)
+    emitWall((u, v) => [u, 2 * oy - v, oz + hi], x0, x1, oy - f, oy + f, zHolesUV);
+    // -Z outer (normal -Z: u=+X, v=-Y)
+    emitWall((u, v) => [u, 2 * oy - v, oz - hs], x0, x1, oy - f, oy + f, zHolesUV);
+    // -Z inner (normal +Z: u=+X, v=+Y)
+    emitWall((u, v) => [u, v, oz - hi], x0, x1, oy - f, oy + f, zHolesUV);
+    if (allFourWalls) {
+      for (const xg of holeXs) {
+        emitHoleBoreZ(xg, oz + hs, oz + hi, true);
+        emitHoleBoreZ(xg, oz - hs, oz - hi, false);
+      }
+    }
+
+    // 3. 4 OUTER SMOOTH 90° CORNER CYLINDERS (R_out) & 4 INNER SMOOTH 90° CORNER CYLINDERS (R_in)
+    const outerArcs = [
+      [[oy + f, oz + hs], [oy + hs, oz + hs], [oy + hs, oz + f]],
+      [[oy + hs, oz - f], [oy + hs, oz - hs], [oy + f, oz - hs]],
+      [[oy - f, oz - hs], [oy - hs, oz - hs], [oy - hs, oz - f]],
+      [[oy - hs, oz + f], [oy - hs, oz + hs], [oy - f, oz + hs]],
+    ];
+    const innerArcs = [
+      [[oy + f, oz + hi], [oy + hi, oz + hi], [oy + hi, oz + f]],
+      [[oy + hi, oz - f], [oy + hi, oz - hi], [oy + f, oz - hi]],
+      [[oy - f, oz - hi], [oy - hi, oz - hi], [oy - hi, oz - f]],
+      [[oy - hi, oz + f], [oy - hi, oz + hi], [oy - f, oz + hi]],
+    ];
+    for (const [a, m0, b] of outerArcs) {
+      ig.addCyl90_128([x1, a[0], a[1]], [x1, m0[0], m0[1]], [x1, b[0], b[1]],
+                      [x0, a[0], a[1]], [x0, m0[0], m0[1]], [x0, b[0], b[1]]);
+    }
+    for (const [a, m0, b] of innerArcs) {
+      ig.addCyl90_128([x0, a[0], a[1]], [x0, m0[0], m0[1]], [x0, b[0], b[1]],
+                      [x1, a[0], a[1]], [x1, m0[0], m0[1]], [x1, b[0], b[1]]);
+    }
+
+    // 4. 2 OPEN ANNULAR END FACES (x = x0 bottom cut, x = x1 top cut) — HOLLOW OPEN TUBE!
+    const emitAnnularEnd = (xVal, plusX) => {
+      // Parameterize (u, v) in [-hs..hs] x [-hs..hs]:
+      // plusX=true:  to3(u,v) = [xVal, oy + u, oz + v] -> normal = (0,1,0)x(0,0,1) = (+1,0,0)
+      // plusX=false: to3(u,v) = [xVal, oy - u, oz + v] -> normal = (0,-1,0)x(0,0,1) = (-1,0,0)
+      const us = plusX ? 1 : -1;
+      const to3 = (u, v) => [xVal, oy + us * u, oz + v];
+      const sDe = ig.addPlane128(
+        to3(-hs, -hs), to3(hs, -hs), to3(hs, hs), to3(-hs, hs),
+        -hs, hs, -hs, hs, '00010000'
+      );
+
+      // Rounded-square boundary helper (ccw = true for outer loop, ccw = false for inner hole loop)
+      const mkRoundedSq = (hVal, ccw) => {
+        // CCW sequence in (u, v): bottom (-f,-h)->(f,-h), BR arc, right (h,-f)->(h,f), TR arc, top (f,h)->(-f,h), TL arc, left (-h,f)->(-h,-f), BL arc
+        const segs = [
+          { t: 'L', a: [-f, -hVal], b: [f, -hVal] },
+          { t: 'A', a: [f, -hVal], m: [hVal, -hVal], b: [hVal, -f] },
+          { t: 'L', a: [hVal, -f], b: [hVal, f] },
+          { t: 'A', a: [hVal, f], m: [hVal, hVal], b: [f, hVal] },
+          { t: 'L', a: [f, hVal], b: [-f, hVal] },
+          { t: 'A', a: [-f, hVal], m: [-hVal, hVal], b: [-hVal, f] },
+          { t: 'L', a: [-hVal, f], b: [-hVal, -f] },
+          { t: 'A', a: [-hVal, -f], m: [-hVal, -hVal], b: [-f, -hVal] },
+        ];
+        const ordered = ccw ? segs : segs.slice().reverse().map(s =>
+          s.t === 'L' ? { t: 'L', a: s.b, b: s.a } : { t: 'A', a: s.b, m: s.m, b: s.a }
+        );
+        const bu = [], c3 = [];
+        for (const s of ordered) {
+          if (s.t === 'L') {
+            bu.push(ig.addLine126([s.a[0], s.a[1], 0], [s.b[0], s.b[1], 0]));
+            c3.push(ig.addLine126(to3(s.a[0], s.a[1]), to3(s.b[0], s.b[1])));
+          } else {
+            bu.push(ig.addArc90_126([s.a[0], s.a[1], 0], [s.m[0], s.m[1], 0], [s.b[0], s.b[1], 0]));
+            c3.push(ig.addArc90_126(to3(s.a[0], s.a[1]), to3(s.m[0], s.m[1]), to3(s.b[0], s.b[1])));
+          }
+        }
+        return ig.addCos142(sDe, ig.addComp102(bu), ig.addComp102(c3));
+      };
+
+      const outer142 = mkRoundedSq(hs, true);
+      const inner142 = mkRoundedSq(hi, false);
+      ig.addTrim144(sDe, outer142, [inner142]);
+    };
+
+    emitAnnularEnd(x0, false);
+    emitAnnularEnd(x1, true);
+  }
+
+  /**
+   * Build single OPEN hollow square tube IGES 5.3 (for CypTube / TubePro / SolidWorks)
+   * Cut length = H - 2 mm (postTubeLength), lifted 2 mm from underside of 5 mm mounting plate!
+   */
+  function buildPostTubeIges(m, isCorner = false) {
+    const S = Number(m.postSize || 40);
+    const w = Number(m.postWall || 2.0);
+    const weldRecess = Number(m.postWeldRecess != null ? m.postWeldRecess : 2.0);
+    const L = Number(m.postTubeLength || (Number(m.fenceHeight || 950) - weldRecess));
+    const rHole = 4.0; // Exact Ø8.0 mm through-holes matching SolidWorks Sketch4!
+    // Exact hole X positions measured from bottom cut end of the lifted tube (x = 0 -> Y = +2 mm assembled):
+    const xBotHole = Math.max(20, Number(m.postBottomHole || 130) - weldRecess); // 130 - 2 = 128 mm!
+    const xTopHole = Math.max(xBotHole + 40, L - Number(m.postTopHole || 80));    // 948 - 80 = 868 mm!
+
+    const fname = `dalmafence_stup_${isCorner ? 'kutni' : 'ravni'}_${S}x${S}x${w}_L${Math.round(L)}.igs`;
+    const ig = new IgesWriter(fname);
+    emitOpenHollowSquareTube(ig, 0, 0, 0, L, S, w, [xBotHole, xTopHole], rHole, isCorner);
+    return ig.buildText();
+  }
+
+  /**
+   * Build complete IGES 5.3 Tube Nest (all required OPEN hollow square tubes nested onto 6000 mm stock bars!)
+   */
+  function buildPostTubesNestIges(model) {
+    const m = model.metrics;
+    const posts = model.posts || [];
+    const S = Number(m.postSize || 40);
+    const w = Number(m.postWall || 2.0);
+    const weldRecess = Number(m.postWeldRecess != null ? m.postWeldRecess : 2.0);
+    const L = Number(m.postTubeLength || (Number(m.fenceHeight || 950) - weldRecess));
+    const rHole = 4.0;
+    const xBotHole = Math.max(20, Number(m.postBottomHole || 130) - weldRecess);
+    const xTopHole = Math.max(xBotHole + 40, L - Number(m.postTopHole || 80));
+
+    const barMaxLen = 6000;
+    const kerf = 5;
+    const barPitchY = S + 25; // 65 mm row spacing between 6m stock bars
+
+    const fname = `dalmafence_NEST_CIJEVI_${S}x${S}x${w}_L${Math.round(L)}_x${posts.length}.igs`;
+    const ig = new IgesWriter(fname);
+
+    // Sort: straight posts first, then corner posts
+    const sorted = posts.slice().sort((a, b) => (a.kind === 'corner' ? 1 : 0) - (b.kind === 'corner' ? 1 : 0));
+    let curX = 0;
+    let barIdx = 0;
+
+    for (const p of sorted) {
+      if (curX > 0 && curX + L > barMaxLen) {
+        barIdx++;
+        curX = 0;
+      }
+      const isCorner = p.kind === 'corner';
+      emitOpenHollowSquareTube(ig, curX, barIdx * barPitchY, 0, L, S, w, [xBotHole, xTopHole], rHole, isCorner);
+      curX += L + kerf;
+    }
+
+    return ig.buildText();
+  }
+
   function downloadPanelIges(model, partIndex = 0) {
     if (!model || !model.parts || !model.parts.length) return;
     const part = model.parts.find((p, i) => i === partIndex && p.bendLines && p.bendLines.length)
@@ -562,6 +813,43 @@
     setTimeout(() => URL.revokeObjectURL(url), 1200);
   }
 
+  function downloadPostTubeIges(model, isCorner = false) {
+    if (!model || !model.metrics) return;
+    const m = model.metrics;
+    const text = buildPostTubeIges(m, isCorner);
+    const blob = new Blob([text], { type: 'application/iges' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dalmafence_STUP_${isCorner ? 'KUTNI' : 'RAVNI'}_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}.igs`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }
+
+  function downloadPostTubesNestIges(model) {
+    if (!model || !model.posts || !model.posts.length) return;
+    const m = model.metrics;
+    const text = buildPostTubesNestIges(model);
+    const blob = new Blob([text], { type: 'application/iges' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dalmafence_NEST_CIJEVI_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}_x${model.posts.length}.igs`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1200);
+  }
+
   global.SMF = global.SMF || {};
-  global.SMF.Iges = { buildPanelIges, downloadPanelIges };
+  global.SMF.Iges = {
+    buildPanelIges,
+    buildPostTubeIges,
+    buildPostTubesNestIges,
+    downloadPanelIges,
+    downloadPostTubeIges,
+    downloadPostTubesNestIges,
+  };
 })(window);

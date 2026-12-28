@@ -548,16 +548,28 @@
 
     const hwBody = $('hardwareBomBody');
     if (hwBody) {
-      hwBody.innerHTML = currentModel.hardwareBom.map(r => `
-        <tr>
+      hwBody.innerHTML = '';
+      for (const r of currentModel.hardwareBom) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
           <td class="mono gold-text">${r.code}</td>
-          <td>${r.name}</td>
+          <td>${r.name}${r.isTubeRow ? ' <button type="button" class="mini-btn btn-tubes-igs-row" style="margin-left:6px;">⬇ IGES Nest Cijevi</button>' : ''}</td>
           <td class="num mono"><strong>${r.qty}</strong></td>
           <td>${r.unit}</td>
           <td class="mono">${r.detail}</td>
           <td class="num mono">${r.weightKg} kg</td>
-        </tr>
-      `).join('');
+        `;
+        const tBtn = tr.querySelector('.btn-tubes-igs-row');
+        if (tBtn) {
+          tBtn.onclick = () => {
+            if (global.SMF.Iges) {
+              global.SMF.Iges.downloadPostTubesNestIges(currentModel);
+              showToast(`Preuzet IGES Nest otvorenih cijevi: ${m.postCount}× ${m.postSize}×${m.postSize}×${m.postWall} (L=${Math.round(m.postTubeLength)} mm)`);
+            }
+          };
+        }
+        hwBody.appendChild(tr);
+      }
     }
 
     const shBody = $('sheetBomBody');
@@ -938,6 +950,18 @@
     };
     if ($('btnDownloadIges3d')) $('btnDownloadIges3d').addEventListener('click', downloadIgesHandler);
     if ($('btnDownloadActivePartIges')) $('btnDownloadActivePartIges').addEventListener('click', downloadIgesHandler);
+    if ($('btnDownloadTubesIges3d')) {
+      $('btnDownloadTubesIges3d').addEventListener('click', () => {
+        if (!global.SMF.Iges || !currentModel) return;
+        if (!currentModel.posts || !currentModel.posts.length) {
+          showToast('Ova ograda nema stupova (svi krajevi su na zid).', true);
+          return;
+        }
+        const m = currentModel.metrics;
+        global.SMF.Iges.downloadPostTubesNestIges(currentModel);
+        showToast(`Preuzet IGES Nest otvorenih cijevi: ${m.postCount}× ${m.postSize}×${m.postSize}×${m.postWall}, L=${Math.round(m.postTubeLength)} mm (H−${m.postWeldRecess} mm)`);
+      });
+    }
     $('btnDownloadCsv').addEventListener('click', () => {
       const csv = global.SMF.DXF.buildCutListCsv(currentModel);
       const m = currentModel.metrics;

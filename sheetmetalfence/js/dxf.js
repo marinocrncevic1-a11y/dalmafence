@@ -364,6 +364,36 @@
       });
     }
 
+    // 2b. Smooth Analytic IGES 5.3 Open Hollow Post Tubes & Tube Nest (for Tube Laser / SolidWorks)
+    if (global.SMF && global.SMF.Iges) {
+      if (m.postCount > 0) {
+        const straightCount = (model.posts || []).filter(p => p.kind !== 'corner').length;
+        const cornerCount = (model.posts || []).filter(p => p.kind === 'corner').length;
+        files.push({
+          name: `IGES_CIJEVI_LASER/NEST_CIJEVI_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${m.postCount}.igs`,
+          content: global.SMF.Iges.buildPostTubesNestIges(model),
+        });
+        if (straightCount > 0) {
+          files.push({
+            name: `IGES_CIJEVI_LASER/STUP_RAVNI_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${straightCount}.igs`,
+            content: global.SMF.Iges.buildPostTubeIges(m, false),
+          });
+        }
+        if (cornerCount > 0) {
+          files.push({
+            name: `IGES_CIJEVI_LASER/STUP_KUTNI_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${cornerCount}.igs`,
+            content: global.SMF.Iges.buildPostTubeIges(m, true),
+          });
+        }
+      }
+      for (const sp of (model.sheetParts || [model.panelPart])) {
+        files.push({
+          name: `IGES_PANELI_3D/${sp.id}_${Math.round(sp.effW || sp.panelW)}x${Math.round(sp.panelH)}mm_x${sp.qty}.igs`,
+          content: global.SMF.Iges.buildPanelIges(sp, m),
+        });
+      }
+    }
+
     // 3. BOM CSV + Equations README
     files.push({
       name: `DALMAFENCE_BOM_Ograda_${Math.round(m.totalLength)}x${Math.round(m.fenceHeight)}.csv`,
