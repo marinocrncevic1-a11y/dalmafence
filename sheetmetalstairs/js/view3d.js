@@ -732,19 +732,23 @@
       const dyTop = y2 - y1;
       const yb1 = y1 - d1, yb2 = y2 - d2;
       const dyBot = yb2 - yb1;
-      const alphaBot = Math.atan2(dyBot, len);
+      const capStart = (flangeOpts && flangeOpts.horzCapStart) ? Math.min(len * 0.4, flangeOpts.horzCapStart * SCALE) : 0;
+      const capEnd = (flangeOpts && flangeOpts.horzCapEnd) ? Math.min(len * 0.4, flangeOpts.horzCapEnd * SCALE) : 0;
+      const brStart = flangeOpts && flangeOpts.startBridge;
+      const brEnd = flangeOpts && flangeOpts.endBridge;
+      const uFlStart = capStart > 0 ? capStart : (brStart ? Math.min(len * 0.4, Math.max(0, brStart.p2x * SCALE)) : 0);
+      const uFlEnd = capEnd > 0 ? (len - capEnd) : (brEnd ? Math.max(len * 0.6, Math.min(len, len + brEnd.p1x * SCALE)) : len);
+      const bendSpan = Math.max(0.01, uFlEnd - uFlStart);
+      const alphaBot = Math.atan2(dyBot, bendSpan);
       const cosB = Math.cos(alphaBot);
       const rOutDropV = rOut / Math.max(0.25, cosB);
 
-      const brStart = flangeOpts && flangeOpts.startBridge;
-      const brEnd = flangeOpts && flangeOpts.endBridge;
-      const uFlStart = brStart ? Math.min(len * 0.4, Math.max(0, brStart.p2x * SCALE)) : 0;
-      const uFlEnd = brEnd ? Math.max(len * 0.6, Math.min(len, len + brEnd.p1x * SCALE)) : len;
-
       // Vertical web in local (uAlong: 0..len, yWorld) plane — EXACT vertical miter edges at u=0 and u=len
-      // with continuous one-line sweeping top ribbon AND clean diagonal seats for underside weld bridge plates!
+      // with continuous one-line sweeping top ribbon AND flat horizontal seat over PL_KUT_VANJ!
       const webShape = new THREE.Shape();
-      if (brStart) {
+      if (capStart > 0) {
+        webShape.moveTo(0, yb1 + t);
+      } else if (brStart) {
         webShape.moveTo(0, yb1 + brStart.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(brStart.beta)));
       } else {
         webShape.moveTo(0, yb1 + rOutDropV);
@@ -763,13 +767,20 @@
           webShape.lineTo(len, y2);
         }
       }
-      if (brEnd) {
+      if (capEnd > 0) {
+        webShape.lineTo(len, yb2 + t);
+        webShape.lineTo(uFlEnd, yb2 + t);
+        webShape.lineTo(uFlEnd, yb2 + rOutDropV);
+      } else if (brEnd) {
         webShape.lineTo(len, yb2 + brEnd.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(brEnd.beta)));
         webShape.lineTo(uFlEnd, yb1 + (yb2 - yb1) * (uFlEnd / len) + rOutDropV);
       } else {
         webShape.lineTo(len, yb2 + rOutDropV);
       }
-      if (brStart) {
+      if (capStart > 0) {
+        webShape.lineTo(uFlStart, yb1 + rOutDropV);
+        webShape.lineTo(uFlStart, yb1 + t);
+      } else if (brStart) {
         webShape.lineTo(uFlStart, yb1 + (yb2 - yb1) * (uFlStart / len) + rOutDropV);
       }
       webShape.closePath();
@@ -825,9 +836,9 @@
         const xS = pos.getX(i); // 0..flW inward from outer web face
         const yS = pos.getY(i); // 0..rOut perpendicular height above outer bottom face
         let u = uFlStart + pos.getZ(i); // [uFlStart .. uFlEnd]
-        if (miter45Start && !brStart && u < 0.0005) u = Math.min(len * 0.45, Math.max(0, xS - t));
-        if (miter45End && !brEnd && u > len - 0.0005) u = len - Math.min(len * 0.45, Math.max(0, xS - t));
-        const frac = u / len;
+        if (miter45Start && !brStart && !capStart && u < 0.0005) u = Math.min(len * 0.45, Math.max(0, xS - t));
+        if (miter45End && !brEnd && !capEnd && u > len - 0.0005) u = len - Math.min(len * 0.45, Math.max(0, xS - t));
+        const frac = (u - uFlStart) / bendSpan;
         const yBase = yb1 + (yb2 - yb1) * frac;
         pos.setXYZ(i, u, yBase + yS * invCosB, inwardSign * xS);
       }
@@ -1006,8 +1017,8 @@
             explodeVec: new THREE.Vector3(expX, expY, expZ),
           });
         };
-        addCornerPiece('OBR_ZAVOJ_VANJ_D', this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats, blends && blends.outLow, { miter45End: true }), -0.38, -0.04, 0.08);
-        addCornerPiece('OBR_ZAVOJ_VANJ_G', this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats, blends && blends.outUp, { miter45Start: true }), 0.08, 0.04, -0.38);
+        addCornerPiece('OBR_ZAVOJ_VANJ_D', this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats, blends && blends.outLow, { horzCapEnd: m.stringerFlange }), -0.38, -0.04, 0.08);
+        addCornerPiece('OBR_ZAVOJ_VANJ_G', this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats, blends && blends.outUp, { horzCapStart: m.stringerFlange }), 0.08, 0.04, -0.38);
         addCornerPiece('OBR_ZAVOJ_UNUT_D', this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats, blends && blends.inLow, { startBridge: bridges && bridges.inLow }), 0.34, -0.04, 0.14);
         addCornerPiece('OBR_ZAVOJ_UNUT_G', this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats, blends && blends.inUp, { endBridge: bridges && bridges.inUp }), 0.14, 0.04, 0.34);
 
@@ -1016,7 +1027,6 @@
         const rCor = ((bridges && bridges.rCorner) || 4) * SCALE;
         const gusShape = new THREE.Shape();
         // Shape (sx in [-flW..0], sy in [0..flW]) -> rotateX(-PI/2) -> world x in [W-flW..W], z in [W-flW..W]
-        // Outer 90° corner is at (0, 0) -> rounded by rCor! Inner corner (-flW, flW) also rounded by rCor!
         gusShape.moveTo(-rCor, 0);
         gusShape.lineTo(-flW, 0);
         gusShape.lineTo(-flW, flW - rCor);
@@ -1032,6 +1042,25 @@
         gusMesh.castShadow = true;
         gusMesh.receiveShadow = true;
         addCornerPiece('PL_KUT_UNUT', gusMesh, 0.24, -0.22, 0.24);
+
+        // 3B. Matching Laser-cut Outer 90° Horizontal Bottom Corner Plate (PL_KUT_VANJ — identical 80×80 R4 twin at (0,0)!)
+        const outGusShape = new THREE.Shape();
+        // sx in [0..flW], sy in [-flW..0] -> rotateX(-PI/2) -> world x in [0..flW], z in [0..flW], outer corner (0,0) rounded rCor!
+        outGusShape.moveTo(rCor, 0);
+        outGusShape.lineTo(flW, 0);
+        outGusShape.lineTo(flW, -flW + rCor);
+        outGusShape.absarc(flW - rCor, -flW + rCor, rCor, 0, -Math.PI / 2, true);
+        outGusShape.lineTo(0, -flW);
+        outGusShape.lineTo(0, -rCor);
+        outGusShape.absarc(rCor, -rCor, rCor, Math.PI, Math.PI / 2, true);
+        outGusShape.closePath();
+        const outGusGeo = new THREE.ExtrudeGeometry(outGusShape, { depth: t, bevelEnabled: false, curveSegments: 12 });
+        outGusGeo.rotateX(-Math.PI / 2);
+        const outGusMesh = new THREE.Mesh(outGusGeo, mats.steel);
+        outGusMesh.position.set(0, yMid - dropCorner, 0);
+        outGusMesh.castShadow = true;
+        outGusMesh.receiveShadow = true;
+        addCornerPiece('PL_KUT_VANJ', outGusMesh, -0.24, -0.22, -0.24);
 
         // 4. Laser-cut Rounded-Corner Bottom Elbow Weld Bridge Plates (PL_SPOJ_UNUT_D & PL_SPOJ_UNUT_G)
         const buildBridgePlate = (br, ox, oy, oz, rotY, expX, expY, expZ) => {

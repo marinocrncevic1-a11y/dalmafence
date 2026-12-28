@@ -578,17 +578,22 @@
     const t = m.thickness;
     const BD = m.bendDeduction90;
     const yb1 = y1 - d1, yb2 = y2 - d2;
+    const capStart = (flangeOpts && flangeOpts.horzCapStart) ? Math.min(horizRun * 0.4, flangeOpts.horzCapStart) : 0;
+    const capEnd = (flangeOpts && flangeOpts.horzCapEnd) ? Math.min(horizRun * 0.4, flangeOpts.horzCapEnd) : 0;
+    const uBendStart = capStart;
+    const uBendEnd = horizRun - capEnd;
+    const bendHoriz = Math.max(20, uBendEnd - uBendStart);
     const dyBot = yb2 - yb1;
-    const botSlopeLen = Math.hypot(horizRun, dyBot);
-    const alphaBot = Math.atan2(dyBot, horizRun);
+    const botSlopeLen = Math.hypot(bendHoriz, dyBot);
+    const alphaBot = Math.atan2(dyBot, bendHoriz);
     const cosB = Math.cos(alphaBot), sinB = Math.sin(alphaBot);
 
-    // Project any point (uHoriz, yWorld) into flat-pattern (sAlongBot, perpAboveBot)
+    // Project any point (uHoriz, yWorld) into flat-pattern (sAlongBot, perpAboveBot) relative to (uBendStart, yb1)
     const toFlat = (uH, yW) => {
-      const dx = uH, dy = yW - yb1;
+      const dx = uH - uBendStart, dy = yW - yb1;
       return {
         s: dx * cosB + dy * sinB,
-        v: -dx * sinB + dy * cosB, // perpendicular height above bottom bend line (>= 0)
+        v: -dx * sinB + dy * cosB, // perpendicular height above bottom bend line
       };
     };
 
@@ -609,8 +614,10 @@
     }
 
     const topFlatPts = topWorldPts.map(([u, y]) => toFlat(u, y));
+    const capStartPt = capStart > 0 ? toFlat(0, yb1 + t) : null;
+    const capEndPt = capEnd > 0 ? toFlat(horizRun, yb2 + t) : null;
     let maxWebV = 60, sMin = 0, sMax = botSlopeLen;
-    for (const p of topFlatPts) {
+    for (const p of [...topFlatPts, capStartPt, capEndPt].filter(Boolean)) {
       if (p.v > maxWebV) maxWebV = p.v;
       if (p.s < sMin) sMin = p.s;
       if (p.s > sMax) sMax = p.s;
@@ -622,16 +629,18 @@
     const xOf = (s) => round(s - sMin, 2);
     const yOf = (v) => round(fBot + Math.max(0, v - BD / 2), 2);
 
-    const miterStart = (flangeOpts && flangeOpts.miter45Start) ? Math.min(botSlopeLen * 0.4, fBot) : 0;
-    const miterEnd = (flangeOpts && flangeOpts.miter45End) ? Math.min(botSlopeLen * 0.4, fBot) : 0;
+    const miterStart = (flangeOpts && flangeOpts.miter45Start && !capStart) ? Math.min(botSlopeLen * 0.4, fBot) : 0;
+    const miterEnd = (flangeOpts && flangeOpts.miter45End && !capEnd) ? Math.min(botSlopeLen * 0.4, fBot) : 0;
     const rawPts = [
       { x: xOf(miterStart), y: 0 },
       { x: xOf(botSlopeLen - miterEnd), y: 0 },
       { x: xOf(botSlopeLen), y: fBot },
     ];
+    if (capEndPt) rawPts.push({ x: xOf(capEndPt.s), y: yOf(capEndPt.v) });
     for (let i = topFlatPts.length - 1; i >= 0; i--) {
       rawPts.push({ x: xOf(topFlatPts[i].s), y: yOf(topFlatPts[i].v) });
     }
+    if (capStartPt) rawPts.push({ x: xOf(capStartPt.s), y: yOf(capStartPt.v) });
     rawPts.push({ x: xOf(0), y: fBot });
     const finalPts = mirrorY ? rawPts.slice().reverse().map(p => ({ x: p.x, y: round(flatH - p.y, 2) })) : rawPts;
     const outer = [];
@@ -1697,6 +1706,11 @@
             massKgEach: round((gusArea * tM * 1e-9) * STEEL_DENSITY_KG_M3, 3),
           };
 
+          const outerCornerGusset = Object.assign({}, innerCornerGusset, {
+            id: 'PL_KUT_VANJ',
+            nameHr: `Donja horizontalna kutna ploča vanjskog 90° kuta (${flW}×${flW} mm, zaobljen kantun R${rCorner})`,
+          });
+
           bottomBridges = {
             rCorner,
             inLow: null,
@@ -1706,11 +1720,12 @@
           };
 
           cornerStringers.push(
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_D', 'Vanjska L-obrazina zaokreta — Komad 1 (Donji dio, 1×90°)', L, yEntry, dropLow, yMid, dropCorner, false, slOutLow, topJointBlends.outLow, { miter45End: true }),
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_G', 'Vanjska L-obrazina zaokreta — Komad 2 (Gornji dio, 1×90°)', L, yMid, dropCorner, yEnd, dropUp, false, slOutUp, topJointBlends.outUp, { miter45Start: true }),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_D', 'Vanjska L-obrazina zaokreta — Komad 1 (Donji dio, 1×90°)', L, yEntry, dropLow, yMid, dropCorner, false, slOutLow, topJointBlends.outLow, { horzCapEnd: flW }),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_G', 'Vanjska L-obrazina zaokreta — Komad 2 (Gornji dio, 1×90°)', L, yMid, dropCorner, yEnd, dropUp, false, slOutUp, topJointBlends.outUp, { horzCapStart: flW }),
             buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_D', 'Unutarnja L-obrazina zaokreta — Komad 3 (Donji dio, 1×90°)', innerRun, yEntry, dropLow, yMid, dropCorner, true, slInLow, topJointBlends.inLow),
             buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_G', 'Unutarnja L-obrazina zaokreta — Komad 4 (Gornji dio, 1×90°)', innerRun, yMid, dropCorner, yEnd, dropUp, true, slInUp, topJointBlends.inUp),
-            innerCornerGusset
+            innerCornerGusset,
+            outerCornerGusset
           );
         } else if (cfg.shape === 'u_shaped') {
           const dropU = Math.max(metrics.stringerHeight / Math.cos(flLow.angleRad), metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
