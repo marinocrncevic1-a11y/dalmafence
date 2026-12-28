@@ -80,15 +80,15 @@
       this.controls.minDistance = 0.06;
       this.controls.maxDistance = 28;
 
-      // Calibrated Studio 3-Point Lighting for Three.js r147 linear PBR (rich true RAL colors + deep soft shadows!)
-      this.ambientLight = new THREE.AmbientLight(0xdce4ea, 0.07);
+      // Calibrated Neutral-Daylight Studio 3-Point Lighting (6000K — zero warm/brown cast on RAL 9005 black!)
+      this.ambientLight = new THREE.AmbientLight(0xe6ecf2, 0.07);
       this.scene.add(this.ambientLight);
 
-      this.hemiLight = new THREE.HemisphereLight(0xf2f5f9, 0x1b2123, 0.20);
+      this.hemiLight = new THREE.HemisphereLight(0xf6f9fc, 0x1c2024, 0.20);
       this.scene.add(this.hemiLight);
 
-      // Primary Overhead Architectural Softbox Key Light (casts crisp soft self-shadows & floor shadows!)
-      this.keyLight = new THREE.DirectionalLight(0xfff5e6, 1.32);
+      // Primary Overhead Architectural Softbox Key Light (pure neutral daylight white — casts crisp soft shadows!)
+      this.keyLight = new THREE.DirectionalLight(0xfafcff, 1.32);
       this.keyLight.position.set(-4.2, 8.2, 5.4);
       this.keyLight.castShadow = true;
       this.keyLight.shadow.mapSize.width = 2048;
@@ -106,13 +106,13 @@
       this.scene.add(this.keyLight);
       this.scene.add(this.keyLight.target);
 
-      // Cool Architectural Skylight Fill (subtly separates dark RAL 9005 faces while preserving shadow depth!)
-      this.rimLight = new THREE.DirectionalLight(0xc4dcf5, 0.36);
+      // Cool Architectural Skylight Fill (separates dark RAL 9005 faces crisply with zero warm tint!)
+      this.rimLight = new THREE.DirectionalLight(0xd4e6fa, 0.36);
       this.rimLight.position.set(6.5, 4.8, -5.2);
       this.scene.add(this.rimLight);
 
-      // Gentle Warm Front Edge Rim (catches rounded R_out=8mm bends & matte powder texture!)
-      this.fillLight = new THREE.DirectionalLight(0xffe6c0, 0.22);
+      // Crisp Neutral Front Edge Rim (catches rounded R_out=8mm bends & matte powder texture!)
+      this.fillLight = new THREE.DirectionalLight(0xedf4fc, 0.22);
       this.fillLight.position.set(2.2, 2.4, 6.8);
       this.scene.add(this.fillLight);
 
@@ -163,14 +163,14 @@
         mesh.rotation.set(rx, ry, 0);
         envScene.add(mesh);
       };
-      // Focused overhead studio softbox
-      addPanel(0xfff8ee, isLight ? 1.75 : 2.1, 6.5, 4.5, -1.5, 8.0, 1.5, Math.PI / 2, 0);
+      // Focused neutral daylight overhead studio softbox (zero yellow/brown cast!)
+      addPanel(0xffffff, isLight ? 1.75 : 2.1, 6.5, 4.5, -1.5, 8.0, 1.5, Math.PI / 2, 0);
       // Cool left architectural window strip
-      addPanel(0xcde2fa, isLight ? 1.15 : 1.35, 6.5, 3.8, -8.5, 3.4, 2.0, 0, Math.PI / 2);
-      // Warm right rim light strip (catches bevels & bends!)
-      addPanel(0xffebd0, isLight ? 1.05 : 1.25, 5.5, 3.0, 8.5, 2.8, -2.0, 0, -Math.PI / 2);
-      // Subtle dark floor bounce
-      addPanel(isLight ? 0x8d8b84 : 0x1a2022, 0.5, 16, 16, 0, -4.5, 0, -Math.PI / 2, 0);
+      addPanel(0xdcebff, isLight ? 1.15 : 1.35, 6.5, 3.8, -8.5, 3.4, 2.0, 0, Math.PI / 2);
+      // Neutral right rim light strip (catches bevels & bends cleanly!)
+      addPanel(0xf0f5fa, isLight ? 1.05 : 1.25, 5.5, 3.0, 8.5, 2.8, -2.0, 0, -Math.PI / 2);
+      // Subtle neutral floor bounce
+      addPanel(isLight ? 0x8b8e90 : 0x1a1f22, 0.5, 16, 16, 0, -4.5, 0, -Math.PI / 2, 0);
 
       const rt = pmrem.fromScene(envScene, 0.04);
       this._envTex = rt.texture;
