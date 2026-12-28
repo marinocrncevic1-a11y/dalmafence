@@ -10,8 +10,9 @@
   const SCALE = 0.001; // 1 mm = 0.001 m
 
   class StairsView3D {
-    constructor(container) {
+    constructor(container, options = {}) {
       this.container = container;
+      this.onHoverPart = options.onHoverPart || (() => {});
       this.scene = null;
       this.camera = null;
       this.renderer = null;
@@ -24,9 +25,15 @@
       this.showDimensions = true;
       this.showSlabs = true;
       this.showTreads = true;
+      this.highlightParts = true;
       this.theme = 'dark';
       this.lastModel = null;
       this.partNodes = [];
+      this.hoverItems = [];
+      this.hoverMeshes = [];
+      this.hoveredItem = null;
+      this.raycaster = new THREE.Raycaster();
+      this.pointer = new THREE.Vector2(-10, -10);
       this._rafId = null;
       this._init();
     }
@@ -96,10 +103,105 @@
       this.scene.add(this.stairsGroup);
       this.scene.add(this.dimGroup);
 
+      this.matHighlight = new THREE.MeshStandardMaterial({
+        color: 0xd4b062,
+        emissive: 0x8a6d36,
+        emissiveIntensity: 0.36,
+        metalness: 0.60,
+        roughness: 0.28,
+        side: THREE.DoubleSide,
+      });
+
       this._buildFloorGrid();
+      this._bindHoverEvents();
       this._ro = new ResizeObserver(() => this.resize());
       this._ro.observe(this.container);
       this._animate();
+    }
+
+    _bindHoverEvents() {
+      const dom = this.renderer.domElement;
+      dom.addEventListener('pointermove', (e) => {
+        if (!this.highlightParts || e.buttons !== 0 || this.hoverMeshes.length === 0) return;
+        const rect = dom.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 10) return;
+        this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        this._checkHover({ x: e.clientX, y: e.clientY });
+      });
+      dom.addEventListener('pointerdown', () => {
+        this._clearHover();
+      });
+      dom.addEventListener('pointerleave', () => {
+        this._clearHover();
+      });
+    }
+
+    _registerHoverable(rootObj, partInfo) {
+      if (!rootObj || !partInfo) return;
+      const meshes = [];
+      rootObj.traverse((child) => {
+        if (child.isMesh && !child.userData.isSeamMarker) {
+          meshes.push({ mesh: child, baseMat: child.material });
+        }
+      });
+      if (meshes.length === 0) return;
+      const item = { rootObj, meshes, partInfo };
+      for (const entry of meshes) {
+        entry.mesh.userData.hoverItem = item;
+        this.hoverMeshes.push(entry.mesh);
+      }
+      this.hoverItems.push(item);
+    }
+
+    _checkHover(clientPos) {
+      this.raycaster.setFromCamera(this.pointer, this.camera);
+      const hits = this.raycaster.intersectObjects(this.hoverMeshes, false);
+      let hitItem = null;
+      for (let i = 0; i < hits.length; i++) {
+        const it = hits[i].object && hits[i].object.userData && hits[i].object.userData.hoverItem;
+        if (it) { hitItem = it; break; }
+      }
+      if (hitItem !== this.hoveredItem) {
+        if (this.hoveredItem) {
+          for (const entry of this.hoveredItem.meshes) {
+            entry.mesh.material = entry.baseMat;
+          }
+        }
+        this.hoveredItem = hitItem;
+        if (this.hoveredItem) {
+          this.matHighlight.wireframe = this.wireframe;
+          for (const entry of this.hoveredItem.meshes) {
+            entry.mesh.material = this.matHighlight;
+          }
+          this.renderer.domElement.style.cursor = 'pointer';
+        } else {
+          this.renderer.domElement.style.cursor = '';
+        }
+      }
+      if (this.hoveredItem) {
+        this.onHoverPart(this.hoveredItem.partInfo, clientPos);
+      } else {
+        this.onHoverPart(null, null);
+      }
+    }
+
+    _clearHover() {
+      if (this.hoveredItem) {
+        for (const entry of this.hoveredItem.meshes) {
+          entry.mesh.material = entry.baseMat;
+        }
+        this.hoveredItem = null;
+      }
+      if (this.renderer && this.renderer.domElement) {
+        this.renderer.domElement.style.cursor = '';
+      }
+      this.onHoverPart(null, null);
+    }
+
+    setHighlightParts(enabled) {
+      this.highlightParts = !!enabled;
+      if (!this.highlightParts) this._clearHover();
     }
 
     _buildFloorGrid() {
@@ -138,6 +240,7 @@
 
     setWireframe(enabled) {
       this.wireframe = !!enabled;
+      if (this.matHighlight) this.matHighlight.wireframe = this.wireframe;
       this.stairsGroup.traverse(obj => {
         if (obj.isMesh && obj.material) obj.material.wireframe = this.wireframe;
       });
@@ -151,13 +254,14 @@
     }
 
     _disposeGroup(grp) {
+      const keepMat = this.matHighlight;
       while (grp.children.length > 0) {
         const ch = grp.children[0];
         grp.remove(ch);
         ch.traverse(o => {
           if (o.geometry) o.geometry.dispose();
-          if (o.material) {
-            if (Array.isArray(o.material)) o.material.forEach(m => m.dispose());
+          if (o.material && o.material !== keepMat) {
+            if (Array.isArray(o.material)) o.material.forEach(m => { if (m !== keepMat) m.dispose(); });
             else o.material.dispose();
           }
         });
@@ -294,7 +398,7 @@
      * Build a complete Flight (treads + left/right modular C-channel stringers + optional railing)
      * in local flight coordinates: starts at (0, 0, 0), rises along +X and +Y, width centered on Z.
      */
-    _buildFlightAssembly(fl, segBounds, m, cfg, mats) {
+    _buildFlightAssembly(fl, segBounds, m, cfg, mats, partMap) {
       const fGrp = new THREE.Group();
       const g = fl.going * SCALE;
       const h = fl.riserHeight * SCALE;
@@ -304,6 +408,10 @@
       const halfW = (m.totalWidth / 2) * SCALE;
       const alpha = fl.angleRad;
       const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
+      const prefix = fl.tag ? `${fl.tag}_` : '';
+      const treadPart = (fl.id === 'lower' && partMap['GAZISTE_D'])
+        ? partMap['GAZISTE_D']
+        : ((fl.id === 'upper' && partMap['GAZISTE_G']) ? partMap['GAZISTE_G'] : partMap['GAZISTE']);
 
       // 1. Folded Treads
       if (this.showTreads) {
@@ -316,6 +424,11 @@
             obj: tread, basePos: basePos.clone(),
             explodeVec: new THREE.Vector3(0, 0.16 + (i / fl.treads) * 0.2, 0),
           });
+          if (treadPart) {
+            this._registerHoverable(tread, Object.assign({}, treadPart, {
+              instanceTag: `Korak #${i}${fl.labelHr ? ` · ${fl.labelHr}` : ''}`,
+            }));
+          }
         }
       }
 
@@ -487,6 +600,7 @@
           if (s0 > 1) {
             const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, webH, 0.004), mats.seam);
             seam.position.set(0.001, -webH / 2, zSign * (halfW + 0.001));
+            seam.userData.isSeamMarker = true;
             seg.add(seam);
           }
 
@@ -495,6 +609,14 @@
           seg.position.copy(basePos);
           seg.rotation.z = alpha;
           fGrp.add(seg);
+
+          const strId = `OBR_${prefix}${side === 'R' ? 'D' : 'L'}_S${si + 1}`;
+          const strPart = partMap[strId] || {
+            id: strId,
+            nameHr: `${side === 'R' ? 'Desna' : 'Lijeva'} L-obrazina — Segm. ${si + 1}`,
+            thickness: m.thickness, bends: 1, qty: 1,
+          };
+          this._registerHoverable(seg, strPart);
 
           const spread = (si - (segBounds.length - 2) / 2) * 0.2;
           this.partNodes.push({
@@ -531,6 +653,11 @@
             rGrp.add(rod);
           }
           fGrp.add(rGrp);
+          this._registerHoverable(rGrp, {
+            id: zSign < 0 ? 'OGRADA_L' : 'OGRADA_D',
+            nameHr: `Čelična ograda — ${zSign < 0 ? 'Lijeva strana' : 'Desna strana'}`,
+            flatW: Math.round(fl.slopeLength), flatH: 950, thickness: 14, bends: 0, qty: 1,
+          });
           this.partNodes.push({ obj: rGrp, basePos: new THREE.Vector3(0, 0, 0), explodeVec: new THREE.Vector3(0, 0.32, zSign * 0.38) });
         }
       }
@@ -623,9 +750,11 @@
       // Subtle gold miter-seam marker lines at both ends of this individual L-profile piece so every break is visibly distinct!
       const sLine1 = new THREE.Mesh(new THREE.BoxGeometry(0.0025, d1, 0.003), mats.seam);
       sLine1.position.set(0.001, y1 - d1 / 2, inwardSign < 0 ? 0.001 : -0.001);
+      sLine1.userData.isSeamMarker = true;
       grp.add(sLine1);
       const sLine2 = new THREE.Mesh(new THREE.BoxGeometry(0.0025, d2, 0.003), mats.seam);
       sLine2.position.set(len - 0.001, y2 - d2 / 2, inwardSign < 0 ? 0.001 : -0.001);
+      sLine2.userData.isSeamMarker = true;
       grp.add(sLine2);
 
       grp.position.set(x1, 0, z1);
@@ -640,7 +769,7 @@
      *   with REAL punched Tab & Slot joints!
      * - U-Shaped: 6×30° folded winder treads + outer corner stringers + center pivot support.
      */
-    _buildWinderTurn(shape, landing, flights, m, cfg, mats) {
+    _buildWinderTurn(shape, landing, flights, m, cfg, mats, partMap) {
       const grp = new THREE.Group();
       const t = m.thickness * SCALE;
       const lipH = m.stepFrontLip * SCALE;
@@ -766,6 +895,10 @@
             }
 
             grp.add(wGrp);
+            const wPart = partMap[`ZAVOJ_${ws.index}`] || {
+              id: `ZAVOJ_${ws.index}`, nameHr: `Zavojno gazište #${ws.stepNum}`, thickness: m.thickness, bends: 2, qty: 1,
+            };
+            this._registerHoverable(wGrp, wPart);
             this.partNodes.push({
               obj: wGrp,
               basePos: wGrp.position.clone(),
@@ -774,19 +907,20 @@
           });
         }
 
-        // 2. FOUR SEPARATE, INDIVIDUALLY BENT MITERED L-PROFILE CORNER PIECES (each explodes independently!)
-        const addCornerPiece = (segObj, expX, expY, expZ) => {
+        // 2. FOUR SEPARATE, INDIVIDUALLY BENT MITERED L-PROFILE CORNER PIECES (each explodes & highlights independently!)
+        const addCornerPiece = (partId, segObj, expX, expY, expZ) => {
           grp.add(segObj);
+          this._registerHoverable(segObj, partMap[partId] || { id: partId, nameHr: partId, thickness: m.thickness, bends: 1, qty: 1 });
           this.partNodes.push({
             obj: segObj,
             basePos: segObj.position.clone(),
             explodeVec: new THREE.Vector3(expX, expY, expZ),
           });
         };
-        addCornerPiece(this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats), -0.38, -0.04, 0.08);
-        addCornerPiece(this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats), 0.08, 0.04, -0.38);
-        addCornerPiece(this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats), 0.34, -0.04, 0.14);
-        addCornerPiece(this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats), 0.14, 0.04, 0.34);
+        addCornerPiece('OBR_ZAVOJ_VANJ_D', this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats), -0.38, -0.04, 0.08);
+        addCornerPiece('OBR_ZAVOJ_VANJ_G', this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats), 0.08, 0.04, -0.38);
+        addCornerPiece('OBR_ZAVOJ_UNUT_D', this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats), 0.34, -0.04, 0.14);
+        addCornerPiece('OBR_ZAVOJ_UNUT_G', this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats), 0.14, 0.04, 0.34);
 
         return grp;
       }
@@ -795,7 +929,8 @@
       const hW = (landing.width / 2) * SCALE;
       const hD = (landing.depth / 2) * SCALE;
       if (this.showTreads) {
-        for (const ws of landing.winderSteps) {
+        landing.winderSteps.forEach((ws, wIdx) => {
+          const wGrp = new THREE.Group();
           const yTop = ws.elevationY * SCALE;
           const pts2 = ws.pts.map(([u, v]) => new THREE.Vector2(u * SCALE, -v * SCALE));
           const sh = new THREE.Shape(pts2);
@@ -805,7 +940,7 @@
           topMesh.position.y = yTop - t;
           topMesh.castShadow = true;
           topMesh.receiveShadow = true;
-          grp.add(topMesh);
+          wGrp.add(topMesh);
           for (let i = 0; i < ws.pts.length; i++) {
             const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
             const x1 = u1 * SCALE, z1 = v1 * SCALE, x2 = u2 * SCALE, z2 = v2 * SCALE;
@@ -815,69 +950,95 @@
             skirt.position.set((x1 + x2) / 2, yTop - t - (lipH - t) / 2, (z1 + z2) / 2);
             skirt.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
             skirt.castShadow = true;
-            grp.add(skirt);
+            wGrp.add(skirt);
           }
           if (cfg.treadSurface === 'wood_inlay') {
             const woodGeo = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false });
             woodGeo.rotateX(-Math.PI / 2);
             const woodMesh = new THREE.Mesh(woodGeo, mats.wood);
             woodMesh.position.y = yTop + 0.001;
-            grp.add(woodMesh);
+            wGrp.add(woodMesh);
           }
-        }
+          grp.add(wGrp);
+          this._registerHoverable(wGrp, partMap[`ZAVOJ_${ws.index}`] || {
+            id: `ZAVOJ_${ws.index}`, nameHr: `Trokut gazište #${ws.stepNum}`, thickness: m.thickness, bends: 2, qty: 1,
+          });
+          this.partNodes.push({ obj: wGrp, basePos: wGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0.16 + wIdx * 0.06, 0) });
+        });
       }
       const dropU = Math.max(webH / Math.cos(flights[0].angleRad), m.riserHeight * SCALE + lipH + m.stringerThroat * SCALE + t);
       const yQ1 = yEntry + (yExit - yEntry) * 0.25;
       const yQ3 = yEntry + (yExit - yEntry) * 0.75;
-      const addUC = (segObj, ex, ey, ez) => {
+      const addUC = (partId, segObj, ex, ey, ez) => {
         grp.add(segObj);
+        this._registerHoverable(segObj, partMap[partId] || { id: partId, nameHr: partId, thickness: m.thickness, bends: 1, qty: 1 });
         this.partNodes.push({ obj: segObj, basePos: segObj.position.clone(), explodeVec: new THREE.Vector3(ex, ey, ez) });
       };
-      addUC(this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats), 0, -0.04, 0.36);
-      addUC(this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats), 0.38, 0, 0);
-      addUC(this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats), 0, 0.04, -0.36);
+      addUC('OBR_ZAVOJ_U1', this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats), 0, -0.04, 0.36);
+      addUC('OBR_ZAVOJ_U2', this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats), 0.38, 0, 0);
+      addUC('OBR_ZAVOJ_U3', this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats), 0, 0.04, -0.36);
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, yExit, 0.07), mats.steel);
       post.position.set(-hD + 0.035, yExit / 2, 0);
       post.castShadow = true;
       grp.add(post);
+      this._registerHoverable(post, {
+        id: 'STUP_CENTAR', nameHr: 'Središnji oslonac U-zaokreta (SHS 70×70)',
+        flatW: 70, flatH: Math.round(landing.exitY), thickness: 4, bends: 0, qty: 1,
+      });
 
       return grp;
     }
 
-    _buildLandingDeck(lwMm, ldMm, elevYMm, m, cfg, mats) {
+    _buildLandingDeck(lwMm, ldMm, elevYMm, m, cfg, mats, partMap) {
       const grp = new THREE.Group();
       const lw = lwMm * SCALE, ld = ldMm * SCALE, y = elevYMm * SCALE;
-      const lip = 0.06, t = m.thickness * SCALE;
+      const lip = 0.06;
 
       // Top folded deck tray (centered at X=0, Z=0, top surface at y)
+      const deckGrp = new THREE.Group();
       const deck = new THREE.Mesh(new THREE.BoxGeometry(ld, lip, lw), mats.treadTop);
       deck.position.set(0, y - lip / 2, 0);
       deck.castShadow = true; deck.receiveShadow = true;
-      grp.add(deck);
+      deckGrp.add(deck);
 
       if (cfg.treadSurface === 'wood_inlay') {
         const wDeck = new THREE.Mesh(new THREE.BoxGeometry(ld - 0.01, 0.028, lw - 0.01), mats.wood);
         wDeck.position.set(0, y + 0.015, 0);
-        grp.add(wDeck);
+        deckGrp.add(wDeck);
       }
+      grp.add(deckGrp);
+      this._registerHoverable(deckGrp, (partMap && partMap['PODEST']) || {
+        id: 'PODEST', nameHr: `Savijeni čelični podest (${Math.round(lwMm)}×${Math.round(ldMm)} mm)`,
+        flatW: Math.round(lwMm), flatH: Math.round(ldMm), thickness: m.thickness, bends: 4, qty: 1,
+      });
 
-      // 2 SHS 80x80 steel support columns under the outer corners of the landing
+      // SHS 80x80 steel support columns under the outer corners of the landing
       const postGeo = new THREE.BoxGeometry(0.08, y - lip, 0.08);
       for (const [px, pz] of [[-ld / 2 + 0.08, -lw / 2 + 0.08], [ld / 2 - 0.08, -lw / 2 + 0.08], [ld / 2 - 0.08, lw / 2 - 0.08]]) {
         const post = new THREE.Mesh(postGeo, mats.steel);
         post.position.set(px, (y - lip) / 2, pz);
         post.castShadow = true;
         grp.add(post);
+        this._registerHoverable(post, {
+          id: 'STUP_PODESTA', nameHr: 'Potporni stup podesta (SHS 80×80)',
+          flatW: 80, flatH: Math.round(elevYMm - 60), thickness: 4, bends: 0, qty: 3,
+        });
       }
       return grp;
     }
 
     updateModel(model, resetCamera = false) {
       this.lastModel = model;
+      this._clearHover();
       this._disposeGroup(this.stairsGroup);
       this._disposeGroup(this.envGroup);
       this._disposeGroup(this.dimGroup);
       this.partNodes = [];
+      this.hoverItems = [];
+      this.hoverMeshes = [];
+
+      const partMap = {};
+      for (const p of (model.parts || [])) partMap[p.id] = p;
 
       const m = model.metrics, cfg = model.cfg, fin = model.finishInfo;
       const isLight = this.theme === 'light';
@@ -943,7 +1104,7 @@
       if (m.shape === 'straight') {
         const fl = model.flights[0];
         const L = fl.run * SCALE;
-        const fGrp = this._buildFlightAssembly(fl, model.flightSegBounds[0], m, cfg, mats);
+        const fGrp = this._buildFlightAssembly(fl, model.flightSegBounds[0], m, cfg, mats, partMap);
         fGrp.position.set(-L / 2, 0, 0);
         root.add(fGrp);
 
@@ -954,6 +1115,11 @@
           const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
           p.position.set(L / 2 + t / 2, H - topH / 2, zSign * (halfW - flW / 2));
           root.add(p);
+          if (partMap['PL_GORNJA']) {
+            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
+              instanceTag: zSign < 0 ? 'Lijeva gornja ploča' : 'Desna gornja ploča',
+            }));
+          }
         }
 
         addUpperSlab(L / 2 + t + 0.70, 0, 1.4, W + 0.9);
@@ -971,23 +1137,23 @@
         // Place turn group: for 5-step winders, origin (0,0) = outer corner (-A/2, -B/2); for platform, center at (-A/2 + W/2, -B/2 + W/2)
         const lx = -A / 2 + landW / 2, lz = -B / 2 + landD / 2;
         if (land.turnStyle === 'winders') {
-          const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats);
+          const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats, partMap);
           turnMesh.position.set(-A / 2, 0, -B / 2);
           root.add(turnMesh);
         } else {
-          const landMesh = this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats);
+          const landMesh = this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
           landMesh.position.set(lx, 0, lz);
           root.add(landMesh);
         }
 
         // Lower straight flight starts at (lx, 0, B/2) and travels in -Z to (-B/2 + turnSpanM)
-        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats);
+        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap);
         lowGrp.position.set(lx, 0, B / 2);
         lowGrp.rotation.y = Math.PI / 2; // local +X points along -Z!
         root.add(lowGrp);
 
         // Upper straight flight starts at (-A/2 + turnSpanM, exitY, lz) and travels along +X to A/2
-        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats);
+        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap);
         upGrp.position.set(-A / 2 + turnSpanM, exitY, lz);
         root.add(upGrp);
 
@@ -997,6 +1163,11 @@
           const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
           p.position.set(A / 2 + t / 2, H - topH / 2, lz + zSign * (W / 2 - flW / 2));
           root.add(p);
+          if (partMap['PL_GORNJA']) {
+            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
+              instanceTag: zSign < 0 ? 'Vanjska gornja ploča' : 'Unutarnja gornja ploča',
+            }));
+          }
         }
 
         addUpperSlab(A / 2 + t + 0.65, lz, 1.3, W + 0.7);
@@ -1012,18 +1183,18 @@
 
         // Full-width turn box at +X end: x center = A/2 - landD/2, z center = 0
         const turnMesh = land.turnStyle === 'winders'
-          ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats)
-          : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats);
+          ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats, partMap)
+          : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
         turnMesh.position.set(A / 2 - landD / 2, 0, 0);
         root.add(turnMesh);
 
         // Lower flight along +X on +Z side (z = B/2 - W/2)
-        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats);
+        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap);
         lowGrp.position.set(-A / 2, 0, B / 2 - W / 2);
         root.add(lowGrp);
 
         // Upper flight returns along -X on -Z side (z = -B/2 + W/2) starting at exitY
-        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats);
+        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap);
         upGrp.position.set(A / 2 - landD, exitY, -B / 2 + W / 2);
         upGrp.rotation.y = Math.PI; // local +X points along -X!
         root.add(upGrp);

@@ -348,9 +348,39 @@
     });
   }
 
+  function handleHoverPart(part, clientPos) {
+    const tip = $('partTooltip');
+    if (!tip) return;
+    if (!part || !clientPos) {
+      tip.style.display = 'none';
+      return;
+    }
+    const m = currentModel && currentModel.metrics;
+    const bendsTxt = part.bends > 0
+      ? `${part.bends}× 90° (R${m ? m.bendRadius : 4})`
+      : 'Ravno (0 sav.)';
+    $('ttCode').textContent = part.instanceTag ? `${part.id} · ${part.instanceTag}` : part.id;
+    $('ttName').textContent = part.nameHr || part.id;
+    $('ttDims').textContent = (part.flatW && part.flatH) ? `${part.flatW} × ${part.flatH} mm` : '—';
+    $('ttBend').textContent = `${part.thickness || (m ? m.thickness : 4)} mm · ${bendsTxt}`;
+    $('ttWeight').textContent = typeof part.massKgEach === 'number' ? `${part.massKgEach.toFixed(1)} kg` : '—';
+    $('ttQty').textContent = `${part.qty || 1} kom`;
+
+    tip.style.display = 'block';
+    const pad = 16;
+    const rect = tip.getBoundingClientRect();
+    let left = clientPos.x + pad;
+    let top = clientPos.y + pad;
+    if (left + rect.width > window.innerWidth - 10) left = clientPos.x - rect.width - pad;
+    if (top + rect.height > window.innerHeight - 10) top = clientPos.y - rect.height - pad;
+    tip.style.left = `${Math.max(8, left)}px`;
+    tip.style.top = `${Math.max(8, top)}px`;
+  }
+
   /* ==================== STAGE SUBTAB NAVIGATION ==================== */
   function setSubTab(tab) {
     activeSubTab = tab;
+    handleHoverPart(null, null);
     document.querySelectorAll('.subnav-tab').forEach(b => b.classList.toggle('active', b.dataset.subtab === tab));
     $('subPane3d').style.display = tab === '3d' ? 'block' : 'none';
     if ($('subPaneCalc')) $('subPaneCalc').style.display = tab === 'calc' ? 'block' : 'none';
@@ -360,7 +390,7 @@
 
     if (tab === '3d') {
       if (!view3d) {
-        view3d = new global.SMS.View3D($('viewport3d'));
+        view3d = new global.SMS.View3D($('viewport3d'), { onHoverPart: handleHoverPart });
         view3d.setTheme(theme);
       }
       view3d.resize();
@@ -934,7 +964,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     view2d = new global.SMS.View2D($('canvas2d'), $('canvasTooltip'));
-    view3d = new global.SMS.View3D($('viewport3d'));
+    view3d = new global.SMS.View3D($('viewport3d'), { onHoverPart: handleHoverPart });
     view3d.setTheme(theme);
     bindAll();
     syncInputsFromState();

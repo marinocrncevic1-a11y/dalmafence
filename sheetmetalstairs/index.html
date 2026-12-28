@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261228b" />
+  <link rel="stylesheet" href="styles.css?v=20261228c" />
 </head>
 <body>
 
@@ -462,6 +462,15 @@
       <div id="subPane3d" class="pane-full">
         <div id="viewport3d"></div>
         <div id="liveHud3d" class="live-hud-3d"></div>
+        <!-- Hover Part Tooltip (Welding Table Configurator Style) -->
+        <div class="part-tooltip" id="partTooltip" style="display:none;">
+          <div class="tt-code" id="ttCode">OBR_ZAVOJ_VANJ_D</div>
+          <div class="tt-title" id="ttName">Vanjska L-obrazina zaokreta</div>
+          <div class="tt-row"><span>Razvijeni lim (DXF)</span><strong id="ttDims">—</strong></div>
+          <div class="tt-row"><span>Lim &amp; Savijanje</span><strong id="ttBend">—</strong></div>
+          <div class="tt-row"><span>Masa komada</span><strong id="ttWeight">—</strong></div>
+          <div class="tt-row"><span>Količina</span><strong id="ttQty">—</strong></div>
+        </div>
         <div class="viewport-toolbar">
           <button type="button" class="cam-btn" data-cam="iso">Izometrija</button>
           <button type="button" class="cam-btn" data-cam="side">Bok</button>
@@ -707,12 +716,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261228b"></script>
-  <script src="js/stairsMath.js?v=20261228b"></script>
-  <script src="js/svgDrawings.js?v=20261228b"></script>
-  <script src="js/dxf.js?v=20261228b"></script>
-  <script src="js/view3d.js?v=20261228b"></script>
-  <script src="js/view2d.js?v=20261228b"></script>
-  <script src="js/app.js?v=20261228b"></script>
+  <script src="js/nesting.js?v=20261228c"></script>
+  <script src="js/stairsMath.js?v=20261228c"></script>
+  <script src="js/svgDrawings.js?v=20261228c"></script>
+  <script src="js/dxf.js?v=20261228c"></script>
+  <script src="js/view3d.js?v=20261228c"></script>
+  <script src="js/view2d.js?v=20261228c"></script>
+  <script src="js/app.js?v=20261228c"></script>
 </body>
 </html>
