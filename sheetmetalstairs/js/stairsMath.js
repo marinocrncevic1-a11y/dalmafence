@@ -384,42 +384,85 @@
   }
 
   /**
-   * Build real sheet-metal flat pattern for one of the 4 mitered corner L-profile winder stringers!
+   * Build TRUE individual sheet-metal flat pattern (1× 90° bend on press brake) for one mitered corner L-profile piece,
+   * with exact start/end vertical miter drops (d1, d2), handedness mirroring (`mirrorY`), and real punched Tab & Slot laser cutouts!
    */
-  function buildCornerLStringerPart(m, id, nameHr, horizRun, riseSpan, dropV) {
+  function buildCornerLStringerPart(m, id, nameHr, horizRun, y1, d1, y2, d2, mirrorY, slotList) {
     const t = m.thickness;
     const BD = m.bendDeduction90;
-    const alpha = Math.atan2(riseSpan, horizRun);
-    const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
-    const slopeLen = Math.hypot(horizRun, riseSpan);
-    const webH = dropV * cosA;
-    const fBot = m.stringerFlange - BD / 2;
-    const webFlat = Math.max(40, webH - BD / 2);
-    const flatH = round(fBot + webFlat, 2);
-    const miterDx = round(webH * Math.tan(alpha), 2);
-    const flatW = round(slopeLen + miterDx, 2);
+    const yb1 = y1 - d1, yb2 = y2 - d2;
+    const dyBot = yb2 - yb1;
+    const botSlopeLen = Math.hypot(horizRun, dyBot);
+    const alphaBot = Math.atan2(dyBot, horizRun);
+    const cosB = Math.cos(alphaBot), sinB = Math.sin(alphaBot);
 
-    const pts = [
-      { x: 0, y: 0 },
-      { x: round(slopeLen, 2), y: 0 },
-      { x: round(slopeLen, 2), y: round(fBot, 2) },
-      { x: flatW, y: flatH },
-      { x: miterDx, y: flatH },
-      { x: 0, y: round(fBot, 2) },
+    // Project any point (uHoriz, yWorld) into flat-pattern (sAlongBot, perpAboveBot)
+    const toFlat = (uH, yW) => {
+      const dx = uH, dy = yW - yb1;
+      return {
+        s: dx * cosB + dy * sinB,
+        v: -dx * sinB + dy * cosB, // perpendicular height above bottom bend line (>= 0)
+      };
+    };
+
+    const pTop1 = toFlat(0, y1);
+    const pTop2 = toFlat(horizRun, y2);
+    const maxWebV = Math.max(pTop1.v, pTop2.v, 60);
+    const fBot = round(m.stringerFlange - BD / 2, 2);
+    const flatH = round(fBot + maxWebV - BD / 2, 2);
+
+    const sMin = Math.min(0, pTop1.s, pTop2.s);
+    const sMax = Math.max(botSlopeLen, pTop1.s, pTop2.s);
+    const flatW = round(sMax - sMin, 2);
+    const xOf = (s) => round(s - sMin, 2);
+    const yOf = (v) => round(fBot + Math.max(0, v - BD / 2), 2);
+
+    const rawPts = [
+      { x: xOf(0), y: 0 },
+      { x: xOf(botSlopeLen), y: 0 },
+      { x: xOf(botSlopeLen), y: fBot },
+      { x: xOf(pTop2.s), y: yOf(pTop2.v) },
+      { x: xOf(pTop1.s), y: yOf(pTop1.v) },
+      { x: xOf(0), y: fBot },
     ];
+    const finalPts = mirrorY ? rawPts.slice().reverse().map(p => ({ x: p.x, y: round(flatH - p.y, 2) })) : rawPts;
     const outer = [];
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], b = pts[(i + 1) % pts.length];
+    for (let i = 0; i < finalPts.length; i++) {
+      const a = finalPts[i], b = finalPts[(i + 1) % finalPts.length];
       if (Math.hypot(b.x - a.x, b.y - a.y) > 0.1) outer.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
     }
-    const bendLines = [{ x1: 0, y1: round(fBot, 2), x2: round(slopeLen, 2), y2: round(fBot, 2), angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` }];
-    const cutLen = outer.reduce((s, p) => s + Math.hypot(p.x2 - p.x1, p.y2 - p.y1), 0);
-    const areaMm2 = slopeLen * flatH;
+
+    // Real punched Tab & Slot laser cutouts (+0.20 mm/side) projected onto this individual flat piece!
+    const slotW = round(m.tabLength + 2 * m.tabClearance, 2);
+    const slotH = round(t + 2 * m.tabClearance, 2);
+    const cutouts = [];
+    if (slotList && slotList.length) {
+      for (const sl of slotList) {
+        const fp = toFlat(sl.u, sl.y);
+        const cx = xOf(fp.s);
+        const cyBase = yOf(fp.v);
+        if (cx > 14 && cx < flatW - 14 && cyBase > fBot + 8 && cyBase < flatH - 6) {
+          const cy = mirrorY ? round(flatH - cyBase, 2) : cyBase;
+          const ang = mirrorY ? alphaBot : -alphaBot;
+          cutouts.push({
+            kind: 'slot', cx, cy, w: slotW, h: slotH, angleRad: ang,
+            primitives: rectSlotPrimitives(cx, cy, slotW, slotH, ang),
+          });
+        }
+      }
+    }
+
+    const bendY = mirrorY ? round(flatH - fBot, 2) : fBot;
+    const bendLines = [{ x1: xOf(0), y1: bendY, x2: xOf(botSlopeLen), y2: bendY, angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` }];
+    const outerLen = outer.reduce((s, p) => s + Math.hypot(p.x2 - p.x1, p.y2 - p.y1), 0);
+    const slotsLen = cutouts.length * 2 * (slotW + slotH);
+    const areaMm2 = Math.max(1000, botSlopeLen * flatH - cutouts.length * slotW * slotH);
     return {
       id, nameHr, category: 'stringer', qty: 1,
       flatW, flatH, thickness: t, bends: 1,
-      outer, cutouts: [], holes: [], bendLines,
-      cutLengthMm: round(cutLen, 1), pierces: 1,
+      outer, cutouts, holes: [], bendLines,
+      cutLengthMm: round(outerLen + slotsLen, 1),
+      pierces: 1 + cutouts.length,
       areaMm2: round(areaMm2, 1),
       massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
     };
@@ -1175,7 +1218,7 @@
     if (severeSteep) {
       if (cfg.shape === 'straight') {
         recommendedShape = 'l_shaped';
-        shapeAdviceHr = 'Preveliko odstupanje od zlatne sredine za ravne skale — preporuka: prebaciti na L-Oblik (90° s 3 trokut skale) radi uštede prostora i ugodnijeg koraka!';
+        shapeAdviceHr = 'Preveliko odstupanje od zlatne sredine za ravne skale — preporuka: prebaciti na L-Oblik (90° s 5 zavojnih gazišta) radi uštede prostora i ugodnijeg koraka!';
       } else if (cfg.shape === 'l_shaped') {
         recommendedShape = 'u_shaped';
         shapeAdviceHr = 'Prostor je preuzak i za L-oblik — preporuka: prebaciti na U-Oblik (180° sa 6 trokut skala) da se visina i dubina vrate u zlatnu sredinu!';
@@ -1339,15 +1382,44 @@
         const winderParts = landing.winderSteps.map(ws => buildWinderStepPart(metrics, ws));
         const cornerStringers = [];
         if (cfg.shape === 'l_shaped' && landing.dIn > 0) {
-          const dropV = Math.max(metrics.stringerHeight / Math.cos(flUp.angleRad), metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
-          const halfRise = 2.5 * metrics.riserHeight;
-          const outRun = landing.turnSpan;
-          const inRun = 2.5 * landing.dIn;
+          const dropLow = metrics.stringerHeight / Math.cos(flLow.angleRad);
+          const dropUp = metrics.stringerHeight / Math.cos(flUp.angleRad);
+          const dropCorner = Math.max(dropLow, dropUp, metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
+          const yEntry = landing.elevationY;
+          const yMid = yEntry + 2.5 * metrics.riserHeight;
+          const yEnd = yEntry + 5.0 * metrics.riserHeight;
+          const W = landing.width, L = landing.turnSpan, tM = metrics.thickness;
+
+          // Collect exact Tab & Slot positions per individual corner L-stringer piece (matching 3D!)
+          const slOutLow = [], slOutUp = [], slInLow = [], slInUp = [];
+          for (const ws of landing.winderSteps) {
+            const ySlot = ws.elevationY - tM / 2;
+            for (let i = 0; i < ws.pts.length; i++) {
+              const [x1, z1] = ws.pts[i], [x2, z2] = ws.pts[(i + 1) % ws.pts.length];
+              const elen = Math.hypot(x2 - x1, z2 - z1);
+              if (elen < 45) continue;
+              const fracs = elen > 190 ? [0.28, 0.72] : [0.5];
+              if (Math.abs(x1) < 1 && Math.abs(x2) < 1) fracs.forEach(f => slOutLow.push({ u: L - (z1 + (z2 - z1) * f), y: ySlot }));
+              else if (Math.abs(z1) < 1 && Math.abs(z2) < 1) fracs.forEach(f => slOutUp.push({ u: x1 + (x2 - x1) * f, y: ySlot }));
+              else if (Math.abs(x1 - W) < 1 && Math.abs(x2 - W) < 1) fracs.forEach(f => slInLow.push({ u: L - (z1 + (z2 - z1) * f), y: ySlot }));
+              else if (Math.abs(z1 - W) < 1 && Math.abs(z2 - W) < 1) fracs.forEach(f => slInUp.push({ u: (x1 + (x2 - x1) * f) - W, y: ySlot }));
+            }
+          }
+
           cornerStringers.push(
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_D', 'Vanjska L-obrazina zaokreta (Donji dio)', outRun, halfRise, dropV),
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_G', 'Vanjska L-obrazina zaokreta (Gornji dio)', outRun, halfRise, dropV),
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_D', 'Unutarnja L-obrazina zaokreta (Donji dio)', inRun, halfRise, dropV),
-            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_G', 'Unutarnja L-obrazina zaokreta (Gornji dio)', inRun, halfRise, dropV)
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_D', 'Vanjska L-obrazina zaokreta — Komad 1 (Donji dio, 1×90°)', L, yEntry, dropLow, yMid, dropCorner, false, slOutLow),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_G', 'Vanjska L-obrazina zaokreta — Komad 2 (Gornji dio, 1×90°)', L, yMid, dropCorner, yEnd, dropUp, false, slOutUp),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_D', 'Unutarnja L-obrazina zaokreta — Komad 3 (Donji dio, 1×90°)', 2.5 * landing.dIn, yEntry, dropLow, yMid, dropCorner, true, slInLow),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_G', 'Unutarnja L-obrazina zaokreta — Komad 4 (Gornji dio, 1×90°)', 2.5 * landing.dIn, yMid, dropCorner, yEnd, dropUp, true, slInUp)
+          );
+        } else if (cfg.shape === 'u_shaped') {
+          const dropU = Math.max(metrics.stringerHeight / Math.cos(flLow.angleRad), metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
+          const yE = landing.elevationY, yX = landing.exitY;
+          const yQ1 = yE + (yX - yE) * 0.25, yQ3 = yE + (yX - yE) * 0.75;
+          cornerStringers.push(
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U1', 'Vanjska L-obrazina U-zaokreta — Komad 1 (Donji bok, 1×90°)', landing.depth, yE, dropU, yQ1, dropU, true, []),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U2', 'Vanjska L-obrazina U-zaokreta — Komad 2 (Stražnji zid, 1×90°)', landing.width, yQ1, dropU, yQ3, dropU, true, []),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_U3', 'Vanjska L-obrazina U-zaokreta — Komad 3 (Gornji bok, 1×90°)', landing.depth, yQ3, dropU, yX, dropU, true, [])
           );
         }
         parts.push(...sLow.segments, ...sUp.segments, ...cornerStringers, ...winderParts);

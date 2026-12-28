@@ -620,6 +620,14 @@
       flMesh.receiveShadow = true;
       grp.add(flMesh);
 
+      // Subtle gold miter-seam marker lines at both ends of this individual L-profile piece so every break is visibly distinct!
+      const sLine1 = new THREE.Mesh(new THREE.BoxGeometry(0.0025, d1, 0.003), mats.seam);
+      sLine1.position.set(0.001, y1 - d1 / 2, inwardSign < 0 ? 0.001 : -0.001);
+      grp.add(sLine1);
+      const sLine2 = new THREE.Mesh(new THREE.BoxGeometry(0.0025, d2, 0.003), mats.seam);
+      sLine2.position.set(len - 0.001, y2 - d2 / 2, inwardSign < 0 ? 0.001 : -0.001);
+      grp.add(sLine2);
+
       grp.position.set(x1, 0, z1);
       grp.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
       return grp;
@@ -678,11 +686,11 @@
         // Collect real Tab & Slot positions on each of the 4 mitered corner L-stringers!
         const slotsOutLow = [], slotsOutUp = [], slotsInLow = [], slotsInUp = [];
 
-        // 1. Solid Folded 5 Fanned Winder Treads (inset by t inside outer & inner L-stringers!)
+        // 1. Solid Folded 5 Fanned Winder Treads — EACH REGISTERED AS ITS OWN SEPARATE PIECE FOR EXPLODED VIEW!
         if (this.showTreads) {
-          for (const ws of landing.winderSteps) {
+          landing.winderSteps.forEach((ws, wIdx) => {
+            const wGrp = new THREE.Group();
             const yTop = ws.elevationY * SCALE;
-            // Clamp polygon vertices cleanly inside steel walls (u >= t, v >= t; and u <= W-t on lower leg / v <= W-t on upper leg)
             const insetPts = ws.pts.map(([uMm, vMm]) => {
               let u = uMm * SCALE, v = vMm * SCALE;
               if (u < 0.001) u = t;
@@ -699,9 +707,8 @@
             topMesh.position.y = yTop - t;
             topMesh.castShadow = true;
             topMesh.receiveShadow = true;
-            grp.add(topMesh);
+            wGrp.add(topMesh);
 
-            // 50 mm downward bent front/rear/perimeter lips
             for (let i = 0; i < insetPts.length; i++) {
               const [x1, z1] = insetPts[i], [x2, z2] = insetPts[(i + 1) % insetPts.length];
               const edgeLen = Math.hypot(x2 - x1, z2 - z1);
@@ -711,10 +718,9 @@
               skirt.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
               skirt.castShadow = true;
               skirt.receiveShadow = true;
-              grp.add(skirt);
+              wGrp.add(skirt);
             }
 
-            // Detect outer & inner wall contact edges of this winder tread to place real chamfered Tabs + punched Slots!
             for (let i = 0; i < ws.pts.length; i++) {
               const [u1, v1] = ws.pts[i], [u2, v2] = ws.pts[(i + 1) % ws.pts.length];
               const x1 = u1 * SCALE, z1 = v1 * SCALE, x2 = u2 * SCALE, z2 = v2 * SCALE;
@@ -722,36 +728,29 @@
               if (elen < 0.045) continue;
               const nT = elen > 0.19 ? 2 : 1;
               const fracs = nT === 2 ? [0.28, 0.72] : [0.5];
-              // Outer lower wall (u === 0, v going L -> 0)
               if (Math.abs(x1) < 0.001 && Math.abs(x2) < 0.001) {
                 for (const fr of fracs) {
                   const zc = z1 + (z2 - z1) * fr;
                   slotsOutLow.push({ u: L - zc, y: yTop - t / 2 });
-                  grp.add(makeChamferedTab(t, yTop, zc, -Math.PI / 2, 1));
+                  wGrp.add(makeChamferedTab(t, yTop, zc, -Math.PI / 2, 1));
                 }
-              }
-              // Outer upper wall (v === 0, u going 0 -> L)
-              else if (Math.abs(z1) < 0.001 && Math.abs(z2) < 0.001) {
+              } else if (Math.abs(z1) < 0.001 && Math.abs(z2) < 0.001) {
                 for (const fr of fracs) {
                   const xc = x1 + (x2 - x1) * fr;
                   slotsOutUp.push({ u: xc, y: yTop - t / 2 });
-                  grp.add(makeChamferedTab(xc, yTop, t, 0, -1));
+                  wGrp.add(makeChamferedTab(xc, yTop, t, 0, -1));
                 }
-              }
-              // Inner lower wall (u === W, v going L -> W)
-              else if (Math.abs(x1 - W) < 0.001 && Math.abs(x2 - W) < 0.001) {
+              } else if (Math.abs(x1 - W) < 0.001 && Math.abs(x2 - W) < 0.001) {
                 for (const fr of fracs) {
                   const zc = z1 + (z2 - z1) * fr;
                   slotsInLow.push({ u: L - zc, y: yTop - t / 2 });
-                  grp.add(makeChamferedTab(W - t, yTop, zc, Math.PI / 2, 1));
+                  wGrp.add(makeChamferedTab(W - t, yTop, zc, Math.PI / 2, 1));
                 }
-              }
-              // Inner upper wall (v === W, u going W -> L)
-              else if (Math.abs(z1 - W) < 0.001 && Math.abs(z2 - W) < 0.001) {
+              } else if (Math.abs(z1 - W) < 0.001 && Math.abs(z2 - W) < 0.001) {
                 for (const fr of fracs) {
                   const xc = x1 + (x2 - x1) * fr;
                   slotsInUp.push({ u: xc - W, y: yTop - t / 2 });
-                  grp.add(makeChamferedTab(xc, yTop, W - t, 0, 1));
+                  wGrp.add(makeChamferedTab(xc, yTop, W - t, 0, 1));
                 }
               }
             }
@@ -763,20 +762,31 @@
               woodMesh.position.y = yTop + 0.001;
               woodMesh.castShadow = true;
               woodMesh.receiveShadow = true;
-              grp.add(woodMesh);
+              wGrp.add(woodMesh);
             }
-          }
+
+            grp.add(wGrp);
+            this.partNodes.push({
+              obj: wGrp,
+              basePos: wGrp.position.clone(),
+              explodeVec: new THREE.Vector3(0, 0.16 + wIdx * 0.07, 0),
+            });
+          });
         }
 
-        // 2. FOUR CONTINUOUS MITERED L-PROFILE CORNER STRINGERS (0.00 mm STEP AT EVERY JOINT — EXACT STEELCALCPRO L-FLOW!)
-        //   (1) Outer lower wing: (0, L) -> (0, 0), dropLow -> dropCorner, local +Z = +X (INWARD) -> +1
-        grp.add(this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats));
-        //   (2) Outer upper wing: (0, 0) -> (L, 0), dropCorner -> dropUp, local +Z = +Z (INWARD) -> +1
-        grp.add(this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats));
-        //   (3) Inner lower wing: (W, L) -> (W, W), dropLow -> dropCorner, local -Z = -X (INWARD) -> -1
-        grp.add(this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats));
-        //   (4) Inner upper wing: (W, W) -> (L, W), dropCorner -> dropUp, local -Z = -Z (INWARD) -> -1
-        grp.add(this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats));
+        // 2. FOUR SEPARATE, INDIVIDUALLY BENT MITERED L-PROFILE CORNER PIECES (each explodes independently!)
+        const addCornerPiece = (segObj, expX, expY, expZ) => {
+          grp.add(segObj);
+          this.partNodes.push({
+            obj: segObj,
+            basePos: segObj.position.clone(),
+            explodeVec: new THREE.Vector3(expX, expY, expZ),
+          });
+        };
+        addCornerPiece(this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats), -0.38, -0.04, 0.08);
+        addCornerPiece(this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats), 0.08, 0.04, -0.38);
+        addCornerPiece(this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats), 0.34, -0.04, 0.14);
+        addCornerPiece(this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats), 0.14, 0.04, 0.34);
 
         return grp;
       }
@@ -819,9 +829,13 @@
       const dropU = Math.max(webH / Math.cos(flights[0].angleRad), m.riserHeight * SCALE + lipH + m.stringerThroat * SCALE + t);
       const yQ1 = yEntry + (yExit - yEntry) * 0.25;
       const yQ3 = yEntry + (yExit - yEntry) * 0.75;
-      grp.add(this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats));
-      grp.add(this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats));
-      grp.add(this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats));
+      const addUC = (segObj, ex, ey, ez) => {
+        grp.add(segObj);
+        this.partNodes.push({ obj: segObj, basePos: segObj.position.clone(), explodeVec: new THREE.Vector3(ex, ey, ez) });
+      };
+      addUC(this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats), 0, -0.04, 0.36);
+      addUC(this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats), 0.38, 0, 0);
+      addUC(this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats), 0, 0.04, -0.36);
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, yExit, 0.07), mats.steel);
       post.position.set(-hD + 0.035, yExit / 2, 0);
       post.castShadow = true;
