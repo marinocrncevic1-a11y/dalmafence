@@ -1011,9 +1011,9 @@
         addCornerPiece('OBR_ZAVOJ_UNUT_D', this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats, blends && blends.inLow, { startBridge: bridges && bridges.inLow }), 0.34, -0.04, 0.14);
         addCornerPiece('OBR_ZAVOJ_UNUT_G', this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats, blends && blends.inUp, { endBridge: bridges && bridges.inUp }), 0.14, 0.04, 0.34);
 
-        // 3. Laser-cut Inner 90° Bottom Corner Closing Plate (PL_KUT_UNUT — SolidWorks 80×80 square with rounded outer corner R16!)
+        // 3. Laser-cut Inner 90° Bottom Corner Closing Plate (PL_KUT_UNUT — SolidWorks 80×80 square with crisp R4 corner!)
         const flW = m.stringerFlange * SCALE;
-        const rCor = ((bridges && bridges.rCorner) || Math.min(18, m.stringerFlange * 0.22)) * SCALE;
+        const rCor = ((bridges && bridges.rCorner) || 4) * SCALE;
         const gusShape = new THREE.Shape();
         // Shape (sx in [-flW..0], sy in [0..flW]) -> rotateX(-PI/2) -> world x in [W-flW..W], z in [W-flW..W]
         // Outer 90° corner is at (0, 0) -> rounded by rCor! Inner corner (-flW, flW) also rounded by rCor!

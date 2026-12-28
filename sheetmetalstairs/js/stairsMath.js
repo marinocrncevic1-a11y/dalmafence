@@ -1675,9 +1675,9 @@
             }
           }
 
-          // 1. Laser-cut Inner 90° Bottom Corner Closing Plate (PL_KUT_UNUT — SolidWorks style 80×80 square with rounded outer corner R16!)
+          // 1. Laser-cut Inner 90° Bottom Corner Closing Plate (PL_KUT_UNUT — SolidWorks style 80×80 square with crisp R4 rounded corner!)
           const flW = metrics.stringerFlange;
-          const rCorner = round(Math.min(18, flW * 0.22), 1);
+          const rCorner = 4;
           const gusOuter = polygonToPrimitives([
             { x: 0, y: 0, r: 0 },
             { x: flW, y: 0, r: rCorner },
@@ -1709,7 +1709,7 @@
             const chordLen = round(Math.hypot(p2x - p1x, p2y - p1y), 1);
             const beta = Math.atan2(p2y - p1y, p2x - p1x);
             const yChordMid = p1y + (p2y - p1y) * (-p1x / Math.max(1e-5, p2x - p1x));
-            const rPl = round(Math.min(12, chordLen * 0.16, flW * 0.18), 1);
+            const rPl = 4;
             const plOuter = polygonToPrimitives([
               { x: 0, y: 0, r: rPl },
               { x: chordLen, y: 0, r: rPl },
