@@ -685,10 +685,8 @@
         }
       }
 
+      // Segmenti obrazine se vare sučeono (bez rupa za vijke na spojevima); Ø13 rupe idu samo na PL_GORNJA / PL_DONJA
       const holes = [];
-      const addHole = (cx, cyL) => holes.push({ cx: round(cx, 2), cy: isRight ? round(flatH - cyL, 2) : round(cyL, 2), r: spliceR });
-      if (!isFirst) { addHole(30, yBendBot + 45); addHole(30, yBendTop - 45); }
-      if (!isLast) { addHole(segLen - 30, yBendBot + 45); addHole(segLen - 30, yBendTop - 45); }
 
       const bendY = isRight ? webFlat : yBendBot;
       const bendLines = [

@@ -437,23 +437,6 @@
             }
           }
 
-          // Punch REAL Ø13 mm (M12) modular splice bolt holes at segment joints
-          const spliceR = (m.mountingHoleDia / 2) * SCALE;
-          const punchCircle = (cx, cy, r) => {
-            if (!ptStrictlyInside(cx, cy, r + 0.004)) return;
-            const cHole = new THREE.Path();
-            cHole.absarc(cx, cy, r, 0, Math.PI * 2, true);
-            webShape.holes.push(cHole);
-          };
-          if (!isFirst) {
-            punchCircle(0.030, -(webH - 0.045), spliceR);
-            punchCircle(0.030, -0.045, spliceR);
-          }
-          if (!isLast) {
-            punchCircle(xTopR - gapR - 0.030, -(webH - 0.045), spliceR);
-            punchCircle(xTopR - gapR - 0.030, -0.045, spliceR);
-          }
-
           const webGeo = new THREE.ExtrudeGeometry(webShape, { depth: t, bevelEnabled: false, curveSegments: 8 });
           if (zSign === -1) {
             webGeo.translate(0, 0, -halfW);
