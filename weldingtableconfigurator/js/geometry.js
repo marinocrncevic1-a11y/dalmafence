@@ -105,7 +105,8 @@
     castorHeight: 135,      // Client-entered overall height of swivel castor (mm)
     comboLiftMode: 'feet', // 'feet' (Na stopama - rad) | 'wheels' (Na kotačima - seljenje)
     legAutoMode: true,
-    legPairs: 2, // number of leg pairs along Length (total legs = legPairs * 2: 4, 6, 8, 10, 12)
+    legPairs: 2, // number of leg columns along Length L (2..6)
+    legRowsW: 2, // number of leg rows along Width W (2..6); total legs = legPairs * legRowsW
     legTubePreset: '80x80', // '60x60' | '80x80' | '100x100' (preset-only!)
     legTubeW: 80,
     legTubeD: 80,
@@ -1103,14 +1104,20 @@
     const minPlateSize = Math.max(cutoutW, cutoutD) + 30;
     const reqLegPlateSize = Math.max(minPlateSize, Math.min(400, Number(cfg.legPlateSize) || 160));
 
-    // Auto-center legPlateSize so Corner & Middle Leg Box walls sit DEAD CENTER in the steel lanes
+    // Auto-center legPlateSize so Corner & Middle Leg Box walls (both L and W!) sit DEAD CENTER in the steel lanes
     // BETWEEN Top Plate holes (maximizing clearance on both sides of every wall — zero blocked holes!)
     const preMaxPairs = Math.max(2, Math.min(6, Math.floor((L - 2 * t) / (reqLegPlateSize + 60))));
     const preRecPairs = recommendLegPairs(L, t, H, reqLegPlateSize);
     const prePairs = cfg.enableLegPlates
       ? Math.max(2, Math.min(preMaxPairs, cfg.legAutoMode ? preRecPairs : (parseInt(cfg.legPairs, 10) || 2)))
       : 0;
-    const hasCenterLeg = prePairs >= 3 && (prePairs % 2 === 1);
+    const preMaxRowsW = Math.max(2, Math.min(6, Math.floor((W - 2 * t) / (reqLegPlateSize + 60))));
+    const preRecRowsW = recommendLegPairs(W, t, H, reqLegPlateSize);
+    const preRowsW = cfg.enableLegPlates
+      ? Math.max(2, Math.min(preMaxRowsW, cfg.legAutoMode ? preRecRowsW : (parseInt(cfg.legRowsW, 10) || 2)))
+      : 0;
+    const hasCenterLegX = prePairs >= 3 && (prePairs % 2 === 1);
+    const hasCenterLegY = preRowsW >= 3 && (preRowsW % 2 === 1);
 
     let legPlateSize = reqLegPlateSize;
     if (cfg.enableLegPlates && plannedTopHoles.length > 0) {
@@ -1125,11 +1132,17 @@
         const gapSide = minWallHoleGap(cSideX - t / 2, cSideX + t / 2, cBridgeY - t / 2, W / 2 - t);
         const gapBridge = minWallHoleGap(cSideX - t / 2, L / 2 - t, cBridgeY - t / 2, cBridgeY + t / 2);
         let minGap = Math.min(gapSide, gapBridge);
-        if (hasCenterLeg) {
+        if (hasCenterLegX) {
           const hw = cand / 2 + t / 2;
           const gapMidSide = minWallHoleGap(hw - t / 2, hw + t / 2, cBridgeY - t / 2, W / 2 - t);
           const gapMidBridge = minWallHoleGap(-hw, hw, cBridgeY - t / 2, cBridgeY + t / 2);
           minGap = Math.min(minGap, gapMidSide, gapMidBridge);
+        }
+        if (hasCenterLegY) {
+          const hw = cand / 2 + t / 2;
+          const gapMidYSide = minWallHoleGap(cSideX - t / 2, L / 2 - t, hw - t / 2, hw + t / 2);
+          const gapMidYBridge = minWallHoleGap(cSideX - t / 2, cSideX + t / 2, -hw, hw);
+          minGap = Math.min(minGap, gapMidYSide, gapMidYBridge);
         }
         // Maximize minimum gap (capped at 14 mm so once nicely centered we prefer size closest to user request!)
         const effectiveGap = Math.min(minGap, 14);
@@ -1150,17 +1163,23 @@
       ? Math.max(2, Math.min(maxLegPairs, cfg.legAutoMode ? recommendedLegPairs : (parseInt(cfg.legPairs, 10) || 2)))
       : 0;
 
+    const maxLegRowsW = Math.max(2, Math.min(6, Math.floor((W - 2 * t) / (legPlateSize + 60))));
+    const recommendedLegRowsW = recommendLegPairs(W, t, H, legPlateSize);
+    const activeLegRowsW = hasAnyLegs
+      ? Math.max(2, Math.min(maxLegRowsW, cfg.legAutoMode ? recommendedLegRowsW : (parseInt(cfg.legRowsW, 10) || 2)))
+      : 0;
+
     // Leg Plate & Drop-In Boxed Stiffeners (Assembled LAST from the open bottom z = 0!)
     // - 6 LEG PLATE sits flush at bottom z in [0, t] (center z = t/2)
-    // - 7 LEG BOX SIDE & 8 LEG BOX BRIDGE drop straight up from z = 0 to underside of Top Plate (z = H - t)
-    // - Open bottom notches on Skirts let the entire pre-assembled leg box slide in AFTER table welding!
+    // - 7 LEG BOX SIDE, 7B LEG BOX INNER & 8 LEG BOX BRIDGE drop straight up from z = 0 to underside of Top Plate (z = H - t)
+    // - Open bottom notches on Long & Short Skirts let perimeter leg boxes slide in AFTER table welding!
     const legPlateZBot = 0;
     const legPlateZCenter = t / 2;
     const legBoxH = Math.max(24, H - t); // Full web height from skirt bottom (z=0) to underside of Top Plate (z=H-t)
     const legTabW = Math.min(tabW, Math.max(24, Math.round(legPlateSize * 0.44)));
     const legDropTabH = Math.min(tabW, Math.max(20, Math.round(legBoxH * 0.28)));
 
-    // Compute corner & middle leg X/Y centers (centering middle leg walls cleanly between Top Plate holes too!)
+    // Compute corner & middle leg X/Y centers (centering middle leg walls cleanly between Top Plate holes on BOTH axes!)
     const cornerLegX = Math.max(0, L / 2 - t - legPlateSize / 2);
     const cornerLegY = Math.max(0, W / 2 - t - legPlateSize / 2);
     const legBoxBridgeY = Math.max(0, W / 2 - t - legPlateSize - t / 2);
@@ -1199,6 +1218,40 @@
       }
     }
 
+    const midLegYs = [];
+    if (hasAnyLegs && activeLegRowsW > 2) {
+      const nMidY = activeLegRowsW - 2;
+      const halfWallOff = legPlateSize / 2 + t / 2;
+      for (let k = 1; k <= nMidY; k++) {
+        const rawMy = -cornerLegY + (2 * cornerLegY * k) / (activeLegRowsW - 1);
+        let bestMy = Math.round(rawMy);
+        if (plannedTopHoles.length > 0 && Math.abs(rawMy) > 1) {
+          let bestSc = -Infinity;
+          const rLo = Math.round(rawMy - pitch * 0.6);
+          const rHi = Math.round(rawMy + pitch * 0.6);
+          for (let cy = rLo; cy <= rHi; cy++) {
+            if (Math.abs(cy) > legBoxBridgeY - halfWallOff - 20) continue;
+            const gB = minWallHoleGap(cornerSideWallX - t / 2, L / 2 - t, cy - halfWallOff - t / 2, cy - halfWallOff + t / 2);
+            const gT = minWallHoleGap(cornerSideWallX - t / 2, L / 2 - t, cy + halfWallOff - t / 2, cy + halfWallOff + t / 2);
+            const mg = Math.min(gB, gT);
+            const sc = (mg >= 3 ? 5000 : 0) + Math.min(mg, 14) * 120 - Math.abs(cy - rawMy);
+            if (sc > bestSc) {
+              bestSc = sc;
+              bestMy = cy;
+            }
+          }
+        }
+        midLegYs.push(bestMy);
+      }
+      // Enforce exact mirror symmetry for front/back pairs
+      for (let i = 0; i < Math.floor(midLegYs.length / 2); i++) {
+        const j = midLegYs.length - 1 - i;
+        const avgAbs = Math.round((Math.abs(midLegYs[i]) + Math.abs(midLegYs[j])) / 2);
+        midLegYs[i] = -avgAbs;
+        midLegYs[j] = avgAbs;
+      }
+    }
+
     // Track minimum steel gap between leg-box walls and Top Plate holes
     let legWallBlockedHoles = 0;
     if (cfg.enableLegPlates && plannedTopHoles.length > 0) {
@@ -1209,6 +1262,11 @@
         if (minWallHoleGap(mx - halfWallOff - t / 2, mx - halfWallOff + t / 2, legBoxBridgeY - t / 2, W / 2 - t) < 0) legWallBlockedHoles++;
         if (minWallHoleGap(mx + halfWallOff - t / 2, mx + halfWallOff + t / 2, legBoxBridgeY - t / 2, W / 2 - t) < 0) legWallBlockedHoles++;
         if (minWallHoleGap(mx - halfWallOff, mx + halfWallOff, legBoxBridgeY - t / 2, legBoxBridgeY + t / 2) < 0) legWallBlockedHoles++;
+      }
+      for (const my of midLegYs) {
+        if (minWallHoleGap(cornerSideWallX - t / 2, L / 2 - t, my - halfWallOff - t / 2, my - halfWallOff + t / 2) < 0) legWallBlockedHoles++;
+        if (minWallHoleGap(cornerSideWallX - t / 2, L / 2 - t, my + halfWallOff - t / 2, my + halfWallOff + t / 2) < 0) legWallBlockedHoles++;
+        if (minWallHoleGap(cornerSideWallX - t / 2, cornerSideWallX + t / 2, my - halfWallOff, my + halfWallOff) < 0) legWallBlockedHoles++;
       }
     }
 
@@ -1235,6 +1293,10 @@
         legAvoidX.push([mx - hw, mx + hw]);
       }
       legAvoidY.push([-W / 2, -legBoxBridgeY + boxPad], [legBoxBridgeY - boxPad, W / 2]);
+      for (const my of midLegYs) {
+        const hw = legPlateSize / 2 + t + boxPad;
+        legAvoidY.push([my - hw, my + hw]);
+      }
     }
 
     const topFitsUnsliced =
@@ -1327,9 +1389,31 @@
     const maxLongRibAbsY = cfg.enableLegPlates
       ? (W / 2 - t - legPlateSize - t - 10)
       : (W / 2 - t - Math.max(25, holeDia));
-    maxLongRibs = maxLongRibAbsY >= 12
-      ? Math.max(1, Math.min(12, Math.floor((2 * maxLongRibAbsY) / minRibPitchMm) + 1))
-      : 0;
+
+    // Build Long Rib open bays (between Corner & Middle-Y Leg Boxes when enabled, else full table width W)
+    const longBays = [];
+    if (cfg.enableLegPlates) {
+      const halfMidBox = legPlateSize / 2 + t + 10;
+      const cornerClearY = W / 2 - t - legPlateSize - t - 10;
+      const sortedMidsY = [...midLegYs].sort((a, b) => a - b);
+      for (let i = 0; i <= sortedMidsY.length; i++) {
+        const botIsMid = i > 0;
+        const topIsMid = i < sortedMidsY.length;
+        const myL = botIsMid ? sortedMidsY[i - 1] : null;
+        const myR = topIsMid ? sortedMidsY[i] : null;
+        const bayLo = botIsMid ? (myL + halfMidBox) : -cornerClearY;
+        const bayHi = topIsMid ? (myR - halfMidBox) : cornerClearY;
+        if (bayHi - bayLo >= t * 2 + 12) {
+          longBays.push({ bayLo, bayHi, botIsMid, topIsMid, myL, myR });
+        }
+      }
+    } else if (maxLongRibAbsY >= 12) {
+      longBays.push({ bayLo: -maxLongRibAbsY, bayHi: maxLongRibAbsY, botIsMid: false, topIsMid: false, myL: null, myR: null });
+    }
+    const totalLongBayWidth = longBays.reduce((acc, b) => acc + Math.max(0, b.bayHi - b.bayLo), 0);
+    maxLongRibs = totalLongBayWidth >= 24
+      ? Math.max(longBays.length, Math.min(18, Math.floor(totalLongBayWidth / minRibPitchMm) + longBays.length))
+      : (maxLongRibAbsY >= 12 ? 1 : 0);
 
     // Build Short Rib open bays (between Corner & Middle Leg Boxes when enabled, else full table length L)
     const shortBays = [];
@@ -1362,21 +1446,91 @@
     if (cfg.enableRibs) {
       const ribSp = Number(cfg.ribSpacing) || 400;
 
-      // 1. LONG RIBS (running along L, positioned along Width W)
+      // 1. LONG RIBS (running along L, positioned along Width W — clears Corner, Mid-Y & Interior Leg Boxes!)
       if (cfg.longRibAuto === false) {
         const reqLong = Math.max(0, Math.min(maxLongRibs, parseInt(cfg.longRibCount, 10) || 0));
-        if (reqLong > 0 && maxLongRibAbsY >= 12) {
-          const spanHalf = cfg.enableLegPlates ? (maxLongRibAbsY + 25) : (W / 2);
-          longRibYs = placeExactRibsInSpan(reqLong, -spanHalf, spanHalf, -maxLongRibAbsY + 4, maxLongRibAbsY - 4, W);
+        if (reqLong > 0 && longBays.length > 0) {
+          if (longBays.length === 1) {
+            const b = longBays[0];
+            const spanHalf = cfg.enableLegPlates ? (Math.abs(b.bayHi) + 25) : (W / 2);
+            longRibYs = placeExactRibsInSpan(reqLong, -spanHalf, spanHalf, b.bayLo + 4, b.bayHi - 4, W);
+          } else {
+            const bayCounts = new Array(longBays.length).fill(0);
+            let rem = reqLong;
+            while (rem > 0) {
+              let bestIdx = 0;
+              let bestScore = -1;
+              for (let i = 0; i < longBays.length; i++) {
+                const bw = longBays[i].bayHi - longBays[i].bayLo;
+                const sc = bw / (bayCounts[i] + 1);
+                if (sc > bestScore + 1e-6) {
+                  bestScore = sc;
+                  bestIdx = i;
+                }
+              }
+              const mirrorIdx = longBays.length - 1 - bestIdx;
+              if (mirrorIdx !== bestIdx && rem >= 2 && bayCounts[mirrorIdx] === bayCounts[bestIdx]) {
+                bayCounts[bestIdx]++;
+                bayCounts[mirrorIdx]++;
+                rem -= 2;
+              } else {
+                bayCounts[bestIdx]++;
+                rem -= 1;
+              }
+            }
+            const placed = [];
+            for (let i = 0; i < longBays.length; i++) {
+              const cnt = bayCounts[i];
+              if (cnt <= 0) continue;
+              const b = longBays[i];
+              const sub = placeExactRibsInSpan(cnt, b.bayLo, b.bayHi, b.bayLo + 4, b.bayHi - 4, W);
+              for (const ry of sub) placed.push(ry);
+            }
+            placed.sort((a, b) => a - b);
+            for (const ry of placed) {
+              if (longRibYs.length === 0 || ry - longRibYs[longRibYs.length - 1] > t * 2 + 12) {
+                longRibYs.push(ry);
+              }
+            }
+          }
         }
-      } else {
-        longRibYs = computeRibPositions(W, ribSp, pitch, margin, t, holeDia, cfg.holePattern);
-        if (cfg.enableLegPlates) {
+      } else if (cfg.enableLegPlates) {
+        if (midLegYs.length === 0) {
+          longRibYs = computeRibPositions(W, ribSp, pitch, margin, t, holeDia, cfg.holePattern);
           longRibYs = longRibYs.filter(ry => Math.abs(ry) < maxLongRibAbsY);
           if (longRibYs.length === 0 && maxLongRibAbsY >= 20) {
             longRibYs = [snapRibToHoleLane(0, -maxLongRibAbsY + 5, maxLongRibAbsY - 5, W)];
           }
+        } else {
+          const halfMidBox = legPlateSize / 2 + t + 10;
+          const placed = [];
+          for (const bay of longBays) {
+            const targetFirst = bay.botIsMid
+              ? Math.max(bay.bayLo + 10, bay.myL + Math.max(halfMidBox + 12, ribSp * 0.5))
+              : Math.max(bay.bayLo + 10, -W / 2 + ribSp);
+            const targetLast = bay.topIsMid
+              ? Math.min(bay.bayHi - 10, bay.myR - Math.max(halfMidBox + 12, ribSp * 0.5))
+              : Math.min(bay.bayHi - 10, W / 2 - ribSp);
+
+            if (targetLast <= targetFirst + 20) {
+              placed.push(snapRibToHoleLane((bay.bayLo + bay.bayHi) / 2, bay.bayLo + 4, bay.bayHi - 4, W));
+            } else {
+              const segs = Math.max(1, Math.ceil((targetLast - targetFirst) / ribSp));
+              for (let s = 0; s <= segs; s++) {
+                const rawY = targetFirst + ((targetLast - targetFirst) * s) / segs;
+                placed.push(snapRibToHoleLane(rawY, bay.bayLo + 4, bay.bayHi - 4, W));
+              }
+            }
+          }
+          placed.sort((a, b) => a - b);
+          for (const ry of placed) {
+            if (longRibYs.length === 0 || ry - longRibYs[longRibYs.length - 1] > t * 3 + 12) {
+              longRibYs.push(ry);
+            }
+          }
         }
+      } else {
+        longRibYs = computeRibPositions(W, ribSp, pitch, margin, t, holeDia, cfg.holePattern);
       }
 
       // 2. SHORT RIBS (running along W, positioned along Length L)
@@ -1675,6 +1829,21 @@
               hi: side * legBoxBridgeY + (t + c) / 2,
               depth: wallNotchH,
             });
+          }
+          for (const my of midLegYs) {
+            bottomNotches.push({
+              lo: my - (legTabW + c) / 2,
+              hi: my + (legTabW + c) / 2,
+              depth: plateNotchH,
+            });
+            for (const sSide of [-1, 1]) {
+              const wy = my + sSide * (legPlateSize / 2 + t / 2);
+              bottomNotches.push({
+                lo: wy - (t + c) / 2,
+                hi: wy + (t + c) / 2,
+                depth: wallNotchH,
+              });
+            }
           }
         }
         bottomNotches.sort((a, b) => a.lo - b.lo);
@@ -2454,8 +2623,9 @@
     //   bottom (z = 0 -> +Z) AFTER the entire table box is already welded!
     // ========================================================================
     if (cfg.enableLegPlates) {
-      const totalLegs = activeLegPairs * 2;
-      const midLegsCount = midLegXs.length * 2;
+      const totalLegs = activeLegPairs * activeLegRowsW;
+      const midPerimCount = midLegXs.length * 2 + midLegYs.length * 2;
+      const innerLegsCount = midLegXs.length * midLegYs.length;
       const hp = legPlateSize / 2;
       const hlt = legTabW / 2;
       const hbh = legBoxH / 2;
@@ -2553,15 +2723,55 @@
         width: sideBodyLen + t,
         height: legBoxH,
         bodyLen: sideBodyLen,
-        qty: 4 + midLegsCount * 2,
+        qty: 4 + midPerimCount * 2,
         outer: polygonToPrimitives(sidePts, reliefR),
         cutouts: sideCutouts,
         holes: [],
         engrave: [],
       });
 
+      // 7B LEG BOX INNER: symmetric full-span enclosing wall for INTERIOR legs (when cols >= 3 AND rows >= 3!)
+      //   - Body length = legPlateSize + 2*t; recessed 90° corner steps on BOTH bottom ends receiving 8 LEG BOX BRIDGE tabs
+      //   - Bottom center (x = 0, z in [0, t]): open bottom notch over 6 LEG PLATE tab
+      //   - Center stadium clean-out access window
+      if (innerLegsCount > 0) {
+        const innerBodyLen = legPlateSize + 2 * t;
+        const hsbi = innerBodyLen / 2;
+        const innerStepL = -hsbi + t + c * 0.5;
+        const innerStepR = hsbi - t - c * 0.5;
+        const innerPts = [
+          { x: innerStepL, y: -hbh },
+          { x: -plateHalfNotch, y: -hbh },
+          { x: -plateHalfNotch, y: -hbh + plateNotchH },
+          { x: plateHalfNotch, y: -hbh + plateNotchH },
+          { x: plateHalfNotch, y: -hbh },
+          { x: innerStepR, y: -hbh },
+          { x: innerStepR, y: cornerStepY },
+          { x: hsbi, y: cornerStepY },
+          { x: hsbi, y: hbh },
+          { x: -hsbi, y: hbh },
+          { x: -hsbi, y: cornerStepY },
+          { x: innerStepL, y: cornerStepY },
+        ];
+        const innerCutouts = hasAccessWindow
+          ? [buildRoundedRectSlotPrimitives(0, winCenterY, winW, winH, winCornerR)]
+          : [];
+        parts.push({
+          id: 'leg_box_inner',
+          codeName: '7B LEG BOX INNER',
+          width: innerBodyLen,
+          height: legBoxH,
+          bodyLen: innerBodyLen,
+          qty: innerLegsCount * 2,
+          outer: polygonToPrimitives(innerPts, reliefR),
+          cutouts: innerCutouts,
+          holes: [],
+          engrave: [],
+        });
+      }
+
       // 8 LEG BOX BRIDGE: body X in [-lpSize/2, +lpSize/2]
-      //   - Both bottom ends (±X, z in [0, legDropTabH]): drop-in tabs into Short Skirt / Side Wall steps
+      //   - Both bottom ends (±X, z in [0, legDropTabH]): drop-in tabs into Short Skirt / Side Wall / Inner Wall steps
       //   - Bottom center (x = 0, z in [0, t]): open bottom notch over Leg Plate inner tab
       //   - Center stadium clean-out access window (x = 0)
       const bridgePts = [
@@ -2591,7 +2801,7 @@
         width: legPlateSize + 2 * t,
         height: legBoxH,
         bodyLen: legPlateSize,
-        qty: totalLegs,
+        qty: totalLegs + innerLegsCount,
         outer: polygonToPrimitives(bridgePts, reliefR),
         cutouts: bridgeCutouts,
         holes: [],
@@ -2601,8 +2811,8 @@
 
     // 9 LEG END CAP, 10 CASTOR BRACKET & 11 CASTOR GUSSET: generated whenever Tube Legs are enabled
     // (independent of Bottom Leg Plates so tube legs & IGES export ALWAYS work!)
-    if (cfg.enableLegs && activeLegPairs > 0) {
-      const totalLegs = activeLegPairs * 2;
+    if (cfg.enableLegs && activeLegPairs > 0 && activeLegRowsW > 0) {
+      const totalLegs = activeLegPairs * activeLegRowsW;
       {
         const fpW = legTubeW;
         const fpD = legTubeD;
@@ -2877,7 +3087,7 @@
     const legTubeOuterRadius = Math.max(0.5, Math.min(Math.min(legTubeW, legTubeD) * 0.42, cfg.legTubeOuterRadius != null ? Number(cfg.legTubeOuterRadius) : legTubeWall * 2));
     // Tube runs from top of bottom foot plate (y = footHardwareH + t) up through leg plate to underside of Top Plate (y = tableWorkHeight - t)
     const legTubeCutLength = enableLegs ? Math.max(100, Math.round(tableWorkHeight - t - (footHardwareH + t))) : 0;
-    const totalLegsCount = hasAnyLegs ? activeLegPairs * 2 : 0;
+    const totalLegsCount = hasAnyLegs ? activeLegPairs * activeLegRowsW : 0;
     const innerW = Math.max(0, legTubeW - 2 * legTubeWall);
     const innerD = Math.max(0, legTubeD - 2 * legTubeWall);
     const tubeSectionAreaMm2 = Math.max(10, legTubeW * legTubeD - innerW * innerD);
@@ -3016,7 +3226,8 @@
         L, W, H, t, c, tabRecess, tabProtrusion, tabChamfer, ribTotalH, ribWebH,
         legPlateSize, reqLegPlateSize, legTubeW, legTubeD, legTubeTol, cutoutW, cutoutD,
         legPlateZBot, legPlateZCenter, legBoxH, cornerLegX, cornerLegY,
-        activeLegPairs, recommendedLegPairs, maxLegPairs, legWallBlockedHoles,
+        activeLegPairs, recommendedLegPairs, maxLegPairs,
+        activeLegRowsW, recommendedLegRowsW, maxLegRowsW, legWallBlockedHoles,
         enableLegs, legFootType, comboLiftMode, levelingFootHeight, castorHeight, footHardwareH, tableWorkHeight, legTubeWall, legTubeOuterRadius, legTubeCutLength, totalLegsCount,
         castorBracketSlotX, cornerLegTubeSlots,
       },
@@ -3028,7 +3239,7 @@
         longRibAuto: cfg.longRibAuto !== false,
         shortRibAuto: cfg.shortRibAuto !== false,
       },
-      legPositions: { cornerLegX, cornerLegY, cornerSideWallX, legBoxBridgeY, midLegXs, legPlateZCenter, legBoxH },
+      legPositions: { cornerLegX, cornerLegY, cornerSideWallX, legBoxBridgeY, midLegXs, midLegYs, legPlateZCenter, legBoxH },
       slicing: {
         isSliced: isTableSliced,
         topNx: topSplitXs.length + 1,

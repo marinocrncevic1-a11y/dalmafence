@@ -49,6 +49,7 @@
     if (partId === 'short' || String(partId).startsWith('short_')) return t('partShort');
     if (partId === 'leg_plate') return t('partLegPlate');
     if (partId === 'leg_box_side') return t('partLegBoxSide');
+    if (partId === 'leg_box_inner') return t('partLegBoxInner');
     if (partId === 'leg_box_bridge') return t('partLegBoxBridge');
     if (partId === 'leg_foot_plate') return t('partLegFootPlate');
     if (partId === 'castor_bracket') return t('partCastorBracket');
@@ -352,14 +353,25 @@
     const recPairs = Geometry.recommendLegPairs(state.length, tMm, state.skirtHeight, lpSize);
     const maxPairs = Math.max(2, Math.min(6, Math.floor((state.length - 2 * tMm) / (lpSize + 60))));
     const actPairs = Math.max(2, Math.min(maxPairs, state.legAutoMode ? recPairs : (parseInt(state.legPairs, 10) || 2)));
-    const totalLegs = actPairs * 2;
-    const recLegs = recPairs * 2;
-    const cornerX = Math.max(0, state.length / 2 - tMm - lpSize / 2);
-    const maxSpanMm = Math.round((2 * cornerX) / Math.max(1, actPairs - 1));
 
-    $('valLegCount').textContent = `${totalLegs} ${t('pcs')} (${actPairs}×2)`;
+    const recRowsW = Geometry.recommendLegPairs(state.width, tMm, state.skirtHeight, lpSize);
+    const maxRowsW = Math.max(2, Math.min(6, Math.floor((state.width - 2 * tMm) / (lpSize + 60))));
+    const actRowsW = Math.max(2, Math.min(maxRowsW, state.legAutoMode ? recRowsW : (parseInt(state.legRowsW, 10) || 2)));
+
+    const totalLegs = actPairs * actRowsW;
+    const recLegs = recPairs * recRowsW;
+    const cornerX = Math.max(0, state.length / 2 - tMm - lpSize / 2);
+    const cornerY = Math.max(0, state.width / 2 - tMm - lpSize / 2);
+    const maxSpanXMm = Math.round((2 * cornerX) / Math.max(1, actPairs - 1));
+    const maxSpanYMm = Math.round((2 * cornerY) / Math.max(1, actRowsW - 1));
+
+    $('valLegCount').textContent = `${totalLegs} ${t('pcs')} (${actPairs}×${actRowsW})`;
+    if ($('valLegColsL')) $('valLegColsL').textContent = `${actPairs} ${state.legAutoMode ? '(auto)' : ''}`.trim();
+    if ($('valLegRowsW')) $('valLegRowsW').textContent = `${actRowsW} ${state.legAutoMode ? '(auto)' : ''}`.trim();
     $('btnLegMinus').disabled = actPairs <= 2;
     $('btnLegPlus').disabled = actPairs >= maxPairs;
+    if ($('btnLegWMinus')) $('btnLegWMinus').disabled = actRowsW <= 2;
+    if ($('btnLegWPlus')) $('btnLegWPlus').disabled = actRowsW >= maxRowsW;
     $('btnLegAuto').classList.toggle('active-auto', !!state.legAutoMode);
 
     // Per-axis Long & Short Rib counts readout & stepper bounds
@@ -386,8 +398,18 @@
     }
 
     const spanEl = $('legSpanHint');
-    spanEl.className = totalLegs < recLegs ? 'leg-span-hint warn' : 'leg-span-hint ok';
-    spanEl.textContent = t('legSpanHint', totalLegs, recLegs, I18N.fmtDim(maxSpanMm, u), uLbl);
+    const underSupported = actPairs < recPairs || actRowsW < recRowsW;
+    spanEl.className = underSupported ? 'leg-span-hint warn' : 'leg-span-hint ok';
+    spanEl.textContent = t(
+      'legSpanHint',
+      underSupported,
+      recLegs,
+      recPairs,
+      recRowsW,
+      I18N.fmtDim(maxSpanXMm, u),
+      I18N.fmtDim(maxSpanYMm, u),
+      uLbl
+    );
 
     // Leg Tube Cut-List summary
     const footType = state.legFootType || 'combo';
@@ -1809,24 +1831,53 @@
       });
     }
 
-    // Bottom Leg Plates Controls (Auto Optimal & Manual +/- Stepper)
+    // Bottom Leg Plates Controls (Auto Optimal & Manual L / W Steppers)
     $('btnLegMinus').addEventListener('click', () => {
       if (!currentModel) return;
-      const cur = currentModel.dims.activeLegPairs || 2;
+      const curL = currentModel.dims.activeLegPairs || 2;
+      const curW = currentModel.dims.activeLegRowsW || 2;
       state.legAutoMode = false;
-      state.legPairs = Math.max(2, cur - 1);
+      state.legPairs = Math.max(2, curL - 1);
+      state.legRowsW = curW;
       updateDynamicReadouts();
       scheduleRebuild(true);
     });
     $('btnLegPlus').addEventListener('click', () => {
       if (!currentModel) return;
-      const cur = currentModel.dims.activeLegPairs || 2;
+      const curL = currentModel.dims.activeLegPairs || 2;
+      const curW = currentModel.dims.activeLegRowsW || 2;
       const maxP = currentModel.dims.maxLegPairs || 6;
       state.legAutoMode = false;
-      state.legPairs = Math.min(maxP, cur + 1);
+      state.legPairs = Math.min(maxP, curL + 1);
+      state.legRowsW = curW;
       updateDynamicReadouts();
       scheduleRebuild(true);
     });
+    if ($('btnLegWMinus')) {
+      $('btnLegWMinus').addEventListener('click', () => {
+        if (!currentModel) return;
+        const curL = currentModel.dims.activeLegPairs || 2;
+        const curW = currentModel.dims.activeLegRowsW || 2;
+        state.legAutoMode = false;
+        state.legPairs = curL;
+        state.legRowsW = Math.max(2, curW - 1);
+        updateDynamicReadouts();
+        scheduleRebuild(true);
+      });
+    }
+    if ($('btnLegWPlus')) {
+      $('btnLegWPlus').addEventListener('click', () => {
+        if (!currentModel) return;
+        const curL = currentModel.dims.activeLegPairs || 2;
+        const curW = currentModel.dims.activeLegRowsW || 2;
+        const maxW = currentModel.dims.maxLegRowsW || 6;
+        state.legAutoMode = false;
+        state.legPairs = curL;
+        state.legRowsW = Math.min(maxW, curW + 1);
+        updateDynamicReadouts();
+        scheduleRebuild(true);
+      });
+    }
     $('btnLegAuto').addEventListener('click', () => {
       state.legAutoMode = true;
       updateDynamicReadouts();

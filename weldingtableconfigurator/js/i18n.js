@@ -72,10 +72,12 @@
       legPlatesTitle: 'Noge stola (Ploče + Cijevi + Oslonac)',
       enableLegPlates: 'Uključi noge stola (donje ploče + cijevi + oslonac)',
       legCountLabel: 'Broj nogu',
+      legsLengthLabel: 'Noge po duljini (L)',
+      legsWidthLabel: 'Noge po širini (W)',
       legAutoBtn: 'Auto (optimalno)',
-      legSpanHint: (n, rec, maxSpan, u) => n < rec
-        ? `⚠ Preporučeno min. ${rec} nogu za ovu duljinu da se stol ne uvija po sredini (trenutni raspon: ${maxSpan} ${u}).`
-        : `✓ Optimalno (raspon: ${maxSpan} ${u}). Kutije nogu ubacuju se zadnje odozdo u otvorene utore bočnica.`,
+      legSpanHint: (under, rec, recL, recW, maxSpanL, maxSpanW, u) => under
+        ? `⚠ Preporučeno min. ${rec} nogu (${recL}×${recW}) za ove dimenzije da se stol ne uvija (raspon L: ${maxSpanL}, W: ${maxSpanW} ${u}).`
+        : `✓ Optimalno (raspon L: ${maxSpanL} ${u}, W: ${maxSpanW} ${u}). Kutije nogu ubacuju se zadnje odozdo.`,
       legTubeProfile: 'Profil cijevi noge',
       legTubeW: 'Cijev A',
       legTubeD: 'Cijev B',
@@ -84,6 +86,7 @@
       legCutoutSummary: (cw, cd, tw, td, perSide, effPl, u) => `Otvor: ${cw} × ${cd} ${u} (cijev ${tw}×${td} + ${perSide} ${u}/strani) • Ploča poravnata na ${effPl}×${effPl} ${u}`,
       partLegPlate: 'Donja ploča za nogu (zupci na sve 4 strane)',
       partLegBoxSide: 'Bočno vertikalno ukrućenje kutije noge',
+      partLegBoxInner: 'Unutarnja bočna stranica središnje kutije noge',
       partLegBoxBridge: 'Unutarnje vertikalno ukrućenje kutije noge',
       partLegFootPlate: 'Čep cijevi noge (s rupom za maticu)',
       partCastorBracket: 'Bočni nosač kotača na navoj',
@@ -297,10 +300,12 @@
       legPlatesTitle: 'Table Legs (Bottom Plates + Tubes + Feet)',
       enableLegPlates: 'Include table legs (bottom plates + tubes + feet)',
       legCountLabel: 'Leg Count',
+      legsLengthLabel: 'Legs along Length (L)',
+      legsWidthLabel: 'Legs across Width (W)',
       legAutoBtn: 'Auto (optimal)',
-      legSpanHint: (n, rec, maxSpan, u) => n < rec
-        ? `⚠ Recommended min. ${rec} legs for this length to prevent center sag (current span: ${maxSpan} ${u}).`
-        : `✓ Optimal (max span: ${maxSpan} ${u}). Drop-in leg boxes slide in LAST from the open bottom.`,
+      legSpanHint: (under, rec, recL, recW, maxSpanL, maxSpanW, u) => under
+        ? `⚠ Recommended min. ${rec} legs (${recL}×${recW}) for these dimensions to prevent sag (span L: ${maxSpanL}, W: ${maxSpanW} ${u}).`
+        : `✓ Optimal (span L: ${maxSpanL} ${u}, W: ${maxSpanW} ${u}). Drop-in leg boxes slide in LAST from the open bottom.`,
       legTubeProfile: 'Leg Tube Profile',
       legTubeW: 'Tube A',
       legTubeD: 'Tube B',
@@ -309,6 +314,7 @@
       legCutoutSummary: (cw, cd, tw, td, perSide, effPl, u) => `Cutout: ${cw} × ${cd} ${u} (tube ${tw}×${td} + ${perSide} ${u}/side) • Plate auto-aligned to ${effPl}×${effPl} ${u}`,
       partLegPlate: 'Bottom Leg Plate (4-side tab lock)',
       partLegBoxSide: 'Vertical Leg Box Side Stiffener',
+      partLegBoxInner: 'Interior Leg Box Side Stiffener',
       partLegBoxBridge: 'Vertical Leg Box Bridge Stiffener',
       partLegFootPlate: 'Leg Tube End Cap (center nut hole)',
       partCastorBracket: 'Side Screw-Down Castor Bracket',

@@ -815,10 +815,12 @@
       const sideWallX = legPos.cornerSideWallX || 0;
       const bridgeZ = legPos.legBoxBridgeY || 0;
       const midXs = Array.isArray(legPos.midLegXs) ? legPos.midLegXs : [];
+      const midYs = Array.isArray(legPos.midLegYs) ? legPos.midLegYs : [];
       const lpSize = model.dims.legPlateSize || 160;
 
       const legPlatePart = model.parts.find(p => p.id === 'leg_plate');
       const sideWallPart = model.parts.find(p => p.id === 'leg_box_side');
+      const innerWallPart = model.parts.find(p => p.id === 'leg_box_inner');
       const bridgeWallPart = model.parts.find(p => p.id === 'leg_box_bridge');
       const footPlatePart = model.parts.find(p => p.id === 'leg_foot_plate');
       const castorBracketPart = model.parts.find(p => p.id === 'castor_bracket');
@@ -834,12 +836,20 @@
         allLegCenters.push([mx,  czOff]);
         allLegCenters.push([mx, -czOff]);
       }
+      for (const my of midYs) {
+        allLegCenters.push([ cxOff, -my]);
+        allLegCenters.push([-cxOff, -my]);
+      }
+      for (const mx of midXs) {
+        for (const my of midYs) {
+          allLegCenters.push([mx, -my]);
+        }
+      }
 
       // 6. All Leg Plates (flush at bottom y = baseY + t/2; drops straight down in exploded view)
       if (legPlatePart) {
         for (let legIdx = 0; legIdx < allLegCenters.length; legIdx++) {
           const [lx, lz] = allLegCenters[legIdx];
-          const isCornerLeg = legIdx < 4;
           addInstance(
             legPlatePart,
             this.matSteelTop,
@@ -851,24 +861,26 @@
         }
       }
 
-      // 7. Vertical Side Stiffener Walls
+      // 7. Vertical Side Stiffener Walls (Corners + Long-Skirt Mid Legs + Short-Skirt Mid Legs)
+      const midSideOff = lpSize / 2 + t / 2;
       if (sideWallPart) {
         const sideBodyLen = sideWallPart.bodyLen || (lpSize + t);
         const sideCenterZ = W / 2 - t - sideBodyLen / 2;
-        const sideInstances = [
+        const sideCenterX = L / 2 - t - sideBodyLen / 2;
+        // Corners & Long-Skirt mid legs (running along Z, tab into Long Skirt ±W/2)
+        const sideInstancesZ = [
           [-sideWallX,  1],
           [ sideWallX,  1],
           [ sideWallX, -1],
           [-sideWallX, -1],
         ];
-        const midSideOff = lpSize / 2 + t / 2;
         for (const mx of midXs) {
-          sideInstances.push([mx - midSideOff,  1]);
-          sideInstances.push([mx + midSideOff,  1]);
-          sideInstances.push([mx - midSideOff, -1]);
-          sideInstances.push([mx + midSideOff, -1]);
+          sideInstancesZ.push([mx - midSideOff,  1]);
+          sideInstancesZ.push([mx + midSideOff,  1]);
+          sideInstancesZ.push([mx - midSideOff, -1]);
+          sideInstancesZ.push([mx + midSideOff, -1]);
         }
-        for (const [wx, fb] of sideInstances) {
+        for (const [wx, fb] of sideInstancesZ) {
           addInstance(
             sideWallPart,
             this.matSteelRib,
@@ -878,21 +890,72 @@
             new THREE.Vector3(0, -expScale * 0.9, 0)
           );
         }
+        // Short-Skirt mid legs (running along X, tab into Short Skirt ±L/2)
+        for (const my of midYs) {
+          for (const lr of [-1, 1]) {
+            const rotY = lr > 0 ? Math.PI : 0;
+            addInstance(
+              sideWallPart,
+              this.matSteelRib,
+              0,
+              rotY,
+              new THREE.Vector3(lr * sideCenterX, boxCenterY, -my - midSideOff),
+              new THREE.Vector3(0, -expScale * 0.9, 0)
+            );
+            addInstance(
+              sideWallPart,
+              this.matSteelRib,
+              0,
+              rotY,
+              new THREE.Vector3(lr * sideCenterX, boxCenterY, -my + midSideOff),
+              new THREE.Vector3(0, -expScale * 0.9, 0)
+            );
+          }
+        }
       }
 
-      // 8. Vertical Bridge Closing Walls
+      // 7B. Vertical Inner Enclosing Walls (Interior legs when both L and W have >= 3 legs)
+      if (innerWallPart && midXs.length > 0 && midYs.length > 0) {
+        for (const mx of midXs) {
+          for (const my of midYs) {
+            addInstance(
+              innerWallPart,
+              this.matSteelRib,
+              0,
+              Math.PI / 2,
+              new THREE.Vector3(mx - midSideOff, boxCenterY, -my),
+              new THREE.Vector3(0, -expScale * 0.9, 0)
+            );
+            addInstance(
+              innerWallPart,
+              this.matSteelRib,
+              0,
+              Math.PI / 2,
+              new THREE.Vector3(mx + midSideOff, boxCenterY, -my),
+              new THREE.Vector3(0, -expScale * 0.9, 0)
+            );
+          }
+        }
+      }
+
+      // 8. Vertical Bridge Closing Walls (Corners + Long-Skirt Mids + Short-Skirt Mids + Interior Legs)
       if (bridgeWallPart) {
-        const bridgeInstances = [
+        // Parallel to X (ry = 0): corners, Long-Skirt mids, and both ±Z walls of Interior legs
+        const bridgeInstancesX = [
           [-cxOff,  bridgeZ],
           [ cxOff,  bridgeZ],
           [ cxOff, -bridgeZ],
           [-cxOff, -bridgeZ],
         ];
         for (const mx of midXs) {
-          bridgeInstances.push([mx,  bridgeZ]);
-          bridgeInstances.push([mx, -bridgeZ]);
+          bridgeInstancesX.push([mx,  bridgeZ]);
+          bridgeInstancesX.push([mx, -bridgeZ]);
+          for (const my of midYs) {
+            bridgeInstancesX.push([mx, -my - midSideOff]);
+            bridgeInstancesX.push([mx, -my + midSideOff]);
+          }
         }
-        for (const [bx, bz] of bridgeInstances) {
+        for (const [bx, bz] of bridgeInstancesX) {
           addInstance(
             bridgeWallPart,
             this.matSteelRib,
@@ -901,6 +964,19 @@
             new THREE.Vector3(bx, boxCenterY, bz),
             new THREE.Vector3(0, -expScale * 0.9, 0)
           );
+        }
+        // Parallel to Z (ry = Math.PI/2): inner closing walls of Short-Skirt mid legs
+        for (const my of midYs) {
+          for (const lr of [-1, 1]) {
+            addInstance(
+              bridgeWallPart,
+              this.matSteelRib,
+              0,
+              Math.PI / 2,
+              new THREE.Vector3(lr * sideWallX, boxCenterY, -my),
+              new THREE.Vector3(0, -expScale * 0.9, 0)
+            );
+          }
         }
       }
 

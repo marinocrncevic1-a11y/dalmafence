@@ -409,10 +409,20 @@
     const sideWallX = legPos.cornerSideWallX || 0;
     const bridgeZ = legPos.legBoxBridgeY || 0;
     const midXs = Array.isArray(legPos.midLegXs) ? legPos.midLegXs : [];
+    const midYs = Array.isArray(legPos.midLegYs) ? legPos.midLegYs : [];
     const lpSize = d.legPlateSize || 160;
+    const midSideOff = lpSize / 2 + t / 2;
     const allLegCenters = [[-cxOff, czOff], [cxOff, czOff], [cxOff, -czOff], [-cxOff, -czOff]];
     for (const mx of midXs) {
       allLegCenters.push([mx, czOff], [mx, -czOff]);
+    }
+    for (const my of midYs) {
+      allLegCenters.push([cxOff, -my], [-cxOff, -my]);
+    }
+    for (const mx of midXs) {
+      for (const my of midYs) {
+        allLegCenters.push([mx, -my]);
+      }
     }
 
     if (geoMap.leg_plate) {
@@ -424,20 +434,45 @@
     if (geoMap.leg_box_side && sideWallPart) {
       const sideBodyLen = sideWallPart.bodyLen || (lpSize + t);
       const sideCenterZ = W / 2 - t - sideBodyLen / 2;
+      const sideCenterX = L / 2 - t - sideBodyLen / 2;
       const sideInsts = [[-sideWallX, 1], [sideWallX, 1], [sideWallX, -1], [-sideWallX, -1]];
-      const midSideOff = lpSize / 2 + t / 2;
       for (const mx of midXs) {
         sideInsts.push([mx - midSideOff, 1], [mx + midSideOff, 1], [mx - midSideOff, -1], [mx + midSideOff, -1]);
       }
       for (const [wx, fb] of sideInsts) {
         pushMesh(geoMap.leg_box_side, edgeGeoMap.leg_box_side, 'leg_box', 0, fb > 0 ? Math.PI / 2 : -Math.PI / 2, new THREE.Vector3(wx, boxCenterY, fb * sideCenterZ), new THREE.Vector3(0, -1, 0));
       }
+      for (const my of midYs) {
+        for (const lr of [-1, 1]) {
+          const rotY = lr > 0 ? Math.PI : 0;
+          pushMesh(geoMap.leg_box_side, edgeGeoMap.leg_box_side, 'leg_box', 0, rotY, new THREE.Vector3(lr * sideCenterX, boxCenterY, -my - midSideOff), new THREE.Vector3(0, -1, 0));
+          pushMesh(geoMap.leg_box_side, edgeGeoMap.leg_box_side, 'leg_box', 0, rotY, new THREE.Vector3(lr * sideCenterX, boxCenterY, -my + midSideOff), new THREE.Vector3(0, -1, 0));
+        }
+      }
+    }
+    if (geoMap.leg_box_inner && midXs.length > 0 && midYs.length > 0) {
+      for (const mx of midXs) {
+        for (const my of midYs) {
+          pushMesh(geoMap.leg_box_inner, edgeGeoMap.leg_box_inner, 'leg_box', 0, Math.PI / 2, new THREE.Vector3(mx - midSideOff, boxCenterY, -my), new THREE.Vector3(0, -1, 0));
+          pushMesh(geoMap.leg_box_inner, edgeGeoMap.leg_box_inner, 'leg_box', 0, Math.PI / 2, new THREE.Vector3(mx + midSideOff, boxCenterY, -my), new THREE.Vector3(0, -1, 0));
+        }
+      }
     }
     if (geoMap.leg_box_bridge) {
       const bridgeInsts = [[-cxOff, bridgeZ], [cxOff, bridgeZ], [cxOff, -bridgeZ], [-cxOff, -bridgeZ]];
-      for (const mx of midXs) bridgeInsts.push([mx, bridgeZ], [mx, -bridgeZ]);
+      for (const mx of midXs) {
+        bridgeInsts.push([mx, bridgeZ], [mx, -bridgeZ]);
+        for (const my of midYs) {
+          bridgeInsts.push([mx, -my - midSideOff], [mx, -my + midSideOff]);
+        }
+      }
       for (const [bx, bz] of bridgeInsts) {
         pushMesh(geoMap.leg_box_bridge, edgeGeoMap.leg_box_bridge, 'leg_box', 0, 0, new THREE.Vector3(bx, boxCenterY, bz), new THREE.Vector3(0, -1, 0));
+      }
+      for (const my of midYs) {
+        for (const lr of [-1, 1]) {
+          pushMesh(geoMap.leg_box_bridge, edgeGeoMap.leg_box_bridge, 'leg_box', 0, Math.PI / 2, new THREE.Vector3(lr * sideWallX, boxCenterY, -my), new THREE.Vector3(0, -1, 0));
+        }
       }
     }
 
