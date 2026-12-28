@@ -384,28 +384,27 @@
   }
 
   /**
-   * Exact G1-tangent smooth top-edge transition bridging two coplanar slopes meeting at (0, 0):
+   * Exact G1-tangent sweeping architectural top-edge transition bridging two coplanar slopes meeting at (0, 0):
    *   Left piece (x <= 0):  y = x * tan(alpha1)
    *   Right piece (x >= 0): y = x * tan(alpha2)
-   * GUARANTEED NON-PROTRUDING: y(x) >= max(m1*x, m2*x) EVERYWHERE so NO tread can ever stick out above the L-stringer!
-   * - Concave (alpha2 > alpha1): exact tangent circular fillet arc curving strictly above the V-valley.
-   * - Convex  (alpha1 > alpha2): smooth raised-crown G1 cubic Hermite arch (strictly >= +4 mm over the tread corner,
-   *   mathematically proven >= max(m1*x, m2*x) everywhere) so the peak flows smoothly with ZERO tread exposure!
+   * Intentionally rises generously above the treads ("L nosač preko gazišta") at the critical straight↔winder
+   * transitions so the silhouette flows in a wide, luxury continuous sweep with ZERO tread protrusion!
    */
-  function computeTopFilletArc(alpha1, alpha2, maxHoriz1, maxHoriz2, maxDipConvex = 6.0, maxRiseConcave = 18.0, segs = 12) {
+  function computeTopFilletArc(alpha1, alpha2, maxHoriz1, maxHoriz2, maxDipConvex = 6.0, maxRiseConcave = 45.0, segs = 16) {
     const dA = alpha2 - alpha1;
     if (Math.abs(dA) < 0.025) return null;
     const isConcave = dA > 0;
 
     if (!isConcave) {
-      // Convex joint (m1 > m2): raised-crown G1 Hermite arch — strictly ABOVE both straight lines & tread corner!
+      // Convex joint (m1 > m2, e.g. inner upper 57°->33° or outer lower 29°->19°):
+      // Wide, sweeping raised-crown G1 cubic Hermite arch proudly rising over the tread corner for a fluid flow!
       const m1 = Math.tan(alpha1);
       const m2 = Math.tan(alpha2);
-      const mSeam = Math.tan((alpha1 + alpha2) / 2);
-      const L1 = Math.min(115, maxHoriz1 * 0.42);
-      const L2 = Math.min(150, maxHoriz2 * 0.42);
-      if (L1 < 22 || L2 < 22) return null;
-      const hCrown = clamp(Math.abs(dA) * 14, 3.5, 8.0);
+      const mSeam = m2 + 0.30 * (m1 - m2); // Smooth weighted transition slope keeping curvature ultra-gentle
+      const L1 = Math.min(200, maxHoriz1 * 0.65);
+      const L2 = Math.min(320, maxHoriz2 * 0.45);
+      if (L1 < 25 || L2 < 25) return null;
+      const hCrown = clamp(Math.abs(dA) * 38, 10.0, 22.0);
       const evalH = (x0, y0, s0, x1, y1, s1, t) => {
         const dx = x1 - x0, t2 = t * t, t3 = t2 * t;
         return [
@@ -420,7 +419,7 @@
         rightPts.push(evalH(0, hCrown, mSeam, L2, m2 * L2, m2, t));
       }
       return {
-        R: round((L1 + L2) * 1.4, 1),
+        R: round((L1 + L2) * 1.45, 0),
         ySeam: round(hCrown, 3),
         isConcave: false,
         leftPts,
@@ -428,15 +427,17 @@
       };
     }
 
+    // Concave joint (m2 > m1, e.g. inner lower 29°->57° or outer upper 19°->33°):
+    // Huge sweeping tangent circular fillet arc rising proudly above the winder transition!
     const half = Math.abs(dA) / 2;
     const tanH = Math.tan(half);
     const secMinus1 = (1 / Math.cos(half)) - 1;
 
-    const rMax1 = (maxHoriz1 * 0.42) / Math.max(1e-5, tanH * Math.cos(alpha1));
-    const rMax2 = (maxHoriz2 * 0.42) / Math.max(1e-5, tanH * Math.cos(alpha2));
+    const rMax1 = (maxHoriz1 * 0.62) / Math.max(1e-5, tanH * Math.cos(alpha1));
+    const rMax2 = (maxHoriz2 * 0.62) / Math.max(1e-5, tanH * Math.cos(alpha2));
     const rMaxSag = maxRiseConcave / Math.max(1e-6, secMinus1);
-    const R = Math.min(460, rMax1, rMax2, rMaxSag);
-    if (R < 25) return null;
+    const R = Math.min(1050, rMax1, rMax2, rMaxSag);
+    if (R < 30) return null;
 
     const dt = R * tanH;
     const p1x = -dt * Math.cos(alpha1), p1y = -dt * Math.sin(alpha1);
@@ -464,7 +465,7 @@
     };
 
     return {
-      R: round(R, 1),
+      R: round(R, 0),
       ySeam: round(ySeam, 3),
       isConcave: true,
       leftPts: sampleArc(th1, thSeam, segs),
@@ -1522,15 +1523,15 @@
           const W = landing.width, L = landing.turnSpan, tM = metrics.thickness;
           const innerRun = 2.5 * landing.dIn;
 
-          // Compute exact G1-tangent circular top-edge fillets across all 4 coplanar straight↔winder joints!
+          // Compute sweeping G1-tangent top-edge transitions (proud above treads!) across all 4 straight↔winder joints!
           const aOutLow = Math.atan2(yMid - yEntry, L);
           const aOutUp  = Math.atan2(yEnd - yMid, L);
           const aInLow  = Math.atan2(yMid - yEntry, innerRun);
           const aInUp   = Math.atan2(yEnd - yMid, innerRun);
-          const fOutLow = computeTopFilletArc(flLow.angleRad, aOutLow, flLow.run, L, 6.0, 18.0, 12);
-          const fOutUp  = computeTopFilletArc(aOutUp, flUp.angleRad, L, flUp.run, 6.0, 18.0, 12);
-          const fInLow  = computeTopFilletArc(flLow.angleRad, aInLow, flLow.run, innerRun, 6.0, 18.0, 12);
-          const fInUp   = computeTopFilletArc(aInUp, flUp.angleRad, innerRun, flUp.run, 6.0, 18.0, 12);
+          const fOutLow = computeTopFilletArc(flLow.angleRad, aOutLow, flLow.run, L, 6.0, 45.0, 16);
+          const fOutUp  = computeTopFilletArc(aOutUp, flUp.angleRad, L, flUp.run, 6.0, 45.0, 16);
+          const fInLow  = computeTopFilletArc(flLow.angleRad, aInLow, flLow.run, innerRun, 6.0, 45.0, 16);
+          const fInUp   = computeTopFilletArc(aInUp, flUp.angleRad, innerRun, flUp.run, 6.0, 45.0, 16);
 
           topJointBlends = {
             lowFlight: { L: { endPts: fOutLow ? fOutLow.leftPts : null }, R: { endPts: fInLow ? fInLow.leftPts : null } },
@@ -1569,8 +1570,8 @@
           const yQ1 = yE + (yX - yE) * 0.25, yQ3 = yE + (yX - yE) * 0.75;
           const aU1 = Math.atan2(yQ1 - yE, landing.depth);
           const aU3 = Math.atan2(yX - yQ3, landing.depth);
-          const fULow = computeTopFilletArc(flLow.angleRad, aU1, flLow.run, landing.depth, 6.0, 18.0, 12);
-          const fUUp  = computeTopFilletArc(aU3, flUp.angleRad, landing.depth, flUp.run, 6.0, 18.0, 12);
+          const fULow = computeTopFilletArc(flLow.angleRad, aU1, flLow.run, landing.depth, 6.0, 45.0, 16);
+          const fUUp  = computeTopFilletArc(aU3, flUp.angleRad, landing.depth, flUp.run, 6.0, 45.0, 16);
           topJointBlends = {
             lowFlight: { L: {}, R: { endPts: fULow ? fULow.leftPts : null } },
             upFlight:  { L: {}, R: { startPts: fUUp ? fUUp.rightPts : null } },
