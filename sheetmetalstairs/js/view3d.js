@@ -742,22 +742,26 @@
       const uFlEnd = brEnd ? Math.max(len * 0.6, Math.min(len, len + brEnd.p1x * SCALE)) : len;
 
       // Vertical web in local (uAlong: 0..len, yWorld) plane — EXACT vertical miter edges at u=0 and u=len
-      // with smooth laser-cut top fillets AND clean diagonal seats for underside weld bridge plates!
+      // with continuous one-line sweeping top ribbon AND clean diagonal seats for underside weld bridge plates!
       const webShape = new THREE.Shape();
       if (brStart) {
         webShape.moveTo(0, yb1 + brStart.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(brStart.beta)));
       } else {
         webShape.moveTo(0, yb1 + rOutDropV);
       }
-      if (topBlend && topBlend.startPts && topBlend.startPts.length) {
-        for (const [dxMm, dyMm] of topBlend.startPts) webShape.lineTo(dxMm * SCALE, y1 + dyMm * SCALE);
+      if (topBlend && topBlend.fullPts && topBlend.fullPts.length) {
+        for (const [uMm, yWMm] of topBlend.fullPts) webShape.lineTo(uMm * SCALE, yWMm * SCALE);
       } else {
-        webShape.lineTo(0, y1);
-      }
-      if (topBlend && topBlend.endPts && topBlend.endPts.length) {
-        for (const [dxMm, dyMm] of topBlend.endPts) webShape.lineTo(len + dxMm * SCALE, y2 + dyMm * SCALE);
-      } else {
-        webShape.lineTo(len, y2);
+        if (topBlend && topBlend.startPts && topBlend.startPts.length) {
+          for (const [dxMm, dyMm] of topBlend.startPts) webShape.lineTo(dxMm * SCALE, y1 + dyMm * SCALE);
+        } else {
+          webShape.lineTo(0, y1);
+        }
+        if (topBlend && topBlend.endPts && topBlend.endPts.length) {
+          for (const [dxMm, dyMm] of topBlend.endPts) webShape.lineTo(len + dxMm * SCALE, y2 + dyMm * SCALE);
+        } else {
+          webShape.lineTo(len, y2);
+        }
       }
       if (brEnd) {
         webShape.lineTo(len, yb2 + brEnd.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(brEnd.beta)));

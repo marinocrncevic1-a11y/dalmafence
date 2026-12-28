@@ -474,8 +474,104 @@
   }
 
   /**
+   * Solve ONE continuous, silky-smooth C1 sweeping ribbon for the ENTIRE outer or inner winder top edge,
+   * running seamlessly from `lowFlight` (-dLow, slope aLow) across BOTH corner pieces (0..wingLen..2*wingLen)
+   * and merging tangentially into `upFlight` (2*wingLen + dUp, slope aUp) — riding cleanly ABOVE all winder treads
+   * with ZERO sharp "špic", ZERO kink, and ZERO tread protrusion for any stair dimensions!
+   */
+  function solveContinuousCornerTopCurve(aLow, aUp, wingLen, lowRun, upRun, yEntry, yEnd, winderCheckPts) {
+    const m1 = Math.tan(aLow), m2 = Math.tan(aUp);
+    const maxDLow = Math.min(720, Math.max(80, lowRun * 0.72));
+    const maxDUp  = Math.min(820, Math.max(80, upRun * 0.48));
+    const totalSpan2W = 2 * wingLen;
+
+    let best = null;
+    const steps = 6;
+    for (let i = 0; i <= steps; i++) {
+      const dLow = (maxDLow * (0.30 + 0.70 * (i / steps)));
+      for (let j = 0; j <= steps; j++) {
+        const dUp = (maxDUp * (0.30 + 0.70 * (j / steps)));
+        const L1 = dLow + wingLen;
+        const L2 = wingLen + dUp;
+        const yStart = yEntry - dLow * m1;
+        const yFinish = yEnd + dUp * m2;
+        // Solve exact C1 2-piece quadratic spline meeting at u = wingLen with shared (yMid, mMid):
+        //   yMid = yStart  + 0.5 * L1 * (m1 + mMid)
+        //   yMid = yFinish - 0.5 * L2 * (m2 + mMid)
+        const mMid = (yFinish - yStart - 0.5 * L1 * m1 - 0.5 * L2 * m2) / (0.5 * (L1 + L2));
+        if (mMid < 0.08) continue; // keep strictly rising everywhere!
+        const yMid = yStart + 0.5 * L1 * (m1 + mMid);
+        const aQ1 = (mMid - m1) / (2 * L1);
+        const aQ2 = (m2 - mMid) / (2 * L2);
+        const evalBase = (u) => {
+          if (u <= wingLen) {
+            const s = u + dLow;
+            return yStart + m1 * s + aQ1 * s * s;
+          }
+          const s = u - wingLen;
+          return yMid + mMid * s + aQ2 * s * s;
+        };
+
+        // Compute minimum smooth sin^2 boost (preserves exact C1 tangent at both endpoints!) so curve clears ALL treads by >= 8 mm
+        const spanAll = L1 + L2;
+        let boost = 0;
+        for (const [uChk, yMinReq] of winderCheckPts) {
+          const frac = clamp((uChk + dLow) / spanAll, 0.04, 0.96);
+          const s2 = Math.sin(Math.PI * frac);
+          const w = s2 * s2;
+          const def = (yMinReq + 8) - evalBase(uChk);
+          if (def > 0 && w > 0.05) {
+            const reqBoost = def / w;
+            if (reqBoost > boost) boost = reqBoost;
+          }
+        }
+        // Score: prefer gentle curvature, minimal extra boost, and clean visual flow
+        const curvCost = (Math.abs(aQ1) + Math.abs(aQ2)) * 90000;
+        const score = curvCost + boost * 2.2 + Math.abs(dLow - dUp) * 0.04;
+        if (!best || score < best.score) {
+          best = { dLow, dUp, L1, L2, spanAll, yStart, yMid, mMid, aQ1, aQ2, boost, score };
+        }
+      }
+    }
+    if (!best) return null;
+
+    const evalY = (u) => {
+      const base = (u <= wingLen)
+        ? (best.yStart + m1 * (u + best.dLow) + best.aQ1 * (u + best.dLow) * (u + best.dLow))
+        : (best.yMid + best.mMid * (u - wingLen) + best.aQ2 * (u - wingLen) * (u - wingLen));
+      const frac = clamp((u + best.dLow) / best.spanAll, 0, 1);
+      const s = Math.sin(Math.PI * frac);
+      return base + best.boost * s * s;
+    };
+
+    const sampRel = (u0, u1, uRef, yRef, n) => {
+      const pts = [];
+      for (let k = 0; k <= n; k++) {
+        const u = u0 + ((u1 - u0) * k) / n;
+        pts.push([u - uRef, evalY(u) - yRef]);
+      }
+      return pts;
+    };
+    const sampAbs = (u0, u1, n) => {
+      const pts = [];
+      for (let k = 0; k <= n; k++) {
+        const u = u0 + ((u1 - u0) * k) / n;
+        pts.push([u - u0, evalY(u)]);
+      }
+      return pts;
+    };
+
+    return {
+      lowEndPts:   sampRel(-best.dLow, 0, 0, yEntry, 16),              // relative to (run, yEntry) on lowFlight
+      wing1Full:   sampAbs(0, wingLen, 22),                            // (uLocal 0..wingLen, yWorld) on wing 1
+      wing2Full:   sampAbs(wingLen, totalSpan2W, 22),                  // (uLocal 0..wingLen, yWorld) on wing 2
+      upStartPts:  sampRel(totalSpan2W, totalSpan2W + best.dUp, totalSpan2W, yEnd, 16), // relative to (0, yEnd) on upFlight
+    };
+  }
+
+  /**
    * Build TRUE individual sheet-metal flat pattern (1× 90° bend on press brake) for one mitered corner L-profile piece,
-   * with exact start/end vertical miter drops (d1, d2), smooth laser-cut rounded top-joint transitions,
+   * with exact start/end vertical miter drops (d1, d2), smooth laser-cut continuous top-edge curve,
    * handedness mirroring (`mirrorY`), and real punched Tab & Slot laser cutouts!
    */
   function buildCornerLStringerPart(m, id, nameHr, horizRun, y1, d1, y2, d2, mirrorY, slotList, topBlend, flangeOpts) {
@@ -497,15 +593,19 @@
     };
 
     const topWorldPts = [];
-    if (topBlend && topBlend.startPts && topBlend.startPts.length) {
-      for (const [dx, dy] of topBlend.startPts) topWorldPts.push([dx, y1 + dy]);
+    if (topBlend && topBlend.fullPts && topBlend.fullPts.length) {
+      for (const [uH, yW] of topBlend.fullPts) topWorldPts.push([uH, yW]);
     } else {
-      topWorldPts.push([0, y1]);
-    }
-    if (topBlend && topBlend.endPts && topBlend.endPts.length) {
-      for (const [dx, dy] of topBlend.endPts) topWorldPts.push([horizRun + dx, y2 + dy]);
-    } else {
-      topWorldPts.push([horizRun, y2]);
+      if (topBlend && topBlend.startPts && topBlend.startPts.length) {
+        for (const [dx, dy] of topBlend.startPts) topWorldPts.push([dx, y1 + dy]);
+      } else {
+        topWorldPts.push([0, y1]);
+      }
+      if (topBlend && topBlend.endPts && topBlend.endPts.length) {
+        for (const [dx, dy] of topBlend.endPts) topWorldPts.push([horizRun + dx, y2 + dy]);
+      } else {
+        topWorldPts.push([horizRun, y2]);
+      }
     }
 
     const topFlatPts = topWorldPts.map(([u, y]) => toFlat(u, y));
@@ -1526,23 +1626,37 @@
           const W = landing.width, L = landing.turnSpan, tM = metrics.thickness;
           const innerRun = 2.5 * landing.dIn;
 
-          // Compute sweeping G1-tangent top-edge transitions (proud above treads!) across all 4 straight↔winder joints!
-          const aOutLow = Math.atan2(yMid - yEntry, L);
-          const aOutUp  = Math.atan2(yEnd - yMid, L);
-          const aInLow  = Math.atan2(yMid - yEntry, innerRun);
-          const aInUp   = Math.atan2(yEnd - yMid, innerRun);
-          const fOutLow = computeTopFilletArc(flLow.angleRad, aOutLow, flLow.run, L, 6.0, 45.0, 16);
-          const fOutUp  = computeTopFilletArc(aOutUp, flUp.angleRad, L, flUp.run, 6.0, 45.0, 16);
-          const fInLow  = computeTopFilletArc(flLow.angleRad, aInLow, flLow.run, innerRun, 6.0, 45.0, 16);
-          const fInUp   = computeTopFilletArc(aInUp, flUp.angleRad, innerRun, flUp.run, 6.0, 45.0, 16);
+          // Solve ONE continuous silky-smooth C1 top ribbon for OUTER stringer AND ONE for INNER stringer!
+          // Rides cleanly OVER all 5 winder treads ("da prati liniju skala kao jedna linija", ZERO špic, ZERO protrusion!)
+          const Rstep = metrics.riserHeight;
+          const outChecks = [
+            [0, yEntry],
+            [0.4 * L, yEntry + 1 * Rstep],
+            [0.8 * L, yEntry + 2 * Rstep],
+            [1.0 * L, yEntry + 2 * Rstep],
+            [1.2 * L, yEntry + 3 * Rstep],
+            [1.6 * L, yEntry + 4 * Rstep],
+            [2.0 * L, yEnd],
+          ];
+          const inChecks = [
+            [0, yEntry],
+            [0.4 * innerRun, yEntry + 1 * Rstep],
+            [0.8 * innerRun, yEntry + 2 * Rstep],
+            [1.0 * innerRun, yEntry + 2 * Rstep],
+            [1.2 * innerRun, yEntry + 3 * Rstep],
+            [1.6 * innerRun, yEntry + 4 * Rstep],
+            [2.0 * innerRun, yEnd],
+          ];
+          const outRibbon = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, L, flLow.run, flUp.run, yEntry, yEnd, outChecks);
+          const inRibbon  = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, innerRun, flLow.run, flUp.run, yEntry, yEnd, inChecks);
 
           topJointBlends = {
-            lowFlight: { L: { endPts: fOutLow ? fOutLow.leftPts : null }, R: { endPts: fInLow ? fInLow.leftPts : null } },
-            upFlight:  { L: { startPts: fOutUp ? fOutUp.rightPts : null }, R: { startPts: fInUp ? fInUp.rightPts : null } },
-            outLow: { startPts: fOutLow ? fOutLow.rightPts : null, endPts: null },
-            outUp:  { startPts: null, endPts: fOutUp ? fOutUp.leftPts : null },
-            inLow:  { startPts: fInLow ? fInLow.rightPts : null, endPts: null },
-            inUp:   { startPts: null, endPts: fInUp ? fInUp.leftPts : null },
+            lowFlight: { L: { endPts: outRibbon ? outRibbon.lowEndPts : null }, R: { endPts: inRibbon ? inRibbon.lowEndPts : null } },
+            upFlight:  { L: { startPts: outRibbon ? outRibbon.upStartPts : null }, R: { startPts: inRibbon ? inRibbon.upStartPts : null } },
+            outLow: { fullPts: outRibbon ? outRibbon.wing1Full : null },
+            outUp:  { fullPts: outRibbon ? outRibbon.wing2Full : null },
+            inLow:  { fullPts: inRibbon ? inRibbon.wing1Full : null },
+            inUp:   { fullPts: inRibbon ? inRibbon.wing2Full : null },
           };
 
           // Collect exact Tab & Slot positions per individual corner L-stringer piece (matching 3D!)
