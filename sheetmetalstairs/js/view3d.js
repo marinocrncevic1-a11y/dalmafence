@@ -398,7 +398,7 @@
      * Build a complete Flight (treads + left/right modular C-channel stringers + optional railing)
      * in local flight coordinates: starts at (0, 0, 0), rises along +X and +Y, width centered on Z.
      */
-    _buildFlightAssembly(fl, segBounds, m, cfg, mats, partMap) {
+    _buildFlightAssembly(fl, segBounds, m, cfg, mats, partMap, flightBlends) {
       const fGrp = new THREE.Group();
       const g = fl.going * SCALE;
       const h = fl.riserHeight * SCALE;
@@ -472,29 +472,49 @@
           const xBotR = (isLast ? (isUpperFlight ? sTopBotM : Math.max(sBotFloorM + 0.03, sTopBotM)) : s1M) - s0M;
           const xFrontBot = sBotFrontM - s0M;
           const yFrontBot = -vBotFrontM;
-          const gapR = isLast ? 0 : 0.0015;
+          const gapR = 0; // Seamless flush butt-weld joints (no artificial gap when assembled!)
 
-          // (A) TRUE SOLID VERTICAL WEB WITH REAL PUNCHED-THROUGH LASER SLOTS!
-          // Full solid floor seat cut on S1 (lower/straight), exact vertical miter cut on upper flight start, & vertical slab plumb cut on S_last!
+          const bSide = flightBlends && flightBlends[side];
+          const startBlend = (isFirst && isUpperFlight && bSide && bSide.startPts) ? bSide.startPts : null;
+          const endBlend = (isLast && bSide && bSide.endPts) ? bSide.endPts : null;
+
+          // (A) TRUE SOLID VERTICAL WEB WITH REAL PUNCHED-THROUGH LASER SLOTS & ROUNDED TOP-JOINT BLENDS!
           const xBotRWeb = isLast ? (xBotR + rOut * Math.tan(alpha)) : (xBotR - gapR);
           const xBotLWeb = (isFirst && isUpperFlight) ? (-(webH - rOut) * Math.tan(alpha) - s0M) : 0;
           const webVerts = [];
+          const pushTopEnd = () => {
+            if (endBlend && endBlend.length) {
+              for (const [dxMm, dyMm] of endBlend) {
+                const dx = dxMm * SCALE, dy = dyMm * SCALE;
+                webVerts.push([xTopR + dx * cosA + dy * sinA, -dx * sinA + dy * cosA]);
+              }
+            } else {
+              webVerts.push([xTopR - gapR, 0]);
+            }
+          };
           if (isFirst && isUpperFlight) {
             webVerts.push([xBotLWeb, -(webH - rOut)]);
-            webVerts.push([xTopL, 0]);
-            webVerts.push([xTopR - gapR, 0]);
+            if (startBlend && startBlend.length) {
+              for (const [dxMm, dyMm] of startBlend) {
+                const dx = dxMm * SCALE, dy = dyMm * SCALE;
+                webVerts.push([xTopL + dx * cosA + dy * sinA, -dx * sinA + dy * cosA]);
+              }
+            } else {
+              webVerts.push([xTopL, 0]);
+            }
+            pushTopEnd();
             webVerts.push([xBotRWeb, -(webH - rOut)]);
           } else if (isFirst) {
             webVerts.push([xFrontBot, yFrontBot]);
             if (!isSlopedFoot) webVerts.push([xTopL, 0]);
-            webVerts.push([xTopR - gapR, 0]);
+            pushTopEnd();
             webVerts.push([xBotRWeb, -(webH - rOut)]);
             webVerts.push([xBotL, -(webH - rOut)]);
             webVerts.push([xBotL, -webH]);
           } else {
             webVerts.push([0, -(webH - rOut)]);
             webVerts.push([0, 0]);
-            webVerts.push([xTopR - gapR, 0]);
+            pushTopEnd();
             webVerts.push([xBotRWeb, -(webH - rOut)]);
           }
 
@@ -597,12 +617,7 @@
           flMesh.receiveShadow = true;
           seg.add(flMesh);
 
-          if (s0 > 1) {
-            const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, webH, 0.004), mats.seam);
-            seam.position.set(0.001, -webH / 2, zSign * (halfW + 0.001));
-            seam.userData.isSeamMarker = true;
-            seg.add(seam);
-          }
+          // Seamless welded look when assembled (individual pieces still highlight bright gold on hover & separate with Rastavi!)
 
           // Origin of segment s0 on the exact theoretical nosing line starting at (-nosM, h)
           const basePos = new THREE.Vector3(segOx, segOy, 0);
@@ -671,7 +686,7 @@
      * so BOTH top and bottom edges meet neighboring straight & corner L-profiles with 0.00 mm step!
      * Plus REAL PUNCHED-THROUGH LASER SLOTS for winder tread tabs!
      */
-    _buildMiteredLStringerSeg(x1, z1, y1, d1, x2, z2, y2, d2, inwardSign, slotSpecs, m, mats) {
+    _buildMiteredLStringerSeg(x1, z1, y1, d1, x2, z2, y2, d2, inwardSign, slotSpecs, m, mats, topBlend) {
       const grp = new THREE.Group();
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.02) return grp;
@@ -687,11 +702,20 @@
       const cosB = Math.cos(alphaBot), sinB = Math.sin(alphaBot);
       const rOutDropV = rOut / Math.max(0.25, cosB);
 
-      // Vertical web in local (uAlong: 0..len, yWorld) plane — EXACT vertical miter edges at u=0 and u=len!
+      // Vertical web in local (uAlong: 0..len, yWorld) plane — EXACT vertical miter edges at u=0 and u=len
+      // with smooth laser-cut circular tangent fillets on the top joints so welded stringers flow monolithically!
       const webShape = new THREE.Shape();
       webShape.moveTo(0, yb1 + rOutDropV);
-      webShape.lineTo(0, y1);
-      webShape.lineTo(len, y2);
+      if (topBlend && topBlend.startPts && topBlend.startPts.length) {
+        for (const [dxMm, dyMm] of topBlend.startPts) webShape.lineTo(dxMm * SCALE, y1 + dyMm * SCALE);
+      } else {
+        webShape.lineTo(0, y1);
+      }
+      if (topBlend && topBlend.endPts && topBlend.endPts.length) {
+        for (const [dxMm, dyMm] of topBlend.endPts) webShape.lineTo(len + dxMm * SCALE, y2 + dyMm * SCALE);
+      } else {
+        webShape.lineTo(len, y2);
+      }
       webShape.lineTo(len, yb2 + rOutDropV);
       webShape.closePath();
 
@@ -747,16 +771,7 @@
       flMesh.receiveShadow = true;
       grp.add(flMesh);
 
-      // Subtle gold miter-seam marker lines at both ends of this individual L-profile piece so every break is visibly distinct!
-      const sLine1 = new THREE.Mesh(new THREE.BoxGeometry(0.0025, d1, 0.003), mats.seam);
-      sLine1.position.set(0.001, y1 - d1 / 2, inwardSign < 0 ? 0.001 : -0.001);
-      sLine1.userData.isSeamMarker = true;
-      grp.add(sLine1);
-      const sLine2 = new THREE.Mesh(new THREE.BoxGeometry(0.0025, d2, 0.003), mats.seam);
-      sLine2.position.set(len - 0.001, y2 - d2 / 2, inwardSign < 0 ? 0.001 : -0.001);
-      sLine2.userData.isSeamMarker = true;
-      grp.add(sLine2);
-
+      // Seamless welded appearance when assembled (hover turns each piece bright gold; Rastavi separates every piece!)
       grp.position.set(x1, 0, z1);
       grp.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
       return grp;
@@ -766,10 +781,10 @@
      * Build TRUE SOLID 3D Triangular/Winder Turn:
      * - L-Shaped (SteelCalcPro Side-Stringer style!): 5 balanced fanned folded sheet-metal winder treads
      *   supported by 4 continuous self-supporting mitered L-profile corner stringers (NO corner post!)
-     *   with REAL punched Tab & Slot joints!
+     *   with REAL punched Tab & Slot joints and smooth rounded top-edge transitions!
      * - U-Shaped: 6×30° folded winder treads + outer corner stringers + center pivot support.
      */
-    _buildWinderTurn(shape, landing, flights, m, cfg, mats, partMap) {
+    _buildWinderTurn(shape, landing, flights, m, cfg, mats, partMap, blends) {
       const grp = new THREE.Group();
       const t = m.thickness * SCALE;
       const lipH = m.stepFrontLip * SCALE;
@@ -917,10 +932,10 @@
             explodeVec: new THREE.Vector3(expX, expY, expZ),
           });
         };
-        addCornerPiece('OBR_ZAVOJ_VANJ_D', this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats), -0.38, -0.04, 0.08);
-        addCornerPiece('OBR_ZAVOJ_VANJ_G', this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats), 0.08, 0.04, -0.38);
-        addCornerPiece('OBR_ZAVOJ_UNUT_D', this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats), 0.34, -0.04, 0.14);
-        addCornerPiece('OBR_ZAVOJ_UNUT_G', this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats), 0.14, 0.04, 0.34);
+        addCornerPiece('OBR_ZAVOJ_VANJ_D', this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats, blends && blends.outLow), -0.38, -0.04, 0.08);
+        addCornerPiece('OBR_ZAVOJ_VANJ_G', this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats, blends && blends.outUp), 0.08, 0.04, -0.38);
+        addCornerPiece('OBR_ZAVOJ_UNUT_D', this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats, blends && blends.inLow), 0.34, -0.04, 0.14);
+        addCornerPiece('OBR_ZAVOJ_UNUT_G', this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats, blends && blends.inUp), 0.14, 0.04, 0.34);
 
         return grp;
       }
@@ -974,9 +989,9 @@
         this._registerHoverable(segObj, partMap[partId] || { id: partId, nameHr: partId, thickness: m.thickness, bends: 1, qty: 1 });
         this.partNodes.push({ obj: segObj, basePos: segObj.position.clone(), explodeVec: new THREE.Vector3(ex, ey, ez) });
       };
-      addUC('OBR_ZAVOJ_U1', this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats), 0, -0.04, 0.36);
-      addUC('OBR_ZAVOJ_U2', this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats), 0.38, 0, 0);
-      addUC('OBR_ZAVOJ_U3', this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats), 0, 0.04, -0.36);
+      addUC('OBR_ZAVOJ_U1', this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats, blends && blends.u1), 0, -0.04, 0.36);
+      addUC('OBR_ZAVOJ_U2', this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats, null), 0.38, 0, 0);
+      addUC('OBR_ZAVOJ_U3', this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats, blends && blends.u3), 0, 0.04, -0.36);
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, yExit, 0.07), mats.steel);
       post.position.set(-hD + 0.035, yExit / 2, 0);
       post.castShadow = true;
@@ -1136,8 +1151,9 @@
 
         // Place turn group: for 5-step winders, origin (0,0) = outer corner (-A/2, -B/2); for platform, center at (-A/2 + W/2, -B/2 + W/2)
         const lx = -A / 2 + landW / 2, lz = -B / 2 + landD / 2;
+        const blends = model.topJointBlends || null;
         if (land.turnStyle === 'winders') {
-          const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats, partMap);
+          const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats, partMap, blends);
           turnMesh.position.set(-A / 2, 0, -B / 2);
           root.add(turnMesh);
         } else {
@@ -1147,13 +1163,13 @@
         }
 
         // Lower straight flight starts at (lx, 0, B/2) and travels in -Z to (-B/2 + turnSpanM)
-        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap);
+        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blends ? blends.lowFlight : null);
         lowGrp.position.set(lx, 0, B / 2);
         lowGrp.rotation.y = Math.PI / 2; // local +X points along -Z!
         root.add(lowGrp);
 
         // Upper straight flight starts at (-A/2 + turnSpanM, exitY, lz) and travels along +X to A/2
-        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap);
+        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blends ? blends.upFlight : null);
         upGrp.position.set(-A / 2 + turnSpanM, exitY, lz);
         root.add(upGrp);
 
@@ -1182,19 +1198,20 @@
         const exitY = (land.exitY != null ? land.exitY : land.elevationY) * SCALE;
 
         // Full-width turn box at +X end: x center = A/2 - landD/2, z center = 0
+        const blendsU = model.topJointBlends || null;
         const turnMesh = land.turnStyle === 'winders'
-          ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats, partMap)
+          ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats, partMap, blendsU)
           : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
         turnMesh.position.set(A / 2 - landD / 2, 0, 0);
         root.add(turnMesh);
 
         // Lower flight along +X on +Z side (z = B/2 - W/2)
-        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap);
+        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blendsU ? blendsU.lowFlight : null);
         lowGrp.position.set(-A / 2, 0, B / 2 - W / 2);
         root.add(lowGrp);
 
         // Upper flight returns along -X on -Z side (z = -B/2 + W/2) starting at exitY
-        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap);
+        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blendsU ? blendsU.upFlight : null);
         upGrp.position.set(A / 2 - landD, exitY, -B / 2 + W / 2);
         upGrp.rotation.y = Math.PI; // local +X points along -X!
         root.add(upGrp);
