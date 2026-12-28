@@ -398,7 +398,7 @@
      * Build a complete Flight (treads + left/right modular C-channel stringers + optional railing)
      * in local flight coordinates: starts at (0, 0, 0), rises along +X and +Y, width centered on Z.
      */
-    _buildFlightAssembly(fl, segBounds, m, cfg, mats, partMap, flightBlends) {
+    _buildFlightAssembly(fl, segBounds, m, cfg, mats, partMap, flightBlends, flightBridges) {
       const fGrp = new THREE.Group();
       const g = fl.going * SCALE;
       const h = fl.riserHeight * SCALE;
@@ -477,10 +477,22 @@
           const bSide = flightBlends && flightBlends[side];
           const startBlend = (isFirst && isUpperFlight && bSide && bSide.startPts) ? bSide.startPts : null;
           const endBlend = (isLast && bSide && bSide.endPts) ? bSide.endPts : null;
+          const brSide = flightBridges && flightBridges[side];
+          const startBr = (isFirst && isUpperFlight && brSide && brSide.startBridge) ? brSide.startBridge : null;
+          const endBr = (isLast && brSide && brSide.endBridge) ? brSide.endBridge : null;
+          const segOxPre = -nosM + s0M * cosA;
+          const segOyPre = h + s0M * sinA;
+          const toSegLoc = (xw, yw) => {
+            const dx = xw - segOxPre, dy = yw - segOyPre;
+            return [dx * cosA + dy * sinA, -dx * sinA + dy * cosA];
+          };
+          const dropFl = webH / Math.max(0.25, cosA);
+          const xBotLFl = startBr ? (xBotL + startBr.dCut * SCALE) : xBotL;
+          const xBotRFl = endBr ? (xBotR - endBr.dCut * SCALE) : (xBotR - gapR);
 
-          // (A) TRUE SOLID VERTICAL WEB WITH REAL PUNCHED-THROUGH LASER SLOTS & ROUNDED TOP-JOINT BLENDS!
-          const xBotRWeb = isLast ? (xBotR + rOut * Math.tan(alpha)) : (xBotR - gapR);
-          const xBotLWeb = (isFirst && isUpperFlight) ? (-(webH - rOut) * Math.tan(alpha) - s0M) : 0;
+          // (A) TRUE SOLID VERTICAL WEB WITH REAL PUNCHED-THROUGH LASER SLOTS, ROUNDED TOP BLENDS & BRIDGE SEATS!
+          const xBotRWeb = isLast ? (endBr ? (xBotRFl) : (xBotR + rOut * Math.tan(alpha))) : (xBotR - gapR);
+          const xBotLWeb = (isFirst && isUpperFlight) ? (startBr ? (xBotLFl) : (-(webH - rOut) * Math.tan(alpha) - s0M)) : 0;
           const webVerts = [];
           const pushTopEnd = () => {
             if (endBlend && endBlend.length) {
@@ -493,7 +505,11 @@
             }
           };
           if (isFirst && isUpperFlight) {
-            webVerts.push([xBotLWeb, -(webH - rOut)]);
+            if (startBr) {
+              webVerts.push(toSegLoc(-nosM, (h - dropFl) + startBr.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(startBr.beta))));
+            } else {
+              webVerts.push([xBotLWeb, -(webH - rOut)]);
+            }
             if (startBlend && startBlend.length) {
               for (const [dxMm, dyMm] of startBlend) {
                 const dx = dxMm * SCALE, dy = dyMm * SCALE;
@@ -504,10 +520,14 @@
             }
             pushTopEnd();
             webVerts.push([xBotRWeb, -(webH - rOut)]);
+            if (startBr) webVerts.push([xBotLFl, -(webH - rOut)]);
           } else if (isFirst) {
             webVerts.push([xFrontBot, yFrontBot]);
             if (!isSlopedFoot) webVerts.push([xTopL, 0]);
             pushTopEnd();
+            if (endBr) {
+              webVerts.push(toSegLoc(runM, (riseM - dropFl) + endBr.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(endBr.beta))));
+            }
             webVerts.push([xBotRWeb, -(webH - rOut)]);
             webVerts.push([xBotL, -(webH - rOut)]);
             webVerts.push([xBotL, -webH]);
@@ -515,6 +535,9 @@
             webVerts.push([0, -(webH - rOut)]);
             webVerts.push([0, 0]);
             pushTopEnd();
+            if (endBr) {
+              webVerts.push(toSegLoc(runM, (riseM - dropFl) + endBr.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(endBr.beta))));
+            }
             webVerts.push([xBotRWeb, -(webH - rOut)]);
           }
 
@@ -590,8 +613,8 @@
           seg.add(webMesh);
 
           // (B) TRUE SOLID ROUNDED 90° BEND (R_in = t / R_out = 2t) + 80 mm BOTTOM INWARD FLANGE
-          // Runs cleanly from xBotL (touching floor y = 0!) to xBotR (touching upper slab x = run!)
-          const flangeLen = Math.max(0.01, (xBotR - gapR) - xBotL);
+          // Trimmed cleanly at elbow bridge seats (PL_SPOJ_UNUT_D / G) or sheared vertically flush at straight miter joints!
+          const flangeLen = Math.max(0.01, xBotRFl - xBotLFl);
           const cornerShape = new THREE.Shape();
           const yBot = -webH;
           cornerShape.moveTo(0, yBot + rOut);
@@ -607,18 +630,18 @@
           flGeo.rotateY(Math.PI / 2);
           if (zSign === -1) {
             flGeo.scale(1, 1, -1);
-            flGeo.translate(xBotL, 0, -halfW);
+            flGeo.translate(xBotLFl, 0, -halfW);
           } else {
-            flGeo.translate(xBotL, 0, halfW);
+            flGeo.translate(xBotLFl, 0, halfW);
           }
-          // EXACT VERTICAL MITER SHEAR at straight↔corner / upper-slab joints so bottom bend & 80mm flange meet with 0.00 mm V-notch!
+          // EXACT VERTICAL MITER SHEAR on non-bridged ends so bottom bend & 80mm flange meet with 0.00 mm V-notch!
           const flPos = flGeo.attributes.position;
           const tanA = Math.tan(alpha);
           for (let vi = 0; vi < flPos.count; vi++) {
             const vx = flPos.getX(vi), vy = flPos.getY(vi);
-            if (isFirst && isUpperFlight && Math.abs(vx - xBotL) < 0.0005) {
+            if (isFirst && isUpperFlight && !startBr && Math.abs(vx - xBotLFl) < 0.0005) {
               flPos.setX(vi, vx + (vy - yBot) * tanA);
-            } else if (isLast && Math.abs(vx - (xBotR - gapR)) < 0.0005) {
+            } else if (isLast && !endBr && Math.abs(vx - xBotRFl) < 0.0005) {
               flPos.setX(vi, vx + (vy - yBot) * tanA);
             }
           }
@@ -713,10 +736,19 @@
       const cosB = Math.cos(alphaBot);
       const rOutDropV = rOut / Math.max(0.25, cosB);
 
+      const brStart = flangeOpts && flangeOpts.startBridge;
+      const brEnd = flangeOpts && flangeOpts.endBridge;
+      const uFlStart = brStart ? Math.min(len * 0.4, Math.max(0, brStart.p2x * SCALE)) : 0;
+      const uFlEnd = brEnd ? Math.max(len * 0.6, Math.min(len, len + brEnd.p1x * SCALE)) : len;
+
       // Vertical web in local (uAlong: 0..len, yWorld) plane — EXACT vertical miter edges at u=0 and u=len
-      // with smooth laser-cut circular tangent fillets on the top joints so welded stringers flow monolithically!
+      // with smooth laser-cut top fillets AND clean diagonal seats for underside weld bridge plates!
       const webShape = new THREE.Shape();
-      webShape.moveTo(0, yb1 + rOutDropV);
+      if (brStart) {
+        webShape.moveTo(0, yb1 + brStart.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(brStart.beta)));
+      } else {
+        webShape.moveTo(0, yb1 + rOutDropV);
+      }
       if (topBlend && topBlend.startPts && topBlend.startPts.length) {
         for (const [dxMm, dyMm] of topBlend.startPts) webShape.lineTo(dxMm * SCALE, y1 + dyMm * SCALE);
       } else {
@@ -727,7 +759,15 @@
       } else {
         webShape.lineTo(len, y2);
       }
-      webShape.lineTo(len, yb2 + rOutDropV);
+      if (brEnd) {
+        webShape.lineTo(len, yb2 + brEnd.yChordMid * SCALE + rOut / Math.max(0.25, Math.cos(brEnd.beta)));
+        webShape.lineTo(uFlEnd, yb1 + (yb2 - yb1) * (uFlEnd / len) + rOutDropV);
+      } else {
+        webShape.lineTo(len, yb2 + rOutDropV);
+      }
+      if (brStart) {
+        webShape.lineTo(uFlStart, yb1 + (yb2 - yb1) * (uFlStart / len) + rOutDropV);
+      }
       webShape.closePath();
 
       // Punch REAL horizontal laser slots (30.4 x (t+0.4) mm) cleanly through the corner L-stringer web!
@@ -773,15 +813,16 @@
 
       const miter45Start = !!(flangeOpts && flangeOpts.miter45Start);
       const miter45End = !!(flangeOpts && flangeOpts.miter45End);
-      const flGeo = new THREE.ExtrudeGeometry(cornerShape, { depth: len, bevelEnabled: false, curveSegments: 8 });
+      const flSpan = Math.max(0.01, uFlEnd - uFlStart);
+      const flGeo = new THREE.ExtrudeGeometry(cornerShape, { depth: flSpan, bevelEnabled: false, curveSegments: 8 });
       const pos = flGeo.attributes.position;
       const invCosB = 1 / Math.max(0.25, cosB);
       for (let i = 0; i < pos.count; i++) {
         const xS = pos.getX(i); // 0..flW inward from outer web face
         const yS = pos.getY(i); // 0..rOut perpendicular height above outer bottom face
-        let u = pos.getZ(i);    // 0 or len (exact vertical miter plane!)
-        if (miter45Start && u < 0.0005) u = Math.min(len * 0.45, Math.max(0, xS - t));
-        if (miter45End && u > len - 0.0005) u = len - Math.min(len * 0.45, Math.max(0, xS - t));
+        let u = uFlStart + pos.getZ(i); // [uFlStart .. uFlEnd]
+        if (miter45Start && !brStart && u < 0.0005) u = Math.min(len * 0.45, Math.max(0, xS - t));
+        if (miter45End && !brEnd && u > len - 0.0005) u = len - Math.min(len * 0.45, Math.max(0, xS - t));
         const frac = u / len;
         const yBase = yb1 + (yb2 - yb1) * frac;
         pos.setXYZ(i, u, yBase + yS * invCosB, inwardSign * xS);
@@ -806,7 +847,7 @@
      *   with REAL punched Tab & Slot joints and smooth rounded top-edge transitions!
      * - U-Shaped: 6×30° folded winder treads + outer corner stringers + center pivot support.
      */
-    _buildWinderTurn(shape, landing, flights, m, cfg, mats, partMap, blends) {
+    _buildWinderTurn(shape, landing, flights, m, cfg, mats, partMap, blends, bridges) {
       const grp = new THREE.Group();
       const t = m.thickness * SCALE;
       const lipH = m.stepFrontLip * SCALE;
@@ -963,23 +1004,63 @@
         };
         addCornerPiece('OBR_ZAVOJ_VANJ_D', this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats, blends && blends.outLow, { miter45End: true }), -0.38, -0.04, 0.08);
         addCornerPiece('OBR_ZAVOJ_VANJ_G', this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats, blends && blends.outUp, { miter45Start: true }), 0.08, 0.04, -0.38);
-        addCornerPiece('OBR_ZAVOJ_UNUT_D', this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats, blends && blends.inLow), 0.34, -0.04, 0.14);
-        addCornerPiece('OBR_ZAVOJ_UNUT_G', this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats, blends && blends.inUp), 0.14, 0.04, 0.34);
+        addCornerPiece('OBR_ZAVOJ_UNUT_D', this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats, blends && blends.inLow, { startBridge: bridges && bridges.inLow }), 0.34, -0.04, 0.14);
+        addCornerPiece('OBR_ZAVOJ_UNUT_G', this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats, blends && blends.inUp, { endBridge: bridges && bridges.inUp }), 0.14, 0.04, 0.34);
 
-        // 3. Laser-cut Inner 90° Bottom Corner Closing Gusset Plate (PL_KUT_UNUT) sealing underside between UNUT_D & UNUT_G flanges!
+        // 3. Laser-cut Inner 90° Bottom Corner Closing Plate (PL_KUT_UNUT — SolidWorks 80×80 square with rounded outer corner R16!)
         const flW = m.stringerFlange * SCALE;
+        const rCor = ((bridges && bridges.rCorner) || Math.min(18, m.stringerFlange * 0.22)) * SCALE;
         const gusShape = new THREE.Shape();
-        gusShape.moveTo(0, 0);
+        // Shape (sx in [-flW..0], sy in [0..flW]) -> rotateX(-PI/2) -> world x in [W-flW..W], z in [W-flW..W]
+        // Outer 90° corner is at (0, 0) -> rounded by rCor! Inner corner (-flW, flW) also rounded by rCor!
+        gusShape.moveTo(-rCor, 0);
         gusShape.lineTo(-flW, 0);
-        gusShape.absarc(0, 0, flW, Math.PI, Math.PI / 2, true);
+        gusShape.lineTo(-flW, flW - rCor);
+        gusShape.absarc(-flW + rCor, flW - rCor, rCor, Math.PI, Math.PI / 2, true);
+        gusShape.lineTo(0, flW);
+        gusShape.lineTo(0, rCor);
+        gusShape.absarc(-rCor, rCor, rCor, 0, -Math.PI / 2, true);
         gusShape.closePath();
-        const gusGeo = new THREE.ExtrudeGeometry(gusShape, { depth: t, bevelEnabled: false, curveSegments: 16 });
+        const gusGeo = new THREE.ExtrudeGeometry(gusShape, { depth: t, bevelEnabled: false, curveSegments: 12 });
         gusGeo.rotateX(-Math.PI / 2);
         const gusMesh = new THREE.Mesh(gusGeo, mats.steel);
         gusMesh.position.set(W, yMid - dropCorner, W);
         gusMesh.castShadow = true;
         gusMesh.receiveShadow = true;
         addCornerPiece('PL_KUT_UNUT', gusMesh, 0.24, -0.22, 0.24);
+
+        // 4. Laser-cut Rounded-Corner Bottom Elbow Weld Bridge Plates (PL_SPOJ_UNUT_D & PL_SPOJ_UNUT_G)
+        const buildBridgePlate = (br, ox, oy, oz, rotY, expX, expY, expZ) => {
+          if (!br) return;
+          const cl = br.chordLen * SCALE, rPl = br.rPl * SCALE;
+          const ps = new THREE.Shape();
+          // sx in [0..cl], sy in [0..flW] (outer corners at sy=0 rounded rPl!) -> rotateX(-PI/2) -> x:[0..cl], y:[0..t], z:[-flW..0]
+          ps.moveTo(rPl, 0);
+          ps.lineTo(cl - rPl, 0);
+          ps.absarc(cl - rPl, rPl, rPl, -Math.PI / 2, 0, false);
+          ps.lineTo(cl, flW);
+          ps.lineTo(0, flW);
+          ps.lineTo(0, rPl);
+          ps.absarc(rPl, rPl, rPl, Math.PI, Math.PI * 1.5, false);
+          ps.closePath();
+          const pg = new THREE.ExtrudeGeometry(ps, { depth: t, bevelEnabled: false, curveSegments: 10 });
+          pg.rotateX(-Math.PI / 2);
+          const pm = new THREE.Mesh(pg, mats.steel);
+          pm.rotation.order = 'YXZ';
+          pm.rotation.set(0, rotY, br.beta);
+          pm.position.set(ox, oy, oz);
+          pm.castShadow = true;
+          pm.receiveShadow = true;
+          addCornerPiece(br.id, pm, expX, expY, expZ);
+        };
+        if (bridges && bridges.inLow) {
+          const b = bridges.inLow;
+          buildBridgePlate(b, W, (yEntry - dropLow) + b.p1y * SCALE, L - b.p1x * SCALE, Math.PI / 2, 0.36, -0.20, 0.16);
+        }
+        if (bridges && bridges.inUp) {
+          const b = bridges.inUp;
+          buildBridgePlate(b, L + b.p1x * SCALE, (yEnd - dropUp) + b.p1y * SCALE, W, 0, 0.16, -0.18, 0.36);
+        }
 
         return grp;
       }
@@ -1208,8 +1289,9 @@
         // Place turn group: for 5-step winders, origin (0,0) = outer corner (-A/2, -B/2); for platform, center at (-A/2 + W/2, -B/2 + W/2)
         const lx = -A / 2 + landW / 2, lz = -B / 2 + landD / 2;
         const blends = model.topJointBlends || null;
+        const bridges = model.bottomBridges || null;
         if (land.turnStyle === 'winders') {
-          const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats, partMap, blends);
+          const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats, partMap, blends, bridges);
           turnMesh.position.set(-A / 2, 0, -B / 2);
           root.add(turnMesh);
         } else {
@@ -1219,13 +1301,13 @@
         }
 
         // Lower straight flight starts at (lx, 0, B/2) and travels in -Z to (-B/2 + turnSpanM)
-        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blends ? blends.lowFlight : null);
+        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blends ? blends.lowFlight : null, bridges ? bridges.lowFlight : null);
         lowGrp.position.set(lx, 0, B / 2);
         lowGrp.rotation.y = Math.PI / 2; // local +X points along -Z!
         root.add(lowGrp);
 
         // Upper straight flight starts at (-A/2 + turnSpanM, exitY, lz) and travels along +X to A/2
-        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blends ? blends.upFlight : null);
+        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blends ? blends.upFlight : null, bridges ? bridges.upFlight : null);
         upGrp.position.set(-A / 2 + turnSpanM, exitY, lz);
         root.add(upGrp);
 
