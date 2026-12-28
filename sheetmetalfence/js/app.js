@@ -1098,9 +1098,9 @@
     });
     if ($('btnRenderScene')) {
       $('btnRenderScene').addEventListener('click', (e) => {
-        const isDay = e.currentTarget.classList.toggle('active');
-        e.currentTarget.textContent = isDay ? '☀ Dan' : '☾ Studio';
-        if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isDay ? 'daylight' : 'studio');
+        const isGreen = e.currentTarget.classList.toggle('active');
+        e.currentTarget.textContent = isGreen ? '☾ Zeleni' : '☀ Dan';
+        if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isGreen ? 'studio' : 'daylight');
       });
     }
     $('btnWireframe').addEventListener('click', (e) => {

@@ -202,7 +202,7 @@
     }, true, 32);
 
     const groundDayColor = makePaver('#b9b1a3', 'rgba(72,66,58,0.52)', 301);
-    const groundStudioColor = makePaver('#262d2c', 'rgba(10,14,13,0.72)', 302);
+    const groundStudioColor = makePaver('#1f3530', 'rgba(9,20,17,0.72)', 302);
     const groundBump = makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(303);
       ctx.fillStyle = '#858585';
@@ -316,10 +316,11 @@
       g.addColorStop(0.52, '#ddd8cd'); // Horizon bounce
       g.addColorStop(1.00, '#c8c2b6'); // Lower hemisphere
     } else {
-      g.addColorStop(0.00, '#0a1211');
-      g.addColorStop(0.46, '#152321');
-      g.addColorStop(0.52, '#1d2b29');
-      g.addColorStop(1.00, '#0c1312');
+      g.addColorStop(0.00, '#071311'); // Deep Dalmafence emerald zenith
+      g.addColorStop(0.32, '#0e231f'); // Forest mid sky
+      g.addColorStop(0.49, '#193831'); // Soft dark-green horizon glow
+      g.addColorStop(0.53, '#142b26'); // Horizon blend
+      g.addColorStop(1.00, '#0a1714'); // Deep forest base
     }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 16, 512);
@@ -388,7 +389,7 @@
       this.wireframe = false;
       this.showDimensions = true;
       this.theme = 'dark';
-      this.sceneLighting = 'daylight'; // 'daylight' (architectural sun render) | 'studio' (dark studio render)
+      this.sceneLighting = 'studio'; // 'studio' (Dalmafence dark forest green render) | 'daylight' (bright sun)
       this.texCache = null;
       this.envRT = null;
       this.skyDome = null;
@@ -518,8 +519,8 @@
         this.groundMesh.material.dispose();
       }
 
-      this.scene.background = new THREE.Color(isDay ? 0xd2e2f0 : 0x101918);
-      this.scene.fog = new THREE.Fog(isDay ? 0xd9e4ec : 0x101918, 36, 92);
+      this.scene.background = new THREE.Color(isDay ? 0xd2e2f0 : 0x0d1d1a);
+      this.scene.fog = new THREE.Fog(isDay ? 0xd9e4ec : 0x112622, 34, 90);
 
       // Sky gradient dome
       this.skyDome = new THREE.Mesh(
@@ -533,9 +534,9 @@
         map: isDay ? this.texCache.groundDayColor : this.texCache.groundStudioColor,
         bumpMap: this.texCache.groundBump,
         bumpScale: 0.015,
-        roughness: isDay ? 0.92 : 0.85,
-        metalness: 0.01,
-        envMapIntensity: isDay ? 0.32 : 0.30,
+        roughness: isDay ? 0.92 : 0.86,
+        metalness: 0.02,
+        envMapIntensity: isDay ? 0.32 : 0.35,
       });
       this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), gMat);
       this.groundMesh.rotation.x = -Math.PI / 2;
@@ -554,14 +555,14 @@
         this.rimLight.intensity = 0.34;
         this.renderer.toneMappingExposure = 0.96;
       } else {
-        this.hemiLight.color.setHex(0x7ca8a2);
-        this.hemiLight.groundColor.setHex(0x1b2523);
-        this.hemiLight.intensity = 0.42;
-        this.keyLight.color.setHex(0xffedd0);
-        this.keyLight.intensity = 1.75;
-        this.rimLight.color.setHex(0x82b8b0);
+        this.hemiLight.color.setHex(0xa6cfc6);
+        this.hemiLight.groundColor.setHex(0x18302b);
+        this.hemiLight.intensity = 0.46;
+        this.keyLight.color.setHex(0xfff2dc);
+        this.keyLight.intensity = 1.92;
+        this.rimLight.color.setHex(0x7cc4b6);
         this.rimLight.intensity = 0.48;
-        this.renderer.toneMappingExposure = 1.02;
+        this.renderer.toneMappingExposure = 1.04;
       }
 
       this._buildEnvMap(isDay);
@@ -1084,7 +1085,7 @@
         map: this.texCache.plasterColor,
         bumpMap: this.texCache.plasterBump,
         bumpScale: 0.024,
-        color: isDay ? 0xf5f0e7 : 0x9c988f,
+        color: isDay ? 0xf5f0e7 : 0xe4ddd2,
         roughness: 0.93,
         metalness: 0.01,
         envMapIntensity: 0.28,
@@ -1142,7 +1143,7 @@
         map: this.texCache.plasterColor,
         bumpMap: this.texCache.plasterBump,
         bumpScale: 0.026,
-        color: isDay ? 0xf6f2e8 : 0x9b978f,
+        color: isDay ? 0xf6f2e8 : 0xe5dfd3,
         roughness: 0.93,
         metalness: 0.01,
         envMapIntensity: 0.28,
@@ -1151,7 +1152,7 @@
         map: this.texCache.stoneColor,
         bumpMap: this.texCache.stoneBump,
         bumpScale: 0.016,
-        color: isDay ? 0xffffff : 0xb3aea4,
+        color: isDay ? 0xffffff : 0xf0eadf,
         roughness: 0.78,
         metalness: 0.02,
         envMapIntensity: 0.35,
@@ -1160,7 +1161,7 @@
         map: this.texCache.balconyTileColor,
         bumpMap: this.texCache.groundBump,
         bumpScale: 0.012,
-        color: isDay ? 0xf2ede4 : 0x8d8981,
+        color: isDay ? 0xf2ede4 : 0xd2cbc0,
         roughness: 0.72,
         metalness: 0.03,
         envMapIntensity: 0.35,
