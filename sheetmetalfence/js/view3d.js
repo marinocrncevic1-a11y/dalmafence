@@ -339,8 +339,8 @@
             const zO = zCtr + rOut * sn;
             const xI = xCtr + xSign * rIn * cs;
             const zI = zCtr + rIn * sn;
-            const yT = (H / 2 - rOut) + (1 - u) * dFlare;
-            const yB = -(H / 2 - rOut) - (1 - u) * dFlare;
+            const yT = (H / 2 - rOut) + cs * dFlare;
+            const yB = -(H / 2 - rOut) - cs * dFlare;
             sRings.push({
               to: [xO, yT, zO], bo: [xO, yB, zO],
               ti: [xI, yT, zI], bi: [xI, yB, zI],
@@ -398,8 +398,8 @@
             const u = i / N;
             const phi = u * (Math.PI / 2);
             const cs = Math.cos(phi), sn = Math.sin(phi);
-            const xL = -W / 2 + rOut - (1 - u) * dFlare;
-            const xR =  W / 2 - rOut + (1 - u) * dFlare;
+            const xL = -W / 2 + rOut - cs * dFlare;
+            const xR =  W / 2 - rOut + cs * dFlare;
             const yO = yCtr + ySign * rOut * cs;
             const zO = zCtr + rOut * sn;
             const yI = yCtr + ySign * rIn * cs;
