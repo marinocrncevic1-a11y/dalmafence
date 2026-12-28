@@ -235,8 +235,9 @@
       const rIn = Math.max(0.0005, (m.bendRadius || m.thickness) * S);
       const rOut = Math.min(D * 0.35, rIn + t);
       const lip = m.enableReturnLip ? m.returnLip * S : 0;
-      const ripGap = Math.max(0.00015, (m.cornerRipGap != null ? m.cornerRipGap : 0.2) * S);
-      const inset = t + ripGap; // 2.2 mm inset -> tight 0.2 mm SW Tear slit (Arc Length = 6.54 mm!)
+      const ripGap = Math.max(0.0002, (m.cornerRipGap != null ? m.cornerRipGap : 0.5) * S);
+      const inset = t + ripGap; // 2.5 mm inset -> exact 0.500 mm SolidWorks template_dxf.DXF Tear gap!
+      const dFlare = Math.max(0.0002, t - ripGap / Math.SQRT2); // 1.6464 mm exact SW Tear flare!
       const slopeRad = (seg.slopeDeg || 0) * DEG2RAD;
       const tanS = Math.tan(slopeRad);
       const halfRise = (W / 2) * tanS;
@@ -338,8 +339,8 @@
             const zO = zCtr + rOut * sn;
             const xI = xCtr + xSign * rIn * cs;
             const zI = zCtr + rIn * sn;
-            const yT = (H / 2 - t) - u * (rOut - t);
-            const yB = -(H / 2 - t) + u * (rOut - t);
+            const yT = (H / 2 - rOut) + (1 - u) * dFlare;
+            const yB = -(H / 2 - rOut) - (1 - u) * dFlare;
             sRings.push({
               to: [xO, yT, zO], bo: [xO, yB, zO],
               ti: [xI, yT, zI], bi: [xI, yB, zI],
@@ -397,8 +398,8 @@
             const u = i / N;
             const phi = u * (Math.PI / 2);
             const cs = Math.cos(phi), sn = Math.sin(phi);
-            const xL = -W / 2 + inset + u * (rOut - inset);
-            const xR =  W / 2 - inset - u * (rOut - inset);
+            const xL = -W / 2 + rOut - (1 - u) * dFlare;
+            const xR =  W / 2 - rOut + (1 - u) * dFlare;
             const yO = yCtr + ySign * rOut * cs;
             const zO = zCtr + rOut * sn;
             const yI = yCtr + ySign * rIn * cs;
@@ -484,18 +485,41 @@
         botLegGeo.translate(-W / 2 + inset, 0, 0);
         addSheetMesh(botLegGeo);
 
-        // 6. 4× Ø9 MM SIDE MOUNTING HOLES ON LEFT & RIGHT 40 MM FLANGES (80 mm from top/bottom, 21 mm from front face!)
-        const holeR = (m.panelHoleDia * 0.5) * S;
-        const hEdgeY = Math.min(H * 0.35, m.holeFromEdge * S);
+        // 6. EXACT SOLIDWORKS SIDE CUTOUTS ON LEFT & RIGHT 40 MM FLANGES (template_dxf.DXF!):
+        //    - 2× Ø12 mm top LED cable pass-through holes @ 20 mm from front face, 10 mm below top edge
+        //    - 4× 9×30 mm vertical adjustment slots (R=4.5, travel=21 mm) @ 20 mm from front face, 80 mm from top/bottom
         const hZ = D / 2 - m.holeFromFront * S;
         const holeMat = new THREE.MeshStandardMaterial({ color: 0x0b1010, metalness: 0.2, roughness: 0.9 });
-        const holeGeo = new THREE.CylinderGeometry(holeR, holeR, t + 0.0005, 18);
-        holeGeo.rotateZ(Math.PI / 2);
+
+        // 6a. 2× Ø12 mm top LED cable holes
+        if (lip > 0.002) {
+          const ledR = ((m.ledHoleDia || 12.0) * 0.5) * S;
+          const ledY = H / 2 - (m.ledHoleFromTop != null ? m.ledHoleFromTop : 10.0) * S;
+          const ledGeo = new THREE.CylinderGeometry(ledR, ledR, t + 0.0005, 20);
+          ledGeo.rotateZ(Math.PI / 2);
+          for (const sx of [-1, 1]) {
+            const lm = new THREE.Mesh(ledGeo, holeMat);
+            lm.position.set(sx * (W / 2 - t / 2), ledY, hZ);
+            proto.add(lm);
+          }
+        }
+
+        // 6b. 4× 9×30 mm vertical mounting slots
+        const slotR = ((m.panelHoleDia || 9.0) * 0.5) * S;
+        const slotHalf = ((m.panelSlotTravel != null ? m.panelSlotTravel : 21.0) * 0.5) * S;
+        const hEdgeY = Math.min(H * 0.35, m.holeFromEdge * S);
+        const slotShape = new THREE.Shape();
+        slotShape.absarc(0, slotHalf, slotR, 0, Math.PI, false);
+        slotShape.absarc(0, -slotHalf, slotR, Math.PI, Math.PI * 2, false);
+        slotShape.closePath();
+        const slotGeo = new THREE.ExtrudeGeometry(slotShape, { depth: t + 0.0006, bevelEnabled: false, curveSegments: 14 });
+        slotGeo.rotateY(Math.PI / 2);
+        slotGeo.translate(-(t + 0.0006) / 2, 0, 0);
         for (const sx of [-1, 1]) {
           for (const sy of [-1, 1]) {
-            const hm = new THREE.Mesh(holeGeo, holeMat);
-            hm.position.set(sx * (W / 2 - t / 2), sy * (H / 2 - hEdgeY), hZ);
-            proto.add(hm);
+            const sm = new THREE.Mesh(slotGeo, holeMat);
+            sm.position.set(sx * (W / 2 - t / 2), sy * (H / 2 - hEdgeY), hZ);
+            proto.add(sm);
           }
         }
       } else {

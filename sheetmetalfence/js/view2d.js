@@ -138,7 +138,7 @@
         }
       }
 
-      // Mounting holes (Ø9 / Ø8 = Teal)
+      // Circular holes (Ø12 LED / Ø8 baseplate = Teal)
       if (part.holes && part.holes.length) {
         ctx.fillStyle = isLight ? '#f3f1ec' : '#0b1211';
         ctx.strokeStyle = isLight ? '#0f766e' : '#5eead4';
@@ -148,6 +148,30 @@
           const r = Math.max(2.2, h.r * scale);
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // Vertical stadium mounting slots (9×30 mm = Teal)
+      if (part.slots && part.slots.length) {
+        ctx.fillStyle = isLight ? '#f3f1ec' : '#0b1211';
+        ctx.strokeStyle = isLight ? '#0f766e' : '#5eead4';
+        ctx.lineWidth = 1.4;
+        for (const sl of part.slots) {
+          const halfL = (sl.travel || 0) * 0.5;
+          const rPx = Math.max(2.0, sl.r * scale);
+          const c1x = tx(sl.cx, sl.cy + halfL), c1y = ty(sl.cx, sl.cy + halfL);
+          const c2x = tx(sl.cx, sl.cy - halfL), c2y = ty(sl.cx, sl.cy - halfL);
+          ctx.beginPath();
+          if (!rotated) {
+            ctx.arc(c1x, c1y, rPx, Math.PI, 0, false);
+            ctx.arc(c2x, c2y, rPx, 0, Math.PI, false);
+          } else {
+            ctx.arc(c1x, c1y, rPx, Math.PI * 0.5, Math.PI * 1.5, false);
+            ctx.arc(c2x, c2y, rPx, -Math.PI * 0.5, Math.PI * 0.5, false);
+          }
+          ctx.closePath();
           ctx.fill();
           ctx.stroke();
         }

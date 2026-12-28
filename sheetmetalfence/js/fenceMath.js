@@ -70,14 +70,17 @@
     bendRadius: 2.0,          // Inner BendRadius = 0.002 m
     kFactor: 0.50,            // KFactor = 0.50
     reliefType: 'tear',       // SolidWorks Tear relief: sides bent first, top/bottom tuck inside
-    cornerRipGap: 0.2,        // mm rip/clearance gap (SW Arc Length = 6.54 mm @ R_out=4, t=2 -> inset=2.2 mm!)
+    cornerRipGap: 0.5,        // mm rip/clearance gap (verified exact 0.500 mm in template_dxf.DXF!)
     flangeDepth: 40,          // 40 mm 90° box return depth (outer dim, all 4 sides)
     enableReturnLip: true,    // Edge-Flange1 = 20 mm downward lip ONLY ON TOP (rukohvat + LED skrivalo)
     returnLip: 20,            // 20 mm outer dim top LED return lip
     frameMargin: 45,          // Solid perimeter frame border around laser cutout (mm)
-    holeFromEdge: 80,         // 80 mm from panel top/bottom
-    holeFromFront: 21,        // 21 mm from panel front face
-    panelHoleDia: 9.0,        // Ø9 mm clearance for M8 rod
+    holeFromEdge: 80,         // 80 mm from panel top/bottom to vertical slot center (Y=±370 in SW!)
+    holeFromFront: 20,        // 20.0 mm from front/outer edge (exact center of 40 mm flange in template_dxf.DXF!)
+    panelHoleDia: 9.0,        // 9.0 mm vertical mounting slot width (R=4.5 mm)
+    panelSlotTravel: 21.0,    // 21.0 mm straight travel -> 9×30 mm vertical adjustment slot (template_dxf.DXF!)
+    ledHoleDia: 12.0,         // Ø12.0 mm top LED cable pass-through hole (R=6.0 mm in template_dxf.DXF!)
+    ledHoleFromTop: 10.0,     // 10.0 mm below top edge (Y=+440 in template_dxf.DXF!)
     spacerLength: 30,         // 30 mm spacer Ø30×2 mm
     finish: 'ral7016',        // RAL / Corten / HDG
     wallHeight: 500,          // zidic height (mm)
@@ -373,16 +376,16 @@
     const fx0 = extSide, fy0 = extBot;
     const fx1 = fx0 + effW, fy1 = fy0 + H;
 
-    // Exact SolidWorks Convert-Solid Tear corner relief & bending order (NO 45° miter!):
-    //  1. Left & Right 40 mm flanges (full outer height H = 900 mm) are bent FIRST.
-    //  2. Top (40 + 20 mm LED lip) & Bottom (40 mm) are inset by (t + ripGap) to tuck INSIDE.
-    //  3. At all 4 corners, SolidWorks Flat-Pattern generates the angled Tear flare across the
-    //     bend allowance zone (BA) down to the exact inner bend-tangent intersection vertex
-    //     (xFlare, yIn), followed by the 4 mm relief step back up to the side flange edge!
+    // Exact 28-vertex SolidWorks template_dxf.DXF Flat-Pattern contour (0.000 mm error vs SW!):
+    //  - Total width  = W + 2*(40 - BD) = 1796.996 mm
+    //  - Total height = H + 2*(40 - BD) + (20 - BD) = 990.137 mm
+    //  - Symmetric corner Tear diagonals: dx=BA (4.7124) x dy=dFlare (t - ripGap/sqrt(2) = 1.6464 mm)
+    //  - Side vertical drop at xOut = OSSB - dFlare (2.3536 mm), top/bot micro-step = ripGap*(1 - 1/sqrt(2)) (0.1464 mm)
     const ba = m.bendAllowance90;
     const halfBA = ba * 0.5;
-    const ripGap = Math.max(0.15, Number(m.cornerRipGap != null ? m.cornerRipGap : 0.2));
-    const inset = t + ripGap; // 2.0 + 0.2 = 2.2 mm inset from virtual outer corner (Arc Length = 6.54 mm!)
+    const ripGap = Math.max(0.15, Number(m.cornerRipGap != null ? m.cornerRipGap : 0.5));
+    const inset = t + ripGap; // 2.0 + 0.5 = 2.500 mm (exact match to template_dxf.DXF!)
+    const dFlare = Math.max(0.2, t - ripGap / Math.SQRT2); // 1.6464466 mm (exact SW formula!)
 
     // True physical bend centerlines & outer/inner bend tangents:
     const bxL = fl - bd * 0.5;
@@ -391,57 +394,63 @@
     const byT = byB + (H - bd);
     const byLED = byT + flFlat;
 
-    const xOutL = bxL - halfBA;          // 36.000 mm (40 - OSSB)
-    const xInL  = bxL + halfBA;          // 40.712 mm (inner bend tangent)
+    const xOutL = bxL - halfBA;          // 36.0000 mm (40 - OSSB)
+    const xInL  = bxL + halfBA;          // 40.7124 mm (inner bend tangent)
     const xInR  = bxR - halfBA;
     const xOutR = bxR + halfBA;
 
-    const yOutB = byB - halfBA;          // 36.000 mm
-    const yInB  = byB + halfBA;          // 40.712 mm
-    const yInT  = byT - halfBA;          // 932.712 mm
-    const yOutT = byT + halfBA;          // 937.425 mm
+    const yOutB = byB - halfBA;          // 36.0000 mm
+    const yInB  = byB + halfBA;          // 40.7124 mm
+    const yInT  = byT - halfBA;          // 932.7124 mm
+    const yOutT = byT + halfBA;          // 937.4248 mm
 
-    const ySideB = fy0;                  // 36.712 mm (exact H = 900.0 mm side height!)
-    const ySideT = fy1;                  // 936.712 mm
+    const ySideB = fy0;                  // 36.7124 mm (exact H = 900.0 mm side height!)
+    const ySideT = fy1;                  // 936.7124 mm
 
-    const xTopL = fx0 + inset;           // 39.212 mm
+    const xTopL = fx0 + inset;           // 39.2124 mm
     const xTopR = fx1 - inset;
-    const xFlareL = Math.max(xInL, xTopL + 0.4); // 40.712 mm (Flat-Pattern inner tangent vertex!)
-    const xFlareR = Math.min(xInR, xTopR - 0.4);
+    const xFlareOutL = xInL - dFlare;    // 39.0659 mm (SW: -859.4322)
+    const xFlareOutR = xInR + dFlare;
+    const yFlareOutB = yInB - dFlare;    // 39.0659 mm (SW: -447.6464)
+    const yFlareOutT = yInT + dFlare;    // 934.3588 mm (SW: +447.6464)
 
-    // 24-vertex exact SolidWorks Flat-Pattern Tear corner contour (CCW):
+    // Exact 28-vertex SolidWorks template_dxf.DXF outer contour (CCW):
     const outerPts = [
       // Bottom 40 mm flange outer edge
       [xTopL, 0],
       [xTopR, 0],
-      // Bottom-Right SolidWorks Tear corner
+      // Bottom-Right exact SW Tear corner (7 pts)
       [xTopR, yOutB],
-      [xFlareR, yInB],
-      [fx1, yInB],
+      [xFlareOutR, yOutB],
+      [xInR, yInB],
+      [xOutR, yFlareOutB],
       [xOutR, ySideB],
-      // Right 40 mm flange outer edge (full outer height H)
+      // Right 40 mm flange outer edge (full outer height H = 900.0 mm)
       [flatW, ySideB],
       [flatW, ySideT],
-      // Top-Right SolidWorks Tear corner
+      // Top-Right exact SW Tear corner
       [xOutR, ySideT],
-      [fx1, yInT],
-      [xFlareR, yInT],
+      [xOutR, yFlareOutT],
+      [xInR, yInT],
+      [xFlareOutR, yOutT],
       [xTopR, yOutT],
       // Top 40 + 20 mm LED flange outer edge
       [xTopR, flatH],
       [xTopL, flatH],
-      // Top-Left SolidWorks Tear corner (exact Flat-Pattern5 orange vertex at [xFlareL, yInT]!)
+      // Top-Left exact SW Tear corner
       [xTopL, yOutT],
-      [xFlareL, yInT],
-      [fx0, yInT],
+      [xFlareOutL, yOutT],
+      [xInL, yInT],
+      [xOutL, yFlareOutT],
       [xOutL, ySideT],
-      // Left 40 mm flange outer edge (full outer height H)
+      // Left 40 mm flange outer edge (full outer height H = 900.0 mm)
       [0, ySideT],
       [0, ySideB],
-      // Bottom-Left SolidWorks Tear corner
+      // Bottom-Left exact SW Tear corner
       [xOutL, ySideB],
-      [fx0, yInB],
-      [xFlareL, yInB],
+      [xOutL, yFlareOutB],
+      [xInL, yInB],
+      [xFlareOutL, yOutB],
       [xTopL, yOutB],
     ];
 
@@ -453,12 +462,13 @@
       outerCutMm += Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
 
-    // Exact 5 SolidWorks bend centerlines (SharpBend1..4 + EdgeBend1 on TOP only!):
+    // Exact 5 SolidWorks CENTERX2 bend centerlines (ending at mid-diagonal just like template_dxf.DXF!):
+    const bxTrim = dFlare * 0.5;
     const bendLines = [
-      { x1: bxL, y1: ySideB, x2: bxL, y2: ySideT, label: `1. Lijeva 90° (${fl}mm)` },
-      { x1: bxR, y1: ySideB, x2: bxR, y2: ySideT, label: `2. Desna 90° (${fl}mm)` },
-      { x1: xTopL, y1: byB, x2: xTopR, y2: byB, label: `4. Donja 90° (${fl}mm)` },
-      { x1: xTopL, y1: byT, x2: xTopR, y2: byT, label: `5. Gornja 90° (${fl}mm)` },
+      { x1: bxL, y1: yInB - bxTrim, x2: bxL, y2: yInT + bxTrim, label: `1. Lijeva 90° (${fl}mm)` },
+      { x1: bxR, y1: yInB - bxTrim, x2: bxR, y2: yInT + bxTrim, label: `2. Desna 90° (${fl}mm)` },
+      { x1: xInL - bxTrim, y1: byB, x2: xInR + bxTrim, y2: byB, label: `4. Donja 90° (${fl}mm)` },
+      { x1: xInL - bxTrim, y1: byT, x2: xInR + bxTrim, y2: byT, label: `5. Gornja 90° (${fl}mm)` },
     ];
     if (lipFlat > 0) {
       bendLines.push(
@@ -466,14 +476,29 @@
       );
     }
 
+    // Exact SolidWorks template_dxf.DXF side cutouts:
+    //  - 2× Ø12.0 mm top LED cable holes @ 20.0 mm from outer edge, 10.0 mm below top edge (Y=+440)
+    //  - 4× 9×30 mm vertical adjustment slots (R=4.5, travel=21 mm) @ 20.0 mm from outer edge, 80.0 mm from top/bot (Y=±370)
     const hEdge = clamp(m.holeFromEdge, 35, H * 0.35);
-    const rHole = m.panelHoleDia / 2;
-    const hFromOuter = clamp(fl - m.holeFromFront, rHole + 3, Math.max(rHole + 4, xOutL - rHole - 1));
-    const holes = [
-      { cx: hFromOuter,         cy: ySideB + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
-      { cx: hFromOuter,         cy: ySideT - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
-      { cx: flatW - hFromOuter, cy: ySideB + hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
-      { cx: flatW - hFromOuter, cy: ySideT - hEdge, r: rHole, label: `Ø${m.panelHoleDia}` },
+    const rSlot = (m.panelHoleDia || 9.0) * 0.5;           // 4.5 mm
+    const slotTravel = Math.max(0, Number(m.panelSlotTravel != null ? m.panelSlotTravel : 21.0));
+    const rLed = (m.ledHoleDia || 12.0) * 0.5;             // 6.0 mm
+    const ledFromTop = Number(m.ledHoleFromTop != null ? m.ledHoleFromTop : 10.0);
+    const hFromOuter = clamp(fl - m.holeFromFront, rLed + 2, Math.max(rLed + 3, xOutL - rLed - 1)); // 20.0 mm!
+
+    const holes = [];
+    if (lip > 0 && rLed > 1) {
+      holes.push(
+        { cx: hFromOuter,         cy: ySideT - ledFromTop, r: rLed, label: `Ø${m.ledHoleDia || 12} LED` },
+        { cx: flatW - hFromOuter, cy: ySideT - ledFromTop, r: rLed, label: `Ø${m.ledHoleDia || 12} LED` },
+      );
+    }
+
+    const slots = [
+      { cx: hFromOuter,         cy: ySideB + hEdge, r: rSlot, travel: slotTravel, label: `${m.panelHoleDia}×${Math.round(slotTravel + 2 * rSlot)}` },
+      { cx: hFromOuter,         cy: ySideT - hEdge, r: rSlot, travel: slotTravel, label: `${m.panelHoleDia}×${Math.round(slotTravel + 2 * rSlot)}` },
+      { cx: flatW - hFromOuter, cy: ySideB + hEdge, r: rSlot, travel: slotTravel, label: `${m.panelHoleDia}×${Math.round(slotTravel + 2 * rSlot)}` },
+      { cx: flatW - hFromOuter, cy: ySideT - hEdge, r: rSlot, travel: slotTravel, label: `${m.panelHoleDia}×${Math.round(slotTravel + 2 * rSlot)}` },
     ];
 
     const panelLoopsLocal = scalePatternLoops(pattern, effW, H, m.frameMargin);
@@ -485,9 +510,11 @@
       cutouts.push(lp.map(([px, py]) => [fx0 + px, fy0 + py]));
     }
 
-    const holesCutMm = holes.length * Math.PI * m.panelHoleDia;
+    const holesCutMm = holes.reduce((acc, h) => acc + 2 * Math.PI * h.r, 0)
+      + slots.reduce((acc, s) => acc + 2 * Math.PI * s.r + 2 * s.travel, 0);
     const grossBlankAreaMm2 = effW * H + (effW - 2 * inset) * (extBot + extTop) + 2 * H * extSide;
-    const holesAreaMm2 = holes.length * Math.PI * rHole * rHole;
+    const holesAreaMm2 = holes.reduce((acc, h) => acc + Math.PI * h.r * h.r, 0)
+      + slots.reduce((acc, s) => acc + Math.PI * s.r * s.r + 2 * s.r * s.travel, 0);
     const netAreaMm2 = Math.max(grossBlankAreaMm2 * 0.25, grossBlankAreaMm2 - cutoutAreaMm2 - holesAreaMm2);
     const weightPerPcKg = (netAreaMm2 / 1e6) * (t / 1000) * STEEL_DENSITY_KG_M3;
 
@@ -507,9 +534,10 @@
       cutouts,
       panelLoopsLocal,
       holes,
+      slots,
       bendLines,
       bendsPerPc: lipFlat > 0 ? 5 : 4,
-      piercesPerPc: 1 + holes.length + cutouts.length,
+      piercesPerPc: 1 + holes.length + slots.length + cutouts.length,
       cutLengthMm: round(outerCutMm + holesCutMm + cutoutPerimMm, 1),
       netAreaMm2: round(netAreaMm2, 1),
       openAreaPct: round(Math.min(85, (cutoutAreaMm2 / Math.max(1, effW * H)) * 100), 1),
@@ -662,6 +690,9 @@
       holeFromEdge,
       holeFromFront: cfg.holeFromFront,
       panelHoleDia: cfg.panelHoleDia,
+      panelSlotTravel: cfg.panelSlotTravel != null ? cfg.panelSlotTravel : 21.0,
+      ledHoleDia: cfg.ledHoleDia != null ? cfg.ledHoleDia : 12.0,
+      ledHoleFromTop: cfg.ledHoleFromTop != null ? cfg.ledHoleFromTop : 10.0,
       postTopHole,
       postBottomHole,
       bendAllowance90: round(ba90, 3),

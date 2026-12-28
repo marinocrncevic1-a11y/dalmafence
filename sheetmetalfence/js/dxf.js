@@ -72,6 +72,17 @@
     ];
   }
 
+  function arcDxf(cx, cy, r, startDeg, endDeg, layer) {
+    if (!r || r < 0.05) return [];
+    const color = LAYER_COLOR[layer] || '3';
+    return [
+      '0', 'ARC', '8', layer, '62', color,
+      '10', f(cx), '20', f(cy), '30', '0.0',
+      '40', f(r),
+      '50', f(startDeg), '51', f(endDeg),
+    ];
+  }
+
   function transformPt(x, y, tx, ty, rotated, origH) {
     if (!rotated) return [x + tx, y + ty];
     // 90° CCW rotation into [0..origH, 0..origW]
@@ -123,10 +134,30 @@
       }
     }
 
-    // Mounting holes (CUT)
+    // Circular holes (Ø12 LED / Ø8 baseplate, CUT)
     for (const h of (part.holes || [])) {
       const [cx, cy] = transformPt(h.cx, h.cy, tx, ty, rotated, origH);
       out.push(...circleDxf(cx, cy, h.r, 'CUT'));
+    }
+
+    // Vertical adjustment slots (9×30 mm: 2× LINE + 2× ARC, exact SW template_dxf.DXF, CUT)
+    for (const sl of (part.slots || [])) {
+      const halfL = (sl.travel || 0) * 0.5;
+      if (halfL < 0.05) {
+        const [cx, cy] = transformPt(sl.cx, sl.cy, tx, ty, rotated, origH);
+        out.push(...circleDxf(cx, cy, sl.r, 'CUT'));
+      } else {
+        const [lx1, ly1] = transformPt(sl.cx - sl.r, sl.cy - halfL, tx, ty, rotated, origH);
+        const [lx2, ly2] = transformPt(sl.cx - sl.r, sl.cy + halfL, tx, ty, rotated, origH);
+        const [rx1, ry1] = transformPt(sl.cx + sl.r, sl.cy - halfL, tx, ty, rotated, origH);
+        const [rx2, ry2] = transformPt(sl.cx + sl.r, sl.cy + halfL, tx, ty, rotated, origH);
+        const [tcx, tcy] = transformPt(sl.cx, sl.cy + halfL, tx, ty, rotated, origH);
+        const [bcx, bcy] = transformPt(sl.cx, sl.cy - halfL, tx, ty, rotated, origH);
+        out.push(...lineDxf(lx1, ly1, lx2, ly2, 'CUT'));
+        out.push(...lineDxf(rx1, ry1, rx2, ry2, 'CUT'));
+        out.push(...arcDxf(tcx, tcy, sl.r, rotated ? 90 : 0, rotated ? 270 : 180, 'CUT'));
+        out.push(...arcDxf(bcx, bcy, sl.r, rotated ? 270 : 180, rotated ? 90 : 360, 'CUT'));
+      }
     }
 
     // Bend lines (ENGRAVE or BEND)
@@ -362,7 +393,7 @@
       'SAVIJANJE LIMA (Sheet-Metal5):',
       `  t = ${m.thickness} mm | R_in = ${m.bendRadius} mm | R_out = ${m.outerBendRadius} mm | K = ${m.kFactor} | Relief: Tear (SW, bocni prvi pa gornji/donji izmedu, samo gore 40+20 mm LED rub)`,
       `  BA(90°) = ${m.bendAllowance90} mm | BD(90°) = ${m.bendDeduction90} mm`,
-      `  Montazne rupe na rubovima: 4x Ø${m.panelHoleDia} mm (${m.holeFromEdge} mm od vrha/dna, ${m.holeFromFront} mm od lica)`,
+      `  Montazni slic na rubovima: 4x ${m.panelHoleDia}x${Math.round((m.panelSlotTravel || 21) + m.panelHoleDia)} mm (${m.holeFromEdge} mm od vrha/dna, ${m.holeFromFront} mm od lica) + 2x Ø${m.ledHoleDia || 12} mm LED gore (${m.ledHoleFromTop || 10} mm od vrha)`,
       '',
       `NESTING: ${model.nesting ? model.nesting.formatSummary : '-'} (${model.nesting ? model.nesting.utilizationPct : 0}% iskoristenost)`,
       `CIJENA: ${q.priceTotal} EUR (${q.pricePerMeter} EUR/m') — nije u sustavu PDV-a`,
