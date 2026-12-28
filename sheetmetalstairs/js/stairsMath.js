@@ -239,6 +239,19 @@
   }
 
   /**
+   * Compute inner-stringer tread width d_in (SteelCalcPro Side-Flat-Bars style, DIN 18065 >= ~95-115 mm)
+   * and total L-winder turn span (W + 2.5 * d_in) for 5 balanced fanned winder treads!
+   */
+  function computeLWinderParams(W, planA, planB) {
+    const rawDin = clamp(round(W * 0.11, 1), 95, 125);
+    const maxByA = Math.max(60, (planA - W - 520) / 2.5);
+    const maxByB = Math.max(60, (planB - W - 420) / 2.5);
+    const dIn = round(Math.max(70, Math.min(rawDin, maxByA, maxByB)), 1);
+    const turnSpan = round(W + 2.5 * dIn, 1);
+    return { dIn, turnSpan, nWinders: 5 };
+  }
+
+  /**
    * Suggest ideal lower / upper tread split for L-Shaped or U-Shaped stairs
    */
   function suggestIdealDistribution(cfg) {
@@ -246,13 +259,21 @@
     const W = cfg.totalWidth;
     const topAdj = cfg.useUpperFloorAsTopStep ? 1 : 0;
     const isWinders = (cfg.turnStyle || 'winders') === 'winders';
-    const turnRises = isWinders ? (cfg.shape === 'u_shaped' ? 6 : 3) : 1;
+    const turnRises = isWinders ? (cfg.shape === 'u_shaped' ? 6 : 5) : 1;
 
-    const lowRun = cfg.shape === 'l_shaped' ? Math.max(600, cfg.planDepthB - W) : Math.max(600, cfg.planLengthA - W);
-    const upRun = Math.max(600, cfg.planLengthA - W);
+    let lowRun, upRun;
+    if (cfg.shape === 'l_shaped' && isWinders) {
+      const lw = computeLWinderParams(W, cfg.planLengthA, cfg.planDepthB);
+      lowRun = Math.max(360, cfg.planDepthB - lw.turnSpan);
+      upRun = Math.max(500, cfg.planLengthA - lw.turnSpan);
+    } else {
+      lowRun = cfg.shape === 'l_shaped' ? Math.max(600, cfg.planDepthB - W) : Math.max(600, cfg.planLengthA - W);
+      upRun = Math.max(600, cfg.planLengthA - W);
+    }
 
     let best = null;
-    for (let nLow = 2; nLow <= 16; nLow++) {
+    const minLow = (cfg.shape === 'l_shaped' && isWinders) ? 1 : 2;
+    for (let nLow = minLow; nLow <= 16; nLow++) {
       for (let nUp = 2; nUp <= 16; nUp++) {
         const totalRises = nLow + turnRises + nUp + topAdj;
         const R = cfg.totalHeight / totalRises;
@@ -269,7 +290,7 @@
         }
       }
     }
-    return best || { lowerFlightTreads: isWinders ? 5 : 6, upperFlightTreads: isWinders ? 6 : 9, totalRises: 17 };
+    return best || { lowerFlightTreads: isWinders ? 3 : 6, upperFlightTreads: isWinders ? 8 : 9, totalRises: 17 };
   }
 
   /**
@@ -288,22 +309,44 @@
   }
 
   /**
-   * Build exact gap-free triangular/kite winder step polygons for L-shaped (3×30° = 90°)
-   * and U-shaped (6×30° = 180°) turns in local turn-box coordinates (u = world +X, v = world +Z).
+   * Build exact gap-free fanned winder step polygons:
+   * - L-shaped (SteelCalcPro Side-Stringer 5-step balanced fan!):
+   *     Origin (0, 0) = outer corner O; inner corner I = (W, W); turnSpan = W + 2.5 * dIn.
+   *     Equal inner-bar widths dIn (giving ONE straight constant-slope inner L-stringer per wing)
+   *     and equal outer-bar widths dOut = 0.4 * turnSpan (giving ONE straight constant-slope outer L-stringer per wing)!
+   * - U-shaped (6×30° = 180°): local box centered at (0, 0).
    */
-  function buildWinderSteps(shape, landW, landD, startStepNum, baseY, riserH) {
+  function buildWinderSteps(shape, landW, landD, startStepNum, baseY, riserH, dInOpt = 110) {
     const steps = [];
-    const hW = landW / 2, hD = landD / 2;
-    const k = Math.tan(Math.PI / 6); // tan(30°) = 0.57735
 
     if (shape === 'l_shaped') {
-      const P = [hW, hD];
-      const q1 = [-hW, hD - landW * k];
-      const q2 = [hW - landD * k, -hD];
+      const W = landW;
+      const dIn = dInOpt;
+      const L = W + 2.5 * dIn; // turnSpan along both outer walls (0..L)
+      // 6 boundary points along INNER stringer (W, L) -> (W, W) -> (L, W)
+      const pIn = [
+        [W, W + 2.5 * dIn],
+        [W, W + 1.5 * dIn],
+        [W, W + 0.5 * dIn],
+        [W + 0.5 * dIn, W],
+        [W + 1.5 * dIn, W],
+        [W + 2.5 * dIn, W],
+      ];
+      // 6 boundary points along OUTER stringer (0, L) -> (0, 0) -> (L, 0), 5 equal spans dOut = 0.4 * L!
+      const pOut = [
+        [0, L],
+        [0, 0.6 * L],
+        [0, 0.2 * L],
+        [0.2 * L, 0],
+        [0.6 * L, 0],
+        [L, 0],
+      ];
       const rawPolys = [
-        [P, [-hW, hD], q1],                         // Winder 1 (30° triangle)
-        [P, q1, [-hW, -hD], q2],                    // Winder 2 (30° corner kite)
-        [P, q2, [hW, -hD]],                         // Winder 3 (30° triangle)
+        [pIn[0], pOut[0], pOut[1], pIn[1]],                         // Winder 1 (lower leg)
+        [pIn[1], pOut[1], pOut[2], pIn[2]],                         // Winder 2 (lower leg)
+        [pIn[2], pOut[2], [0, 0], pOut[3], pIn[3], [W, W]],         // Winder 3 (symmetric 90° corner kite!)
+        [pIn[3], pOut[3], pOut[4], pIn[4]],                         // Winder 4 (upper leg)
+        [pIn[4], pOut[4], pOut[5], pIn[5]],                         // Winder 5 (upper leg)
       ];
       rawPolys.forEach((pts, idx) => {
         steps.push({
@@ -315,6 +358,7 @@
       });
     } else {
       // U-shaped 180° turn box: u in [-hD..+hD], v in [-hW..+hW]; inner pivot at (-hD, 0)
+      const hW = landW / 2, hD = landD / 2;
       const P = [-hD, 0];
       const angles = [90, 60, 30, 0, -30, -60, -90].map(d => d * Math.PI / 180);
       const hits = angles.map(a => rayHitBox(P[0], P[1], Math.cos(a), Math.sin(a), -hD, hD, -hW, hW));
@@ -337,6 +381,48 @@
       }
     }
     return steps;
+  }
+
+  /**
+   * Build real sheet-metal flat pattern for one of the 4 mitered corner L-profile winder stringers!
+   */
+  function buildCornerLStringerPart(m, id, nameHr, horizRun, riseSpan, dropV) {
+    const t = m.thickness;
+    const BD = m.bendDeduction90;
+    const alpha = Math.atan2(riseSpan, horizRun);
+    const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
+    const slopeLen = Math.hypot(horizRun, riseSpan);
+    const webH = dropV * cosA;
+    const fBot = m.stringerFlange - BD / 2;
+    const webFlat = Math.max(40, webH - BD / 2);
+    const flatH = round(fBot + webFlat, 2);
+    const miterDx = round(webH * Math.tan(alpha), 2);
+    const flatW = round(slopeLen + miterDx, 2);
+
+    const pts = [
+      { x: 0, y: 0 },
+      { x: round(slopeLen, 2), y: 0 },
+      { x: round(slopeLen, 2), y: round(fBot, 2) },
+      { x: flatW, y: flatH },
+      { x: miterDx, y: flatH },
+      { x: 0, y: round(fBot, 2) },
+    ];
+    const outer = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if (Math.hypot(b.x - a.x, b.y - a.y) > 0.1) outer.push({ type: 'LINE', x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+    }
+    const bendLines = [{ x1: 0, y1: round(fBot, 2), x2: round(slopeLen, 2), y2: round(fBot, 2), angle: 90, dir: 'UP', r: m.bendRadius, label: `90° R${m.bendRadius}` }];
+    const cutLen = outer.reduce((s, p) => s + Math.hypot(p.x2 - p.x1, p.y2 - p.y1), 0);
+    const areaMm2 = slopeLen * flatH;
+    return {
+      id, nameHr, category: 'stringer', qty: 1,
+      flatW, flatH, thickness: t, bends: 1,
+      outer, cutouts: [], holes: [], bendLines,
+      cutLengthMm: round(cutLen, 1), pierces: 1,
+      areaMm2: round(areaMm2, 1),
+      massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
+    };
   }
 
   function buildWinderStepPart(m, wStep) {
@@ -908,13 +994,14 @@
       });
     } else if (cfg.shape === 'l_shaped') {
       const isWinders = cfg.turnStyle === 'winders';
-      const turnRises = isWinders ? 3 : 1;
+      const lw = isWinders ? computeLWinderParams(cfg.totalWidth, cfg.planLengthA, cfg.planDepthB) : null;
+      const turnRises = isWinders ? 5 : 1;
       if (cfg.flightDistMode === 'auto') {
         const sug = suggestIdealDistribution(cfg);
         cfg.lowerFlightTreads = sug.lowerFlightTreads;
         cfg.upperFlightTreads = sug.upperFlightTreads;
       }
-      const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || (isWinders ? 5 : 6)), 2, 16);
+      const nLow = clamp(Math.round(Number(cfg.lowerFlightTreads) || (isWinders ? 3 : 6)), isWinders ? 1 : 2, 16);
       const nUp = clamp(Math.round(Number(cfg.upperFlightTreads) || (isWinders ? 8 : 9)), 2, 16);
       cfg.lowerFlightTreads = nLow;
       cfg.upperFlightTreads = nUp;
@@ -925,8 +1012,9 @@
       const turnExitY = (nLow + turnRises) * riserHeight;
 
       const landW = cfg.totalWidth, landD = cfg.totalWidth;
-      const lowRun = Math.max(600, cfg.planDepthB - landD);
-      const upRun = Math.max(600, cfg.planLengthA - landW);
+      const turnSpan = isWinders ? lw.turnSpan : landW;
+      const lowRun = Math.max(360, cfg.planDepthB - turnSpan);
+      const upRun = Math.max(500, cfg.planLengthA - turnSpan);
       const lowRise = turnEntryY;
       const upRise = cfg.totalHeight - turnExitY;
 
@@ -956,10 +1044,12 @@
         blondel: round(evUp.blondel, 1), safety: round(evUp.safety, 1), comfort: round(evUp.comfort, 1),
         evalResult: evUp, startY: turnExitY,
       });
-      const winderSteps = isWinders ? buildWinderSteps('l_shaped', landW, landD, nLow + 1, nLow * riserHeight, riserHeight) : [];
+      const winderSteps = isWinders ? buildWinderSteps('l_shaped', landW, landD, nLow + 1, nLow * riserHeight, riserHeight, lw.dIn) : [];
       landing = {
         width: landW, depth: landD,
         turnStyle: cfg.turnStyle, turnRises,
+        dIn: isWinders ? lw.dIn : 0,
+        turnSpan: round(turnSpan, 1),
         elevationY: round(turnEntryY, 1),
         exitY: round(turnExitY, 1),
         winderSteps,
@@ -1242,7 +1332,20 @@
       flightSegBounds.push(sLow.segBounds, sUp.segBounds);
       if (landing.turnStyle === 'winders' && landing.winderSteps && landing.winderSteps.length) {
         const winderParts = landing.winderSteps.map(ws => buildWinderStepPart(metrics, ws));
-        parts.push(...sLow.segments, ...sUp.segments, ...winderParts);
+        const cornerStringers = [];
+        if (cfg.shape === 'l_shaped' && landing.dIn > 0) {
+          const dropV = Math.max(metrics.stringerHeight / Math.cos(flUp.angleRad), metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
+          const halfRise = 2.5 * metrics.riserHeight;
+          const outRun = landing.turnSpan;
+          const inRun = 2.5 * landing.dIn;
+          cornerStringers.push(
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_D', 'Vanjska L-obrazina zaokreta (Donji dio)', outRun, halfRise, dropV),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_VANJ_G', 'Vanjska L-obrazina zaokreta (Gornji dio)', outRun, halfRise, dropV),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_D', 'Unutarnja L-obrazina zaokreta (Donji dio)', inRun, halfRise, dropV),
+            buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_G', 'Unutarnja L-obrazina zaokreta (Gornji dio)', inRun, halfRise, dropV)
+          );
+        }
+        parts.push(...sLow.segments, ...sUp.segments, ...cornerStringers, ...winderParts);
       } else {
         parts.push(...sLow.segments, ...sUp.segments, buildLandingTray(metrics, landing.width, landing.depth));
       }

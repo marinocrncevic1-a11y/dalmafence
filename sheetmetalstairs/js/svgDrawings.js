@@ -258,28 +258,33 @@
       const flLow = model.flights[0], flUp = model.flights[1];
       const L = model.landing;
       const turnOffset = L.turnRises || 1;
+      const turnSpan = L.turnSpan || L.width;
       if (L.turnStyle === 'winders' && L.winderSteps && L.winderSteps.length) {
-        const cx = L.width / 2, cy = L.depth / 2;
+        // SteelCalcPro 5-step balanced fan: origin (0, 0) = outer corner, inner corner = (W, W), span = turnSpan
         for (const ws of L.winderSteps) {
-          const ptsStr = ws.pts.map(([u, v]) => `${px(cx + u).toFixed(1)},${py(cy + v).toFixed(1)}`).join(' ');
-          const mx = ws.pts.reduce((s, p) => s + (cx + p[0]), 0) / ws.pts.length;
-          const my = ws.pts.reduce((s, p) => s + (cy + p[1]), 0) / ws.pts.length;
+          const ptsStr = ws.pts.map(([u, v]) => `${px(u).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
+          const mx = ws.pts.reduce((s, p) => s + p[0], 0) / ws.pts.length;
+          const my = ws.pts.reduce((s, p) => s + p[1], 0) / ws.pts.length;
           body += `
-            <polygon points="${ptsStr}" fill="rgba(229,200,112,0.20)" stroke="#e5c870" stroke-width="1.3"/>
+            <polygon points="${ptsStr}" fill="rgba(229,200,112,0.22)" stroke="#e5c870" stroke-width="1.3"/>
             <text x="${px(mx).toFixed(1)}" y="${(py(my) + 3).toFixed(1)}" fill="#f3e7c6" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${ws.stepNum}</text>
           `;
+        }
+        // Subtle note showing uniform inner-stringer winder width (DIN 18065!)
+        if (L.dIn) {
+          body += `<text x="${px(L.width + 85).toFixed(1)}" y="${py(L.depth + 35).toFixed(1)}" fill="#e5c870" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace">Unut. rub: ${L.dIn} mm</text>`;
         }
       } else {
         body += rectSvg(0, 0, L.width, L.depth, 'rgba(118,184,173,0.20)', '#76b8ad', `PODEST +${Math.round(L.elevationY)}`);
       }
-      // Lower flight going UP along -Y into turn (y from planDepthB down to L.depth)
+      // Lower straight flight going UP along -Y into turn edge (y from planDepthB down to turnSpan)
       for (let i = 1; i <= flLow.treads; i++) {
         const yTop = m.planDepthB - i * flLow.treadDepth;
         body += rectSvg(0, yTop, stW, flLow.treadDepth, 'rgba(52,211,153,0.14)', '#34d399', String(i));
       }
-      // Upper flight going RIGHT along +X from turn (x from L.width to planLengthA)
+      // Upper straight flight going RIGHT along +X from turn edge (x from turnSpan to planLengthA)
       for (let i = 1; i <= flUp.treads; i++) {
-        const x0 = L.width + (i - 1) * flUp.treadDepth;
+        const x0 = turnSpan + (i - 1) * flUp.treadDepth;
         body += rectSvg(x0, 0, flUp.treadDepth, stW, 'rgba(52,211,153,0.14)', '#34d399', String(flLow.treads + turnOffset + i));
       }
       body += svgDimArrow(ox, oy - 18, ox + dw, oy - 18, `A = ${Math.round(m.planLengthA)} mm`, '#d6bc86', -10);

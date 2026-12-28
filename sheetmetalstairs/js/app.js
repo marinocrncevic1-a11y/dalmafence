@@ -506,8 +506,8 @@
     // Shape cards
     document.querySelectorAll('[data-shape]').forEach(b => b.addEventListener('click', () => {
       state.shape = b.dataset.shape;
-      if (state.shape === 'l_shaped') { state.planLengthA = 3400; state.planDepthB = 2400; }
-      if (state.shape === 'u_shaped') { state.planLengthA = 3200; state.planDepthB = 2160; }
+      if (state.shape === 'l_shaped') { state.planLengthA = 3400; state.planDepthB = 2200; state.flightDistMode = 'auto'; }
+      if (state.shape === 'u_shaped') { state.planLengthA = 3200; state.planDepthB = 2160; state.flightDistMode = 'auto'; }
       if (state.shape !== 'straight') {
         const sug = global.SMS.Math.suggestIdealDistribution(state);
         state.lowerFlightTreads = sug.lowerFlightTreads;
