@@ -333,13 +333,15 @@
       const rOut = rIn + t;
 
       // Exact slope coordinates (in meters) relative to Step 1 sharp nosing (-nosM, h)
+      const isUpperFlight = fl.id === 'upper';
       const sBotFloorM = (webH * cosA - h) / sinA;
+      const sBotUpperPlumbM = -webH * Math.tan(alpha); // exact vertical plumb miter at x = -nosM for upper flight!
       const sTopTopM = Math.min((runM + nosM) / cosA, (riseM - h) / sinA);
       const sTopBotM = ((runM + nosM) - webH * sinA) / cosA;
 
       for (const side of ['L', 'R']) {
         const zSign = side === 'L' ? -1 : 1;
-        const cutNose = (fl.id === 'upper') || (side === 'L' ? !!m.removeBottomNoseLeft : !!m.removeBottomNoseRight);
+        const cutNose = isUpperFlight || (side === 'L' ? !!m.removeBottomNoseLeft : !!m.removeBottomNoseRight);
         const isSlopedFoot = !cutNose;
         const sBotFrontM = isSlopedFoot ? (-h / sinA) : (-h * sinA);
         const vBotFrontM = isSlopedFoot ? 0 : Math.min(webH - 0.001, h * cosA);
@@ -353,17 +355,23 @@
           // Local sloped X bounds relative to s0M
           const xTopL = 0;
           const xTopR = (isLast ? sTopTopM : s1M) - s0M;
-          const xBotL = (isFirst ? Math.max(sBotFrontM + 0.005, sBotFloorM) : s0M) - s0M;
-          const xBotR = (isLast ? Math.max(sBotFloorM + 0.03, sTopBotM) : s1M) - s0M;
+          const xBotL = (isFirst ? (isUpperFlight ? sBotUpperPlumbM : Math.max(sBotFrontM + 0.005, sBotFloorM)) : s0M) - s0M;
+          const xBotR = (isLast ? (isUpperFlight ? sTopBotM : Math.max(sBotFloorM + 0.03, sTopBotM)) : s1M) - s0M;
           const xFrontBot = sBotFrontM - s0M;
           const yFrontBot = -vBotFrontM;
           const gapR = isLast ? 0 : 0.0015;
 
-          // (A) TRUE SOLID VERTICAL WEB WITH REAL PUNCHED-THROUGH LASER SLOTS & Ø13 HOLES!
-          // Full solid mitered floor seat cut on S1 (y_world = 0) & vertical slab plumb cut on S_last!
+          // (A) TRUE SOLID VERTICAL WEB WITH REAL PUNCHED-THROUGH LASER SLOTS!
+          // Full solid floor seat cut on S1 (lower/straight), exact vertical miter cut on upper flight start, & vertical slab plumb cut on S_last!
           const xBotRWeb = isLast ? (xBotR + rOut * Math.tan(alpha)) : (xBotR - gapR);
+          const xBotLWeb = (isFirst && isUpperFlight) ? (-(webH - rOut) * Math.tan(alpha) - s0M) : 0;
           const webVerts = [];
-          if (isFirst) {
+          if (isFirst && isUpperFlight) {
+            webVerts.push([xBotLWeb, -(webH - rOut)]);
+            webVerts.push([xTopL, 0]);
+            webVerts.push([xTopR - gapR, 0]);
+            webVerts.push([xBotRWeb, -(webH - rOut)]);
+          } else if (isFirst) {
             webVerts.push([xFrontBot, yFrontBot]);
             if (!isSlopedFoot) webVerts.push([xTopL, 0]);
             webVerts.push([xTopR - gapR, 0]);
@@ -532,11 +540,11 @@
 
     /**
      * Build a TRUE SOLID mitered sheet-metal L-Profile corner stringer segment (vertical web + rounded R_in/R_out bend + 80mm bottom inward flange)
-     * spanning horizontally from (x1, z1) at top height y1 to (x2, z2) at top height y2, with vertical miter cuts of height `dropV` at both ends,
-     * plus REAL PUNCHED-THROUGH LASER SLOTS for winder tread tabs!
-     * `inwardSign` (+1 or -1) sets which side of the directed segment (1->2) the 80mm bottom flange bends toward (into the stair interior!).
+     * spanning horizontally from (x1, z1) at top height y1 (vertical drop d1) to (x2, z2) at top height y2 (vertical drop d2),
+     * so BOTH top and bottom edges meet neighboring straight & corner L-profiles with 0.00 mm step!
+     * Plus REAL PUNCHED-THROUGH LASER SLOTS for winder tread tabs!
      */
-    _buildMiteredLStringerSeg(x1, z1, y1, x2, z2, y2, dropV, inwardSign, slotSpecs, m, mats) {
+    _buildMiteredLStringerSeg(x1, z1, y1, d1, x2, z2, y2, d2, inwardSign, slotSpecs, m, mats) {
       const grp = new THREE.Group();
       const len = Math.hypot(x2 - x1, z2 - z1);
       if (len < 0.02) return grp;
@@ -544,19 +552,20 @@
       const flW = m.stringerFlange * SCALE;
       const rIn = Math.min(m.bendRadius * SCALE, flW * 0.35);
       const rOut = rIn + t;
-      const dy = y2 - y1;
-      const slopeLen = Math.hypot(len, dy);
-      const alpha = Math.atan2(dy, len);
-      const cosA = Math.cos(alpha), sinA = Math.sin(alpha);
-      const webH = dropV * cosA;
-      const rOutDropV = rOut / Math.max(0.25, cosA);
+      const dyTop = y2 - y1;
+      const yb1 = y1 - d1, yb2 = y2 - d2;
+      const dyBot = yb2 - yb1;
+      const botSlopeLen = Math.hypot(len, dyBot);
+      const alphaBot = Math.atan2(dyBot, len);
+      const cosB = Math.cos(alphaBot), sinB = Math.sin(alphaBot);
+      const rOutDropV = rOut / Math.max(0.25, cosB);
 
       // Vertical web in local (uAlong: 0..len, yWorld) plane — EXACT vertical miter edges at u=0 and u=len!
       const webShape = new THREE.Shape();
-      webShape.moveTo(0, y1 - dropV + rOutDropV);
+      webShape.moveTo(0, yb1 + rOutDropV);
       webShape.lineTo(0, y1);
       webShape.lineTo(len, y2);
-      webShape.lineTo(len, y2 - dropV + rOutDropV);
+      webShape.lineTo(len, yb2 + rOutDropV);
       webShape.closePath();
 
       // Punch REAL horizontal laser slots (30.4 x (t+0.4) mm) cleanly through the corner L-stringer web!
@@ -566,8 +575,8 @@
         const hw = slotW / 2, hh = slotH / 2;
         for (const sl of slotSpecs) {
           const u = sl.u, cy = sl.y;
-          const yTopAtU = y1 + (u / len) * dy;
-          const yBotAtU = yTopAtU - dropV + rOutDropV;
+          const yTopAtU = y1 + (u / len) * dyTop;
+          const yBotAtU = yb1 + (u / len) * dyBot + rOutDropV;
           if (u - hw > 0.008 && u + hw < len - 0.008 && cy + hh < yTopAtU - 0.002 && cy - hh > yBotAtU + 0.004) {
             const hole = new THREE.Path();
             hole.moveTo(u - hw, cy - hh);
@@ -581,16 +590,15 @@
       }
 
       const webGeo = new THREE.ExtrudeGeometry(webShape, { depth: t, bevelEnabled: false });
-      // Local +Z is left of (x1,z1)->(x2,z2) when rotation.y = -atan2(dz,dx):
-      // wait: with rotY = -atan2(dz,dx), local +X = (dx,0,dz)/len, local +Z = (-dz,0,dx)/len!
-      // Place outer wall flush on zLocal = 0, extending inward along `inwardSign * Z`!
       if (inwardSign < 0) webGeo.translate(0, 0, -t);
       const webMesh = new THREE.Mesh(webGeo, mats.steel);
       webMesh.castShadow = true;
       webMesh.receiveShadow = true;
       grp.add(webMesh);
 
-      // Rounded 90° bend + 80 mm bottom inward flange running parallel to bottom edge
+      // Rounded 90° bend + 80 mm bottom inward flange running cleanly along bottom slope without poking past vertical miter ends!
+      const trimEnd = Math.min(botSlopeLen * 0.12, Math.abs(rOut * sinB));
+      const flLen = Math.max(0.01, botSlopeLen - 2 * trimEnd);
       const cornerShape = new THREE.Shape();
       cornerShape.moveTo(0, rOut);
       cornerShape.lineTo(t, rOut);
@@ -601,15 +609,13 @@
       cornerShape.absarc(rOut, rOut, rOut, Math.PI * 1.5, Math.PI, true);
       cornerShape.closePath();
 
-      const flGeo = new THREE.ExtrudeGeometry(cornerShape, { depth: slopeLen, bevelEnabled: false, curveSegments: 8 });
-      flGeo.rotateY(Math.PI / 2); // now shape X (0..flW) is -Z, shape Y (0..rOut) is +Y, extrude depth is +X!
-      if (inwardSign > 0) {
-        flGeo.scale(1, 1, -1); // flange bends toward +Z (inward!)
-      }
+      const flGeo = new THREE.ExtrudeGeometry(cornerShape, { depth: flLen, bevelEnabled: false, curveSegments: 8 });
+      flGeo.rotateY(Math.PI / 2); // shape X (0..flW) is -Z, shape Y (0..rOut) is +Y, extrude depth is +X
+      if (inwardSign > 0) flGeo.scale(1, 1, -1); // flange bends toward +Z (inward!)
       flGeo.computeVertexNormals();
       const flMesh = new THREE.Mesh(flGeo, mats.steel);
-      flMesh.position.set(0, y1 - dropV, 0);
-      flMesh.rotation.z = alpha;
+      flMesh.position.set(trimEnd * cosB, yb1 + trimEnd * sinB, 0);
+      flMesh.rotation.z = alphaBot;
       flMesh.castShadow = true;
       flMesh.receiveShadow = true;
       grp.add(flMesh);
@@ -662,8 +668,10 @@
         const W = landing.width * SCALE;
         const L = landing.turnSpan * SCALE;
         const R = m.riserHeight * SCALE;
-        const flUp = flights[1] || flights[0];
-        const dropV = Math.max(webH / Math.cos(flUp.angleRad), R + lipH + m.stringerThroat * SCALE + t);
+        const flLow = flights[0], flUp = flights[1] || flights[0];
+        const dropLow = webH / Math.cos(flLow.angleRad);
+        const dropUp = webH / Math.cos(flUp.angleRad);
+        const dropCorner = Math.max(dropLow, dropUp, R + lipH + m.stringerThroat * SCALE + t);
         const yMid = yEntry + 2.5 * R;
         const yEnd = yEntry + 5.0 * R; // exact top-edge height at start of upper straight flight!
 
@@ -760,15 +768,15 @@
           }
         }
 
-        // 2. FOUR CONTINUOUS MITERED L-PROFILE CORNER STRINGERS (NO CORNER POST — EXACT STEELCALCPRO L-FLOW!)
-        //   (1) Outer lower wing: (0, L) -> (0, 0), local +Z = +X (INWARD) -> inwardSign = +1
-        grp.add(this._buildMiteredLStringerSeg(0, L, yEntry, 0, 0, yMid, dropV, +1, slotsOutLow, m, mats));
-        //   (2) Outer upper wing: (0, 0) -> (L, 0), local +Z = +Z (INWARD) -> inwardSign = +1
-        grp.add(this._buildMiteredLStringerSeg(0, 0, yMid, L, 0, yEnd, dropV, +1, slotsOutUp, m, mats));
-        //   (3) Inner lower wing: (W, L) -> (W, W), local +Z = +X (OUTWARD), inward is -X -> inwardSign = -1
-        grp.add(this._buildMiteredLStringerSeg(W, L, yEntry, W, W, yMid, dropV, -1, slotsInLow, m, mats));
-        //   (4) Inner upper wing: (W, W) -> (L, W), local +Z = +Z (OUTWARD), inward is -Z -> inwardSign = -1
-        grp.add(this._buildMiteredLStringerSeg(W, W, yMid, L, W, yEnd, dropV, -1, slotsInUp, m, mats));
+        // 2. FOUR CONTINUOUS MITERED L-PROFILE CORNER STRINGERS (0.00 mm STEP AT EVERY JOINT — EXACT STEELCALCPRO L-FLOW!)
+        //   (1) Outer lower wing: (0, L) -> (0, 0), dropLow -> dropCorner, local +Z = +X (INWARD) -> +1
+        grp.add(this._buildMiteredLStringerSeg(0, L, yEntry, dropLow, 0, 0, yMid, dropCorner, +1, slotsOutLow, m, mats));
+        //   (2) Outer upper wing: (0, 0) -> (L, 0), dropCorner -> dropUp, local +Z = +Z (INWARD) -> +1
+        grp.add(this._buildMiteredLStringerSeg(0, 0, yMid, dropCorner, L, 0, yEnd, dropUp, +1, slotsOutUp, m, mats));
+        //   (3) Inner lower wing: (W, L) -> (W, W), dropLow -> dropCorner, local -Z = -X (INWARD) -> -1
+        grp.add(this._buildMiteredLStringerSeg(W, L, yEntry, dropLow, W, W, yMid, dropCorner, -1, slotsInLow, m, mats));
+        //   (4) Inner upper wing: (W, W) -> (L, W), dropCorner -> dropUp, local -Z = -Z (INWARD) -> -1
+        grp.add(this._buildMiteredLStringerSeg(W, W, yMid, dropCorner, L, W, yEnd, dropUp, -1, slotsInUp, m, mats));
 
         return grp;
       }
@@ -811,9 +819,9 @@
       const dropU = Math.max(webH / Math.cos(flights[0].angleRad), m.riserHeight * SCALE + lipH + m.stringerThroat * SCALE + t);
       const yQ1 = yEntry + (yExit - yEntry) * 0.25;
       const yQ3 = yEntry + (yExit - yEntry) * 0.75;
-      grp.add(this._buildMiteredLStringerSeg(-hD, hW, yEntry, hD, hW, yQ1, dropU, -1, null, m, mats));
-      grp.add(this._buildMiteredLStringerSeg(hD, hW, yQ1, hD, -hW, yQ3, dropU, -1, null, m, mats));
-      grp.add(this._buildMiteredLStringerSeg(hD, -hW, yQ3, -hD, -hW, yExit, dropU, -1, null, m, mats));
+      grp.add(this._buildMiteredLStringerSeg(-hD, hW, yEntry, dropU, hD, hW, yQ1, dropU, -1, null, m, mats));
+      grp.add(this._buildMiteredLStringerSeg(hD, hW, yQ1, dropU, hD, -hW, yQ3, dropU, -1, null, m, mats));
+      grp.add(this._buildMiteredLStringerSeg(hD, -hW, yQ3, dropU, -hD, -hW, yExit, dropU, -1, null, m, mats));
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, yExit, 0.07), mats.steel);
       post.position.set(-hD + 0.035, yExit / 2, 0);
       post.castShadow = true;

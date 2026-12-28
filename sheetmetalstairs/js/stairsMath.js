@@ -709,20 +709,22 @@
       const isFirst = si === 0, isLast = si === segBounds.length - 2;
       const isRight = side === 'R';
       const relief = round(m.reliefWidth, 2);
-      const cutNose = (flight.id === 'upper') || (isRight ? !!m.removeBottomNoseRight : !!m.removeBottomNoseLeft);
+      const isUpperFlight = flight.id === 'upper';
+      const cutNose = isUpperFlight || (isRight ? !!m.removeBottomNoseRight : !!m.removeBottomNoseLeft);
       const isSlopedFoot = !cutNose;
-      const sBotFront = isSlopedFoot ? (-R / sinA) : (-R * sinA);
-      const vBotFront = isSlopedFoot ? 0 : Math.min(webH - 1, R * cosA);
+      const sBotUpperPlumb = -webH * Math.tan(alpha);
+      const sBotFront = isUpperFlight ? sBotUpperPlumb : (isSlopedFoot ? (-R / sinA) : (-R * sinA));
+      const vBotFront = isUpperFlight ? webH : (isSlopedFoot ? 0 : Math.min(webH - 1, R * cosA));
 
-      // Local X origin shifts so first segment starts at x = 0 (at sBotFront on the floor y = 0)
+      // Local X origin shifts so first segment starts at x = 0
       const sOrig = isFirst ? Math.min(s0, sBotFront) : s0;
       const sRightMax = isLast ? Math.max(sTopTop, sTopBot) : s1;
       const segLen = round(sRightMax - sOrig, 2);
 
       const xTopL = round((isFirst ? 0 : s0) - sOrig, 2);
       const xTopR = round((isLast ? sTopTop : s1) - sOrig, 2);
-      const xBotL = round((isFirst ? Math.max(sBotFront + 10, sBotFloor) : s0) - sOrig, 2);
-      const xBotR = round((isLast ? Math.max(sBotFloor + 40, sTopBot) : s1) - sOrig, 2);
+      const xBotL = round((isFirst ? (isUpperFlight ? sBotUpperPlumb : Math.max(sBotFront + 10, sBotFloor)) : s0) - sOrig, 2);
+      const xBotR = round((isLast ? (isUpperFlight ? sTopBot : Math.max(sBotFloor + 40, sTopBot)) : s1) - sOrig, 2);
       const xFlL = round(xBotL + (isFirst ? 0 : relief), 2);
       const xFlR = round(xBotR - (isLast ? 0 : relief), 2);
       const yFrontFloor = round(flatH - vBotFront, 2);
@@ -733,7 +735,10 @@
       pts.push({ x: xFlR, y: yBendBot });
       if (!isLast && xFlR !== xBotR) pts.push({ x: xBotR, y: yBendBot });
       pts.push({ x: xTopR, y: flatH });
-      if (isFirst) {
+      if (isFirst && isUpperFlight) {
+        pts.push({ x: xTopL, y: flatH });
+        pts.push({ x: xBotL, y: yBendBot });       // Clean vertical plumb miter cut meeting upper corner winder L-stringer!
+      } else if (isFirst) {
         if (!isSlopedFoot) pts.push({ x: xTopL, y: flatH });
         pts.push({ x: 0, y: yFrontFloor });        // Floor front tip (sloped nose or vertical Step-1 drop at y = 0)
         pts.push({ x: xBotL, y: yBendBot });       // Horizontal floor seat cut along y = 0 -> bottom bend!
