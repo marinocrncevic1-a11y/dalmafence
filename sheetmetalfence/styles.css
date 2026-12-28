@@ -1359,6 +1359,102 @@ body.admin-unlocked .admin-only-flex { display: flex !important; }
   padding: 6px 9px;
 }
 
+/* ==================== PUBLIC DXF UPLOADER & BORDER-HOLE AUTO-FILTER ==================== */
+.dxf-upload-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: rgba(196, 164, 100, 0.07);
+  border: 1px dashed var(--border-strong);
+  border-radius: 9px;
+  padding: 8px 9px;
+}
+
+.dxf-upload-btn {
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 10px;
+}
+
+.dxf-upload-hint {
+  font-size: 10px;
+  color: var(--text-soft);
+  text-align: center;
+  line-height: 1.3;
+}
+
+.border-filter-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+
+.filter-badge {
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  padding: 4px 7px;
+  border-radius: 6px;
+  text-align: center;
+  background: rgba(85, 196, 140, 0.12);
+  border: 1px solid rgba(85, 196, 140, 0.35);
+  color: var(--ok);
+}
+
+.filter-badge.warn {
+  background: rgba(224, 173, 83, 0.12);
+  border-color: rgba(224, 173, 83, 0.38);
+  color: var(--warn);
+}
+
+.filter-badge.muted {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--border);
+  color: var(--text-soft);
+}
+
+.pattern-del-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(12, 19, 18, 0.88);
+  border: 1px solid rgba(224, 108, 108, 0.55);
+  color: #ff9a9a;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  font-weight: 800;
+  z-index: 3;
+  cursor: pointer;
+}
+
+.pattern-del-btn:hover {
+  background: rgba(224, 108, 108, 0.35);
+  color: #fff;
+}
+
+.pattern-card.is-dxf .pattern-num {
+  color: var(--ok);
+}
+
+.cam-btn-accent {
+  border-color: var(--gold) !important;
+  background: var(--gold-soft) !important;
+  color: var(--gold-bright) !important;
+  font-weight: 700 !important;
+}
+
+.cam-btn-accent:hover {
+  filter: brightness(1.15);
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 960px) {
   html, body { overflow: auto; }

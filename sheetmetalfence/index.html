@@ -172,10 +172,10 @@
           </div>
         </section>
 
-        <!-- 4. VISINA, DEBLJINA & DEZEN (11 TIPOVA) -->
+        <!-- 4. VISINA, DEBLJINA & DEZEN (DXF + TIP 1–11) -->
         <section class="acc-card">
           <div class="acc-head">
-            <span class="acc-title">4. Visina, debljina &amp; Dezen (Tip 1–11)</span>
+            <span class="acc-title">4. Visina, debljina &amp; Dezen (DXF + Tip 1–11)</span>
             <span class="acc-chev">▼</span>
           </div>
           <div class="acc-body">
@@ -199,8 +199,28 @@
 
             <div id="swAutoBadge" class="info-tag">7× Lim • 8× Stup 40×40</div>
 
+            <!-- PUBLIC DXF PATTERN UPLOADER -->
+            <div class="dxf-upload-box">
+              <input id="inpUploadDxf" type="file" accept=".dxf,.DXF" hidden />
+              <button type="button" id="btnUploadDxf" class="subtle-btn dxf-upload-btn">+ Učitaj vlastiti .DXF dezen</button>
+              <div class="dxf-upload-hint">Jednolično skaliranje ≥ 2×1 m · centriranje · rez na 4 cm okvir</div>
+            </div>
+
             <div id="patternGrid" class="pattern-grid"></div>
-            <div id="patternActiveInfo" class="info-tag">Tip 1 — Linear Stagger</div>
+            <div id="patternActiveInfo" class="info-tag">Dezen 1 (DXF) — 4 cm okvir</div>
+
+            <!-- PUBLIC SMART SMALL-BORDER-HOLE AUTO-FILTER -->
+            <div class="border-filter-box" id="borderFilterBox">
+              <div class="field-row">
+                <label class="check-row" style="font-weight:600; color:var(--text);">
+                  <input id="chkCleanSmallHoles" type="checkbox" checked />
+                  <span>Auto-ukloni sitne rupe uz rub</span>
+                </label>
+                <span id="lblMinHoleCm2" class="mono gold-text" style="font-size:11.5px;">&lt; 18 cm²</span>
+              </div>
+              <input id="rngMinHoleCm2" type="range" min="0" max="50" step="1" value="18" />
+              <div id="borderFilterBadge" class="filter-badge">Filter aktivan (okvir 40 mm)</div>
+            </div>
           </div>
         </section>
 
@@ -278,6 +298,10 @@
               <div class="field">
                 <label for="inpLedHoleFromTop">Ø12 LED od vrha</label>
                 <div class="num-unit"><input id="inpLedHoleFromTop" type="number" min="8" max="50" step="1" value="10" /><span>mm</span></div>
+              </div>
+              <div class="field">
+                <label for="inpFrameMargin">Okvir oko dezena</label>
+                <div class="num-unit"><input id="inpFrameMargin" type="number" min="20" max="120" step="5" value="40" /><span>mm</span></div>
               </div>
             </div>
 
@@ -446,6 +470,7 @@
           <button type="button" class="cam-btn" data-cam="top">Tlocrt</button>
           <button type="button" class="cam-btn" data-cam="detail">Detalj spoja</button>
           <button type="button" class="cam-btn" data-cam="corner">Kut R4 / Tear</button>
+          <button type="button" id="btnDownloadIges3d" class="cam-btn cam-btn-accent" title="Preuzmi glatki 3D CAD panel u .IGS formatu (SolidWorks)">⬇ 3D (.IGS)</button>
           <span class="tb-sep"></span>
           <label class="explode-wrap">
             <span>Rastavi:</span>
@@ -466,7 +491,10 @@
         </div>
         <div id="partTabsRow" class="sub-toolbar" style="display:none;">
           <div id="partTabsBar" class="sub-tabs"></div>
-          <button type="button" id="btnDownloadActivePartDxf" class="subtle-btn">⬇ Preuzmi DXF ovog dijela</button>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
+            <button type="button" id="btnDownloadActivePartIges" class="subtle-btn" title="Preuzmi savijeni 3D panel za SolidWorks (.IGS)">⬇ Preuzmi 3D (.IGS)</button>
+            <button type="button" id="btnDownloadActivePartDxf" class="subtle-btn">⬇ Preuzmi DXF ovog dijela</button>
+          </div>
         </div>
         <div class="canvas-wrap">
           <canvas id="canvas2d"></canvas>
@@ -588,10 +616,12 @@
   <!-- Shared Local Three.js Vendor + Fence Configurator Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
+  <script src="js/dxfPattern.js"></script>
   <script src="js/patterns.js"></script>
   <script src="js/nesting.js"></script>
   <script src="js/fenceMath.js"></script>
   <script src="js/dxf.js"></script>
+  <script src="js/iges.js"></script>
   <script src="js/view3d.js"></script>
   <script src="js/view2d.js"></script>
   <script src="js/app.js"></script>

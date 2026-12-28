@@ -311,20 +311,40 @@
     const grid = $('patternGrid');
     if (!grid) return;
     grid.innerHTML = '';
-    for (const pat of global.SMF.Patterns.CATALOG) {
+    const allPatterns = global.SMF.Patterns.getAllPatterns
+      ? global.SMF.Patterns.getAllPatterns()
+      : global.SMF.Patterns.CATALOG;
+
+    for (const pat of allPatterns) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'pattern-card' + (String(pat.id) === String(state.patternId) ? ' active' : '');
+      btn.className = 'pattern-card' + (String(pat.id) === String(state.patternId) ? ' active' : '') + (pat.kind === 'dxf_mm' ? ' is-dxf' : '');
       btn.dataset.patternId = pat.id;
-      btn.title = `Tip ${pat.id}: ${pat.name} — ${pat.descHr}`;
+      const badgeLabel = pat.kind === 'dxf_mm' ? (pat.isCustom ? 'MOJ DXF' : 'DXF') : `TIP ${pat.id}`;
+      btn.title = `${badgeLabel}: ${pat.name} — ${pat.descHr || ''}`;
       btn.innerHTML = `
+        ${pat.isCustom ? '<span class="pattern-del-btn" title="Obriši ovaj vlastiti DXF dezen">×</span>' : ''}
         <div class="pattern-thumb">${global.SMF.Patterns.renderThumbnailSvg(pat)}</div>
         <div class="pattern-meta">
-          <span class="pattern-num">TIP ${pat.id}</span>
-          <span class="pattern-open">${pat.openAreaPct}%</span>
+          <span class="pattern-num">${badgeLabel}</span>
+          <span class="pattern-open">${pat.openAreaPct != null ? pat.openAreaPct : 35}%</span>
         </div>
         <div class="pattern-name">${pat.name}</div>
       `;
+
+      const delEl = btn.querySelector('.pattern-del-btn');
+      if (delEl) {
+        delEl.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const list = global.SMF.DxfPattern.loadCustomPatterns().filter(p => String(p.id) !== String(pat.id));
+          global.SMF.DxfPattern.saveCustomPatterns(list);
+          if (String(state.patternId) === String(pat.id)) state.patternId = 'dxf-1';
+          buildPatternGrid();
+          recalculate(false);
+          showToast(`Obrisan vlastiti DXF dezen: ${pat.name}`);
+        });
+      }
+
       btn.addEventListener('click', () => {
         state.patternId = String(pat.id);
         document.querySelectorAll('.pattern-card').forEach(c => {
@@ -402,7 +422,30 @@
     $('hudWeight').textContent = `${q.netWeightKg} kg`;
 
     $('swAutoBadge').textContent = `${m.panelCount}× Lim • ${m.postCount}× Stup ${m.postSize}×${m.postSize}${m.wallMountCount ? ` • ${m.wallMountCount}× Na zid` : ''}`;
-    $('patternActiveInfo').textContent = `Tip ${m.patternId} — ${m.patternName} (otvorenost ${pp.openAreaPct}%)`;
+    const patTitle = m.patternIsDxf ? m.patternName : `Tip ${m.patternId} — ${m.patternName}`;
+    $('patternActiveInfo').textContent = `${patTitle} (okvir ${m.frameMargin} mm · otvorenost ${pp.openAreaPct}%)`;
+
+    // Small-border-hole auto-filter live status badge
+    if ($('lblMinHoleCm2')) {
+      $('lblMinHoleCm2').textContent = m.autoCleanBorderHoles ? `< ${m.minBorderAreaCm2} cm²` : 'Isključeno';
+    }
+    if ($('borderFilterBadge')) {
+      const rem = m.removedBorderHolesPerPanel || 0;
+      const badge = $('borderFilterBadge');
+      if (!m.patternIsDxf) {
+        badge.textContent = `Filter se primjenjuje na DXF dezene (okvir ${m.frameMargin} mm)`;
+        badge.className = 'filter-badge muted';
+      } else if (!m.autoCleanBorderHoles) {
+        badge.textContent = `Filter isključen — prikazane sve rubne rupe (${pp.cutouts.length} kom/panel)`;
+        badge.className = 'filter-badge warn';
+      } else if (rem > 0) {
+        badge.textContent = `✓ Automatski uklonjeno ${rem} sitnih rubnih rupa po panelu (${pp.cutouts.length} čistih)`;
+        badge.className = 'filter-badge ok';
+      } else {
+        badge.textContent = `✓ Sve rubne rupe su uredne (0 sitnih uklonjeno · ${pp.cutouts.length} kom/panel)`;
+        badge.className = 'filter-badge ok';
+      }
+    }
 
     // Visibility of mode-specific inputs
     const isStairs = m.installMode === 'stubiste';
@@ -520,7 +563,8 @@
     const shBody = $('sheetBomBody');
     if (shBody) {
       shBody.innerHTML = '';
-      currentModel.parts.forEach((p) => {
+      currentModel.parts.forEach((p, idx) => {
+        const isPanel = p.bendLines && p.bendLines.length > 0;
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="mono gold-text">${p.id}</td>
@@ -531,14 +575,26 @@
           <td class="num mono">${p.bendsPerPc}× / kom</td>
           <td class="num mono">${(p.cutLengthMm / 1000).toFixed(1)} m</td>
           <td class="num mono">${p.totalWeightKg} kg</td>
-          <td class="num"><button type="button" class="mini-btn">⬇ DXF</button></td>
+          <td class="num" style="white-space:nowrap;">
+            ${isPanel ? '<button type="button" class="mini-btn btn-igs-row" style="margin-right:4px;">⬇ IGS</button>' : ''}
+            <button type="button" class="mini-btn btn-dxf-row">⬇ DXF</button>
+          </td>
         `;
-        tr.querySelector('button').onclick = () => {
+        tr.querySelector('.btn-dxf-row').onclick = () => {
           const dxf = global.SMF.DXF.exportSinglePartDxf(p, state.dxfLayerMode);
           const fn = `${p.id}_t${p.thickness}mm_CypCut.dxf`;
           global.SMF.DXF.triggerDownload(dxf, fn);
           showToast(`Preuzet DXF: ${fn}`);
         };
+        const igsBtn = tr.querySelector('.btn-igs-row');
+        if (igsBtn) {
+          igsBtn.onclick = () => {
+            if (global.SMF.Iges) {
+              global.SMF.Iges.downloadPanelIges(currentModel, idx);
+              showToast(`Preuzet 3D CAD (.IGS): ${p.id} (${Math.round(p.effW || p.panelW)}×${Math.round(p.panelH)} mm)`);
+            }
+          };
+        }
         shBody.appendChild(tr);
       });
     }
@@ -608,6 +664,9 @@
     $('chkReturnLip').checked = !!state.enableReturnLip;
     if ($('inpHoleFromEdge')) $('inpHoleFromEdge').value = state.holeFromEdge != null ? state.holeFromEdge : 80;
     if ($('inpLedHoleFromTop')) $('inpLedHoleFromTop').value = state.ledHoleFromTop != null ? state.ledHoleFromTop : 10;
+    if ($('inpFrameMargin')) $('inpFrameMargin').value = state.frameMargin != null ? state.frameMargin : 40;
+    if ($('chkCleanSmallHoles')) $('chkCleanSmallHoles').checked = state.autoCleanBorderHoles !== false;
+    if ($('rngMinHoleCm2')) $('rngMinHoleCm2').value = state.minBorderAreaCm2 != null ? state.minBorderAreaCm2 : 18;
     $('selFinish').value = state.finish;
     syncFinishActive();
 
@@ -766,6 +825,51 @@
     $('chkReturnLip').addEventListener('change', (e) => { state.enableReturnLip = e.target.checked; recalculate(false); });
     if ($('inpHoleFromEdge')) $('inpHoleFromEdge').addEventListener('change', (e) => { state.holeFromEdge = Math.max(40, Math.min(200, Number(e.target.value) || 80)); recalculate(false); });
     if ($('inpLedHoleFromTop')) $('inpLedHoleFromTop').addEventListener('change', (e) => { state.ledHoleFromTop = Math.max(8, Math.min(50, Number(e.target.value) || 10)); recalculate(false); });
+    if ($('inpFrameMargin')) $('inpFrameMargin').addEventListener('change', (e) => { state.frameMargin = Math.max(20, Math.min(120, Number(e.target.value) || 40)); recalculate(false); });
+
+    // Public DXF Pattern Uploader (available to everyone, saved in localStorage)
+    if ($('btnUploadDxf') && $('inpUploadDxf')) {
+      $('btnUploadDxf').addEventListener('click', () => $('inpUploadDxf').click());
+      $('inpUploadDxf').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = global.SMF.DxfPattern.parseDxfPattern(String(reader.result || ''), file.name);
+            const saved = global.SMF.DxfPattern.loadCustomPatterns();
+            saved.unshift(parsed);
+            global.SMF.DxfPattern.saveCustomPatterns(saved.slice(0, 12));
+            state.patternId = parsed.id;
+            buildPatternGrid();
+            recalculate(false);
+            showToast(`Učitan DXF "${parsed.name}" (${parsed.rawW}×${parsed.rawH} → ${parsed.w}×${parsed.h} mm · ${parsed.holesMm.length} kontura)`);
+          } catch (err) {
+            showToast(`Greška kod DXF uvoza: ${err && err.message ? err.message : 'neispravan DXF'}`, true);
+          } finally {
+            e.target.value = '';
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    // Public Smart Small-Border-Hole Auto-Filter controls
+    if ($('chkCleanSmallHoles')) {
+      $('chkCleanSmallHoles').addEventListener('change', (e) => {
+        state.autoCleanBorderHoles = e.target.checked;
+        recalculate(false);
+      });
+    }
+    if ($('rngMinHoleCm2')) {
+      $('rngMinHoleCm2').addEventListener('input', (e) => {
+        const cm2 = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+        state.minBorderAreaCm2 = cm2;
+        state.minBorderDimMm = cm2 > 0 ? Math.round(Math.max(12, Math.min(35, 10 + cm2 * 0.85))) : 0;
+        recalculate(false);
+      });
+    }
+
     $('selSheetFormat').addEventListener('change', (e) => { state.sheetFormat = e.target.value; recalculate(false); });
     $('inpPartSpacing').addEventListener('change', (e) => { state.partSpacing = Number(e.target.value) || 8; recalculate(false); });
     $('selDxfMode').addEventListener('change', (e) => { state.dxfLayerMode = e.target.value; recalculate(false); });
@@ -822,6 +926,18 @@
       global.SMF.DXF.triggerDownload(dxf, fn);
       showToast(`Preuzet DXF dijela: ${fn}`);
     });
+    const downloadIgesHandler = () => {
+      if (!global.SMF.Iges || !currentModel) return;
+      const idx = (activeTab === 'flat' && view2d) ? view2d.activePartIndex : 0;
+      const p = currentModel.parts[idx] && currentModel.parts[idx].bendLines && currentModel.parts[idx].bendLines.length
+        ? currentModel.parts[idx]
+        : currentModel.panelPart;
+      if (!p) return;
+      global.SMF.Iges.downloadPanelIges(currentModel, currentModel.parts.indexOf(p));
+      showToast(`Preuzet glatki 3D CAD (.IGS) za SolidWorks: ${Math.round(p.effW || p.panelW)}×${Math.round(p.panelH)} mm`);
+    };
+    if ($('btnDownloadIges3d')) $('btnDownloadIges3d').addEventListener('click', downloadIgesHandler);
+    if ($('btnDownloadActivePartIges')) $('btnDownloadActivePartIges').addEventListener('click', downloadIgesHandler);
     $('btnDownloadCsv').addEventListener('click', () => {
       const csv = global.SMF.DXF.buildCutListCsv(currentModel);
       const m = currentModel.metrics;

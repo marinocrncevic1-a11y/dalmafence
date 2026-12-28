@@ -56,7 +56,7 @@
   const DEFAULT_CONFIG = {
     installMode: 'zidic',     // 'zidic' | 'balkon' | 'stubiste'
     fenceHeight: 950,         // Total post height incl. 5mm baseplate (mm) -> HLIM = 900 mm
-    patternId: '1',           // '1' .. '11' from OGRADE LASER/TIPOVI
+    patternId: 'dxf-1',       // 'dxf-1' (Dezen 1 DXF) | '1'..'11' | custom uploaded DXF
     mountMode: 'direct',      // 'direct' (Bez distanci) | 'spacers' (Sa distancama Ø30×30)
     maxPanelWidth: 1920,      // SW equation max panel width (mm)
     postSize: 40,             // 40×40 mm square post
@@ -74,7 +74,10 @@
     flangeDepth: 40,          // 40 mm 90° box return depth (outer dim, all 4 sides)
     enableReturnLip: true,    // Edge-Flange1 = 20 mm downward lip ONLY ON TOP (rukohvat + LED skrivalo)
     returnLip: 20,            // 20 mm outer dim top LED return lip
-    frameMargin: 45,          // Solid perimeter frame border around laser cutout (mm)
+    frameMargin: 40,          // Exact 40 mm (4 cm) solid perimeter frame around laser cutout!
+    autoCleanBorderHoles: true, // Smart auto-filter: remove tiny edge-clipped remnants along the 4 cm frame
+    minBorderAreaCm2: 18,     // Minimum border-touching cutout area (cm²)
+    minBorderDimMm: 25,       // Minimum border-touching cutout dimension (mm)
     holeFromEdge: 80,         // 80 mm from panel top/bottom to vertical slot center (Y=±370 in SW!)
     holeFromFront: 20,        // 20.0 mm from front/outer edge (exact center of 40 mm flange in template_dxf.DXF!)
     panelHoleDia: 9.0,        // 9.0 mm vertical mounting slot width (R=4.5 mm)
@@ -138,16 +141,29 @@
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function round(v, dec = 2) { const p = Math.pow(10, dec); return Math.round(v * p) / p; }
 
-  function scalePatternLoops(pattern, panelW, panelH, margin) {
-    if (!pattern || !pattern.loops || !pattern.loops.length) return [];
+  function computePatternLoops(pattern, panelW, panelH, margin, filterOpts) {
+    if (!pattern) return { loops: [], removedBorderHoles: 0 };
+    if (pattern.kind === 'dxf_mm' && global.SMF && global.SMF.DxfPattern) {
+      const res = global.SMF.DxfPattern.clipPatternToWindow(pattern, panelW, panelH, margin, filterOpts);
+      return {
+        loops: res.loopsLocal,
+        removedBorderHoles: res.removedCount,
+      };
+    }
+    if (!pattern.loops || !pattern.loops.length) return { loops: [], removedBorderHoles: 0 };
     const mx = Math.min(margin, panelW * 0.15);
     const my = Math.min(margin, panelH * 0.15);
     const innerW = Math.max(40, panelW - 2 * mx);
     const innerH = Math.max(40, panelH - 2 * my);
 
-    return pattern.loops.map(loop =>
-      loop.map(([u, v]) => [mx + u * innerW, my + v * innerH])
-    );
+    return {
+      loops: pattern.loops.map(loop => loop.map(([u, v]) => [mx + u * innerW, my + v * innerH])),
+      removedBorderHoles: 0,
+    };
+  }
+
+  function scalePatternLoops(pattern, panelW, panelH, margin, filterOpts) {
+    return computePatternLoops(pattern, panelW, panelH, margin, filterOpts).loops;
   }
 
   function polyAreaMm2(pts) {
@@ -501,7 +517,13 @@
       { cx: flatW - hFromOuter, cy: ySideT - hEdge, r: rSlot, travel: slotTravel, label: `${m.panelHoleDia}×${Math.round(slotTravel + 2 * rSlot)}` },
     ];
 
-    const panelLoopsLocal = scalePatternLoops(pattern, effW, H, m.frameMargin);
+    const patRes = computePatternLoops(pattern, effW, H, m.frameMargin, {
+      enabled: m.autoCleanBorderHoles !== false,
+      minBorderAreaCm2: m.minBorderAreaCm2,
+      minBorderDimMm: m.minBorderDimMm,
+    });
+    const panelLoopsLocal = patRes.loops;
+    const removedBorderHoles = patRes.removedBorderHoles || 0;
     const cutouts = [];
     let cutoutAreaMm2 = 0, cutoutPerimMm = 0;
     for (const lp of panelLoopsLocal) {
@@ -533,6 +555,7 @@
       outer,
       cutouts,
       panelLoopsLocal,
+      removedBorderHoles,
       holes,
       slots,
       bendLines,
@@ -611,7 +634,10 @@
     const flangeDepth = clamp(Number(cfg.flangeDepth) || 40, 20, 80);
     const enableReturnLip = !!cfg.enableReturnLip;
     const returnLip = enableReturnLip ? clamp(Number(cfg.returnLip) || 20, 10, 40) : 0;
-    const frameMargin = clamp(Number(cfg.frameMargin) || 45, 20, 120);
+    const frameMargin = clamp(Number(cfg.frameMargin != null ? cfg.frameMargin : 40), 20, 120);
+    const autoCleanBorderHoles = cfg.autoCleanBorderHoles !== false;
+    const minBorderAreaCm2 = clamp(Number(cfg.minBorderAreaCm2 != null ? cfg.minBorderAreaCm2 : 18), 0, 100);
+    const minBorderDimMm = clamp(Number(cfg.minBorderDimMm != null ? cfg.minBorderDimMm : 25), 0, 80);
     const spacerLength = clamp(Number(cfg.spacerLength) || 30, 15, 60);
     const mountMode = cfg.mountMode === 'spacers' ? 'spacers' : 'direct';
     const spacerGap = mountMode === 'spacers' ? spacerLength : 0;
@@ -631,7 +657,9 @@
     const ossb90 = bendRadius + thickness;
     const bd90 = 2 * ossb90 - ba90;
 
-    const catalog = (global.SMF && global.SMF.Patterns) ? global.SMF.Patterns.CATALOG : [];
+    const catalog = (global.SMF && global.SMF.Patterns)
+      ? (global.SMF.Patterns.getAllPatterns ? global.SMF.Patterns.getAllPatterns() : global.SMF.Patterns.CATALOG)
+      : [];
     const pattern = catalog.find(p => String(p.id) === String(cfg.patternId)) || catalog[0] || {
       id: '1', name: 'Tip 1', loops: [],
     };
@@ -691,6 +719,9 @@
       enableReturnLip,
       returnLip,
       frameMargin,
+      autoCleanBorderHoles,
+      minBorderAreaCm2,
+      minBorderDimMm,
       holeFromEdge,
       holeFromFront,
       panelHoleDia: cfg.panelHoleDia,
@@ -832,12 +863,16 @@
       }
 
       // Flat-pattern part for this segment's panels
+      const patTag = /^\d+$/.test(String(pattern.id))
+        ? `T${pattern.id}`
+        : String(pattern.id).toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
+      const patHuman = pattern.kind === 'dxf_mm' ? pattern.name : `Tip ${pattern.id} (${pattern.name})`;
       const partId = poly.segments.length === 1
-        ? `PANEL-T${pattern.id}`
-        : `${seg.id}-T${pattern.id}`;
+        ? `PANEL-${patTag}`
+        : `${seg.id}-${patTag}`;
       const partLabel = poly.segments.length === 1
-        ? `Ogradni panel — Tip ${pattern.id} (${pattern.name})`
-        : `${seg.id} Panel Tip ${pattern.id} (${round(DLIM, 1)}×${round(panelHeight, 0)} mm${seg.slopeDeg ? `, ${seg.slopeDeg}°` : ''})`;
+        ? `Ogradni panel — ${patHuman}`
+        : `${seg.id} Panel ${patHuman} (${round(DLIM, 1)}×${round(panelHeight, 0)} mm${seg.slopeDeg ? `, ${seg.slopeDeg}°` : ''})`;
 
       const panelPart = buildPanelFlatPattern(baseMetrics, pattern, DLIM, panelHeight, LIM, partId, partLabel, seg.slopeDeg);
       sheetParts.push(panelPart);
@@ -1024,6 +1059,8 @@
     const pricePerMeterGross = pricePerMeter;
 
     const firstSeg = segResults[0];
+    const removedBorderHolesTotal = sheetParts.reduce((s, p) => s + (p.removedBorderHoles || 0) * p.qty, 0);
+    const removedBorderHolesPerPanel = sheetParts[0] ? (sheetParts[0].removedBorderHoles || 0) : 0;
     const metrics = Object.assign({}, baseMetrics, {
       totalLength: round(totalFenceLength, 1),
       totalLengthM: round(totalFenceLength / 1000, 2),
@@ -1039,6 +1076,9 @@
       panelWidth: firstSeg.panelWidth,
       panelHeight: round(panelHeight, 1),
       bayPitch: firstSeg.bayPitch,
+      removedBorderHoles: removedBorderHolesTotal,
+      removedBorderHolesPerPanel,
+      patternIsDxf: pattern.kind === 'dxf_mm',
     });
 
     const allParts = totalPostCount > 0 ? [...sheetParts, basePlatePart] : [...sheetParts];

@@ -272,6 +272,9 @@
   }
 
   const CATALOG = [
+    ...(global.SMF && global.SMF.DxfPattern && global.SMF.DxfPattern.BUILTIN_DEZEN_1
+      ? [global.SMF.DxfPattern.BUILTIN_DEZEN_1]
+      : []),
     { id: '1',  name: 'Linear Stagger',   descHr: 'Razigrani horizontalni prorezi (SW Tip 1)',    loops: buildTip1() },
     { id: '2',  name: 'Modern Lamele',    descHr: 'Dvoredne čiste horizontalne lamele',           loops: buildTip2() },
     { id: '3',  name: 'Geo Trokuti',      descHr: 'Arhitektonska dijagonalna geometrija',         loops: buildTip3() },
@@ -295,18 +298,47 @@
     return Math.abs(a) * 0.5;
   }
   for (const p of CATALOG) {
-    let sum = 0;
-    for (const lp of p.loops) sum += polyArea(lp);
-    p.openAreaPct = Math.round(Math.min(80, sum * 100));
+    if (p.kind === 'dxf_mm') {
+      let sum = 0;
+      for (const lp of (p.holesMm || [])) sum += polyArea(lp);
+      p.openAreaPct = Math.round(Math.min(82, (sum / Math.max(1, (p.w || 2000) * (p.h || 1000))) * 100));
+    } else {
+      let sum = 0;
+      for (const lp of (p.loops || [])) sum += polyArea(lp);
+      p.openAreaPct = Math.round(Math.min(80, sum * 100));
+    }
+  }
+
+  function getAllPatterns() {
+    const custom = (global.SMF && global.SMF.DxfPattern)
+      ? global.SMF.DxfPattern.loadCustomPatterns()
+      : [];
+    return [...CATALOG, ...custom];
   }
 
   function renderThumbnailSvg(pattern) {
     const w = 148, h = 80, pad = 7;
     const iw = w - pad * 2, ih = h - pad * 2;
-    const holes = (pattern.loops || []).map(lp => {
-      const pts = lp.map(([u, v]) => `${(pad + u * iw).toFixed(1)},${(pad + (1 - v) * ih).toFixed(1)}`).join(' ');
-      return `<polygon points="${pts}" />`;
-    }).join('');
+    let holes = '';
+    if (pattern.kind === 'dxf_mm' && global.SMF && global.SMF.DxfPattern) {
+      const refW = 2000, refH = 900;
+      const res = global.SMF.DxfPattern.clipPatternToWindow(pattern, refW, refH, 40, {
+        enabled: true, minBorderAreaCm2: 18, minBorderDimMm: 25,
+      });
+      holes = res.loopsLocal.map(lp => {
+        const pts = lp.map(([x, y]) => {
+          const sx = 2 + (x / refW) * (w - 4);
+          const sy = 2 + (1 - y / refH) * (h - 4);
+          return `${sx.toFixed(1)},${sy.toFixed(1)}`;
+        }).join(' ');
+        return `<polygon points="${pts}" />`;
+      }).join('');
+    } else {
+      holes = (pattern.loops || []).map(lp => {
+        const pts = lp.map(([u, v]) => `${(pad + u * iw).toFixed(1)},${(pad + (1 - v) * ih).toFixed(1)}`).join(' ');
+        return `<polygon points="${pts}" />`;
+      }).join('');
+    }
     return `<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
       <rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="2" fill="#30383b" stroke="#c4a464" stroke-opacity="0.45" stroke-width="1.2"/>
       <g fill="#0a1110">${holes}</g>
@@ -314,5 +346,5 @@
   }
 
   global.SMF = global.SMF || {};
-  global.SMF.Patterns = { CATALOG, renderThumbnailSvg };
+  global.SMF.Patterns = { CATALOG, getAllPatterns, renderThumbnailSvg };
 })(window);
