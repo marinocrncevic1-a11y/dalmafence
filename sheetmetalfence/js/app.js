@@ -899,6 +899,13 @@
       const act = e.currentTarget.classList.toggle('active');
       if (view3d) view3d.setShowDimensions(act);
     });
+    if ($('btnRenderScene')) {
+      $('btnRenderScene').addEventListener('click', (e) => {
+        const isDay = e.currentTarget.classList.toggle('active');
+        e.currentTarget.textContent = isDay ? '☀ Dan' : '☾ Studio';
+        if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isDay ? 'daylight' : 'studio');
+      });
+    }
     $('btnWireframe').addEventListener('click', (e) => {
       const act = e.currentTarget.classList.toggle('active');
       if (view3d) view3d.setWireframe(act);

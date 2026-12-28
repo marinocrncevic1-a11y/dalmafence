@@ -17,6 +17,318 @@
   const S = 0.001; // 1 mm = 0.001 Three.js world units (meters)
   const DEG2RAD = Math.PI / 180;
 
+  /* ==================== PROCEDURAL ARCHITECTURAL PBR TEXTURES ====================
+   * 100% offline procedural Canvas PBR textures (color + bump + roughness) for:
+   *  - Dalmatian troweled mineral plaster wall (Zidić / Fasada)
+   *  - Brushed limestone / Brač stone coping (Kapa zidića)
+   *  - Architectural courtyard paving slabs (Tlo + sjene)
+   *  - Outdoor porcelain terrace tiles (Balkon)
+   *  - Matte fine-structure powder coat (Plastifikacija fina struktura mat)
+   *  - Patinated Corten rust steel (Corten)
+   *  - Hot-dip galvanized zinc spangle (Vruće cinčanje HDG)
+   * =============================================================================== */
+  function seededRng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function makeCanvasTex(size, drawFn, isColor = true, repeat = 1) {
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    drawFn(ctx, size);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeat, repeat);
+    tex.anisotropy = 8;
+    if (isColor) {
+      if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    }
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function scaleBoxUVs(geo, w, h, d, tileSizeM = 1.0) {
+    const pos = geo.attributes.position;
+    const nrm = geo.attributes.normal;
+    const uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const nx = Math.abs(nrm.getX(i)), ny = Math.abs(nrm.getY(i));
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (ny > 0.5) uv.setXY(i, (x + w * 0.5) / tileSizeM, (z + d * 0.5) / tileSizeM);
+      else if (nx > 0.5) uv.setXY(i, (z + d * 0.5) / tileSizeM, (y + h * 0.5) / tileSizeM);
+      else uv.setXY(i, (x + w * 0.5) / tileSizeM, (y + h * 0.5) / tileSizeM);
+    }
+    uv.needsUpdate = true;
+    return geo;
+  }
+
+  function buildArchitecturalTextures() {
+    // 1. Troweled Dalmatian Architectural Plaster / Concrete Wall (Zidić & Fasada)
+    const plasterColor = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(101);
+      ctx.fillStyle = '#c8bfb0';
+      ctx.fillRect(0, 0, N, N);
+      // Organic plaster clouding / mineral troweling
+      for (let i = 0; i < 480; i++) {
+        const x = rnd() * N, y = rnd() * N, r = 16 + rnd() * 54;
+        const dark = rnd() > 0.48;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, dark ? 'rgba(138,128,114,0.20)' : 'rgba(235,228,215,0.18)');
+        g.addColorStop(1, 'rgba(200,191,176,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      // Tactile mineral aggregate stucco grain (zaribana fasada / beton)
+      const img = ctx.getImageData(0, 0, N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (rnd() - 0.5) * 32;
+        d[i]     = Math.max(0, Math.min(255, d[i] + n));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n * 0.96));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.90));
+      }
+      ctx.putImageData(img, 0, 0);
+      // Visible subtle stucco pores & trowel arcs
+      for (let i = 0; i < 1600; i++) {
+        const x = rnd() * N, y = rnd() * N, sz = 1 + rnd() * 2.2;
+        ctx.fillStyle = rnd() > 0.4 ? 'rgba(92,84,72,0.18)' : 'rgba(248,244,236,0.16)';
+        ctx.fillRect(x, y, sz, sz);
+      }
+      ctx.strokeStyle = 'rgba(105,96,84,0.12)';
+      ctx.lineWidth = 1.6;
+      for (let i = 0; i < 110; i++) {
+        const x = rnd() * N, y = rnd() * N, rad = 14 + rnd() * 30, a0 = rnd() * 6.28;
+        ctx.beginPath(); ctx.arc(x, y, rad, a0, a0 + 1.0); ctx.stroke();
+      }
+    }, true, 1);
+
+    const plasterBump = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(102);
+      const img = ctx.createImageData(N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.floor(85 + rnd() * 90);
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      for (let i = 0; i < 3600; i++) {
+        const x = rnd() * N, y = rnd() * N, r = 1.0 + rnd() * 2.4;
+        const c = rnd() > 0.45 ? 230 : 45;
+        ctx.fillStyle = `rgba(${c},${c},${c},0.55)`;
+        ctx.fillRect(x, y, r, r);
+      }
+    }, false, 1);
+
+    // 2. Dalmatian Brushed Limestone Coping (Kapa zidića — Brački kamen / travertin)
+    const stoneColor = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(201);
+      ctx.fillStyle = '#ddd5c5';
+      ctx.fillRect(0, 0, N, N);
+      // Horizontal limestone mineral veining
+      for (let i = 0; i < 85; i++) {
+        const y = rnd() * N;
+        ctx.strokeStyle = rnd() > 0.45 ? 'rgba(154,143,126,0.28)' : 'rgba(252,248,238,0.30)';
+        ctx.lineWidth = 2 + rnd() * 8;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(N * 0.33, y + (rnd() - 0.5) * 20, N * 0.66, y + (rnd() - 0.5) * 20, N, y);
+        ctx.stroke();
+      }
+      // Natural limestone micro-pores
+      for (let i = 0; i < 1400; i++) {
+        const x = rnd() * N, y = rnd() * N, w = 1.2 + rnd() * 5, h = 1 + rnd() * 1.8;
+        ctx.fillStyle = `rgba(116,107,94,${(0.12 + rnd() * 0.18).toFixed(2)})`;
+        ctx.fillRect(x, y, w, h);
+      }
+      // Crisp stone slab joint line every ~1 m
+      ctx.strokeStyle = 'rgba(85,78,68,0.45)';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(1.5, 0); ctx.lineTo(1.5, N); ctx.stroke();
+    }, true, 1);
+
+    const stoneBump = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(202);
+      ctx.fillStyle = '#888888';
+      ctx.fillRect(0, 0, N, N);
+      for (let i = 0; i < 1800; i++) {
+        const x = rnd() * N, y = rnd() * N, w = 1 + rnd() * 4.5, h = 1 + rnd() * 2;
+        ctx.fillStyle = rnd() > 0.35 ? 'rgba(40,40,40,0.45)' : 'rgba(200,200,200,0.35)';
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.fillStyle = '#181818';
+      ctx.fillRect(0, 0, 3, N);
+    }, false, 1);
+
+    // 3. Architectural Courtyard Paving Ground (Daylight Travertine Pavers + Studio Dark Slate)
+    const makePaver = (baseHex, jointRgba, seed) => makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(seed);
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, N, N);
+      const grid = 2; // 2x2 slabs per tile
+      const step = N / grid;
+      for (let gx = 0; gx < grid; gx++) {
+        for (let gy = 0; gy < grid; gy++) {
+          const tint = (rnd() - 0.5) * 26;
+          ctx.fillStyle = tint > 0 ? `rgba(255,248,236,${(tint / 170).toFixed(3)})` : `rgba(38,34,28,${(-tint / 170).toFixed(3)})`;
+          ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+        }
+      }
+      // Organic travertine / concrete stone speckle
+      const img = ctx.getImageData(0, 0, N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (rnd() - 0.5) * 18;
+        d[i]     = Math.max(0, Math.min(255, d[i] + n));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+      }
+      ctx.putImageData(img, 0, 0);
+      // Crisp stone paver grout joints
+      ctx.strokeStyle = jointRgba;
+      ctx.lineWidth = 4;
+      for (let k = 0; k < grid; k++) {
+        const p = k * step + 2;
+        ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, N); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(N, p); ctx.stroke();
+      }
+    }, true, 32);
+
+    const groundDayColor = makePaver('#b9b1a3', 'rgba(72,66,58,0.52)', 301);
+    const groundStudioColor = makePaver('#262d2c', 'rgba(10,14,13,0.72)', 302);
+    const groundBump = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(303);
+      ctx.fillStyle = '#858585';
+      ctx.fillRect(0, 0, N, N);
+      for (let i = 0; i < 2000; i++) {
+        const c = 110 + Math.floor(rnd() * 40);
+        ctx.fillStyle = `rgb(${c},${c},${c})`;
+        ctx.fillRect(rnd() * N, rnd() * N, 2, 2);
+      }
+      ctx.strokeStyle = '#2b2b2b';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(1, 1, N / 2 - 2, N / 2 - 2);
+      ctx.strokeRect(N / 2 + 1, 1, N / 2 - 2, N / 2 - 2);
+      ctx.strokeRect(1, N / 2 + 1, N / 2 - 2, N / 2 - 2);
+      ctx.strokeRect(N / 2 + 1, N / 2 + 1, N / 2 - 2, N / 2 - 2);
+    }, false, 28);
+
+    // 4. Outdoor Balcony Porcelain Tile (60x60 cm)
+    const balconyTileColor = makePaver('#cfc9be', 'rgba(95,90,82,0.42)', 401);
+    balconyTileColor.repeat.set(1, 1);
+
+    // 5. Matte Powder-Coat Fine-Structure Bump (Plastifikacija fina struktura mat)
+    const powderBump = makeCanvasTex(256, (ctx, N) => {
+      const rnd = seededRng(501);
+      const img = ctx.createImageData(N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.floor(114 + rnd() * 28);
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    }, false, 6);
+
+    // 6. Real Patinated Corten Steel Texture (color + rough bump)
+    const cortenColor = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(601);
+      ctx.fillStyle = '#8d431f';
+      ctx.fillRect(0, 0, N, N);
+      const palette = ['rgba(176,84,34,0.22)', 'rgba(112,48,22,0.24)', 'rgba(198,108,42,0.16)', 'rgba(72,30,15,0.22)'];
+      for (let i = 0; i < 520; i++) {
+        const x = rnd() * N, y = rnd() * N, rx = 14 + rnd() * 48, ry = 18 + rnd() * 68;
+        ctx.fillStyle = palette[Math.floor(rnd() * palette.length)];
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, (rnd() - 0.5) * 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+      const img = ctx.getImageData(0, 0, N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (rnd() - 0.5) * 26;
+        d[i]     = Math.max(0, Math.min(255, d[i] + n));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n * 0.7));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.45));
+      }
+      ctx.putImageData(img, 0, 0);
+    }, true, 1.2);
+
+    const cortenBump = makeCanvasTex(256, (ctx, N) => {
+      const rnd = seededRng(602);
+      const img = ctx.createImageData(N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.floor(80 + rnd() * 95);
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    }, false, 2);
+
+    // 7. Real Hot-Dip Galvanized Zinc Spangle (Vruće cinčanje HDG)
+    const hdgColor = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(701);
+      ctx.fillStyle = '#bac3ca';
+      ctx.fillRect(0, 0, N, N);
+      for (let i = 0; i < 650; i++) {
+        const x = rnd() * N, y = rnd() * N, r = 6 + rnd() * 20;
+        const sh = Math.floor(158 + rnd() * 64);
+        ctx.fillStyle = `rgba(${sh},${sh + 4},${sh + 8},0.55)`;
+        ctx.beginPath();
+        const sides = 4 + Math.floor(rnd() * 3);
+        const a0 = rnd() * 6.28;
+        for (let k = 0; k < sides; k++) {
+          const a = a0 + (k / sides) * 6.28;
+          const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+          if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath(); ctx.fill();
+      }
+    }, true, 1.5);
+
+    return {
+      plasterColor, plasterBump,
+      stoneColor, stoneBump,
+      groundDayColor, groundStudioColor, groundBump,
+      balconyTileColor,
+      powderBump,
+      cortenColor, cortenBump,
+      hdgColor,
+    };
+  }
+
+  function makeSkyDomeMaterial(isDaylight) {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 512;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    if (isDaylight) {
+      g.addColorStop(0.00, '#6fa5d6'); // Mediterranean zenith sky
+      g.addColorStop(0.28, '#a6cae6'); // Mid sky
+      g.addColorStop(0.49, '#e7eef2'); // Soft sunlit horizon
+      g.addColorStop(0.52, '#ddd8cd'); // Horizon bounce
+      g.addColorStop(1.00, '#c8c2b6'); // Lower hemisphere
+    } else {
+      g.addColorStop(0.00, '#0a1211');
+      g.addColorStop(0.46, '#152321');
+      g.addColorStop(0.52, '#1d2b29');
+      g.addColorStop(1.00, '#0c1312');
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 16, 512);
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    return new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false });
+  }
+
   function makeLabelSprite(text, isLight, accentBg) {
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -76,20 +388,68 @@
       this.wireframe = false;
       this.showDimensions = true;
       this.theme = 'dark';
+      this.sceneLighting = 'daylight'; // 'daylight' (architectural sun render) | 'studio' (dark studio render)
+      this.texCache = null;
+      this.envRT = null;
+      this.skyDome = null;
+      this.groundMesh = null;
       this.lastModel = null;
       this._rafId = null;
 
       this._init();
     }
 
+    _buildEnvMap(isDaylight) {
+      if (!THREE.PMREMGenerator) return;
+      if (this.envRT) { this.envRT.dispose(); this.envRT = null; }
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new THREE.Scene();
+
+      // Sky-to-ground gradient dome inside PMREM
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(20, 24, 16),
+        makeSkyDomeMaterial(isDaylight)
+      );
+      envScene.add(dome);
+
+      // Bright key sun / softbox panels so matte powder-coat, Corten & HDG catch real highlights!
+      const sunCard = new THREE.Mesh(
+        new THREE.PlaneGeometry(7, 7),
+        new THREE.MeshBasicMaterial({ color: isDaylight ? 0xfff7e6 : 0xffe8c2, side: THREE.DoubleSide })
+      );
+      sunCard.position.set(8, 9, 10);
+      sunCard.lookAt(0, 0, 0);
+      envScene.add(sunCard);
+
+      const fillCard = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 6),
+        new THREE.MeshBasicMaterial({ color: isDaylight ? 0xcce2f5 : 0x5c807c, side: THREE.DoubleSide })
+      );
+      fillCard.position.set(-10, 6, -6);
+      fillCard.lookAt(0, 0, 0);
+      envScene.add(fillCard);
+
+      const bounceCard = new THREE.Mesh(
+        new THREE.PlaneGeometry(16, 16),
+        new THREE.MeshBasicMaterial({ color: isDaylight ? 0xd9d2c4 : 0x263432, side: THREE.DoubleSide })
+      );
+      bounceCard.position.set(0, -6, 0);
+      bounceCard.rotation.x = -Math.PI / 2;
+      envScene.add(bounceCard);
+
+      this.envRT = pmrem.fromScene(envScene, 0.04);
+      this.scene.environment = this.envRT.texture;
+      pmrem.dispose();
+    }
+
     _init() {
       const w = this.container.clientWidth || 800;
       const h = this.container.clientHeight || 600;
 
+      this.texCache = buildArchitecturalTextures();
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x0b1211);
 
-      this.camera = new THREE.PerspectiveCamera(38, w / h, 0.005, 160);
+      this.camera = new THREE.PerspectiveCamera(36, w / h, 0.005, 180);
       this.camera.position.set(5.5, 3.0, 8.2);
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -97,8 +457,10 @@
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      if (THREE.SRGBColorSpace) this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      else if (THREE.sRGBEncoding) this.renderer.outputEncoding = THREE.sRGBEncoding;
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.18;
+      this.renderer.toneMappingExposure = 1.06;
 
       this.container.innerHTML = '';
       this.container.appendChild(this.renderer.domElement);
@@ -106,34 +468,28 @@
       this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
       this.controls.enableDamping = true;
       this.controls.dampingFactor = 0.07;
-      this.controls.maxPolarAngle = Math.PI * 0.92;
+      this.controls.maxPolarAngle = Math.PI * 0.495;
       this.controls.minDistance = 0.045;
-      this.controls.maxDistance = 70;
+      this.controls.maxDistance = 65;
 
-      // Studio + Sunlight Rig
-      this.ambientLight = new THREE.AmbientLight(0xdce8e6, 0.85);
-      this.scene.add(this.ambientLight);
-
-      this.hemiLight = new THREE.HemisphereLight(0xfff7e6, 0x203633, 0.90);
+      // Photorealistic Architectural Sunlight + Sky Rig
+      this.hemiLight = new THREE.HemisphereLight(0xd9ecff, 0xbfb6a4, 0.72);
       this.scene.add(this.hemiLight);
 
-      this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.75);
-      this.keyLight.position.set(8, 13, 10);
+      this.keyLight = new THREE.DirectionalLight(0xfff6e5, 2.35);
+      this.keyLight.position.set(10.5, 9.8, 13.5);
       this.keyLight.castShadow = true;
-      this.keyLight.shadow.mapSize.width = 2048;
-      this.keyLight.shadow.mapSize.height = 2048;
+      this.keyLight.shadow.mapSize.width = 4096;
+      this.keyLight.shadow.mapSize.height = 4096;
       this.keyLight.shadow.camera.near = 1;
-      this.keyLight.shadow.camera.far = 55;
-      this.keyLight.shadow.bias = -0.0005;
+      this.keyLight.shadow.camera.far = 65;
+      this.keyLight.shadow.bias = -0.00025;
+      if (this.keyLight.shadow.normalBias !== undefined) this.keyLight.shadow.normalBias = 0.012;
       this.scene.add(this.keyLight);
 
-      this.rimLight = new THREE.DirectionalLight(0x9bd6cc, 0.65);
-      this.rimLight.position.set(-9, 6, -8);
+      this.rimLight = new THREE.DirectionalLight(0xbcd8f2, 0.55);
+      this.rimLight.position.set(-10, 6.5, -9);
       this.scene.add(this.rimLight);
-
-      this.fillLight = new THREE.DirectionalLight(0xd4af37, 0.35);
-      this.fillLight.position.set(0, 3, -10);
-      this.scene.add(this.fillLight);
 
       this.envGroup = new THREE.Group();
       this.fenceGroup = new THREE.Group();
@@ -142,34 +498,83 @@
       this.scene.add(this.fenceGroup);
       this.scene.add(this.dimGroup);
 
-      this._buildFloorGrid();
+      this._applySceneBackdrop();
       this._ro = new ResizeObserver(() => this.resize());
       this._ro.observe(this.container);
       this._animate();
     }
 
-    _buildFloorGrid() {
-      if (this.gridHelper) this.scene.remove(this.gridHelper);
-      if (this.shadowPlane) this.scene.remove(this.shadowPlane);
+    _applySceneBackdrop() {
+      const isDay = this.sceneLighting === 'daylight';
+      if (this.skyDome) {
+        this.scene.remove(this.skyDome);
+        this.skyDome.geometry.dispose();
+        if (this.skyDome.material.map) this.skyDome.material.map.dispose();
+        this.skyDome.material.dispose();
+      }
+      if (this.groundMesh) {
+        this.scene.remove(this.groundMesh);
+        this.groundMesh.geometry.dispose();
+        this.groundMesh.material.dispose();
+      }
 
-      const isLight = this.theme === 'light';
-      this.gridHelper = new THREE.GridHelper(36, 72, isLight ? 0x8ea09c : 0x2b4541, isLight ? 0xd2dad7 : 0x152321);
-      this.gridHelper.position.y = 0;
-      this.scene.add(this.gridHelper);
+      this.scene.background = new THREE.Color(isDay ? 0xd2e2f0 : 0x101918);
+      this.scene.fog = new THREE.Fog(isDay ? 0xd9e4ec : 0x101918, 36, 92);
 
-      const spGeo = new THREE.PlaneGeometry(60, 60);
-      const spMat = new THREE.ShadowMaterial({ opacity: isLight ? 0.16 : 0.32 });
-      this.shadowPlane = new THREE.Mesh(spGeo, spMat);
-      this.shadowPlane.rotation.x = -Math.PI / 2;
-      this.shadowPlane.position.y = 0.001;
-      this.shadowPlane.receiveShadow = true;
-      this.scene.add(this.shadowPlane);
+      // Sky gradient dome
+      this.skyDome = new THREE.Mesh(
+        new THREE.SphereGeometry(85, 32, 20),
+        makeSkyDomeMaterial(isDay)
+      );
+      this.scene.add(this.skyDome);
+
+      // Textured architectural courtyard ground slab that visibly receives crisp laser-cut shadows!
+      const gMat = new THREE.MeshStandardMaterial({
+        map: isDay ? this.texCache.groundDayColor : this.texCache.groundStudioColor,
+        bumpMap: this.texCache.groundBump,
+        bumpScale: 0.015,
+        roughness: isDay ? 0.92 : 0.85,
+        metalness: 0.01,
+        envMapIntensity: isDay ? 0.32 : 0.30,
+      });
+      this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), gMat);
+      this.groundMesh.rotation.x = -Math.PI / 2;
+      this.groundMesh.position.y = 0;
+      this.groundMesh.receiveShadow = true;
+      this.scene.add(this.groundMesh);
+
+      // Tune sunlight & fill balance so BOTH matte RAL colors stay rich/saturated AND cast shadows are deep & crisp!
+      if (isDay) {
+        this.hemiLight.color.setHex(0xcde2f8);
+        this.hemiLight.groundColor.setHex(0xa89f8e);
+        this.hemiLight.intensity = 0.48;
+        this.keyLight.color.setHex(0xfff4df);
+        this.keyLight.intensity = 1.72;
+        this.rimLight.color.setHex(0x9ec5ea);
+        this.rimLight.intensity = 0.34;
+        this.renderer.toneMappingExposure = 0.96;
+      } else {
+        this.hemiLight.color.setHex(0x7ca8a2);
+        this.hemiLight.groundColor.setHex(0x1b2523);
+        this.hemiLight.intensity = 0.42;
+        this.keyLight.color.setHex(0xffedd0);
+        this.keyLight.intensity = 1.75;
+        this.rimLight.color.setHex(0x82b8b0);
+        this.rimLight.intensity = 0.48;
+        this.renderer.toneMappingExposure = 1.02;
+      }
+
+      this._buildEnvMap(isDay);
+    }
+
+    setSceneLighting(mode) {
+      this.sceneLighting = mode === 'studio' ? 'studio' : 'daylight';
+      this._applySceneBackdrop();
+      if (this.lastModel) this.updateModel(this.lastModel, false);
     }
 
     setTheme(theme) {
       this.theme = theme;
-      this.scene.background = new THREE.Color(theme === 'light' ? 0xf2f0eb : 0x0b1211);
-      this._buildFloorGrid();
       if (this.lastModel) this.updateModel(this.lastModel, false);
     }
 
@@ -251,8 +656,6 @@
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         proto.add(mesh);
-        const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 32), edgeMat);
-        proto.add(edges);
         return mesh;
       };
 
@@ -635,15 +1038,12 @@
 
       // 3. Closed Square Steel Tube (40×40×2 mm) — NO plastic cap, flush in plane with fence top (Y = H),
       //    socketed 3 mm into 5 mm baseplate with 2 mm underside weld recess (Y = 2 mm .. H)!
-      const tubeGeo = new THREE.BoxGeometry(ps, tubeH, ps);
+      const tubeGeo = scaleBoxUVs(new THREE.BoxGeometry(ps, tubeH, ps), ps, tubeH, ps, 0.6);
       const tubeMesh = new THREE.Mesh(tubeGeo, steelMat);
       tubeMesh.position.set(0, weldRecess + tubeH / 2, 0);
       tubeMesh.castShadow = true;
       tubeMesh.receiveShadow = true;
       grp.add(tubeMesh);
-      const tubeEdges = new THREE.LineSegments(new THREE.EdgesGeometry(tubeGeo), edgeMat);
-      tubeEdges.position.copy(tubeMesh.position);
-      grp.add(tubeEdges);
 
       // 4. M8 Mounting Bolts (80 mm from top, 130 mm from bottom)
       const yTopBolt = (m.postTotalHeight - m.postTopHole) * S;
@@ -679,13 +1079,16 @@
      */
     _buildWallMountPiers(model, baseY, hardwareMat) {
       const m = model.metrics;
-      const isLight = this.theme === 'light';
+      const isDay = this.sceneLighting === 'daylight';
       const wallMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xe5dfd4 : 0x5c635f,
-        roughness: 0.86,
-        metalness: 0.03,
+        map: this.texCache.plasterColor,
+        bumpMap: this.texCache.plasterBump,
+        bumpScale: 0.024,
+        color: isDay ? 0xf5f0e7 : 0x9c988f,
+        roughness: 0.93,
+        metalness: 0.01,
+        envMapIntensity: 0.28,
       });
-      const accentEdge = new THREE.LineBasicMaterial({ color: 0xc4a464, transparent: true, opacity: 0.45 });
 
       const pierThick = 0.28; // 280 mm masonry wall thickness
       const pierWidth = 0.85; // 850 mm visible facade return width
@@ -694,18 +1097,16 @@
       for (const wm of model.wallMounts) {
         const ux = Math.cos(wm.dirRad);
         const uz = Math.sin(wm.dirRad);
-        // Wall face sits flush at (wm.x, wm.z); body extends backward along -u by pierThick/2
         const wx = wm.x * S - ux * (pierThick / 2);
         const wz = wm.z * S - uz * (pierThick / 2);
         const wy = wm.y * S + pierH / 2;
 
         const grp = new THREE.Group();
-        const geo = new THREE.BoxGeometry(pierThick, pierH, pierWidth);
+        const geo = scaleBoxUVs(new THREE.BoxGeometry(pierThick, pierH, pierWidth), pierThick, pierH, pierWidth, 1.15);
         const mesh = new THREE.Mesh(geo, wallMat);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         grp.add(mesh);
-        grp.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), accentEdge));
 
         // 2× M8 wall anchor bolts entering the wall directly through the panel flange!
         const boltGeo = new THREE.CylinderGeometry(0.006, 0.006, 0.045, 8);
@@ -722,9 +1123,8 @@
         grp.rotation.y = -wm.dirRad;
         this.envGroup.add(grp);
 
-        // Floating "NA ZID (bez stupa)" label above wall pier
         if (this.showDimensions) {
-          const spr = makeLabelSprite('NA ZID (bez stupa)', isLight, true);
+          const spr = makeLabelSprite('NA ZID (bez stupa)', isDay, true);
           spr.position.set(wm.x * S - ux * 0.14, baseY + wm.y * S + m.fenceHeight * S + 0.24, wm.z * S - uz * 0.14);
           spr.scale.set(0.82, 0.19, 1);
           this.dimGroup.add(spr);
@@ -737,21 +1137,33 @@
      */
     _buildEnvironment(model) {
       const m = model.metrics;
-      const isLight = this.theme === 'light';
+      const isDay = this.sceneLighting === 'daylight';
       const concreteMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xd9d5cc : 0x4f5856,
-        roughness: 0.88,
-        metalness: 0.04,
+        map: this.texCache.plasterColor,
+        bumpMap: this.texCache.plasterBump,
+        bumpScale: 0.026,
+        color: isDay ? 0xf6f2e8 : 0x9b978f,
+        roughness: 0.93,
+        metalness: 0.01,
+        envMapIntensity: 0.28,
       });
       const copingMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xebe6db : 0x6f7672,
-        roughness: 0.72,
-        metalness: 0.06,
+        map: this.texCache.stoneColor,
+        bumpMap: this.texCache.stoneBump,
+        bumpScale: 0.016,
+        color: isDay ? 0xffffff : 0xb3aea4,
+        roughness: 0.78,
+        metalness: 0.02,
+        envMapIntensity: 0.35,
       });
       const tileMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xded9cf : 0x3a4341,
-        roughness: 0.68,
-        metalness: 0.06,
+        map: this.texCache.balconyTileColor,
+        bumpMap: this.texCache.groundBump,
+        bumpScale: 0.012,
+        color: isDay ? 0xf2ede4 : 0x8d8981,
+        roughness: 0.72,
+        metalness: 0.03,
+        envMapIntensity: 0.35,
       });
 
       let baseY = 0;
@@ -773,14 +1185,19 @@
           const mx = ((seg.x0 + seg.x1) / 2) * S + ux * midShift;
           const mz = ((seg.z0 + seg.z1) / 2) * S + uz * midShift;
 
-          const wMesh = new THREE.Mesh(new THREE.BoxGeometry(segLen, wH, wT), concreteMat);
+          const wGeo = scaleBoxUVs(new THREE.BoxGeometry(segLen, wH, wT), segLen, wH, wT, 1.15);
+          const wMesh = new THREE.Mesh(wGeo, concreteMat);
           wMesh.position.set(mx, wH / 2, mz);
           wMesh.rotation.y = -seg.dirRad;
           wMesh.castShadow = true;
           wMesh.receiveShadow = true;
           this.envGroup.add(wMesh);
 
-          const cMesh = new THREE.Mesh(new THREE.BoxGeometry(segLen + 2 * cOv, cH, wT + 2 * cOv), copingMat);
+          const cGeo = scaleBoxUVs(
+            new THREE.BoxGeometry(segLen + 2 * cOv, cH, wT + 2 * cOv),
+            segLen + 2 * cOv, cH, wT + 2 * cOv, 1.05
+          );
+          const cMesh = new THREE.Mesh(cGeo, copingMat);
           cMesh.position.set(mx, wH + cH / 2, mz);
           cMesh.rotation.y = -seg.dirRad;
           cMesh.castShadow = true;
@@ -789,38 +1206,34 @@
         }
       } else if (m.installMode === 'balkon') {
         const slabT = (m.balconySlabThick || 220) * S;
-        const slabElev = 0.55; // Elevate balcony deck slightly so architectural overhang is clearly visible!
+        const slabElev = 0.55;
         baseY = slabElev;
 
-        // Compute balcony slab bounding footprint from all segments
         const b = model.bounds;
         const pad = 0.14;
         const slabW = Math.max(1.2, (b.maxX - b.minX) * S + pad * 2);
         const rawD = (b.maxZ - b.minZ) * S;
         const slabD = rawD < 0.6 ? Math.max(1.5, m.balconyDepth * S) : (rawD + pad * 2);
         const cx = ((b.minX + b.maxX) / 2) * S;
-        // If single horizontal line (rawD < 0.6), extend balcony slab backward (-Z) behind the railing!
         const cz = rawD < 0.6 ? (b.minZ * S - slabD / 2 + pad) : (((b.minZ + b.maxZ) / 2) * S);
 
-        const slabMesh = new THREE.Mesh(new THREE.BoxGeometry(slabW, slabT, slabD), concreteMat);
+        const slabMesh = new THREE.Mesh(scaleBoxUVs(new THREE.BoxGeometry(slabW, slabT, slabD), slabW, slabT, slabD, 1.15), concreteMat);
         slabMesh.position.set(cx, baseY - slabT / 2, cz);
         slabMesh.castShadow = true;
         slabMesh.receiveShadow = true;
         this.envGroup.add(slabMesh);
 
-        // Ceramic terrace top surface
-        const topDeck = new THREE.Mesh(new THREE.BoxGeometry(slabW - 0.04, 0.015, slabD - 0.04), tileMat);
+        const topDeck = new THREE.Mesh(scaleBoxUVs(new THREE.BoxGeometry(slabW - 0.04, 0.015, slabD - 0.04), slabW - 0.04, 0.015, slabD - 0.04, 1.2), tileMat);
         topDeck.position.set(cx, baseY - 0.006, cz);
         topDeck.receiveShadow = true;
         this.envGroup.add(topDeck);
 
-        // Architectural drip-edge trim
-        const trimMat = new THREE.MeshStandardMaterial({ color: 0x2a3230, metalness: 0.4, roughness: 0.5 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x353b40, metalness: 0.15, roughness: 0.65 });
         const trimMesh = new THREE.Mesh(new THREE.BoxGeometry(slabW + 0.02, 0.03, slabD + 0.02), trimMat);
         trimMesh.position.set(cx, baseY - 0.015, cz);
+        trimMesh.castShadow = true;
         this.envGroup.add(trimMesh);
 
-        // If 2+ wall mounts align along the back edge (e.g. U-shape balcony), add a continuous house facade wall!
         if (model.wallMounts.length >= 2) {
           const zs = model.wallMounts.map(w => w.z * S);
           const minWz = Math.min(...zs), maxWz = Math.max(...zs);
@@ -828,7 +1241,7 @@
             const xs = model.wallMounts.map(w => w.x * S);
             const fw = Math.max(slabW + 0.6, Math.max(...xs) - Math.min(...xs) + 1.2);
             const fh = baseY + m.fenceHeight * S + 1.25;
-            const fWall = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.30), copingMat);
+            const fWall = new THREE.Mesh(scaleBoxUVs(new THREE.BoxGeometry(fw, fh, 0.30), fw, fh, 0.30, 1.2), concreteMat);
             fWall.position.set((Math.min(...xs) + Math.max(...xs)) / 2, fh / 2, minWz - 0.15);
             fWall.castShadow = true;
             fWall.receiveShadow = true;
@@ -842,13 +1255,11 @@
 
         for (const seg of model.segments) {
           const ux = Math.cos(seg.dirRad), uz = Math.sin(seg.dirRad);
-          // Stair mass extends inward (-normal direction, i.e., -Z when going +X)
           const nx = uz, nz = -ux;
           const runM = seg.length * S;
           const riseM = (seg.y1 - seg.y0) * S;
 
           if (Math.abs(seg.slopeDeg) > 1.0) {
-            // Generate concrete steps along the sloped segment
             const nSteps = Math.max(3, Math.round(Math.abs(riseM) / 0.175));
             const stepRun = runM / nSteps;
             const stepRise = riseM / nSteps;
@@ -859,7 +1270,7 @@
               const sz = seg.z0 * S + uz * sDist + nz * (stairW / 2 - 0.08);
               const topY = baseY + seg.y0 * S + (st + 1) * stepRise;
               const hBox = Math.max(0.18, Math.abs(stepRise) + 0.16);
-              const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(stepRun + 0.01, hBox, stairW), concreteMat);
+              const stepMesh = new THREE.Mesh(scaleBoxUVs(new THREE.BoxGeometry(stepRun + 0.01, hBox, stairW), stepRun + 0.01, hBox, stairW, 1.1), concreteMat);
               stepMesh.position.set(sx, topY - hBox / 2, sz);
               stepMesh.rotation.y = -seg.dirRad;
               stepMesh.castShadow = true;
@@ -867,11 +1278,10 @@
               this.envGroup.add(stepMesh);
             }
           } else {
-            // Horizontal concrete landing slab
             const mx = ((seg.x0 + seg.x1) / 2) * S + nx * (stairW / 2 - 0.08);
             const mz = ((seg.z0 + seg.z1) / 2) * S + nz * (stairW / 2 - 0.08);
             const topY = baseY + seg.y0 * S;
-            const landMesh = new THREE.Mesh(new THREE.BoxGeometry(runM + 0.16, slabT, stairW), copingMat);
+            const landMesh = new THREE.Mesh(scaleBoxUVs(new THREE.BoxGeometry(runM + 0.16, slabT, stairW), runM + 0.16, slabT, stairW, 1.05), copingMat);
             landMesh.position.set(mx, topY - slabT / 2, mz);
             landMesh.rotation.y = -seg.dirRad;
             landMesh.castShadow = true;
@@ -887,7 +1297,7 @@
     _buildDimensionsAndGaps(model, baseY) {
       const m = model.metrics;
       const H = m.fenceHeight * S;
-      const isLight = this.theme === 'light';
+      const isLight = this.sceneLighting === 'daylight' || this.theme === 'light';
       const lineMat = new THREE.LineBasicMaterial({ color: isLight ? 0x183a34 : 0xd6bc86 });
       const gapMat = new THREE.LineDashedMaterial({ color: 0xe5c870, dashSize: 0.09, gapSize: 0.06 });
 
@@ -948,28 +1358,41 @@
 
       const m = model.metrics;
       const fin = (global.SMF.Math.FINISH_CATALOG[m.finish]) || global.SMF.Math.FINISH_CATALOG.ral7016;
-      const isLight = this.theme === 'light';
+      const isDay = this.sceneLighting === 'daylight';
 
-      const steelMat = new THREE.MeshStandardMaterial({
+      // True PBR Finish Material (Matte Fine-Structure Powder-Coat / Patinated Corten / HDG Zinc Spangle)
+      const steelOpts = {
         color: fin.color,
         metalness: fin.metalness,
         roughness: fin.roughness,
         wireframe: this.wireframe,
-      });
+        envMapIntensity: fin.finishType === 'hdg' ? 1.05 : (fin.finishType === 'corten' ? 0.28 : 0.22),
+      };
+      if (fin.finishType === 'corten') {
+        steelOpts.map = this.texCache.cortenColor;
+        steelOpts.bumpMap = this.texCache.cortenBump;
+        steelOpts.bumpScale = 0.0065;
+      } else if (fin.finishType === 'hdg') {
+        steelOpts.map = this.texCache.hdgColor;
+        steelOpts.bumpMap = this.texCache.powderBump;
+        steelOpts.bumpScale = 0.0014;
+      } else {
+        // Real matte fine-structure powder-coat micro-grain (plastifikacija fina struktura mat)
+        steelOpts.bumpMap = this.texCache.powderBump;
+        steelOpts.bumpScale = 0.0022;
+      }
+      const steelMat = new THREE.MeshStandardMaterial(steelOpts);
       const hardwareMat = new THREE.MeshStandardMaterial({
-        color: 0xd0d7dc,
-        metalness: 0.85,
-        roughness: 0.25,
+        color: 0xd8dfe4,
+        metalness: 0.88,
+        roughness: 0.24,
+        envMapIntensity: 1.1,
       });
-      const capMat = new THREE.MeshStandardMaterial({
-        color: 0x181a1c,
-        metalness: 0.15,
-        roughness: 0.65,
-      });
+      const capMat = steelMat;
       const edgeMat = new THREE.LineBasicMaterial({
-        color: isLight ? 0x223330 : 0xc4a464,
+        color: isDay ? 0x183a34 : 0xc4a464,
         transparent: true,
-        opacity: 0.24,
+        opacity: 0.16,
       });
 
       // 1. ARCHITECTURAL ENVIRONMENT (Zidić / Balkon / Stubište)
@@ -1014,12 +1437,15 @@
         }
       }
 
-      // Update shadow frustum
-      const halfSpan = Math.max(4.5, Math.max(model.bounds.spanX, model.bounds.spanZ) * S * 0.72);
-      this.keyLight.shadow.camera.left = -halfSpan;
-      this.keyLight.shadow.camera.right = halfSpan;
-      this.keyLight.shadow.camera.top = halfSpan;
-      this.keyLight.shadow.camera.bottom = -halfSpan;
+      // Tight architectural shadow frustum + golden oblique front-left sun so BOTH true RAL matte color AND crisp laser-cut Dezen shadows pop in iso view!
+      const halfSpan = Math.max(3.6, Math.max(model.bounds.spanX, model.bounds.spanZ) * S * 0.68);
+      const sunDist = Math.max(12, halfSpan * 2.2);
+      this.keyLight.position.set(-sunDist * 0.80, sunDist * 0.60, sunDist * 0.56);
+      this.keyLight.shadow.camera.left = -halfSpan * 1.25;
+      this.keyLight.shadow.camera.right = halfSpan * 1.25;
+      this.keyLight.shadow.camera.top = halfSpan * 1.25;
+      this.keyLight.shadow.camera.bottom = -halfSpan * 1.25;
+      this.keyLight.shadow.camera.far = sunDist * 3.8;
       this.keyLight.shadow.camera.updateProjectionMatrix();
 
       // 5. DIMENSIONS & PASSAGE GAPS
@@ -1042,7 +1468,7 @@
 
       if (preset === 'iso') {
         this.controls.target.set(0, cy, 0);
-        this.camera.position.set(dist * 0.46, cy + dist * 0.34, dist * 0.86);
+        this.camera.position.set(dist * 0.44, cy + dist * 0.21, dist * 0.88);
       } else if (preset === 'front') {
         this.controls.target.set(0, cy, 0);
         this.camera.position.set(0, cy + 0.2, dist * 1.05);

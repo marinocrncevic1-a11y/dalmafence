@@ -130,13 +130,13 @@
   };
 
   const FINISH_CATALOG = {
-    ral9005:    { labelHr: 'RAL 9005 Crna mat',        swatch: '#1c1f22', color: 0x1e2124, metalness: 0.28, roughness: 0.48, eurPerM2: 26 },
-    ral7016:    { labelHr: 'RAL 7016 Antracit',        swatch: '#363d42', color: 0x353b40, metalness: 0.34, roughness: 0.44, eurPerM2: 26 },
-    ral7035:    { labelHr: 'RAL 7035 Svijetlo siva',   swatch: '#c4cacd', color: 0xc5cbce, metalness: 0.24, roughness: 0.46, eurPerM2: 26 },
-    ral9003:    { labelHr: 'RAL 9003 Bijela',          swatch: '#ecefed', color: 0xeaeceb, metalness: 0.16, roughness: 0.42, eurPerM2: 28 },
-    ral8019:    { labelHr: 'RAL 8019 Tamno smeđa',     swatch: '#3e332d', color: 0x42352e, metalness: 0.28, roughness: 0.50, eurPerM2: 26 },
-    corten:     { labelHr: 'Corten (Čelik patinirani)',swatch: '#8f4722', color: 0x8e4823, metalness: 0.38, roughness: 0.78, eurPerM2: 18 },
-    galvanized: { labelHr: 'Vruće cinčanje (HDG)',     swatch: '#aeb7be', color: 0xb6bfc6, metalness: 0.72, roughness: 0.34, eurPerM2: 24 },
+    ral9005:    { labelHr: 'RAL 9005 Crna mat',        swatch: '#16181a', color: 0x151719, metalness: 0.04, roughness: 0.82, finishType: 'matte',  eurPerM2: 26 },
+    ral7016:    { labelHr: 'RAL 7016 Antracit mat',    swatch: '#32383e', color: 0x2e343a, metalness: 0.05, roughness: 0.80, finishType: 'matte',  eurPerM2: 26 },
+    ral7035:    { labelHr: 'RAL 7035 Svijetlo siva mat', swatch: '#c5cac8', color: 0xc2c8c6, metalness: 0.04, roughness: 0.82, finishType: 'matte', eurPerM2: 26 },
+    ral9003:    { labelHr: 'RAL 9003 Bijela mat',      swatch: '#f1f2ee', color: 0xeeefeb, metalness: 0.03, roughness: 0.84, finishType: 'matte',  eurPerM2: 28 },
+    ral8019:    { labelHr: 'RAL 8019 Tamno smeđa mat', swatch: '#3f2e26', color: 0x3c2a22, metalness: 0.05, roughness: 0.82, finishType: 'matte',  eurPerM2: 26 },
+    corten:     { labelHr: 'Corten (Čelik patinirani)',swatch: '#9c4c24', color: 0xffffff, metalness: 0.14, roughness: 0.90, finishType: 'corten', eurPerM2: 18 },
+    galvanized: { labelHr: 'Vruće cinčanje (HDG)',     swatch: '#b8c2c9', color: 0xffffff, metalness: 0.72, roughness: 0.38, finishType: 'hdg',    eurPerM2: 24 },
   };
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
