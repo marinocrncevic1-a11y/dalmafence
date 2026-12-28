@@ -38,7 +38,7 @@
       this.scene = new THREE.Scene();
       this.scene.background = new THREE.Color(0x0b1211);
 
-      this.camera = new THREE.PerspectiveCamera(40, w / h, 0.05, 90);
+      this.camera = new THREE.PerspectiveCamera(40, w / h, 0.005, 90);
       this.camera.position.set(-4.2, 4.1, 4.8);
 
       this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
@@ -57,7 +57,7 @@
       this.controls.enableDamping = true;
       this.controls.dampingFactor = 0.07;
       this.controls.maxPolarAngle = Math.PI * 0.495;
-      this.controls.minDistance = 0.6;
+      this.controls.minDistance = 0.06;
       this.controls.maxDistance = 28;
 
       this.ambientLight = new THREE.AmbientLight(0xdce8e6, 0.85);
@@ -266,14 +266,18 @@
 
       for (let k = 0; k < nTabs; k++) {
         const tx = xF + (nTabs === 1 ? plateD / 2 : (off + tabL / 2) + (k / (nTabs - 1)) * Math.max(0.01, plateD - 2 * off - tabL));
-        // Right tab (+Z side)
-        const rTab = new THREE.Mesh(tabGeoBase, mats.tab);
+        // Right tab (+Z side) — TRUE solid sheet-metal continuation of the tread with 45° chamfer & recessed weld depth!
+        const rTab = new THREE.Mesh(tabGeoBase, mats.treadTop);
         rTab.position.set(tx, 0, w / 2);
+        rTab.castShadow = true;
+        rTab.receiveShadow = true;
         grp.add(rTab);
         // Left tab (-Z side, mirrored Z)
-        const lTab = new THREE.Mesh(tabGeoBase, mats.tab);
+        const lTab = new THREE.Mesh(tabGeoBase, mats.treadTop);
         lTab.scale.z = -1;
         lTab.position.set(tx, 0, -w / 2);
+        lTab.castShadow = true;
+        lTab.receiveShadow = true;
         grp.add(lTab);
       }
 
@@ -355,26 +359,102 @@
           const yFrontBot = -vBotFrontM;
           const gapR = isLast ? 0 : 0.0015;
 
-          // (A) TRUE SOLID VERTICAL WEB (extruded by exact thickness t along Z)
+          // (A) TRUE SOLID VERTICAL WEB WITH REAL PUNCHED-THROUGH LASER SLOTS & Ø13 HOLES!
           // Full solid mitered floor seat cut on S1 (y_world = 0) & vertical slab plumb cut on S_last!
           const xBotRWeb = isLast ? (xBotR + rOut * Math.tan(alpha)) : (xBotR - gapR);
-          const webShape = new THREE.Shape();
+          const webVerts = [];
           if (isFirst) {
-            webShape.moveTo(xFrontBot, yFrontBot);
-            if (!isSlopedFoot) webShape.lineTo(xTopL, 0);
-            webShape.lineTo(xTopR - gapR, 0);
-            webShape.lineTo(xBotRWeb, -(webH - rOut));
-            webShape.lineTo(xBotL, -(webH - rOut));
-            webShape.lineTo(xBotL, -webH);
-            webShape.closePath();
+            webVerts.push([xFrontBot, yFrontBot]);
+            if (!isSlopedFoot) webVerts.push([xTopL, 0]);
+            webVerts.push([xTopR - gapR, 0]);
+            webVerts.push([xBotRWeb, -(webH - rOut)]);
+            webVerts.push([xBotL, -(webH - rOut)]);
+            webVerts.push([xBotL, -webH]);
           } else {
-            webShape.moveTo(0, -(webH - rOut));
-            webShape.lineTo(0, 0);
-            webShape.lineTo(xTopR - gapR, 0);
-            webShape.lineTo(xBotRWeb, -(webH - rOut));
-            webShape.closePath();
+            webVerts.push([0, -(webH - rOut)]);
+            webVerts.push([0, 0]);
+            webVerts.push([xTopR - gapR, 0]);
+            webVerts.push([xBotRWeb, -(webH - rOut)]);
           }
-          const webGeo = new THREE.ExtrudeGeometry(webShape, { depth: t, bevelEnabled: false });
+
+          const webShape = new THREE.Shape();
+          webVerts.forEach(([vx, vy], idx) => {
+            if (idx === 0) webShape.moveTo(vx, vy);
+            else webShape.lineTo(vx, vy);
+          });
+          webShape.closePath();
+
+          // Exact point-in-polygon + edge clearance check so punched holes NEVER intersect outer web boundary
+          const ptStrictlyInside = (px, py, margin) => {
+            let inside = false;
+            for (let a = 0, b = webVerts.length - 1; a < webVerts.length; b = a++) {
+              const [xi, yi] = webVerts[a], [xj, yj] = webVerts[b];
+              if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-9) + xi)) inside = !inside;
+              const dxE = xj - xi, dyE = yj - yi;
+              const l2 = dxE * dxE + dyE * dyE || 1e-9;
+              const proj = Math.max(0, Math.min(1, ((px - xi) * dxE + (py - yi) * dyE) / l2));
+              if (Math.hypot(px - (xi + proj * dxE), py - (yi + proj * dyE)) < margin) return false;
+            }
+            return inside;
+          };
+
+          // Punch REAL laser-cut Tab & Slot rectangular openings (+0.20 mm clearance on all 4 sides!)
+          // Transformed directly from exact 3D tread tab world centers -> segment local (u, yLocal)
+          const slotW = (m.tabLength + 2 * m.tabClearance) * SCALE;
+          const slotH = (m.thickness + 2 * m.tabClearance) * SCALE;
+          const hwS = slotW / 2, hhS = slotH / 2;
+          const plateDM = fl.treadPlateDepth * SCALE;
+          const tabLM = m.tabLength * SCALE;
+          const offM = m.tabEdgeOffset * SCALE;
+          const segOx = -nosM + s0M * cosA;
+          const segOy = h + s0M * sinA;
+
+          for (let i = 1; i <= fl.treads; i++) {
+            for (let k = 0; k < m.tabCount; k++) {
+              const distFromFrontM = m.tabCount === 1
+                ? plateDM / 2
+                : (offM + tabLM / 2) + (k / (m.tabCount - 1)) * Math.max(0.01, plateDM - 2 * offM - tabLM);
+              const xf = (i - 1) * g - nosM + distFromFrontM;
+              const yf = i * h - t / 2;
+              const dx = xf - segOx, dy = yf - segOy;
+              const u = dx * cosA + dy * sinA;
+              const yLoc = -dx * sinA + dy * cosA;
+
+              // 4 corners of horizontal slot rotated by -alpha into segment-local frame
+              const corners = [[-hwS, -hhS], [hwS, -hhS], [hwS, hhS], [-hwS, hhS]].map(([lx, ly]) => [
+                u + lx * cosA + ly * sinA,
+                yLoc - lx * sinA + ly * cosA,
+              ]);
+              if (corners.every(([cx, cy]) => ptStrictlyInside(cx, cy, 0.0025))) {
+                const hole = new THREE.Path();
+                hole.moveTo(corners[0][0], corners[0][1]);
+                hole.lineTo(corners[1][0], corners[1][1]);
+                hole.lineTo(corners[2][0], corners[2][1]);
+                hole.lineTo(corners[3][0], corners[3][1]);
+                hole.closePath();
+                webShape.holes.push(hole);
+              }
+            }
+          }
+
+          // Punch REAL Ø13 mm (M12) modular splice bolt holes at segment joints
+          const spliceR = (m.mountingHoleDia / 2) * SCALE;
+          const punchCircle = (cx, cy, r) => {
+            if (!ptStrictlyInside(cx, cy, r + 0.004)) return;
+            const cHole = new THREE.Path();
+            cHole.absarc(cx, cy, r, 0, Math.PI * 2, true);
+            webShape.holes.push(cHole);
+          };
+          if (!isFirst) {
+            punchCircle(0.030, -(webH - 0.045), spliceR);
+            punchCircle(0.030, -0.045, spliceR);
+          }
+          if (!isLast) {
+            punchCircle(xTopR - gapR - 0.030, -(webH - 0.045), spliceR);
+            punchCircle(xTopR - gapR - 0.030, -0.045, spliceR);
+          }
+
+          const webGeo = new THREE.ExtrudeGeometry(webShape, { depth: t, bevelEnabled: false, curveSegments: 8 });
           if (zSign === -1) {
             webGeo.translate(0, 0, -halfW);
           } else {
@@ -419,31 +499,8 @@
             seg.add(seam);
           }
 
-          // Tab & Slot outer weld pockets mapped accurately below the top edge (yTop = 0)
-          const tabL = (m.tabLength + 2 * m.tabClearance) * SCALE;
-          const slotH = (m.thickness + 2 * m.tabClearance) * SCALE;
-          const plateD = fl.treadPlateDepth;
-          const len = (s1 - s0) * SCALE;
-          for (let i = 1; i <= fl.treads; i++) {
-            const sNose = (i - 1) * Math.hypot(fl.going, fl.riserHeight);
-            if (sNose < s0 - 300 || sNose > s1 + 150) continue;
-            for (let k = 0; k < m.tabCount; k++) {
-              const distFromFront = m.tabCount === 1
-                ? plateD / 2
-                : (m.tabEdgeOffset + m.tabLength / 2) + (k / (m.tabCount - 1)) * Math.max(10, plateD - 2 * m.tabEdgeOffset - m.tabLength);
-              const localX = (sNose + distFromFront * cosA - s0) * SCALE;
-              const localY = -(distFromFront * sinA + (m.thickness / 2) * cosA) * SCALE;
-              if (localX > 0.015 && localX < len - 0.015 && localY > -webH + 0.015 && localY < -0.004) {
-                const slot = new THREE.Mesh(new THREE.BoxGeometry(tabL, slotH, 0.0025), mats.slot);
-                slot.position.set(localX, localY, zSign * (halfW + 0.001));
-                slot.rotation.z = -alpha;
-                seg.add(slot);
-              }
-            }
-          }
-
           // Origin of segment s0 on the exact theoretical nosing line starting at (-nosM, h)
-          const basePos = new THREE.Vector3(-nosM + s0M * cosA, h + s0M * sinA, 0);
+          const basePos = new THREE.Vector3(segOx, segOy, 0);
           seg.position.copy(basePos);
           seg.rotation.z = alpha;
           fGrp.add(seg);
@@ -807,8 +864,18 @@
       } else if (preset === 'top') {
         this.camera.position.set(0, span * 1.55, 0.01);
       } else if (preset === 'detail') {
-        target.set(0, H * 0.5, W * 0.4);
-        this.camera.position.set(-0.7, H * 0.65, W * 0.5 + 1.15);
+        // Close-up macro view of real punched-through laser slots & chamfered recessed tabs on Step 3
+        const fl0 = this.lastModel.flights[0];
+        if (m.shape === 'straight' && fl0) {
+          const stepIdx = Math.min(3, Math.max(1, Math.floor(fl0.treads / 2)));
+          const tx = -fl0.run * SCALE / 2 + (stepIdx - 0.5) * fl0.going * SCALE;
+          const ty = stepIdx * fl0.riserHeight * SCALE;
+          target.set(tx, ty - 0.01, W * 0.5);
+          this.camera.position.set(tx - 0.14, ty + 0.10, W * 0.5 + 0.24);
+        } else {
+          target.set(0, H * 0.48, W * 0.45);
+          this.camera.position.set(-0.35, H * 0.54, W * 0.5 + 0.42);
+        }
       }
       this.controls.target.copy(target);
       this.controls.update();
