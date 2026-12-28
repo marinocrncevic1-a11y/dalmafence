@@ -1697,47 +1697,12 @@
             massKgEach: round((gusArea * tM * 1e-9) * STEEL_DENSITY_KG_M3, 3),
           };
 
-          // 2. Laser-cut Rounded-Corner Bottom Elbow Weld Bridge Plates (PL_SPOJ_UNUT_D & PL_SPOJ_UNUT_G)
-          //    Bridges the steep inner straight↔winder bottom flange elbows cleanly with rounded outer corners!
-          const aBotInLow = Math.atan2((yMid - dropCorner) - (yEntry - dropLow), innerRun);
-          const aBotInUp  = Math.atan2((yEnd - dropUp) - (yMid - dropCorner), innerRun);
-          const makeBottomBridge = (id, nameHr, a1, a2, maxLen1, maxLen2) => {
-            const dCut = round(Math.min(42, maxLen1 * 0.28, maxLen2 * 0.28), 1);
-            if (dCut < 18 || Math.abs(a2 - a1) < 0.08) return null;
-            const p1x = -dCut * Math.cos(a1), p1y = -dCut * Math.sin(a1);
-            const p2x =  dCut * Math.cos(a2), p2y =  dCut * Math.sin(a2);
-            const chordLen = round(Math.hypot(p2x - p1x, p2y - p1y), 1);
-            const beta = Math.atan2(p2y - p1y, p2x - p1x);
-            const yChordMid = p1y + (p2y - p1y) * (-p1x / Math.max(1e-5, p2x - p1x));
-            const rPl = 4;
-            const plOuter = polygonToPrimitives([
-              { x: 0, y: 0, r: rPl },
-              { x: chordLen, y: 0, r: rPl },
-              { x: chordLen, y: flW, r: 0 },
-              { x: 0, y: flW, r: 0 },
-            ]);
-            const plArea = chordLen * flW - 2 * (1 - Math.PI / 4) * rPl * rPl;
-            const plCut = 2 * (chordLen + flW) - 2 * (2 - Math.PI / 2) * rPl;
-            const part = {
-              id, nameHr: `${nameHr} (${chordLen}×${flW} mm, zaobljeno R${rPl})`,
-              category: 'plate', qty: 1,
-              flatW: chordLen, flatH: flW, thickness: tM, bends: 0,
-              outer: plOuter, cutouts: [], holes: [], bendLines: [],
-              cutLengthMm: round(plCut, 1), pierces: 1,
-              areaMm2: round(plArea, 1),
-              massKgEach: round((plArea * tM * 1e-9) * STEEL_DENSITY_KG_M3, 3),
-            };
-            return { id, dCut, p1x, p1y, p2x, p2y, chordLen, beta, yChordMid, rPl, part };
-          };
-
-          const brInLow = makeBottomBridge('PL_SPOJ_UNUT_D', 'Donja spojna zavarna pločica — Unutarnji donji lom', flLow.angleRad, aBotInLow, flLow.run, innerRun);
-          const brInUp  = makeBottomBridge('PL_SPOJ_UNUT_G', 'Donja spojna zavarna pločica — Unutarnji gornji lom', aBotInUp, flUp.angleRad, innerRun, flUp.run);
           bottomBridges = {
             rCorner,
-            inLow: brInLow,
-            inUp: brInUp,
-            lowFlight: { L: {}, R: { endBridge: brInLow } },
-            upFlight:  { L: {}, R: { startBridge: brInUp } },
+            inLow: null,
+            inUp: null,
+            lowFlight: null,
+            upFlight: null,
           };
 
           cornerStringers.push(
@@ -1747,8 +1712,6 @@
             buildCornerLStringerPart(metrics, 'OBR_ZAVOJ_UNUT_G', 'Unutarnja L-obrazina zaokreta — Komad 4 (Gornji dio, 1×90°)', innerRun, yMid, dropCorner, yEnd, dropUp, true, slInUp, topJointBlends.inUp),
             innerCornerGusset
           );
-          if (brInLow) cornerStringers.push(brInLow.part);
-          if (brInUp) cornerStringers.push(brInUp.part);
         } else if (cfg.shape === 'u_shaped') {
           const dropU = Math.max(metrics.stringerHeight / Math.cos(flLow.angleRad), metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
           const yE = landing.elevationY, yX = landing.exitY;
