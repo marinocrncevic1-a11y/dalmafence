@@ -438,6 +438,7 @@
     $('chkFlipLR').checked = state.flipLR;
     $('chkSplit').checked = state.enableSplit;
     $('selFinish').value = state.finish;
+    document.querySelectorAll('.ral-swatch').forEach(b => b.classList.toggle('active', b.dataset.finish === state.finish));
     $('selTreadSurface').value = state.treadSurface;
     $('selRailing').value = state.railing;
 
@@ -665,7 +666,12 @@
     $('chkUpperFloor').addEventListener('change', (e) => { state.useUpperFloorAsTopStep = e.target.checked; recalculate(false); });
     $('chkFlipLR').addEventListener('change', (e) => { state.flipLR = e.target.checked; recalculate(false); });
     $('chkSplit').addEventListener('change', (e) => { state.enableSplit = e.target.checked; recalculate(false); });
-    $('selFinish').addEventListener('change', (e) => { state.finish = e.target.value; recalculate(false); });
+    $('selFinish').addEventListener('change', (e) => { state.finish = e.target.value; syncInputsFromState(); recalculate(false); });
+    document.querySelectorAll('.ral-swatch').forEach(b => b.addEventListener('click', () => {
+      state.finish = b.dataset.finish;
+      syncInputsFromState();
+      recalculate(false);
+    }));
     $('selTreadSurface').addEventListener('change', (e) => { state.treadSurface = e.target.value; recalculate(false); });
     $('selRailing').addEventListener('change', (e) => { state.railing = e.target.value; recalculate(false); });
 

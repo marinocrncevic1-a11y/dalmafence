@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261228n" />
+  <link rel="stylesheet" href="styles.css?v=20261228o" />
 </head>
 <body>
 
@@ -231,12 +231,24 @@
           <label class="check-row"><input id="chkSplit" type="checkbox" checked /><span>Modularno rezanje obrazine za laser/abkant (≤1980 mm)</span></label>
 
           <div class="field">
-            <label for="selFinish">Završna obrada čelika</label>
+            <label for="selFinish">Završna obrada &amp; boja (Mat fina struktura)</label>
+            <div class="ral-swatch-row" id="ralSwatchRow">
+              <button type="button" class="ral-swatch active" data-finish="ral9005" title="RAL 9005 Crna mat" style="background:#16181b;"></button>
+              <button type="button" class="ral-swatch" data-finish="ral7016" title="RAL 7016 Antracit mat" style="background:#2e353b;"></button>
+              <button type="button" class="ral-swatch" data-finish="ral8019" title="RAL 8019 Bronca mat" style="background:#3b2f2a;"></button>
+              <button type="button" class="ral-swatch" data-finish="ral9006" title="RAL 9006 Srebrni aluminij" style="background:linear-gradient(135deg,#b5bdc3,#848d94);"></button>
+              <button type="button" class="ral-swatch" data-finish="ral7035" title="RAL 7035 Svijetlo siva mat" style="background:#c6ccc9;"></button>
+              <button type="button" class="ral-swatch" data-finish="ral9003" title="RAL 9003 Bijela mat" style="background:#eeede8;"></button>
+              <button type="button" class="ral-swatch" data-finish="galvanized" title="Vruće cinčanje (HDG)" style="background:linear-gradient(135deg,#d6dfe5 0%,#9ca7b0 50%,#cfd8de 100%);"></button>
+              <button type="button" class="ral-swatch" data-finish="raw" title="Sirovi čelik S235/S355" style="background:linear-gradient(135deg,#78828b,#4d555d);"></button>
+            </div>
             <select id="selFinish">
               <option value="ral9005">Plastifikacija RAL 9005 (Crna mat)</option>
-              <option value="ral7016">Plastifikacija RAL 7016 (Antracit)</option>
-              <option value="ral7035">Plastifikacija RAL 7035 (Svijetlo siva)</option>
-              <option value="ral9003">Plastifikacija RAL 9003 (Bijela)</option>
+              <option value="ral7016">Plastifikacija RAL 7016 (Antracit mat)</option>
+              <option value="ral8019">Plastifikacija RAL 8019 (Bronca / Smeđa mat)</option>
+              <option value="ral9006">Plastifikacija RAL 9006 (Srebrni aluminij mat)</option>
+              <option value="ral7035">Plastifikacija RAL 7035 (Svijetlo siva mat)</option>
+              <option value="ral9003">Plastifikacija RAL 9003 (Bijela mat)</option>
               <option value="galvanized">Vruće cinčanje (HDG)</option>
               <option value="raw">Sirovi čelik S235/S355</option>
             </select>
@@ -716,12 +728,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261228n"></script>
-  <script src="js/stairsMath.js?v=20261228n"></script>
-  <script src="js/svgDrawings.js?v=20261228n"></script>
-  <script src="js/dxf.js?v=20261228n"></script>
-  <script src="js/view3d.js?v=20261228n"></script>
-  <script src="js/view2d.js?v=20261228n"></script>
-  <script src="js/app.js?v=20261228n"></script>
+  <script src="js/nesting.js?v=20261228o"></script>
+  <script src="js/stairsMath.js?v=20261228o"></script>
+  <script src="js/svgDrawings.js?v=20261228o"></script>
+  <script src="js/dxf.js?v=20261228o"></script>
+  <script src="js/view3d.js?v=20261228o"></script>
+  <script src="js/view2d.js?v=20261228o"></script>
+  <script src="js/app.js?v=20261228o"></script>
 </body>
 </html>

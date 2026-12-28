@@ -43,19 +43,25 @@
       const h = this.container.clientHeight || 600;
 
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x0b1211);
+      this.scene.background = new THREE.Color(0x181f21);
+      this.scene.fog = new THREE.FogExp2(0x181f21, 0.036);
 
-      this.camera = new THREE.PerspectiveCamera(40, w / h, 0.005, 90);
+      this.camera = new THREE.PerspectiveCamera(38, w / h, 0.005, 90);
       this.camera.position.set(-4.2, 4.1, 4.8);
 
-      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+      this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
       this.renderer.localClippingEnabled = true;
       this.renderer.setSize(w, h);
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       this.renderer.shadowMap.enabled = true;
       this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      if (THREE.SRGBColorSpace && 'outputColorSpace' in this.renderer) {
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      } else if (THREE.sRGBEncoding) {
+        this.renderer.outputEncoding = THREE.sRGBEncoding;
+      }
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.18;
+      this.renderer.toneMappingExposure = 1.14;
 
       this.container.innerHTML = '';
       this.container.appendChild(this.renderer.domElement);
@@ -67,34 +73,44 @@
       this.controls.minDistance = 0.06;
       this.controls.maxDistance = 28;
 
-      this.ambientLight = new THREE.AmbientLight(0xdce8e6, 0.85);
+      // Studio 3-Point Architectural Lighting calibrated for deep realistic shadows + matte RAL highlights!
+      this.ambientLight = new THREE.AmbientLight(0xdce4ea, 0.18);
       this.scene.add(this.ambientLight);
 
-      this.hemiLight = new THREE.HemisphereLight(0xfff6e0, 0x203633, 0.85);
+      this.hemiLight = new THREE.HemisphereLight(0xf6f8fb, 0x22282a, 0.48);
       this.scene.add(this.hemiLight);
 
-      this.keyLight = new THREE.DirectionalLight(0xfff7e6, 1.65);
-      this.keyLight.position.set(-5, 11, 8);
+      // Primary Overhead Architectural Softbox Key Light (casts crisp soft self-shadows & floor shadows!)
+      this.keyLight = new THREE.DirectionalLight(0xfff5e8, 2.35);
+      this.keyLight.position.set(-4.6, 9.6, 6.4);
       this.keyLight.castShadow = true;
       this.keyLight.shadow.mapSize.width = 2048;
       this.keyLight.shadow.mapSize.height = 2048;
-      this.keyLight.shadow.camera.near = 1;
-      this.keyLight.shadow.camera.far = 30;
-      const d = 7;
+      this.keyLight.shadow.camera.near = 1.5;
+      this.keyLight.shadow.camera.far = 26;
+      const d = 5.2;
       this.keyLight.shadow.camera.left = -d;
       this.keyLight.shadow.camera.right = d;
       this.keyLight.shadow.camera.top = d;
       this.keyLight.shadow.camera.bottom = -d;
-      this.keyLight.shadow.bias = -0.0005;
+      this.keyLight.shadow.bias = -0.0002;
+      this.keyLight.shadow.normalBias = 0.012;
+      this.keyLight.shadow.radius = 3.2;
       this.scene.add(this.keyLight);
 
-      this.rimLight = new THREE.DirectionalLight(0x9bd6cc, 0.72);
-      this.rimLight.position.set(7, 6, -6);
+      // Cool Architectural Skylight Fill (separates dark RAL 9005 matte black faces without washing out shadows!)
+      this.rimLight = new THREE.DirectionalLight(0xcbe0f5, 0.75);
+      this.rimLight.position.set(6.5, 5.2, -5.5);
       this.scene.add(this.rimLight);
 
-      this.fillLight = new THREE.DirectionalLight(0xd4af37, 0.4);
-      this.fillLight.position.set(2, -1, 5);
+      // Warm Back Rim Strip Light (catches rounded R_out=8mm bends & continuous curved top edge!)
+      this.fillLight = new THREE.DirectionalLight(0xffe7c2, 0.52);
+      this.fillLight.position.set(2.5, 2.8, 7.2);
       this.scene.add(this.fillLight);
+
+      this._texCache = null;
+      this._envTex = null;
+      this._buildStudioEnvironment();
 
       this.envGroup = new THREE.Group();
       this.stairsGroup = new THREE.Group();
@@ -104,11 +120,11 @@
       this.scene.add(this.dimGroup);
 
       this.matHighlight = new THREE.MeshStandardMaterial({
-        color: 0xd4b062,
+        color: 0xd8b45f,
         emissive: 0x8a6d36,
-        emissiveIntensity: 0.36,
-        metalness: 0.60,
-        roughness: 0.28,
+        emissiveIntensity: 0.34,
+        metalness: 0.58,
+        roughness: 0.30,
         side: THREE.DoubleSide,
       });
 
@@ -117,6 +133,177 @@
       this._ro = new ResizeObserver(() => this.resize());
       this._ro.observe(this.container);
       this._animate();
+    }
+
+    /**
+     * Procedural Architectural Softbox Studio HDRI baked once via PMREMGenerator!
+     * Gives matte RAL powder coat, galvanized zinc, brushed steel & oak realistic studio reflections.
+     */
+    _buildStudioEnvironment() {
+      if (typeof THREE.PMREMGenerator !== 'function') return;
+      if (this._envTex) { this._envTex.dispose(); this._envTex = null; }
+      const isLight = this.theme === 'light';
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(isLight ? 0xe8e6e0 : 0x1e2528);
+
+      const addPanel = (col, inten, w, h, px, py, pz, rx, ry) => {
+        const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(inten), side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+        mesh.position.set(px, py, pz);
+        mesh.rotation.set(rx, ry, 0);
+        envScene.add(mesh);
+      };
+      // Overhead softbox ceiling panel
+      addPanel(0xfff7ec, isLight ? 1.85 : 2.25, 10, 8, 0, 7.5, 0, Math.PI / 2, 0);
+      // Cool left architectural window strip
+      addPanel(0xd4e6fa, isLight ? 1.35 : 1.75, 9, 5.5, -8, 3.2, 2, 0, Math.PI / 2);
+      // Warm right rim light strip
+      addPanel(0xffecd0, isLight ? 1.15 : 1.45, 8, 4.2, 8, 2.8, -1.5, 0, -Math.PI / 2);
+      // Front gentle fill
+      addPanel(0xeef3f6, isLight ? 0.95 : 1.05, 8, 4, 0, 2.5, 8.5, 0, Math.PI);
+      // Subtle floor bounce
+      addPanel(isLight ? 0xd2cfc7 : 0x2a3235, 0.75, 16, 16, 0, -4, 0, -Math.PI / 2, 0);
+
+      const rt = pmrem.fromScene(envScene, 0.045);
+      this._envTex = rt.texture;
+      this.scene.environment = this._envTex;
+      envScene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); });
+      pmrem.dispose();
+    }
+
+    /**
+     * Build and cache high-resolution procedural PBR surface textures (zero external CDN files!):
+     *  - Fine-structure matte powder coat micro-grain bump + roughness maps ("mat tekstura")
+     *  - Hot-rolled mill-scale raw steel map + bump + roughness
+     *  - Crystalline galvanized zinc spangle map + bump + roughness
+     *  - Natural oiled European oak wood grain map + bump + roughness
+     *  - Architectural poured concrete slab map + bump
+     */
+    _ensureTextures() {
+      if (this._texCache) return this._texCache;
+      const maxAniso = Math.min(8, (this.renderer.capabilities && this.renderer.capabilities.getMaxAnisotropy) ? this.renderer.capabilities.getMaxAnisotropy() : 4);
+      const prep = (c, repX, repY, isColor) => {
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(repX, repY);
+        tex.anisotropy = maxAniso;
+        if (isColor) {
+          if (THREE.SRGBColorSpace && 'colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+          else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+        }
+        return tex;
+      };
+      // Deterministic PRNG for clean repeatable grain
+      let seed = 13379;
+      const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+      // 1. Fine-structure Matte Powder Coat (RAL Fina Struktura) — Bump + Roughness!
+      const pBumpC = document.createElement('canvas'); pBumpC.width = pBumpC.height = 256;
+      const pRoughC = document.createElement('canvas'); pRoughC.width = pRoughC.height = 256;
+      const pbCtx = pBumpC.getContext('2d'), prCtx = pRoughC.getContext('2d');
+      const pbImg = pbCtx.createImageData(256, 256), prImg = prCtx.createImageData(256, 256);
+      for (let i = 0; i < 256 * 256; i++) {
+        // Fine sand micro-stipple (two octaves blended)
+        const n1 = rnd(), n2 = rnd();
+        const grain = Math.round(92 + (n1 * 0.65 + n2 * 0.35) * 118);
+        const rough = Math.round(176 + (n1 * 0.5 + n2 * 0.5) * 46); // ~0.70..0.87 matte!
+        const k = i * 4;
+        pbImg.data[k] = pbImg.data[k + 1] = pbImg.data[k + 2] = grain; pbImg.data[k + 3] = 255;
+        prImg.data[k] = prImg.data[k + 1] = prImg.data[k + 2] = rough; prImg.data[k + 3] = 255;
+      }
+      pbCtx.putImageData(pbImg, 0, 0);
+      prCtx.putImageData(prImg, 0, 0);
+      // Slight soft stipple dots for authentic powder-coat orange-peel/sand feel
+      for (let s = 0; s < 1400; s++) {
+        const x = rnd() * 256, y = rnd() * 256, r = 0.7 + rnd() * 1.3;
+        pbCtx.fillStyle = rnd() > 0.5 ? 'rgba(245,245,245,0.22)' : 'rgba(20,20,20,0.22)';
+        pbCtx.beginPath(); pbCtx.arc(x, y, r, 0, Math.PI * 2); pbCtx.fill();
+      }
+
+      // 2. Raw Hot-Rolled Mill-Scale Steel (S235/S355)
+      const rsC = document.createElement('canvas'); rsC.width = rsC.height = 256;
+      const rsCtx = rsC.getContext('2d');
+      rsCtx.fillStyle = '#6c747c'; rsCtx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 90; i++) {
+        const x = rnd() * 256, y = rnd() * 256, r = 18 + rnd() * 44;
+        const gr = rsCtx.createRadialGradient(x, y, 2, x, y, r);
+        const dark = rnd() > 0.45;
+        gr.addColorStop(0, dark ? 'rgba(42,48,54,0.22)' : 'rgba(145,156,166,0.16)');
+        gr.addColorStop(1, 'rgba(108,116,124,0)');
+        rsCtx.fillStyle = gr; rsCtx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let y = 0; y < 256; y++) {
+        rsCtx.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.04)';
+        rsCtx.fillRect(0, y, 256, 1);
+      }
+
+      // 3. Galvanized Zinc Spangle (Pocinčani lim / HDG)
+      const gC = document.createElement('canvas'); gC.width = gC.height = 256;
+      const gR = document.createElement('canvas'); gR.width = gR.height = 256;
+      const gCtx = gC.getContext('2d'), grCtx = gR.getContext('2d');
+      const seeds = [];
+      for (let i = 0; i < 72; i++) seeds.push([rnd() * 256, rnd() * 256, 168 + Math.round(rnd() * 54), 56 + Math.round(rnd() * 72)]);
+      const gImg = gCtx.createImageData(256, 256), grImg = grCtx.createImageData(256, 256);
+      for (let y = 0; y < 256; y++) {
+        for (let x = 0; x < 256; x++) {
+          let best = 1e9, bs = seeds[0];
+          for (let s = 0; s < seeds.length; s++) {
+            let dx = Math.abs(x - seeds[s][0]); if (dx > 128) dx = 256 - dx;
+            let dy = Math.abs(y - seeds[s][1]); if (dy > 128) dy = 256 - dy;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < best) { best = d2; bs = seeds[s]; }
+          }
+          const k = (y * 256 + x) * 4;
+          const v = bs[2] + Math.round((rnd() - 0.5) * 6);
+          gImg.data[k] = Math.min(255, v - 4); gImg.data[k + 1] = Math.min(255, v); gImg.data[k + 2] = Math.min(255, v + 6); gImg.data[k + 3] = 255;
+          grImg.data[k] = grImg.data[k + 1] = grImg.data[k + 2] = bs[3]; grImg.data[k + 3] = 255;
+        }
+      }
+      gCtx.putImageData(gImg, 0, 0); grCtx.putImageData(grImg, 0, 0);
+
+      // 4. Natural Oiled European Oak Wood Grain
+      const wC = document.createElement('canvas'); wC.width = 512; wC.height = 256;
+      const wCtx = wC.getContext('2d');
+      wCtx.fillStyle = '#a47544'; wCtx.fillRect(0, 0, 512, 256);
+      for (let y = 0; y < 256; y++) {
+        const wave = Math.sin(y * 0.14) * 14 + Math.sin(y * 0.045) * 22;
+        const shade = Math.round(wave + (rnd() - 0.5) * 12);
+        wCtx.fillStyle = `rgb(${158 + shade},${112 + Math.round(shade * 0.72)},${64 + Math.round(shade * 0.45)})`;
+        wCtx.fillRect(0, y, 512, 1.5);
+      }
+      for (let s = 0; s < 260; s++) {
+        const x = rnd() * 512, y = rnd() * 256, l = 35 + rnd() * 90;
+        wCtx.fillStyle = rnd() > 0.4 ? 'rgba(65,40,18,0.16)' : 'rgba(215,175,120,0.12)';
+        wCtx.fillRect(x, y, l, 1.2);
+      }
+
+      // 5. Architectural Poured Concrete (for upper floor slab!)
+      const cC = document.createElement('canvas'); cC.width = cC.height = 256;
+      const cCtx = cC.getContext('2d');
+      cCtx.fillStyle = '#8b908e'; cCtx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 160; i++) {
+        const x = rnd() * 256, y = rnd() * 256, r = 10 + rnd() * 34;
+        const gr = cCtx.createRadialGradient(x, y, 1, x, y, r);
+        gr.addColorStop(0, rnd() > 0.5 ? 'rgba(60,64,63,0.16)' : 'rgba(215,218,215,0.14)');
+        gr.addColorStop(1, 'rgba(139,144,142,0)');
+        cCtx.fillStyle = gr; cCtx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+      for (let i = 0; i < 650; i++) {
+        cCtx.fillStyle = rnd() > 0.5 ? 'rgba(40,42,42,0.18)' : 'rgba(235,235,230,0.15)';
+        cCtx.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5);
+      }
+
+      this._texCache = {
+        powderBump:  prep(pBumpC, 14, 14, false),
+        powderRough: prep(pRoughC, 14, 14, false),
+        rawSteelMap: prep(rsC, 2.5, 2.5, true),
+        galvMap:     prep(gC, 3.2, 3.2, true),
+        galvRough:   prep(gR, 3.2, 3.2, false),
+        oakMap:      prep(wC, 2.2, 1.6, true),
+        concreteMap: prep(cC, 2.0, 2.0, true),
+      };
+      return this._texCache;
     }
 
     _bindHoverEvents() {
@@ -205,24 +392,42 @@
     }
 
     _buildFloorGrid() {
-      if (this.gridHelper) this.scene.remove(this.gridHelper);
-      if (this.shadowPlane) this.scene.remove(this.shadowPlane);
+      if (this.gridHelper) { this.scene.remove(this.gridHelper); this.gridHelper.geometry && this.gridHelper.geometry.dispose(); }
+      if (this.shadowPlane) { this.scene.remove(this.shadowPlane); this.shadowPlane.geometry && this.shadowPlane.geometry.dispose(); this.shadowPlane.material && this.shadowPlane.material.dispose(); }
       const isLight = this.theme === 'light';
-      this.gridHelper = new THREE.GridHelper(18, 36, isLight ? 0x8ea09c : 0x2b4541, isLight ? 0xd0d8d5 : 0x162422);
-      this.gridHelper.position.y = -0.001;
-      this.scene.add(this.gridHelper);
 
-      const spMat = new THREE.ShadowMaterial({ opacity: isLight ? 0.16 : 0.34 });
-      this.shadowPlane = new THREE.Mesh(new THREE.PlaneGeometry(28, 28), spMat);
+      // Architectural studio floor disc receiving rich realistic soft cast shadows!
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: isLight ? 0xe5e2da : 0x222a2d,
+        roughness: 0.90,
+        metalness: 0.02,
+        envMapIntensity: isLight ? 0.55 : 0.45,
+      });
+      this.shadowPlane = new THREE.Mesh(new THREE.CircleGeometry(18, 64), floorMat);
       this.shadowPlane.rotation.x = -Math.PI / 2;
+      this.shadowPlane.position.y = -0.002;
       this.shadowPlane.receiveShadow = true;
       this.scene.add(this.shadowPlane);
+
+      // Subtle architectural reference grid floating 1mm above studio floor
+      this.gridHelper = new THREE.GridHelper(18, 36, isLight ? 0xb5b8b4 : 0x334245, isLight ? 0xd8d7d0 : 0x283336);
+      this.gridHelper.position.y = -0.0005;
+      if (this.gridHelper.material) {
+        this.gridHelper.material.transparent = true;
+        this.gridHelper.material.opacity = isLight ? 0.42 : 0.32;
+      }
+      this.scene.add(this.gridHelper);
     }
 
     setTheme(theme) {
       this.theme = theme;
-      this.scene.background = new THREE.Color(theme === 'light' ? 0xeeece6 : 0x0b1211);
-      this.ambientLight.intensity = theme === 'light' ? 0.95 : 0.85;
+      const isLight = theme === 'light';
+      const bgHex = isLight ? 0xeceae3 : 0x181f21;
+      this.scene.background = new THREE.Color(bgHex);
+      this.scene.fog = new THREE.FogExp2(bgHex, isLight ? 0.028 : 0.036);
+      this.ambientLight.intensity = isLight ? 0.28 : 0.18;
+      this.hemiLight.intensity = isLight ? 0.65 : 0.48;
+      this._buildStudioEnvironment();
       this._buildFloorGrid();
       if (this.lastModel) this.updateModel(this.lastModel, false);
     }
@@ -1309,20 +1514,57 @@
 
       const m = model.metrics, cfg = model.cfg, fin = model.finishInfo;
       const isLight = this.theme === 'light';
+      const tex = this._ensureTextures();
 
       const isGalvRaw = m.sheetMaterial === 'galvanized_sheet' && cfg.finish === 'raw';
-      const baseColor = isGalvRaw ? 0xc2ccd4 : fin.color;
-      const baseMetal = isGalvRaw ? 0.78 : fin.metalness;
-      const baseRough = isGalvRaw ? 0.28 : fin.roughness;
+      const effectiveKind = isGalvRaw ? 'galv' : (fin.kind || 'powder');
+      const baseColor = isGalvRaw ? 0xc8d1d8 : fin.color;
+      const baseMetal = isGalvRaw ? 0.82 : fin.metalness;
+      const baseRough = isGalvRaw ? 0.32 : fin.roughness;
 
-      const steelMat = new THREE.MeshStandardMaterial({
-        color: baseColor, metalness: baseMetal, roughness: baseRough, wireframe: this.wireframe, side: THREE.DoubleSide,
-      });
+      // Photorealistic PBR Steel / Matte Powder Coat / Galvanized Spangle material!
+      const steelOpts = {
+        color: baseColor,
+        metalness: baseMetal,
+        roughness: baseRough,
+        wireframe: this.wireframe,
+        side: THREE.DoubleSide,
+        envMapIntensity: effectiveKind === 'powder' ? 0.85 : 1.15,
+      };
+      if (effectiveKind === 'powder') {
+        // Real RAL fine-structure matte texture (fina struktura / mat plastifikacija)!
+        // Note: Three.js multiplies roughness * roughnessMap.g (0.70..0.87) -> roughness: 1.0 gives authentic deep matte!
+        steelOpts.bumpMap = tex.powderBump;
+        steelOpts.bumpScale = 0.0028;
+        steelOpts.roughnessMap = tex.powderRough;
+        steelOpts.roughness = baseRough > 0.6 ? 1.0 : Math.min(1.0, baseRough / 0.72);
+      } else if (effectiveKind === 'galv') {
+        steelOpts.color = 0xffffff;
+        steelOpts.map = tex.galvMap;
+        steelOpts.roughnessMap = tex.galvRough;
+        steelOpts.roughness = 1.0;
+        steelOpts.bumpMap = tex.powderBump;
+        steelOpts.bumpScale = 0.0009;
+      } else {
+        // Raw hot-rolled mill-scale steel S235/S355
+        steelOpts.color = 0xd2dae0;
+        steelOpts.map = tex.rawSteelMap;
+        steelOpts.bumpMap = tex.powderBump;
+        steelOpts.bumpScale = 0.0012;
+      }
+      const steelMat = new THREE.MeshStandardMaterial(steelOpts);
+
       const treadTopMat = cfg.treadSurface === 'checkered'
         ? new THREE.MeshStandardMaterial({
-            color: 0xffffff, map: this._makeCheckeredTexture(baseColor),
-            metalness: Math.min(0.85, baseMetal + 0.1), roughness: Math.max(0.25, baseRough - 0.08),
-            wireframe: this.wireframe, side: THREE.DoubleSide,
+            color: 0xffffff,
+            map: this._makeCheckeredTexture(baseColor),
+            bumpMap: tex.powderBump,
+            bumpScale: 0.0020,
+            metalness: Math.min(0.85, baseMetal + 0.08),
+            roughness: effectiveKind === 'powder' ? 0.74 : Math.max(0.28, baseRough - 0.06),
+            envMapIntensity: 0.95,
+            wireframe: this.wireframe,
+            side: THREE.DoubleSide,
           })
         : steelMat;
       const mats = {
@@ -1332,27 +1574,40 @@
         seam: new THREE.MeshBasicMaterial({ color: 0xe5c870 }),
         slot: new THREE.MeshBasicMaterial({ color: 0xd4af37 }),
         bolt: new THREE.MeshStandardMaterial({ color: 0xd8dee4, metalness: 0.88, roughness: 0.22 }),
-        wood: new THREE.MeshStandardMaterial({ color: 0xa67444, metalness: 0.05, roughness: 0.62 }),
-        rail: new THREE.MeshStandardMaterial({ color: cfg.finish === 'ral9003' ? 0x2a2f33 : fin.color, metalness: 0.55, roughness: 0.35 }),
+        wood: new THREE.MeshStandardMaterial({
+          color: 0xffffff, map: tex.oakMap, bumpMap: tex.oakMap, bumpScale: 0.0025,
+          metalness: 0.03, roughness: 0.48, envMapIntensity: 0.75,
+        }),
+        rail: new THREE.MeshStandardMaterial({
+          color: cfg.finish === 'ral9003' ? 0x1e2226 : baseColor,
+          metalness: effectiveKind === 'powder' ? 0.16 : 0.75,
+          roughness: effectiveKind === 'powder' ? 0.74 : 0.36,
+          bumpMap: tex.powderBump, bumpScale: 0.0018,
+          envMapIntensity: 0.9,
+        }),
       };
-
-      const edgeLineMat = new THREE.LineBasicMaterial({
-        color: isLight ? 0x162421 : 0x8ea8a3, transparent: true, opacity: 0.26,
-      });
 
       const root = new THREE.Group();
       const slabH = m.topSlabThickness * SCALE;
       const H = m.totalHeight * SCALE;
       const W = m.totalWidth * SCALE;
 
+      // Realistic poured architectural concrete slab (casts & receives soft studio shadows!)
       const slabMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xcfd6d3 : 0x1a2a28, roughness: 0.75, metalness: 0.1, transparent: true, opacity: 0.65,
+        color: isLight ? 0xd2d4d0 : 0x565e5e,
+        map: tex.concreteMap,
+        bumpMap: tex.concreteMap,
+        bumpScale: 0.003,
+        roughness: 0.92,
+        metalness: 0.02,
+        envMapIntensity: 0.55,
       });
-      const slabEdgeMat = new THREE.LineBasicMaterial({ color: 0xc4a464, transparent: true, opacity: 0.45 });
+      const slabEdgeMat = new THREE.LineBasicMaterial({ color: isLight ? 0x999d99 : 0x768280, transparent: true, opacity: 0.35 });
 
       const addUpperSlab = (cx, cz, sx, sz) => {
         const s = new THREE.Mesh(new THREE.BoxGeometry(sx, slabH, sz), slabMat);
         s.position.set(cx, H - slabH / 2, cz);
+        s.castShadow = true;
         s.receiveShadow = true;
         this.envGroup.add(s);
         const e = new THREE.LineSegments(new THREE.EdgesGeometry(s.geometry), slabEdgeMat);
@@ -1498,6 +1753,14 @@
       } else {
         this.envGroup.scale.z = 1;
       }
+
+      // Ensure every stair mesh casts & receives rich self-shadows in the studio!
+      root.traverse(obj => {
+        if (obj.isMesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+        }
+      });
 
       // Clean solid PBR rendering (no distracting wireframe box edges!)
       this.stairsGroup.add(root);

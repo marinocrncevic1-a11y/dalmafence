@@ -103,12 +103,14 @@
   };
 
   const FINISH_CATALOG = {
-    raw:        { labelHr: 'Sirovi čelik (S235/S355)',        color: 0x727b82, metalness: 0.78, roughness: 0.42, eurPerM2: 0 },
-    galvanized: { labelHr: 'Vruće cinčanje (HDG)',            color: 0xb6bfc6, metalness: 0.72, roughness: 0.34, eurPerM2: 24 },
-    ral9005:    { labelHr: 'Plastifikacija RAL 9005 Crna',    color: 0x22262a, metalness: 0.28, roughness: 0.46, eurPerM2: 28 },
-    ral7016:    { labelHr: 'Plastifikacija RAL 7016 Antracit',color: 0x383f45, metalness: 0.32, roughness: 0.45, eurPerM2: 28 },
-    ral7035:    { labelHr: 'Plastifikacija RAL 7035 Siva',    color: 0xc8cdd0, metalness: 0.22, roughness: 0.48, eurPerM2: 28 },
-    ral9003:    { labelHr: 'Plastifikacija RAL 9003 Bijela',  color: 0xebeef0, metalness: 0.16, roughness: 0.44, eurPerM2: 30 },
+    raw:        { labelHr: 'Sirovi čelik (S235/S355)',             color: 0x646d75, metalness: 0.84, roughness: 0.42, kind: 'raw',    eurPerM2: 0 },
+    galvanized: { labelHr: 'Vruće cinčanje (HDG)',                 color: 0xc2cbd2, metalness: 0.82, roughness: 0.34, kind: 'galv',   eurPerM2: 24 },
+    ral9005:    { labelHr: 'Plastifikacija RAL 9005 Crna mat',     color: 0x16181b, metalness: 0.14, roughness: 0.78, kind: 'powder', eurPerM2: 28 },
+    ral7016:    { labelHr: 'Plastifikacija RAL 7016 Antracit mat', color: 0x2e353b, metalness: 0.16, roughness: 0.76, kind: 'powder', eurPerM2: 28 },
+    ral8019:    { labelHr: 'Plastifikacija RAL 8019 Bronca mat',   color: 0x3b2f2a, metalness: 0.18, roughness: 0.76, kind: 'powder', eurPerM2: 28 },
+    ral9006:    { labelHr: 'Plastifikacija RAL 9006 Aluminij mat', color: 0xa2aab0, metalness: 0.62, roughness: 0.44, kind: 'powder', eurPerM2: 30 },
+    ral7035:    { labelHr: 'Plastifikacija RAL 7035 Siva mat',     color: 0xc6ccc9, metalness: 0.08, roughness: 0.80, kind: 'powder', eurPerM2: 28 },
+    ral9003:    { labelHr: 'Plastifikacija RAL 9003 Bijela mat',   color: 0xeeede8, metalness: 0.05, roughness: 0.78, kind: 'powder', eurPerM2: 30 },
   };
 
   const DEFAULT_ADMIN_PRICING = {
