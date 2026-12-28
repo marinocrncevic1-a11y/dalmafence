@@ -426,7 +426,8 @@
     $('valBA').textContent = `${m.bendAllowance90} mm`;
     $('valBD').textContent = `${m.bendDeduction90} mm`;
     $('valFlatPanel').textContent = `${pp.width} × ${pp.height} mm`;
-    $('valHolesSpec').textContent = `Ø${m.panelHoleDia} (${m.holeFromEdge / 10} cm) / Ø8 (${m.postTopHole / 10} & ${m.postBottomHole / 10} cm)`;
+    const slotLen = Math.round((m.panelSlotTravel != null ? m.panelSlotTravel : 21) + (m.panelHoleDia || 9));
+    $('valHolesSpec').textContent = `Šlic ${m.panelHoleDia}×${slotLen} (@${m.holeFromEdge}) · Ø${m.ledHoleDia || 12} (@${m.ledHoleFromTop || 10}) · Centar ${m.holeFromFront} mm`;
 
     if (n && n.feasible !== false) {
       $('nestFormatVal').textContent = n.formatSummary;
@@ -605,6 +606,8 @@
     $('inpPostSize').value = String(state.postSize);
     $('inpFlangeDepth').value = state.flangeDepth;
     $('chkReturnLip').checked = !!state.enableReturnLip;
+    if ($('inpHoleFromEdge')) $('inpHoleFromEdge').value = state.holeFromEdge != null ? state.holeFromEdge : 80;
+    if ($('inpLedHoleFromTop')) $('inpLedHoleFromTop').value = state.ledHoleFromTop != null ? state.ledHoleFromTop : 10;
     $('selFinish').value = state.finish;
     syncFinishActive();
 
@@ -761,6 +764,8 @@
     $('inpPostSize').addEventListener('change', (e) => { state.postSize = Number(e.target.value) || 40; recalculate(false); });
     $('inpFlangeDepth').addEventListener('change', (e) => { state.flangeDepth = Number(e.target.value) || 40; recalculate(false); });
     $('chkReturnLip').addEventListener('change', (e) => { state.enableReturnLip = e.target.checked; recalculate(false); });
+    if ($('inpHoleFromEdge')) $('inpHoleFromEdge').addEventListener('change', (e) => { state.holeFromEdge = Math.max(40, Math.min(200, Number(e.target.value) || 80)); recalculate(false); });
+    if ($('inpLedHoleFromTop')) $('inpLedHoleFromTop').addEventListener('change', (e) => { state.ledHoleFromTop = Math.max(8, Math.min(50, Number(e.target.value) || 10)); recalculate(false); });
     $('selSheetFormat').addEventListener('change', (e) => { state.sheetFormat = e.target.value; recalculate(false); });
     $('inpPartSpacing').addEventListener('change', (e) => { state.partSpacing = Number(e.target.value) || 8; recalculate(false); });
     $('selDxfMode').addEventListener('change', (e) => { state.dxfLayerMode = e.target.value; recalculate(false); });

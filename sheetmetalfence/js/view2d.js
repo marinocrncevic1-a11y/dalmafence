@@ -294,14 +294,16 @@
       ctx.restore();
       ctx.textAlign = 'left';
 
-      // Bend line labels
+      // Bend & parametric hole/slot summary line
       if (part.faceRect && part.bendLines.length) {
         const fr = part.faceRect;
+        const m = this.model.metrics;
+        const slotH = Math.round((m.panelSlotTravel || 21) + (m.panelHoleDia || 9));
         ctx.font = '11px Consolas, monospace';
         ctx.fillStyle = '#ff7fbf';
         ctx.textAlign = 'center';
         ctx.fillText(
-          `LICE PANELA: ${Math.round(fr.w)} × ${Math.round(fr.h)} mm (4× savijanje 90° / ${this.model.metrics.flangeDepth} mm)`,
+          `LICE: ${Math.round(fr.w)} × ${Math.round(fr.h)} mm · ${part.bendsPerPc}× sav. (${m.flangeDepth}${m.enableReturnLip ? '+' + m.returnLip + ' LED' : ''}) · Šlic ${m.panelHoleDia}×${slotH} @ ${m.holeFromEdge} mm · Ø${m.ledHoleDia || 12} @ ${m.ledHoleFromTop || 10} mm · Centar pera ${m.holeFromFront} mm`,
           ox + (fr.x0 + fr.w / 2) * scale,
           oy + drawH + 22
         );

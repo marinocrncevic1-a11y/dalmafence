@@ -476,15 +476,15 @@
       );
     }
 
-    // Exact SolidWorks template_dxf.DXF side cutouts:
-    //  - 2× Ø12.0 mm top LED cable holes @ 20.0 mm from outer edge, 10.0 mm below top edge (Y=+440)
-    //  - 4× 9×30 mm vertical adjustment slots (R=4.5, travel=21 mm) @ 20.0 mm from outer edge, 80.0 mm from top/bot (Y=±370)
+    // Exact parametric SolidWorks side cutouts (ALWAYS centered at fl / 2 from outer edge of bočno pero!):
+    //  - 2× Ø12 mm top LED cable holes @ center = ledHoleFromTop (10 mm) below top edge, x = fl/2 (20 mm) from outer edge
+    //  - 4× 9×30 mm vertical longo slots @ center = holeFromEdge (80 mm) from top/bot edge, x = fl/2 (20 mm) from outer edge
     const hEdge = clamp(m.holeFromEdge, 35, H * 0.35);
-    const rSlot = (m.panelHoleDia || 9.0) * 0.5;           // 4.5 mm
+    const rSlot = (m.panelHoleDia || 9.0) * 0.5;
     const slotTravel = Math.max(0, Number(m.panelSlotTravel != null ? m.panelSlotTravel : 21.0));
-    const rLed = (m.ledHoleDia || 12.0) * 0.5;             // 6.0 mm
+    const rLed = (m.ledHoleDia || 12.0) * 0.5;
     const ledFromTop = Number(m.ledHoleFromTop != null ? m.ledHoleFromTop : 10.0);
-    const hFromOuter = clamp(fl - m.holeFromFront, rLed + 2, Math.max(rLed + 3, xOutL - rLed - 1)); // 20.0 mm!
+    const hFromOuter = fl * 0.5; // EXACT parametric center of bočno pero (20.0 mm @ 40 mm, 25.0 mm @ 50 mm!)
 
     const holes = [];
     if (lip > 0 && rLed > 1) {
@@ -620,6 +620,10 @@
     const postTotalHeight = H;
     const postTubeLength = Math.max(200, H - cfg.basePlateThick);
     const holeFromEdge = clamp(Number(cfg.holeFromEdge) || 80, 35, panelHeight * 0.35);
+    const holeFromFront = round(flangeDepth * 0.5, 2); // ALWAYS exact center of bočno pero (flangeDepth / 2 = 20 mm @ 40 mm!)
+    const ledHoleDia = clamp(Number(cfg.ledHoleDia) || 12.0, 6, 20);
+    const ledHoleFromTop = clamp(Number(cfg.ledHoleFromTop) || 10.0, ledHoleDia * 0.5 + 2, 60);
+    const panelSlotTravel = clamp(Number(cfg.panelSlotTravel != null ? cfg.panelSlotTravel : 21.0), 0, 60);
     const postTopHole = holeFromEdge;
     const postBottomHole = bottomClearance + holeFromEdge;
 
@@ -688,11 +692,11 @@
       returnLip,
       frameMargin,
       holeFromEdge,
-      holeFromFront: cfg.holeFromFront,
+      holeFromFront,
       panelHoleDia: cfg.panelHoleDia,
-      panelSlotTravel: cfg.panelSlotTravel != null ? cfg.panelSlotTravel : 21.0,
-      ledHoleDia: cfg.ledHoleDia != null ? cfg.ledHoleDia : 12.0,
-      ledHoleFromTop: cfg.ledHoleFromTop != null ? cfg.ledHoleFromTop : 10.0,
+      panelSlotTravel,
+      ledHoleDia,
+      ledHoleFromTop,
       postTopHole,
       postBottomHole,
       bendAllowance90: round(ba90, 3),

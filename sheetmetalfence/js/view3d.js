@@ -485,10 +485,10 @@
         botLegGeo.translate(-W / 2 + inset, 0, 0);
         addSheetMesh(botLegGeo);
 
-        // 6. EXACT SOLIDWORKS SIDE CUTOUTS ON LEFT & RIGHT 40 MM FLANGES (template_dxf.DXF!):
-        //    - 2× Ø12 mm top LED cable pass-through holes @ 20 mm from front face, 10 mm below top edge
-        //    - 4× 9×30 mm vertical adjustment slots (R=4.5, travel=21 mm) @ 20 mm from front face, 80 mm from top/bottom
-        const hZ = D / 2 - m.holeFromFront * S;
+        // 6. PARAMETRIC SIDE CUTOUTS ON LEFT & RIGHT FLANGES (ALWAYS centered at z = 0 = fl/2 of bočno pero!):
+        //    - 2× Ø12 mm top LED holes @ center = ledHoleFromTop (10 mm) from top edge, z = 0 (20 mm @ 40 mm flange)
+        //    - 4× 9×30 mm vertical longo slots @ center = holeFromEdge (80 mm) from top/bottom edge, z = 0
+        const hZ = 0; // Exact center of bočno pero (D/2 from front face AND D/2 from back cut edge!)
         const holeMat = new THREE.MeshStandardMaterial({ color: 0x0b1010, metalness: 0.2, roughness: 0.9 });
 
         // 6a. 2× Ø12 mm top LED cable holes
@@ -555,6 +555,36 @@
           topLip.rotation.z = slopeRad;
           topLip.castShadow = true;
           proto.add(topLip);
+        }
+
+        // Parametric Ø12 LED holes & 9×30 longo slots on sloped staircase vertical side flanges (centered at z = 0!)
+        const holeMatS = new THREE.MeshStandardMaterial({ color: 0x0b1010, metalness: 0.2, roughness: 0.9 });
+        const ledFromTopS = (m.ledHoleFromTop != null ? m.ledHoleFromTop : 10.0) * S;
+        const hEdgeYS = Math.min(H * 0.35, m.holeFromEdge * S);
+        if (lip > 0.002) {
+          const ledGeoS = new THREE.CylinderGeometry(((m.ledHoleDia || 12) * 0.5) * S, ((m.ledHoleDia || 12) * 0.5) * S, t + 0.0005, 18);
+          ledGeoS.rotateZ(Math.PI / 2);
+          for (const sx of [-1, 1]) {
+            const lm = new THREE.Mesh(ledGeoS, holeMatS);
+            lm.position.set(sx * (W / 2 - t / 2), sx * halfRise + H / 2 - ledFromTopS, 0);
+            proto.add(lm);
+          }
+        }
+        const sR = ((m.panelHoleDia || 9) * 0.5) * S;
+        const sH = ((m.panelSlotTravel != null ? m.panelSlotTravel : 21) * 0.5) * S;
+        const sSh = new THREE.Shape();
+        sSh.absarc(0, sH, sR, 0, Math.PI, false);
+        sSh.absarc(0, -sH, sR, Math.PI, Math.PI * 2, false);
+        sSh.closePath();
+        const sGeo = new THREE.ExtrudeGeometry(sSh, { depth: t + 0.0006, bevelEnabled: false, curveSegments: 12 });
+        sGeo.rotateY(Math.PI / 2);
+        sGeo.translate(-(t + 0.0006) / 2, 0, 0);
+        for (const sx of [-1, 1]) {
+          for (const sy of [-1, 1]) {
+            const sm = new THREE.Mesh(sGeo, holeMatS);
+            sm.position.set(sx * (W / 2 - t / 2), sx * halfRise + sy * (H / 2 - hEdgeYS), 0);
+            proto.add(sm);
+          }
         }
       }
 
