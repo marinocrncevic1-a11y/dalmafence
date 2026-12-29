@@ -14,6 +14,7 @@
       this.container = container;
       this.onHoverPart = options.onHoverPart || (() => {});
       this.onSelectTurnDir = options.onSelectTurnDir || (() => {});
+      this.onEditDimension = options.onEditDimension || (() => {});
       this.scene = null;
       this.camera = null;
       this.renderer = null;
@@ -22,6 +23,10 @@
       this.envGroup = null;
       this.dimGroup = null;
       this.floorCtrlGroup = null;
+      this.dimOverlayEl = null;
+      this._dimNodes = {};
+      this.activeDimKey = null;
+      this._projVec = new THREE.Vector3();
       this.explodeAmount = 0;
       this.wireframe = false;
       this.showDimensions = true;
@@ -78,6 +83,11 @@
 
       this.container.innerHTML = '';
       this.container.appendChild(this.renderer.domElement);
+
+      // Interactive 3D-Projected Dimension Overlay (click any Y/X/A/B/W badge in 3D to edit live!)
+      this.dimOverlayEl = document.createElement('div');
+      this.dimOverlayEl.className = 'dim3d-layer';
+      this.container.appendChild(this.dimOverlayEl);
 
       this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
       this.controls.enableDamping = true;
@@ -466,6 +476,7 @@
       dom.addEventListener('pointerdown', (e) => {
         this._downPos = { x: e.clientX, y: e.clientY };
         this._clearHover();
+        if (this.activeDimKey) this._closeDimEditor();
       });
       dom.addEventListener('pointerup', (e) => {
         if (!this._downPos || this.floorControlMeshes.length === 0) { this._downPos = null; return; }
@@ -788,7 +799,180 @@
       });
     }
 
-    setShowDimensions(show) { this.showDimensions = !!show; this.dimGroup.visible = this.showDimensions; }
+    setShowDimensions(show) {
+      this.showDimensions = !!show;
+      this.dimGroup.visible = this.showDimensions;
+      if (this.dimOverlayEl) this.dimOverlayEl.style.display = this.showDimensions ? 'block' : 'none';
+      if (!this.showDimensions) this._closeDimEditor();
+    }
+
+    _closeDimEditor() {
+      if (!this.activeDimKey) return;
+      const node = this._dimNodes[this.activeDimKey];
+      if (node && node.wrap) node.wrap.classList.remove('editing');
+      this.activeDimKey = null;
+    }
+
+    _openDimEditor(key) {
+      if (this.activeDimKey && this.activeDimKey !== key) this._closeDimEditor();
+      const node = this._dimNodes[key];
+      if (!node) return;
+      this.activeDimKey = key;
+      node.wrap.classList.add('editing');
+      node.inpEl.value = Math.round(node.spec.value);
+      node.rngEl.value = Math.max(node.spec.min, Math.min(node.spec.max, Math.round(node.spec.value)));
+      setTimeout(() => {
+        try { node.inpEl.focus(); node.inpEl.select(); } catch (_) {}
+      }, 20);
+    }
+
+    _syncDimOverlays(specs) {
+      if (!this.dimOverlayEl) return;
+      const activeKeys = new Set(specs.map(s => s.key));
+      // Remove stale dimension badges from previous shape
+      for (const k of Object.keys(this._dimNodes)) {
+        if (!activeKeys.has(k)) {
+          if (this.activeDimKey === k) this.activeDimKey = null;
+          if (this._dimNodes[k].wrap && this._dimNodes[k].wrap.parentNode) {
+            this._dimNodes[k].wrap.parentNode.removeChild(this._dimNodes[k].wrap);
+          }
+          delete this._dimNodes[k];
+        }
+      }
+
+      for (const sp of specs) {
+        let node = this._dimNodes[sp.key];
+        if (!node) {
+          const wrap = document.createElement('div');
+          wrap.className = 'dim3d-node';
+          wrap.dataset.dimKey = sp.key;
+
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'dim3d-pill';
+          pill.title = `${sp.title} — klikni za izmjenu direktno u 3D prikazu`;
+
+          const pop = document.createElement('div');
+          pop.className = 'dim3d-pop';
+          pop.innerHTML = `
+            <div class="dim3d-pop-head">
+              <span class="dim3d-pop-title"></span>
+              <button type="button" class="dim3d-pop-close" title="Zatvori">✕</button>
+            </div>
+            <div class="dim3d-pop-row">
+              <button type="button" class="dim3d-step" data-delta="-50">−50</button>
+              <div class="dim3d-inp-wrap">
+                <input type="number" class="dim3d-inp" />
+                <span>mm</span>
+              </div>
+              <button type="button" class="dim3d-step" data-delta="50">+50</button>
+            </div>
+            <input type="range" class="dim3d-rng" />
+          `;
+
+          const titleEl = pop.querySelector('.dim3d-pop-title');
+          const closeBtn = pop.querySelector('.dim3d-pop-close');
+          const inpEl = pop.querySelector('.dim3d-inp');
+          const rngEl = pop.querySelector('.dim3d-rng');
+
+          // Prevent OrbitControls from stealing clicks/drags/wheel inside 3D dimension editor!
+          const stopAll = (ev) => ev.stopPropagation();
+          wrap.addEventListener('pointerdown', stopAll);
+          wrap.addEventListener('pointermove', stopAll);
+          wrap.addEventListener('pointerup', stopAll);
+          wrap.addEventListener('wheel', stopAll, { passive: true });
+
+          pill.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (this.activeDimKey === sp.key) this._closeDimEditor();
+            else this._openDimEditor(sp.key);
+          });
+          closeBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            this._closeDimEditor();
+          });
+
+          const emitVal = (rawVal, syncInp, syncRng) => {
+            const cur = this._dimNodes[sp.key];
+            if (!cur) return;
+            const v = Math.round(Number(rawVal));
+            if (!Number.isFinite(v)) return;
+            const clamped = Math.max(cur.spec.min, Math.min(cur.spec.max, v));
+            if (syncInp) inpEl.value = clamped;
+            if (syncRng) rngEl.value = clamped;
+            this.onEditDimension(sp.key, clamped);
+          };
+
+          rngEl.addEventListener('input', () => emitVal(rngEl.value, true, false));
+          inpEl.addEventListener('input', () => {
+            const raw = Number(inpEl.value);
+            const cur = this._dimNodes[sp.key];
+            if (!cur || !Number.isFinite(raw)) return;
+            if (raw >= cur.spec.min && raw <= cur.spec.max) emitVal(raw, false, true);
+          });
+          inpEl.addEventListener('change', () => emitVal(inpEl.value, true, true));
+          inpEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { emitVal(inpEl.value, true, true); this._closeDimEditor(); }
+            else if (ev.key === 'Escape') { this._closeDimEditor(); }
+          });
+          pop.querySelectorAll('.dim3d-step').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const cur = this._dimNodes[sp.key];
+              if (!cur) return;
+              const stepAmt = ev.shiftKey ? (Number(btn.dataset.delta) > 0 ? 10 : -10) : Number(btn.dataset.delta);
+              emitVal((Number(inpEl.value) || cur.spec.value) + stepAmt, true, true);
+            });
+          });
+
+          wrap.appendChild(pill);
+          wrap.appendChild(pop);
+          this.dimOverlayEl.appendChild(wrap);
+          node = { wrap, pill, pop, titleEl, inpEl, rngEl, spec: sp, pos3d: sp.pos3d.clone() };
+          this._dimNodes[sp.key] = node;
+        }
+
+        node.spec = sp;
+        node.pos3d.copy(sp.pos3d);
+        node.pill.innerHTML = `<span>${sp.prefix} = <strong>${Math.round(sp.value)}</strong> mm</span><i class="dim3d-pen">✎</i>`;
+        node.titleEl.textContent = sp.title;
+        node.inpEl.min = sp.min; node.inpEl.max = sp.max; node.inpEl.step = sp.step;
+        node.rngEl.min = sp.min; node.rngEl.max = sp.max; node.rngEl.step = sp.step;
+        if (document.activeElement !== node.inpEl) node.inpEl.value = Math.round(sp.value);
+        if (document.activeElement !== node.rngEl) node.rngEl.value = Math.max(sp.min, Math.min(sp.max, Math.round(sp.value)));
+      }
+      this._updateDimOverlayPositions();
+    }
+
+    _updateDimOverlayPositions() {
+      if (!this.dimOverlayEl || !this.camera || !this.renderer) return;
+      if (!this.showDimensions) {
+        this.dimOverlayEl.style.display = 'none';
+        return;
+      }
+      this.dimOverlayEl.style.display = 'block';
+      const w = this.container.clientWidth || 800;
+      const h = this.container.clientHeight || 600;
+      for (const k of Object.keys(this._dimNodes)) {
+        const node = this._dimNodes[k];
+        const v = this._projVec.copy(node.pos3d).project(this.camera);
+        if (v.z > 1 || v.z < -1) {
+          node.wrap.style.display = 'none';
+          continue;
+        }
+        node.wrap.style.display = 'block';
+        let sx = (v.x * 0.5 + 0.5) * w;
+        let sy = (-v.y * 0.5 + 0.5) * h;
+        // Keep badges cleanly inside viewport bounds (below top HUD & above bottom toolbar!)
+        const isEditing = this.activeDimKey === k;
+        const padX = isEditing ? 115 : 58;
+        const padTop = isEditing ? 128 : 54;
+        const padBot = isEditing ? 96 : 86;
+        sx = Math.max(padX, Math.min(w - padX, sx));
+        sy = Math.max(padTop, Math.min(h - padBot, sy));
+        node.wrap.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+      }
+    }
     setShowSlabs(show) { this.showSlabs = !!show; this.envGroup.visible = this.showSlabs; }
     setShowTreads(show) {
       this.showTreads = !!show;
@@ -1953,12 +2137,18 @@
         this.envGroup.add(e);
       };
 
-      const addDim = (p1, p2, text) => {
+      const dimSpecs = [];
+      const addDim = (p1, p2, spec) => {
         const lineMat = new THREE.LineBasicMaterial({ color: isLight ? 0x8f6e30 : 0x7e612a });
         this.dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, p2]), lineMat));
-        const sp = this._makeTextSprite(text, isLight ? '#ffffff' : '#131c1a', isLight ? '#a68546' : '#c4a464', isLight ? '#162421' : '#f3d98b');
-        sp.position.copy(p1).add(p2).multiplyScalar(0.5);
-        this.dimGroup.add(sp);
+        // Clean CAD end-tick marks at both endpoints of the dimension line
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const tick = Math.abs(dir.y) > Math.hypot(dir.x, dir.z)
+          ? new THREE.Vector3(0.055, 0, 0)
+          : new THREE.Vector3(0, 0.055, 0);
+        this.dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1.clone().sub(tick), p1.clone().add(tick)]), lineMat));
+        this.dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p2.clone().sub(tick), p2.clone().add(tick)]), lineMat));
+        dimSpecs.push(Object.assign({}, spec, { pos3d: p1.clone().add(p2).multiplyScalar(0.5) }));
       };
 
       const zFlip = cfg.flipLR ? -1 : 1;
@@ -1984,9 +2174,12 @@
         }
 
         addUpperSlab(L / 2 + t + 0.70, 0, 1.4, W + 0.9);
-        addDim(new THREE.Vector3(L / 2 + 0.25, 0, W / 2 + 0.35), new THREE.Vector3(L / 2 + 0.25, H, W / 2 + 0.35), `Y = ${m.totalHeight} mm`);
-        addDim(new THREE.Vector3(-L / 2, 0.04, W / 2 + 0.45), new THREE.Vector3(L / 2, 0.04, W / 2 + 0.45), `X = ${m.totalRun} mm`);
-        addDim(new THREE.Vector3(-L / 2 - 0.3, 0.04, -W / 2), new THREE.Vector3(-L / 2 - 0.3, 0.04, W / 2), `W = ${m.totalWidth} mm`);
+        addDim(new THREE.Vector3(L / 2 + 0.25, 0, W / 2 + 0.35), new THREE.Vector3(L / 2 + 0.25, H, W / 2 + 0.35),
+          { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
+        addDim(new THREE.Vector3(-L / 2, 0.04, W / 2 + 0.45), new THREE.Vector3(L / 2, 0.04, W / 2 + 0.45),
+          { key: 'totalRun', prefix: 'X', title: 'Duljina otvora (X)', value: m.totalRun, min: 1200, max: 9000, step: 10 });
+        addDim(new THREE.Vector3(-L / 2 - 0.3, 0.04, -W / 2), new THREE.Vector3(-L / 2 - 0.3, 0.04, W / 2),
+          { key: 'totalWidth', prefix: 'W', title: 'Vanjska širina skala (W)', value: m.totalWidth, min: 600, max: 1600, step: 10 });
       } else if (m.shape === 'l_shaped') {
         const flLow = model.flights[0], flUp = model.flights[1], land = model.landing;
         const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
@@ -2034,9 +2227,14 @@
         }
 
         addUpperSlab(A / 2 + t + 0.65, lz, 1.3, W + 0.7);
-        addDim(new THREE.Vector3(A / 2 + 0.25, 0, (lz + W / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2 + 0.25, H, (lz + W / 2 + 0.35) * zFlip), `Y = ${m.totalHeight} mm`);
-        addDim(new THREE.Vector3(-A / 2, 0.04, (-B / 2 - 0.32) * zFlip), new THREE.Vector3(A / 2, 0.04, (-B / 2 - 0.32) * zFlip), `A = ${m.planLengthA} mm`);
-        addDim(new THREE.Vector3(-A / 2 - 0.32, 0.04, -B / 2), new THREE.Vector3(-A / 2 - 0.32, 0.04, B / 2), `B = ${m.planDepthB} mm`);
+        addDim(new THREE.Vector3(A / 2 + 0.25, 0, (lz + W / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2 + 0.25, H, (lz + W / 2 + 0.35) * zFlip),
+          { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
+        addDim(new THREE.Vector3(-A / 2, 0.04, (-B / 2 - 0.32) * zFlip), new THREE.Vector3(A / 2, 0.04, (-B / 2 - 0.32) * zFlip),
+          { key: 'planLengthA', prefix: 'A', title: 'Plan duljina (A)', value: m.planLengthA, min: 1800, max: 7500, step: 10 });
+        addDim(new THREE.Vector3(-A / 2 - 0.32, 0.04, -B / 2), new THREE.Vector3(-A / 2 - 0.32, 0.04, B / 2),
+          { key: 'planDepthB', prefix: 'B', title: 'Plan dubina (B)', value: m.planDepthB, min: 1500, max: 6500, step: 10 });
+        addDim(new THREE.Vector3(lx - W / 2, 0.04, (B / 2 + 0.26) * zFlip), new THREE.Vector3(lx + W / 2, 0.04, (B / 2 + 0.26) * zFlip),
+          { key: 'totalWidth', prefix: 'W', title: 'Širina skala (W)', value: m.totalWidth, min: 650, max: 1500, step: 10 });
       } else {
         // U-Shaped (180° return)
         const flLow = model.flights[0], flUp = model.flights[1], land = model.landing;
@@ -2080,9 +2278,14 @@
         }
 
         addUpperSlab(-A / 2 - t - 0.65, uz, 1.3, W + 0.7);
-        addDim(new THREE.Vector3(A / 2 + 0.3, 0, (B / 2 + 0.2) * zFlip), new THREE.Vector3(A / 2 + 0.3, H, (B / 2 + 0.2) * zFlip), `Y = ${m.totalHeight} mm`);
-        addDim(new THREE.Vector3(-A / 2, 0.04, (B / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2, 0.04, (B / 2 + 0.35) * zFlip), `A = ${m.planLengthA} mm`);
-        addDim(new THREE.Vector3(A / 2 + 0.35, 0.04, -B / 2), new THREE.Vector3(A / 2 + 0.35, 0.04, B / 2), `B = ${m.planDepthB} mm`);
+        addDim(new THREE.Vector3(A / 2 + 0.3, 0, (B / 2 + 0.2) * zFlip), new THREE.Vector3(A / 2 + 0.3, H, (B / 2 + 0.2) * zFlip),
+          { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
+        addDim(new THREE.Vector3(-A / 2, 0.04, (B / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2, 0.04, (B / 2 + 0.35) * zFlip),
+          { key: 'planLengthA', prefix: 'A', title: 'Plan duljina (A)', value: m.planLengthA, min: 1800, max: 7500, step: 10 });
+        addDim(new THREE.Vector3(A / 2 + 0.35, 0.04, -B / 2), new THREE.Vector3(A / 2 + 0.35, 0.04, B / 2),
+          { key: 'planDepthB', prefix: 'B', title: 'Ukupna širina (B)', value: m.planDepthB, min: 1600, max: 4500, step: 10 });
+        addDim(new THREE.Vector3(-A / 2 - 0.26, 0.04, (B / 2 - W) * zFlip), new THREE.Vector3(-A / 2 - 0.26, 0.04, (B / 2) * zFlip),
+          { key: 'totalWidth', prefix: 'W', title: 'Širina kraka (W)', value: m.totalWidth, min: 650, max: 1400, step: 10 });
       }
 
       // Flip Left-Right if requested (SteelCalcPro option!)
@@ -2106,6 +2309,7 @@
       this.envGroup.visible = this.showSlabs;
       this.dimGroup.visible = this.showDimensions;
       this._buildFloorTurnArrows(m, cfg);
+      this._syncDimOverlays(dimSpecs);
 
       // Tightly fit directional keyLight shadow frustum to the actual stair bounding box for ultra-crisp shadows!
       if (this.keyLight) {
@@ -2200,6 +2404,7 @@
       this._rafId = requestAnimationFrame(() => this._animate());
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
+      this._updateDimOverlayPositions();
     }
   }
 

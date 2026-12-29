@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261229g" />
+  <link rel="stylesheet" href="styles.css?v=20261229h" />
 </head>
 <body>
 
@@ -139,10 +139,10 @@
         </div>
       </div>
 
-      <!-- 3. DIMENSIONS (mm) -->
+      <!-- 3. STANDARD & DIMENSIONS (primary Y/X/A/B/W edited directly in 3D!) -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">3. Dimenzije otvora (mm)</span>
+          <span class="card-title">3. Standard &amp; Opcije otvora</span>
         </div>
         <div class="card-body">
           <div class="field">
@@ -153,89 +153,98 @@
             </select>
           </div>
 
+          <div class="dim3d-hint-bar">
+            <span>✎</span>
+            <span>Dimenzije <strong>(Y, X / A / B, W)</strong> mijenjajte klikom direktno na kote u <strong>3D prikazu</strong>.</span>
+          </div>
+
           <!-- Live Golden-Middle & Longer/Shorter + L/U Shape Upgrade Coach -->
           <div id="sidebarAdviceHost"></div>
 
-          <div class="field">
-            <div class="field-row">
-              <label for="inpHeight">Visina kata (Y) <span class="help-dot" title="Ukupna visina od gotovog donjeg poda do gotovog gornjeg poda">?</span></label>
-              <div class="num-unit"><input id="inpHeight" type="number" min="900" max="5000" step="10" value="2918" /><span>mm</span></div>
-            </div>
-            <input id="rngHeight" type="range" min="1000" max="4500" step="10" value="2918" />
-          </div>
-
-          <!-- Straight-only X & Step Count -->
-          <div id="straightDimsBox" style="display:flex; flex-direction:column; gap:10px;">
-            <div class="field">
-              <div class="field-row">
-                <label for="inpRun">Duljina otvora (X) <span class="help-dot" title="Ukupna horizontalna projekcija skala od početka prvog koraka do gornje ploče">?</span></label>
-                <div class="num-unit"><input id="inpRun" type="number" min="1200" max="9000" step="10" value="4542" /><span>mm</span></div>
-              </div>
-              <input id="rngRun" type="range" min="1500" max="7500" step="10" value="4542" />
-            </div>
-
-            <div class="field">
-              <div class="field-row">
-                <label for="inpManualRises">Broj koraka uspona (C) <span class="help-dot" title="Ukupan broj vertikalnih visina; ako se gornji pod koristi kao zadnja stepenica, vidljivih gazišta je C-1">?</span></label>
-                <div class="num-unit"><input id="inpManualRises" type="number" min="4" max="28" step="1" value="17" /><span>kor.</span></div>
-              </div>
-            </div>
-
+          <!-- Straight-only Quick Auto Buttons -->
+          <div id="straightDimsBox" style="display:flex; flex-direction:column; gap:8px;">
             <div class="grid-2">
-              <button type="button" id="btnSuggestSteps" class="btn-secondary">⚡ Auto Standard / Zlatna sredina</button>
+              <button type="button" id="btnSuggestSteps" class="btn-secondary">⚡ Auto Zlatna sredina</button>
               <button type="button" id="btnAutoBlondel" class="btn-secondary">⚡ Idealan X (630 mm)</button>
             </div>
           </div>
 
-          <!-- L / U-Shaped Plan Dimensions & Tread Distribution -->
-          <div id="luDimsBox" style="display:none; flex-direction:column; gap:10px;">
+          <!-- L / U-Shaped Turn Style & Distribution -->
+          <div id="luDimsBox" style="display:none; flex-direction:column; gap:8px;">
             <div class="field">
-              <label>Izvedba zaokreta (L / U) <span class="help-dot" title="Trokut skale (zavojna gazišta): zadano 3 koraka u 90° L-zaokretu ili 6 koraka u 180° U-zaokretu. Platforma: ravni podest u zaokretu.">?</span></label>
+              <label>Izvedba zaokreta (L / U) <span class="help-dot" title="Trokut skale (zavojna gazišta): zadano u 90° L-zaokretu ili 180° U-zaokretu. Platforma: ravni podest u zaokretu.">?</span></label>
               <div class="pill-row cols-2">
                 <button type="button" class="pill-btn active" data-turnstyle="winders">Trokut skale (zavoj)</button>
                 <button type="button" class="pill-btn" data-turnstyle="platform">Platforma (podest)</button>
               </div>
             </div>
-            <div class="grid-2">
-              <div class="field">
-                <label for="inpPlanA">Plan duljina (A)</label>
-                <div class="num-unit"><input id="inpPlanA" type="number" min="1800" max="7500" step="20" value="3400" /><span>mm</span></div>
-              </div>
-              <div class="field">
-                <label for="inpPlanB">Plan dubina (B)</label>
-                <div class="num-unit"><input id="inpPlanB" type="number" min="1800" max="6500" step="20" value="2400" /><span>mm</span></div>
-              </div>
-            </div>
-            <div class="grid-2">
-              <div class="field">
-                <label for="inpLowTreads">Donji krak gazišta</label>
-                <div class="num-unit"><input id="inpLowTreads" type="number" min="1" max="16" step="1" value="3" /><span>kom</span></div>
-              </div>
-              <div class="field">
-                <label for="inpUpTreads">Gornji krak gazišta</label>
-                <div class="num-unit"><input id="inpUpTreads" type="number" min="2" max="16" step="1" value="9" /><span>kom</span></div>
-              </div>
-            </div>
             <button type="button" id="btnSuggestLU" class="btn-secondary">⚡ Predloži idealnu raspodjelu gazišta</button>
           </div>
 
-          <!-- Shared Width & Top Concrete Slab -->
-          <div class="field">
-            <div class="field-row">
-              <label for="inpWidth">Vanjska širina skala (W) <span class="help-dot" title="Vanjska širina od obraza do obraza; čista širina gazišta je W - 2×t">?</span></label>
-              <div class="num-unit"><input id="inpWidth" type="number" min="600" max="1600" step="10" value="1000" /><span>mm</span></div>
+          <!-- Optional Collapsed Drawer for Manual Dimensions, AB Slab, Nosing & Step Counts -->
+          <div class="card collapsed" style="margin-top:2px; background:var(--bg-elev);">
+            <div class="card-head acc-head" style="padding:8px 10px;">
+              <span class="card-title" style="font-size:10.5px;">Ručni unos dimenzija i detalja (AB ploča, prepust)</span>
+              <span class="acc-chev">▼</span>
             </div>
-            <input id="rngWidth" type="range" min="650" max="1500" step="10" value="1000" />
-          </div>
-
-          <div class="grid-2">
-            <div class="field">
-              <label for="inpTopSlab">Gornja AB ploča <span class="help-dot" title="Debljina gornje međukatne ploče za provjeru prolazne visine">?</span></label>
-              <div class="num-unit"><input id="inpTopSlab" type="number" min="100" max="400" step="10" value="220" /><span>mm</span></div>
-            </div>
-            <div class="field">
-              <label for="inpNosing">Prepust gazišta <span class="help-dot" title="Dodatno preklapanje (nosing) naprijed — korisno kod strmijeg terena da stopalo ima više gazne površine bez produljenja X">?</span></label>
-              <div class="num-unit"><input id="inpNosing" type="number" min="0" max="40" step="5" value="0" /><span>mm</span></div>
+            <div class="card-body">
+              <div class="field">
+                <div class="field-row">
+                  <label for="inpHeight">Visina kata (Y)</label>
+                  <div class="num-unit"><input id="inpHeight" type="number" min="900" max="5000" step="10" value="2918" /><span>mm</span></div>
+                </div>
+                <input id="rngHeight" type="range" min="1000" max="4500" step="10" value="2918" />
+              </div>
+              <div class="field">
+                <div class="field-row">
+                  <label for="inpRun">Duljina otvora ravne (X)</label>
+                  <div class="num-unit"><input id="inpRun" type="number" min="1200" max="9000" step="10" value="4542" /><span>mm</span></div>
+                </div>
+                <input id="rngRun" type="range" min="1500" max="7500" step="10" value="4542" />
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="inpPlanA">Plan duljina (A)</label>
+                  <div class="num-unit"><input id="inpPlanA" type="number" min="1800" max="7500" step="20" value="3400" /><span>mm</span></div>
+                </div>
+                <div class="field">
+                  <label for="inpPlanB">Plan dubina (B)</label>
+                  <div class="num-unit"><input id="inpPlanB" type="number" min="1500" max="6500" step="20" value="2400" /><span>mm</span></div>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-row">
+                  <label for="inpWidth">Vanjska širina skala (W)</label>
+                  <div class="num-unit"><input id="inpWidth" type="number" min="600" max="1600" step="10" value="1000" /><span>mm</span></div>
+                </div>
+                <input id="rngWidth" type="range" min="650" max="1500" step="10" value="1000" />
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="inpManualRises">Koraci ravne (C)</label>
+                  <div class="num-unit"><input id="inpManualRises" type="number" min="4" max="28" step="1" value="17" /><span>kor.</span></div>
+                </div>
+                <div class="field">
+                  <label for="inpTopSlab">Gornja AB ploča</label>
+                  <div class="num-unit"><input id="inpTopSlab" type="number" min="100" max="400" step="10" value="220" /><span>mm</span></div>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="inpLowTreads">Donji krak (L/U)</label>
+                  <div class="num-unit"><input id="inpLowTreads" type="number" min="1" max="16" step="1" value="3" /><span>kom</span></div>
+                </div>
+                <div class="field">
+                  <label for="inpUpTreads">Gornji krak (L/U)</label>
+                  <div class="num-unit"><input id="inpUpTreads" type="number" min="2" max="16" step="1" value="9" /><span>kom</span></div>
+                </div>
+              </div>
+              <div class="field">
+                <div class="field-row">
+                  <label for="inpNosing">Prepust gazišta (nosing)</label>
+                  <div class="num-unit"><input id="inpNosing" type="number" min="0" max="40" step="5" value="0" /><span>mm</span></div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -747,12 +756,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261229g"></script>
-  <script src="js/stairsMath.js?v=20261229g"></script>
-  <script src="js/svgDrawings.js?v=20261229g"></script>
-  <script src="js/dxf.js?v=20261229g"></script>
-  <script src="js/view3d.js?v=20261229g"></script>
-  <script src="js/view2d.js?v=20261229g"></script>
-  <script src="js/app.js?v=20261229g"></script>
+  <script src="js/nesting.js?v=20261229h"></script>
+  <script src="js/stairsMath.js?v=20261229h"></script>
+  <script src="js/svgDrawings.js?v=20261229h"></script>
+  <script src="js/dxf.js?v=20261229h"></script>
+  <script src="js/view3d.js?v=20261229h"></script>
+  <script src="js/view2d.js?v=20261229h"></script>
+  <script src="js/app.js?v=20261229h"></script>
 </body>
 </html>

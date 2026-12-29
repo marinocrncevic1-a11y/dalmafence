@@ -396,6 +396,14 @@
     recalculate(false);
   }
 
+  function handleEditDimension(key, val) {
+    const v = Math.round(Number(val));
+    if (!Number.isFinite(v)) return;
+    state[key] = v;
+    syncInputsFromState();
+    recalculate(false);
+  }
+
   /* ==================== STAGE SUBTAB NAVIGATION ==================== */
   function setSubTab(tab) {
     activeSubTab = tab;
@@ -412,6 +420,7 @@
         view3d = new global.SMS.View3D($('viewport3d'), {
           onHoverPart: handleHoverPart,
           onSelectTurnDir: handleSelectTurnDir,
+          onEditDimension: handleEditDimension,
         });
         view3d.setTheme(theme);
       }
@@ -1033,6 +1042,7 @@
     view3d = new global.SMS.View3D($('viewport3d'), {
       onHoverPart: handleHoverPart,
       onSelectTurnDir: handleSelectTurnDir,
+      onEditDimension: handleEditDimension,
     });
     view3d.setTheme(theme);
     bindAll();

@@ -1042,6 +1042,170 @@ body.admin-unlocked #btnAdmin { border-color: var(--gold); color: var(--gold-bri
 }
 .dir-btn.active svg { color: var(--gold-bright); opacity: 1; }
 
+/* Interactive 3D-Projected Clickable Dimension Badges & Inline Editors */
+.dim3d-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 8;
+}
+.dim3d-node {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  will-change: transform;
+  z-index: 8;
+}
+.dim3d-node.editing { z-index: 26; }
+.dim3d-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: rgba(18, 28, 26, 0.90);
+  border: 1.5px solid #c9aa5c;
+  color: #f4e4b6;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.28);
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+[data-theme="light"] .dim3d-pill {
+  background: rgba(255, 255, 255, 0.95);
+  color: #162421;
+  border-color: #a9863d;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+}
+.dim3d-pill:hover,
+.dim3d-node.editing .dim3d-pill {
+  border-color: #f3d67a;
+  background: rgba(24, 40, 36, 0.97);
+  color: #fff3cc;
+  transform: scale(1.05);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36), 0 0 0 2px rgba(229, 200, 112, 0.30);
+}
+[data-theme="light"] .dim3d-pill:hover,
+[data-theme="light"] .dim3d-node.editing .dim3d-pill {
+  background: #fffdf6;
+  color: #10201d;
+  border-color: #c79a3b;
+}
+.dim3d-pen {
+  font-style: normal;
+  font-size: 11px;
+  opacity: 0.72;
+  color: #e5c870;
+}
+.dim3d-pill:hover .dim3d-pen { opacity: 1; }
+.dim3d-pop {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  width: 218px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  background: rgba(15, 24, 22, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid var(--gold);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(212, 175, 55, 0.18);
+  color: var(--text);
+}
+[data-theme="light"] .dim3d-pop {
+  background: rgba(255, 255, 255, 0.98);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+}
+.dim3d-node.editing .dim3d-pop { display: block; }
+.dim3d-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+.dim3d-pop-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+.dim3d-pop-close:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.dim3d-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.dim3d-step {
+  height: 30px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.dim3d-step:hover { border-color: var(--gold); color: var(--gold-bright); }
+.dim3d-inp-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 7px;
+  border-radius: 7px;
+  border: 1px solid var(--gold);
+  background: var(--bg-deep);
+}
+.dim3d-inp {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-align: right;
+  outline: none;
+}
+.dim3d-inp-wrap span { font-size: 10.5px; color: var(--text-muted); font-family: var(--font-mono); }
+.dim3d-rng {
+  width: 100%;
+  accent-color: var(--gold);
+  cursor: pointer;
+  margin: 0;
+}
+.dim3d-hint-bar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(212, 175, 55, 0.10);
+  border: 1px solid rgba(212, 175, 55, 0.32);
+  color: var(--gold-bright);
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
 /* Print CSS for Assembly PDF Export */
 @media print {
   .sidebar, .subnav-bar, .toast, .modal-backdrop { display: none !important; }
