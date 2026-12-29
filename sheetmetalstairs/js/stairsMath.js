@@ -1905,7 +1905,19 @@
         if (/^(ZAVOJ_|OBR_)/.test(p.id)) {
           const w = p.flatW;
           if (Array.isArray(p.outer)) p.outer = p.outer.map(pr => mirrorPrim(pr, w));
-          if (Array.isArray(p.cutouts)) p.cutouts = p.cutouts.map(loop => loop.map(pr => mirrorPrim(pr, w)));
+          if (Array.isArray(p.cutouts)) {
+            p.cutouts = p.cutouts.map(c => {
+              if (Array.isArray(c)) return c.map(pr => mirrorPrim(pr, w));
+              if (c && Array.isArray(c.primitives)) {
+                return Object.assign({}, c, {
+                  cx: typeof c.cx === 'number' ? (w - c.cx) : c.cx,
+                  angleRad: typeof c.angleRad === 'number' ? (-c.angleRad) : c.angleRad,
+                  primitives: c.primitives.map(pr => mirrorPrim(pr, w)),
+                });
+              }
+              return c;
+            });
+          }
           if (Array.isArray(p.holes)) p.holes = p.holes.map(h => Object.assign({}, h, { x: w - h.x }));
           if (Array.isArray(p.bendLines)) {
             p.bendLines = p.bendLines.map(b => Object.assign({}, b, { x1: w - b.x1, x2: w - b.x2 }));
