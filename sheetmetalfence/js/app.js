@@ -382,8 +382,8 @@
     for (let i = 1; i < state.segments.length; i++) {
       const seg = state.segments[i];
       const res = currentModel && currentModel.segments[i];
-      const sideLbl = seg.side === 'left' ? '← Lijevo' : 'Desno →';
-      const dirLbl = seg.turnDir === 'up' ? '↑ Gore' : (seg.turnDir === 'down' ? '↓ Dolje' : '→ Ravno');
+      const sideLbl = seg.side === 'left' ? '← Lijevi kraj' : 'Desni kraj →';
+      const dirLbl = seg.turnDir === 'left' ? '↰ Lijevo' : (seg.turnDir === 'right' ? '↱ Desno' : (seg.turnDir === 'straight' ? '→ Ravno' : (seg.turnDir === 'up' ? '↑ Gore' : '↓ Dolje')));
 
       const card = document.createElement('div');
       card.className = 'seg-item';
@@ -1453,11 +1453,10 @@
       onEditCornerAngle: (segIndex, angleDeg, turnDir) => {
         const seg = state.segments[segIndex];
         if (!seg) return;
-        const a = Math.max(30, Math.min(180, Math.round(angleDeg)));
+        const a = Math.max(30, Math.min(170, Math.round(angleDeg)));
         seg.angleDeg = a;
-        if (a >= 180) seg.turnDir = 'straight';
-        else if (turnDir === 'up' || turnDir === 'down') seg.turnDir = turnDir;
-        else if (seg.turnDir === 'straight') seg.turnDir = 'up';
+        if (turnDir === 'left' || turnDir === 'right') seg.turnDir = turnDir;
+        else if (seg.turnDir !== 'left' && seg.turnDir !== 'right') seg.turnDir = 'left';
         recalculate(false);
       },
       onEditGap: (segIndex, gapMm) => {
@@ -1482,8 +1481,11 @@
       onMagneticAdd: (payload) => {
         const len = Math.max(400, Math.min(20000, Math.round(payload.length || 2500)));
         const gap = Math.max(0, Math.min(6000, Math.round(payload.gapMm || 0)));
-        const ang = payload.turnDir === 'straight' ? 180 : Math.max(30, Math.min(180, Math.round(payload.angleDeg || 90)));
-        // If extending continuously (no gap) from an end that was previously marked "Na zid", clear that wall mount automatically!
+        // Continuous fence ('ograda', gap == 0) can ONLY turn 'left' or 'right' relative to travel direction;
+        // 'straight' is allowed ONLY when adding a passage ('prolaz', gap > 0)!
+        let td = payload.turnDir === 'right' ? 'right' : (payload.turnDir === 'straight' ? 'straight' : 'left');
+        if (gap <= 0.5 && td === 'straight') td = 'left';
+        const ang = td === 'straight' ? 180 : Math.max(30, Math.min(170, Math.round(payload.angleDeg || 90)));
         if (gap <= 0.5 && payload.segIndex != null && state.segments[payload.segIndex]) {
           if (payload.whichEnd === 'start') state.segments[payload.segIndex].wallAtStart = false;
           else state.segments[payload.segIndex].wallAtEnd = false;
@@ -1493,7 +1495,7 @@
           id: nextId,
           length: len,
           side: payload.side === 'left' ? 'left' : 'right',
-          turnDir: ang >= 180 ? 'straight' : (payload.turnDir === 'down' ? 'down' : 'up'),
+          turnDir: td,
           angleDeg: ang,
           gapMm: gap,
           slopeDeg: 0,
@@ -1501,7 +1503,10 @@
           wallAtEnd: false,
         });
         recalculate(false);
-        showToast(`🧲 Dodana ${nextId} (${len} mm, ${ang}°${gap > 0 ? `, prolaz ${gap} mm` : ''})`);
+        const dirText = td === 'left' ? `Lijevo ${ang}°` : (td === 'right' ? `Desno ${ang}°` : 'Ravno');
+        showToast(gap > 0
+          ? `↔ Dodan prolaz ${gap} mm + ${nextId} (${len} mm, ${dirText})`
+          : `🛡 Dodana ograda ${nextId} (${len} mm, ${dirText})`);
       },
       onToggleWallEnd: (segIndex, whichEnd, isWall) => {
         const seg = state.segments[segIndex];

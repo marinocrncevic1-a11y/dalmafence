@@ -1912,6 +1912,33 @@ body.admin-unlocked .admin-only-flex { display: flex !important; }
   text-align: right;
 }
 
+.mag-type-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 8px;
+  border-radius: 9px;
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+}
+.mag-type-tab {
+  padding: 5px 4px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.mag-type-tab:hover { color: var(--text); }
+.mag-type-tab.active {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
 .mag-sec-lbl {
   font-size: 11px;
   color: var(--text-muted);
@@ -1922,6 +1949,14 @@ body.admin-unlocked .admin-only-flex { display: flex !important; }
   grid-template-columns: repeat(3, 1fr);
   gap: 5px;
   margin-bottom: 7px;
+}
+.mag-dir-grid-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+.mag-dir-primary {
+  border-color: var(--gold) !important;
+  background: var(--gold-soft) !important;
+  color: var(--gold-bright) !important;
 }
 .mag-dir-btn {
   display: flex;

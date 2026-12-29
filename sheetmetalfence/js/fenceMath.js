@@ -249,24 +249,42 @@
       const sg = segs[i];
       const len = clamp(Number(sg.length) || 2500, 400, 50000);
       const side = sg.side === 'left' ? 'left' : 'right';
-      const turnDir = sg.turnDir === 'down' ? 'down' : (sg.turnDir === 'straight' ? 'straight' : 'up');
-      const angleDeg = turnDir === 'straight' ? 180 : clamp(Number(sg.angleDeg) || 90, 30, 180);
       const gapMm = Math.max(0, Math.min(10000, Number(sg.gapMm) || 0));
       const slopeDeg = installMode === 'stubiste' ? clamp(Number(sg.slopeDeg) || 0, -45, 45) : 0;
+
+      // Normalize turn direction strictly RELATIVE to the fence's current direction of travel (outRad):
+      //  - 'left'     = turn LEFT  when walking toward this open end (outRad - deflectRad)
+      //  - 'right'    = turn RIGHT when walking toward this open end (outRad + deflectRad)
+      //  - 'straight' = continue straight (allowed ONLY for passage gaps gapMm > 0 or stair slope change!)
+      let turnDir;
+      if (sg.turnDir === 'left' || sg.turnDir === 'right') {
+        turnDir = sg.turnDir;
+      } else if (sg.turnDir === 'straight') {
+        turnDir = (gapMm > 0.5 || installMode === 'stubiste') ? 'straight' : 'left';
+      } else if (sg.turnDir === 'up') {
+        turnDir = side === 'right' ? 'left' : 'right';
+      } else if (sg.turnDir === 'down') {
+        turnDir = side === 'right' ? 'right' : 'left';
+      } else {
+        turnDir = 'left';
+      }
+
+      const maxAng = (turnDir === 'straight' || gapMm > 0.5 || installMode === 'stubiste') ? 180 : 170;
+      const angleDeg = turnDir === 'straight' ? 180 : clamp(Number(sg.angleDeg) || 90, 30, maxAng);
 
       const tip = side === 'left' ? leftTip : rightTip;
       const deflectRad = (180 - angleDeg) * DEG2RAD;
 
-      // Exact turn sign so:
-      //  - Right side: 'up' (-Z) = -deflectRad, 'down' (+Z) = +deflectRad
-      //  - Left side:  'up' (-Z) = +deflectRad, 'down' (+Z) = -deflectRad
+      // Heading-relative turn math (universal for both left & right tips!):
+      //  - 'left'  (Lijevo u odnosu na smjer kretanja): outRad - deflectRad
+      //  - 'right' (Desno u odnosu na smjer kretanja):  outRad + deflectRad
       let newDir;
       if (turnDir === 'straight' || angleDeg >= 179.9) {
         newDir = tip.outRad;
-      } else if (side === 'right') {
-        newDir = turnDir === 'up' ? (tip.outRad - deflectRad) : (tip.outRad + deflectRad);
+      } else if (turnDir === 'left') {
+        newDir = tip.outRad - deflectRad;
       } else {
-        newDir = turnDir === 'up' ? (tip.outRad + deflectRad) : (tip.outRad - deflectRad);
+        newDir = tip.outRad + deflectRad;
       }
 
       const ux = Math.cos(newDir);

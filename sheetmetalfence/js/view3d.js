@@ -1592,28 +1592,41 @@
         return;
       }
 
-      // Segment ghost preview (exact same heading math as fenceMath.resolvePolyline!)
-      const side = oe.extendSide === 'left' ? 'left' : 'right';
-      const turnDir = spec.turnDir || 'up';
-      const angleDeg = turnDir === 'straight' ? 180 : Math.max(30, Math.min(180, Number(spec.angleDeg) || 90));
+      // Segment ghost preview — strictly heading-relative (left = outRad - deflect, right = outRad + deflect)!
+      const turnDir = spec.turnDir || 'left';
+      const gapM = (Number(spec.gapMm) || 0) * S;
+      const angleDeg = turnDir === 'straight' ? 180 : Math.max(30, Math.min(170, Number(spec.angleDeg) || 90));
       const deflectRad = (180 - angleDeg) * DEG2RAD;
       let newDir;
       if (turnDir === 'straight' || angleDeg >= 179.9) {
         newDir = oe.outDirRad;
-      } else if (side === 'right') {
-        newDir = turnDir === 'up' ? (oe.outDirRad - deflectRad) : (oe.outDirRad + deflectRad);
+      } else if (turnDir === 'left') {
+        newDir = oe.outDirRad - deflectRad;
       } else {
-        newDir = turnDir === 'up' ? (oe.outDirRad + deflectRad) : (oe.outDirRad - deflectRad);
+        newDir = oe.outDirRad + deflectRad;
       }
 
       const ux = Math.cos(newDir), uz = Math.sin(newDir);
-      const gapM = (Number(spec.gapMm) || 0) * S;
       const lenM = Math.max(0.4, (Number(spec.length) || 2500) * S);
       const sx = oe.x * S + ux * gapM;
       const sz = oe.z * S + uz * gapM;
       const mx = sx + ux * (lenM * 0.5);
       const mz = sz + uz * (lenM * 0.5);
       const H = m.fenceHeight * S;
+
+      // Forward heading arrow on floor at the open end so user clearly sees travel direction!
+      const hx = Math.cos(oe.outDirRad), hz = Math.sin(oe.outDirRad);
+      const arrowMat = new THREE.LineBasicMaterial({ color: 0x55c48c, transparent: true, opacity: 0.95 });
+      const ax0 = oe.x * S, az0 = oe.z * S;
+      const ax1 = ax0 + hx * 0.65, az1 = az0 + hz * 0.65;
+      this.ghostGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(ax0, 0.035, az0), new THREE.Vector3(ax1, 0.035, az1),
+      ]), arrowMat));
+      this.ghostGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(ax1 - hx * 0.14 - hz * 0.10, 0.035, az1 - hz * 0.14 + hx * 0.10),
+        new THREE.Vector3(ax1, 0.035, az1),
+        new THREE.Vector3(ax1 - hx * 0.14 + hz * 0.10, 0.035, az1 - hz * 0.14 - hx * 0.10),
+      ]), arrowMat));
 
       const ghostFenceMat = new THREE.MeshBasicMaterial({
         color: 0xe5c870,
@@ -1888,33 +1901,34 @@
           key: `corner_${c.segIndex}`,
           title: `Kut u kantunu (${c.prevSegId} ↔ ${c.segId})`,
           value: c.angleDeg,
-          min: 30, max: 180, step: 5, bigStep: 15,
+          min: 30, max: 170, step: 5, bigStep: 15,
           unit: '°',
           pos3d: new THREE.Vector3(bx, 0.06, bz),
           pillClass: 'dim3d-pill-angle',
           pillHtml: `<span>∡ <strong>${Math.round(c.angleDeg)}°</strong></span><i class="dim3d-pen">✎</i>`,
           onChange: (v) => this.callbacks.onEditCornerAngle(c.segIndex, v, c.turnDir),
           renderExtra: (el) => {
-            const presets = [45, 60, 90, 120, 135, 180];
+            const presets = [45, 60, 90, 120, 135, 150];
+            const isLeft = c.turnDir === 'left';
             el.innerHTML = `
               <div class="dim3d-presets">
                 ${presets.map(a => `<button type="button" class="dim3d-preset-btn${Math.round(c.angleDeg) === a ? ' active' : ''}" data-ang="${a}">${a}°</button>`).join('')}
               </div>
-              <button type="button" class="dim3d-flip-btn" data-flip="1">⇄ Okreni stranu kuta (${c.turnDir === 'up' ? 'Dolje' : 'Gore'})</button>
+              <button type="button" class="dim3d-flip-btn" data-flip="1">⇄ Okreni smjer (${isLeft ? 'Desno' : 'Lijevo'})</button>
             `;
             el.querySelectorAll('[data-ang]').forEach(b => {
               b.addEventListener('click', (ev) => {
                 ev.stopPropagation();
                 const a = Number(b.dataset.ang);
-                this.callbacks.onEditCornerAngle(c.segIndex, a, a >= 180 ? 'straight' : (c.turnDir === 'straight' ? 'up' : c.turnDir));
+                this.callbacks.onEditCornerAngle(c.segIndex, a, isLeft ? 'left' : 'right');
               });
             });
             const flipBtn = el.querySelector('[data-flip]');
             if (flipBtn) {
               flipBtn.addEventListener('click', (ev) => {
                 ev.stopPropagation();
-                const nextDir = c.turnDir === 'up' ? 'down' : 'up';
-                const nextAng = c.angleDeg >= 180 ? 90 : c.angleDeg;
+                const nextDir = isLeft ? 'right' : 'left';
+                const nextAng = Math.min(170, Math.max(30, c.angleDeg || 90));
                 this.callbacks.onEditCornerAngle(c.segIndex, nextAng, nextDir);
               });
             }
@@ -1964,7 +1978,7 @@
           wrap.appendChild(pop);
           this.dimOverlayEl.appendChild(wrap);
 
-          node = { kind: 'mag', wrap, btn, pop, oe, pos3d: pos3d.clone(), pickAngle: 90, pickLen: 2500 };
+          node = { kind: 'mag', wrap, btn, pop, oe, pos3d: pos3d.clone(), pickMode: 'ograda', pickAngle: 90, pickLen: 2500, pickGap: 1200 };
           this._overlayNodes[key] = node;
 
           btn.addEventListener('click', (ev) => {
@@ -1991,117 +2005,155 @@
             ? `<span class="mag-wall-tag">🧱 ZID</span><span class="mag-plus-ic">+</span>`
             : `<span class="mag-plus-ic">+</span>`;
 
-          // Render Magnetic Add Popover content (only rebuild when not actively typing inside its length input)
-          const activeInp = node.pop.querySelector('.mag-len-inp');
-          if (!activeInp || document.activeElement !== activeInp) {
-            const defLen = node.pickLen || (m.installMode === 'balkon' ? 1800 : 2500);
-            const pickAng = node.pickAngle || 90;
-            node.pop.innerHTML = `
-              <div class="dim3d-pop-head">
-                <span>🧲 ${oe.label}</span>
-                <button type="button" class="dim3d-pop-close" title="Zatvori">✕</button>
-              </div>
-              <div class="mag-sec-lbl">Nastavi zidić i ogradu u smjeru:</div>
-              <div class="mag-dir-grid">
-                <button type="button" class="mag-dir-btn" data-mag-dir="up">↰ Gore<span>${pickAng}°</span></button>
-                <button type="button" class="mag-dir-btn" data-mag-dir="straight">→ Ravno<span>180°</span></button>
-                <button type="button" class="mag-dir-btn" data-mag-dir="down">↱ Dolje<span>${pickAng}°</span></button>
-              </div>
-              <div class="mag-quick-row">
-                <div class="mag-ang-pills">
-                  ${[60, 90, 120, 135].map(a => `<button type="button" class="mag-ang-btn${pickAng === a ? ' active' : ''}" data-mag-ang="${a}">${a}°</button>`).join('')}
+          // Render 3-Mode Magnetic Popover (Ograda [samo Lijevo/Desno!] | Prolaz [Ravno/Lijevo/Desno] | Zid)
+          const activeInp = node.pop.querySelector('input:focus');
+          if (!activeInp) {
+            const renderMagPop = () => {
+              const mode = node.pickMode || 'ograda';
+              const defLen = node.pickLen || (m.installMode === 'balkon' ? 1800 : 2500);
+              const defGap = node.pickGap || 1200;
+              const pickAng = node.pickAngle || 90;
+
+              let bodyHtml = '';
+              if (mode === 'ograda') {
+                bodyHtml = `
+                  <div class="mag-sec-lbl">Smjer ograde (u odnosu na smjer kretanja):</div>
+                  <div class="mag-dir-grid mag-dir-grid-2">
+                    <button type="button" class="mag-dir-btn" data-mag-dir="left">↰ Lijevo<span>${pickAng}°</span></button>
+                    <button type="button" class="mag-dir-btn" data-mag-dir="right">↱ Desno<span>${pickAng}°</span></button>
+                  </div>
+                  <div class="mag-quick-row">
+                    <div class="mag-ang-pills">
+                      ${[60, 90, 120, 135].map(a => `<button type="button" class="mag-ang-btn${pickAng === a ? ' active' : ''}" data-mag-ang="${a}">${a}°</button>`).join('')}
+                    </div>
+                    <div class="dim3d-inp-wrap mag-len-wrap">
+                      <input type="number" class="dim3d-inp mag-len-inp" min="400" max="20000" step="100" value="${defLen}" />
+                      <span>mm</span>
+                    </div>
+                  </div>
+                `;
+              } else if (mode === 'prolaz') {
+                bodyHtml = `
+                  <div class="mag-sec-lbl">Širina prolaza i smjer nastavka ograde:</div>
+                  <div class="mag-quick-row" style="margin-bottom:7px;">
+                    <div class="dim3d-inp-wrap mag-len-wrap" title="Širina prolaza (mm)">
+                      <span style="margin-right:3px;">↔</span>
+                      <input type="number" class="dim3d-inp mag-gap-inp" min="300" max="6000" step="50" value="${defGap}" />
+                      <span>mm</span>
+                    </div>
+                    <div class="dim3d-inp-wrap mag-len-wrap" title="Duljina nove ograde (mm)">
+                      <span style="margin-right:3px;">L</span>
+                      <input type="number" class="dim3d-inp mag-len-inp" min="400" max="20000" step="100" value="${defLen}" />
+                      <span>mm</span>
+                    </div>
+                  </div>
+                  <div class="mag-dir-grid">
+                    <button type="button" class="mag-dir-btn" data-mag-dir="left" data-with-gap="1">↰ Lijevo<span>${pickAng}°</span></button>
+                    <button type="button" class="mag-dir-btn mag-dir-primary" data-mag-dir="straight" data-with-gap="1">→ Ravno<span>180°</span></button>
+                    <button type="button" class="mag-dir-btn" data-mag-dir="right" data-with-gap="1">↱ Desno<span>${pickAng}°</span></button>
+                  </div>
+                `;
+              } else {
+                bodyHtml = `
+                  <div class="mag-sec-lbl">${oe.isWall ? 'Na ovom kraju je trenutno postavljen ZID (bez stupa).' : 'Ograda se naslanja direktno na ZID bez krajnjeg stupa.'}</div>
+                  <button type="button" class="mag-wall-btn${oe.isWall ? ' active' : ''}" data-mag-wall="1">
+                    ${oe.isWall ? '✓ Ukloni ZID — vrati Stup 40×40' : '🧱 Postavi ZID na ovaj kraj (bez stupa)'}
+                  </button>
+                `;
+              }
+
+              node.pop.innerHTML = `
+                <div class="dim3d-pop-head">
+                  <span>🧲 ${oe.label}</span>
+                  <button type="button" class="dim3d-pop-close" title="Zatvori">✕</button>
                 </div>
-                <div class="dim3d-inp-wrap mag-len-wrap">
-                  <input type="number" class="dim3d-inp mag-len-inp" min="400" max="20000" step="100" value="${defLen}" />
-                  <span>mm</span>
+                <div class="mag-type-tabs">
+                  <button type="button" class="mag-type-tab${mode === 'ograda' ? ' active' : ''}" data-mag-mode="ograda">🛡 Ograda</button>
+                  <button type="button" class="mag-type-tab${mode === 'prolaz' ? ' active' : ''}" data-mag-mode="prolaz">↔ Prolaz</button>
+                  <button type="button" class="mag-type-tab${mode === 'zid' ? ' active' : ''}" data-mag-mode="zid">🧱 Zid</button>
                 </div>
-              </div>
-              <button type="button" class="mag-action-btn" data-mag-gap="1200">↔ Dodaj s prolazom (1200 mm)</button>
-              <button type="button" class="mag-wall-btn${oe.isWall ? ' active' : ''}" data-mag-wall="1">
-                ${oe.isWall ? '✓ Ovdje je ZID — vrati Stup 40×40' : '🧱 Ovdje počinje ZID (hvata se bez stupa)'}
-              </button>
-            `;
+                ${bodyHtml}
+              `;
 
-            const closeB = node.pop.querySelector('.dim3d-pop-close');
-            closeB.addEventListener('click', (ev) => { ev.stopPropagation(); this._closeActiveOverlay(); });
-
-            const lenInp = node.pop.querySelector('.mag-len-inp');
-            lenInp.addEventListener('input', () => {
-              const v = Math.max(400, Math.min(20000, Number(lenInp.value) || 2500));
-              node.pickLen = v;
-            });
-
-            node.pop.querySelectorAll('[data-mag-ang]').forEach(ab => {
-              ab.addEventListener('click', (ev) => {
-                ev.stopPropagation();
-                node.pickAngle = Number(ab.dataset.magAng) || 90;
-                node.pop.querySelectorAll('[data-mag-ang]').forEach(x => x.classList.toggle('active', x === ab));
-                node.pop.querySelectorAll('[data-mag-dir="up"] span, [data-mag-dir="down"] span').forEach(sp => {
-                  sp.textContent = `${node.pickAngle}°`;
-                });
-              });
-            });
-
-            node.pop.querySelectorAll('[data-mag-dir]').forEach(db => {
-              const dir = db.dataset.magDir;
-              db.addEventListener('mouseenter', () => {
-                this._showMagneticGhost(node.oe, {
-                  kind: 'seg',
-                  turnDir: dir,
-                  angleDeg: dir === 'straight' ? 180 : node.pickAngle,
-                  length: node.pickLen || 2500,
-                  gapMm: 0,
-                });
-              });
-              db.addEventListener('mouseleave', () => this._clearMagneticGhost());
-              db.addEventListener('click', (ev) => {
+              node.pop.querySelector('.dim3d-pop-close').addEventListener('click', (ev) => {
                 ev.stopPropagation();
                 this._closeActiveOverlay();
-                this.callbacks.onMagneticAdd({
-                  side: node.oe.extendSide,
-                  segIndex: node.oe.segIndex,
-                  whichEnd: node.oe.whichEnd,
-                  turnDir: dir,
-                  angleDeg: dir === 'straight' ? 180 : node.pickAngle,
-                  length: node.pickLen || 2500,
-                  gapMm: 0,
+              });
+
+              node.pop.querySelectorAll('[data-mag-mode]').forEach(tb => {
+                tb.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  node.pickMode = tb.dataset.magMode;
+                  this._clearMagneticGhost();
+                  renderMagPop();
+                  if (node.pickMode === 'zid') this._showMagneticGhost(node.oe, { kind: 'wall' });
                 });
               });
-            });
 
-            const gapBtn = node.pop.querySelector('[data-mag-gap]');
-            gapBtn.addEventListener('mouseenter', () => {
-              this._showMagneticGhost(node.oe, {
-                kind: 'seg',
-                turnDir: 'straight',
-                angleDeg: 180,
-                length: node.pickLen || 2500,
-                gapMm: 1200,
-              });
-            });
-            gapBtn.addEventListener('mouseleave', () => this._clearMagneticGhost());
-            gapBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              this._closeActiveOverlay();
-              this.callbacks.onMagneticAdd({
-                side: node.oe.extendSide,
-                segIndex: node.oe.segIndex,
-                whichEnd: node.oe.whichEnd,
-                turnDir: 'straight',
-                angleDeg: 180,
-                length: node.pickLen || 2500,
-                gapMm: 1200,
-              });
-            });
+              const lenInp = node.pop.querySelector('.mag-len-inp');
+              if (lenInp) {
+                lenInp.addEventListener('input', () => {
+                  node.pickLen = Math.max(400, Math.min(20000, Number(lenInp.value) || 2500));
+                });
+              }
+              const gapInp = node.pop.querySelector('.mag-gap-inp');
+              if (gapInp) {
+                gapInp.addEventListener('input', () => {
+                  node.pickGap = Math.max(300, Math.min(6000, Number(gapInp.value) || 1200));
+                });
+              }
 
-            const wallBtn = node.pop.querySelector('[data-mag-wall]');
-            wallBtn.addEventListener('mouseenter', () => this._showMagneticGhost(node.oe, { kind: 'wall' }));
-            wallBtn.addEventListener('mouseleave', () => this._clearMagneticGhost());
-            wallBtn.addEventListener('click', (ev) => {
-              ev.stopPropagation();
-              this._closeActiveOverlay();
-              this.callbacks.onToggleWallEnd(node.oe.segIndex, node.oe.whichEnd, !node.oe.isWall);
-            });
+              node.pop.querySelectorAll('[data-mag-ang]').forEach(ab => {
+                ab.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  node.pickAngle = Number(ab.dataset.magAng) || 90;
+                  node.pop.querySelectorAll('[data-mag-ang]').forEach(x => x.classList.toggle('active', x === ab));
+                  node.pop.querySelectorAll('[data-mag-dir="left"] span, [data-mag-dir="right"] span').forEach(sp => {
+                    sp.textContent = `${node.pickAngle}°`;
+                  });
+                });
+              });
+
+              node.pop.querySelectorAll('[data-mag-dir]').forEach(db => {
+                const dir = db.dataset.magDir;
+                const withGap = db.dataset.withGap === '1';
+                db.addEventListener('mouseenter', () => {
+                  this._showMagneticGhost(node.oe, {
+                    kind: 'seg',
+                    turnDir: dir,
+                    angleDeg: dir === 'straight' ? 180 : node.pickAngle,
+                    length: node.pickLen || 2500,
+                    gapMm: withGap ? (node.pickGap || 1200) : 0,
+                  });
+                });
+                db.addEventListener('mouseleave', () => this._clearMagneticGhost());
+                db.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  this._closeActiveOverlay();
+                  this.callbacks.onMagneticAdd({
+                    side: node.oe.extendSide,
+                    segIndex: node.oe.segIndex,
+                    whichEnd: node.oe.whichEnd,
+                    turnDir: dir,
+                    angleDeg: dir === 'straight' ? 180 : node.pickAngle,
+                    length: node.pickLen || 2500,
+                    gapMm: withGap ? (node.pickGap || 1200) : 0,
+                  });
+                });
+              });
+
+              const wallBtn = node.pop.querySelector('[data-mag-wall]');
+              if (wallBtn) {
+                wallBtn.addEventListener('mouseenter', () => this._showMagneticGhost(node.oe, { kind: 'wall' }));
+                wallBtn.addEventListener('mouseleave', () => this._clearMagneticGhost());
+                wallBtn.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  this._closeActiveOverlay();
+                  this.callbacks.onToggleWallEnd(node.oe.segIndex, node.oe.whichEnd, !node.oe.isWall);
+                });
+              }
+            };
+            renderMagPop();
           }
         } else {
           // Interior open end (facing a passage gap): direct compact Wall/Post pill
