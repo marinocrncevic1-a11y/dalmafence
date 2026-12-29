@@ -519,6 +519,8 @@
       this.grassGroup = null;
       this.grassMesh = null;
       this._grassTuftGeo = null;
+      this.daisyMesh = null;
+      this._daisyGeo = null;
       this._windUniform = { value: 0 };
       this._windStartMs = performance.now();
       this.lastModel = null;
@@ -842,15 +844,15 @@
       let vCursor = 0;
 
       const bladeSpecs = [
-        { ang: 0.12, ox:  0.000, oz:  0.000, h: 0.062, w: 0.0068, lean: 0.022 },
-        { ang: 0.84, ox:  0.014, oz:  0.010, h: 0.052, w: 0.0062, lean: 0.020 },
-        { ang: 1.56, ox: -0.008, oz:  0.018, h: 0.066, w: 0.0066, lean: 0.026 },
-        { ang: 2.28, ox: -0.018, oz:  0.006, h: 0.048, w: 0.0058, lean: 0.018 },
-        { ang: 3.00, ox: -0.015, oz: -0.012, h: 0.058, w: 0.0064, lean: 0.023 },
-        { ang: 3.72, ox:  0.003, oz: -0.020, h: 0.068, w: 0.0068, lean: 0.028 },
-        { ang: 4.44, ox:  0.018, oz: -0.011, h: 0.044, w: 0.0056, lean: 0.016 },
-        { ang: 5.16, ox:  0.021, oz:  0.005, h: 0.055, w: 0.0062, lean: 0.021 },
-        { ang: 5.82, ox: -0.004, oz: -0.006, h: 0.040, w: 0.0054, lean: 0.014 },
+        { ang: 0.12, ox:  0.000, oz:  0.000, h: 0.084, w: 0.0068, lean: 0.028 },
+        { ang: 0.84, ox:  0.014, oz:  0.010, h: 0.070, w: 0.0062, lean: 0.025 },
+        { ang: 1.56, ox: -0.008, oz:  0.018, h: 0.089, w: 0.0068, lean: 0.032 },
+        { ang: 2.28, ox: -0.018, oz:  0.006, h: 0.065, w: 0.0058, lean: 0.022 },
+        { ang: 3.00, ox: -0.015, oz: -0.012, h: 0.078, w: 0.0064, lean: 0.029 },
+        { ang: 3.72, ox:  0.003, oz: -0.020, h: 0.092, w: 0.0070, lean: 0.035 },
+        { ang: 4.44, ox:  0.018, oz: -0.011, h: 0.060, w: 0.0056, lean: 0.020 },
+        { ang: 5.16, ox:  0.021, oz:  0.005, h: 0.074, w: 0.0062, lean: 0.026 },
+        { ang: 5.82, ox: -0.004, oz: -0.006, h: 0.054, w: 0.0054, lean: 0.018 },
       ];
 
       for (const b of bladeSpecs) {
@@ -894,13 +896,130 @@
       return geo;
     }
 
+    /**
+     * Delicate wild meadow daisy (Tratinčica / Bellis perennis) geometry:
+     * Slender green stalk + 11 tapered cupped white petals + warm golden-yellow domed center disc.
+     * Single BufferGeometry with vertex colors -> all ~420 daisies render in 1 GPU draw call!
+     */
+    _getDaisyGeometry() {
+      if (this._daisyGeo) return this._daisyGeo;
+      const positions = [];
+      const normals = [];
+      const colors = [];
+      const indices = [];
+      let vCursor = 0;
+
+      const stemH = 0.092;
+      const stemLeanX = 0.010;
+      const stemR = 0.0016;
+
+      // 1. Slender arched green stem (3-sided tapered stalk, 2 vertical rings)
+      const sCols = [
+        [0.24, 0.42, 0.17],
+        [0.32, 0.54, 0.21],
+        [0.36, 0.58, 0.22],
+      ];
+      const sRings = [0.0, 0.52, 1.0];
+      const stemBase = vCursor;
+      for (let r = 0; r < sRings.length; r++) {
+        const v = sRings[r];
+        const y = stemH * v;
+        const cx = stemLeanX * v * v;
+        const rad = stemR * (1.0 - v * 0.28);
+        const c = sCols[r];
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          positions.push(cx + Math.cos(a) * rad, y, Math.sin(a) * rad);
+          normals.push(0.12, 0.99, 0.0);
+          colors.push(c[0], c[1], c[2]);
+        }
+      }
+      for (let r = 0; r < 2; r++) {
+        const b0 = stemBase + r * 3, b1 = stemBase + (r + 1) * 3;
+        for (let k = 0; k < 3; k++) {
+          const kn = (k + 1) % 3;
+          indices.push(b0 + k, b0 + kn, b1 + kn, b0 + k, b1 + kn, b1 + k);
+        }
+      }
+      vCursor += 9;
+
+      // Flower head center slightly tilted for natural organic bloom
+      const hx = stemLeanX, hy = stemH, hz = 0.0;
+
+      // 2. 11 delicate tapered white daisy petals cupped gently upward
+      const nPetals = 11;
+      for (let p = 0; p < nPetals; p++) {
+        const ang = (p / nPetals) * Math.PI * 2 + (p % 2) * 0.04;
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const tx = -sa, tz = ca;
+        const len = 0.0115 + (p % 3 === 0 ? 0.0014 : (p % 3 === 1 ? -0.0008 : 0.0004));
+        const rIn = 0.0032;
+        const wMid = 0.0024;
+        const liftMid = 0.0016;
+        const liftTip = 0.0024 + (p % 2) * 0.0006;
+
+        const base = vCursor;
+        // Root at edge of yellow disc (soft creamy base)
+        positions.push(hx + ca * rIn, hy + 0.0004, hz + sa * rIn);
+        normals.push(ca * 0.15, 0.988, sa * 0.15);
+        colors.push(0.95, 0.94, 0.84);
+
+        // Mid-left & mid-right (pure warm daylight white)
+        const rMid = rIn + len * 0.58;
+        positions.push(
+          hx + ca * rMid - tx * wMid, hy + liftMid, hz + sa * rMid - tz * wMid,
+          hx + ca * rMid + tx * wMid, hy + liftMid, hz + sa * rMid + tz * wMid
+        );
+        normals.push(ca * 0.18, 0.984, sa * 0.18, ca * 0.18, 0.984, sa * 0.18);
+        colors.push(1.0, 0.995, 0.97, 1.0, 0.995, 0.97);
+
+        // Rounded outer tip
+        const rOut = rIn + len;
+        positions.push(hx + ca * rOut, hy + liftTip, hz + sa * rOut);
+        normals.push(ca * 0.22, 0.975, sa * 0.22);
+        colors.push(1.0, 1.0, 0.98);
+
+        indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+        vCursor += 4;
+      }
+
+      // 3. Warm golden-yellow domed center disc (7-gon low dome)
+      const discN = 7;
+      const discR = 0.0044;
+      const discCenterIdx = vCursor;
+      positions.push(hx, hy + 0.0030, hz);
+      normals.push(0, 1, 0);
+      colors.push(0.98, 0.78, 0.14);
+      vCursor++;
+
+      const ringStart = vCursor;
+      for (let k = 0; k < discN; k++) {
+        const a = (k / discN) * Math.PI * 2;
+        positions.push(hx + Math.cos(a) * discR, hy + 0.0010, hz + Math.sin(a) * discR);
+        normals.push(Math.cos(a) * 0.3, 0.95, Math.sin(a) * 0.3);
+        colors.push(0.86, 0.62, 0.10);
+        vCursor++;
+      }
+      for (let k = 0; k < discN; k++) {
+        indices.push(discCenterIdx, ringStart + k, ringStart + ((k + 1) % discN));
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      this._daisyGeo = geo;
+      return geo;
+    }
+
     _rebuildGrassField(model) {
       if (!this.grassGroup || !THREE.InstancedMesh) return;
-      // Remove previous grass mesh & AO skirts WITHOUT disposing the shared cached tuft geometry!
+      // Remove previous grass mesh, daisies & AO skirts WITHOUT disposing shared cached geometries!
       while (this.grassGroup.children.length > 0) {
         const ch = this.grassGroup.children[0];
         this.grassGroup.remove(ch);
-        if (ch === this.grassMesh) {
+        if (ch === this.grassMesh || ch === this.daisyMesh) {
           if (ch.material) ch.material.dispose();
           if (typeof ch.dispose === 'function') ch.dispose();
         } else {
@@ -909,6 +1028,7 @@
         }
       }
       this.grassMesh = null;
+      this.daisyMesh = null;
       if (!model || !model.bounds) return;
 
       const isDay = this.sceneLighting === 'daylight';
@@ -1076,7 +1196,7 @@
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
-            float gH = clamp(position.y / 0.068, 0.0, 1.0);
+            float gH = clamp(position.y / 0.092, 0.0, 1.0);
             float gBend = gH * gH;
             #ifdef USE_INSTANCING
               vec3 gRoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -1087,8 +1207,8 @@
             float gWave2 = sin(uWindTime * 1.52 - gRoot.x * 0.74 + gRoot.z * 0.44);
             float gFlutter = sin(uWindTime * 3.10 + gRoot.x * 2.3 + gRoot.z * 1.9) * 0.08;
             float gGust = gWave1 * 0.65 + gWave2 * 0.30 + gFlutter;
-            float gLean = (0.014 + 0.022 * gGust) * gBend;
-            float gCross = sin(uWindTime * 1.35 + gRoot.z * 0.78 - gRoot.x * 0.40) * 0.009 * gBend;
+            float gLean = (0.018 + 0.027 * gGust) * gBend;
+            float gCross = sin(uWindTime * 1.35 + gRoot.z * 0.78 - gRoot.x * 0.40) * 0.011 * gBend;
             vec2 gWindWorld = vec2(gLean, gLean * 0.40 + gCross);
             #ifdef USE_INSTANCING
               vec2 gIx = instanceMatrix[0].xz;
@@ -1136,6 +1256,127 @@
 
       this.grassMesh = mesh;
       this.grassGroup.add(mesh);
+
+      // 2. Wild Mediterranean Lawn Daisies (Tratinčice) in natural organic meadow clusters, swaying in sync with grass!
+      const daisyRnd = seededRng(5419);
+      const daisyMatrices = [];
+      const daisyColors = [];
+      const daisyClusters = 78;
+      const daisyMaxX = Math.min(halfX * 0.86, spanX * 0.5 + 4.4);
+      const daisyMaxZ = Math.min(halfZ * 0.86, spanZ * 0.5 + 4.4);
+      const dCol = new THREE.Color();
+
+      for (let c = 0; c < daisyClusters; c++) {
+        // Organic cluster center across visible yard
+        const crx = (daisyRnd() * 2 - 1) * daisyMaxX;
+        const crz = (daisyRnd() * 2 - 1) * daisyMaxZ;
+        if (Math.hypot(crx / halfX, crz / halfZ) > 0.84) continue;
+        const cX = centerX + crx;
+        const cZ = centerZ + crz;
+        const countInCluster = 3 + Math.floor(daisyRnd() * 6); // 3..8 daisies per natural meadow patch
+
+        for (let k = 0; k < countInCluster; k++) {
+          const rad = Math.pow(daisyRnd(), 0.7) * 0.58;
+          const ang = daisyRnd() * Math.PI * 2;
+          const dx = cX + Math.cos(ang) * rad;
+          const dz = cZ + Math.sin(ang) * rad;
+
+          let blocked = false;
+          for (let si = 0; si < segs.length; si++) {
+            if (ptBlockedBySeg(dx, dz, segs[si])) { blocked = true; break; }
+          }
+          if (blocked) continue;
+
+          const sc = 0.78 + daisyRnd() * 0.48;
+          const scY = 0.82 + daisyRnd() * 0.42;
+          dummy.position.set(dx, 0, dz);
+          dummy.rotation.set(
+            (daisyRnd() - 0.5) * 0.22,
+            daisyRnd() * Math.PI * 2,
+            (daisyRnd() - 0.5) * 0.22
+          );
+          dummy.scale.set(sc, scY, sc);
+          dummy.updateMatrix();
+          daisyMatrices.push(dummy.matrix.clone());
+
+          // Subtle natural tonal warmth so petals stay realistic (never glowing neon in Studio dark mode)
+          if (isDay) {
+            const v = 0.94 + daisyRnd() * 0.08;
+            dCol.setRGB(v, v * 0.99, v * 0.95);
+          } else {
+            const v = 0.66 + daisyRnd() * 0.14;
+            dCol.setRGB(v * 0.94, v, v * 0.96);
+          }
+          daisyColors.push(dCol.clone());
+        }
+      }
+
+      if (daisyMatrices.length > 0) {
+        const dGeo = this._getDaisyGeometry();
+        const dMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.78,
+          metalness: 0.0,
+          side: THREE.DoubleSide,
+          envMapIntensity: isDay ? 0.28 : 0.26,
+        });
+        dMat.onBeforeCompile = (shader) => {
+          shader.uniforms.uWindTime = windUniform;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+              float dH = clamp(position.y / 0.095, 0.0, 1.0);
+              float dBend = dH * dH;
+              #ifdef USE_INSTANCING
+                vec3 dRoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+              #else
+                vec3 dRoot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+              #endif
+              float dWave1 = sin(uWindTime * 0.88 - dRoot.x * 0.36 - dRoot.z * 0.22);
+              float dWave2 = sin(uWindTime * 1.52 - dRoot.x * 0.74 + dRoot.z * 0.44);
+              float dFlutter = sin(uWindTime * 2.85 + dRoot.x * 2.1 + dRoot.z * 1.7) * 0.10;
+              float dGust = dWave1 * 0.65 + dWave2 * 0.30 + dFlutter;
+              float dLean = (0.020 + 0.030 * dGust) * dBend;
+              float dCross = sin(uWindTime * 1.35 + dRoot.z * 0.78 - dRoot.x * 0.40) * 0.012 * dBend;
+              vec2 dWindWorld = vec2(dLean, dLean * 0.40 + dCross);
+              #ifdef USE_INSTANCING
+                vec2 dIx = instanceMatrix[0].xz;
+                vec2 dIz = instanceMatrix[2].xz;
+                transformed.x += dot(dWindWorld, dIx) / max(dot(dIx, dIx), 0.0001);
+                transformed.z += dot(dWindWorld, dIz) / max(dot(dIz, dIz), 0.0001);
+              #else
+                transformed.x += dWindWorld.x;
+                transformed.z += dWindWorld.y;
+              #endif
+              transformed.y -= abs(dLean) * 0.22;`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              '#include <normal_fragment_begin>',
+              `#include <normal_fragment_begin>
+              normal = normalize( vNormal );
+              geometryNormal = normal;`
+            );
+        };
+        dMat.customProgramCacheKey = () => isDay ? 'dalmafence_wind_daisy_day_v1' : 'dalmafence_wind_daisy_studio_v1';
+
+        const dMesh = new THREE.InstancedMesh(dGeo, dMat, daisyMatrices.length);
+        dMesh.receiveShadow = true;
+        dMesh.castShadow = false;
+        for (let i = 0; i < daisyMatrices.length; i++) {
+          dMesh.setMatrixAt(i, daisyMatrices[i]);
+          dMesh.setColorAt(i, daisyColors[i]);
+        }
+        dMesh.instanceMatrix.needsUpdate = true;
+        if (dMesh.instanceColor) dMesh.instanceColor.needsUpdate = true;
+        dMesh.frustumCulled = false;
+
+        this.daisyMesh = dMesh;
+        this.grassGroup.add(dMesh);
+      }
     }
 
     /**
@@ -2013,7 +2254,7 @@
           Math.max(0.52, Math.min(segA ? segA.length * S : 2, segB ? segB.length * S : 2) * 0.42)
         );
         const arc = this._shortestArcAngles(c.inDirRad, c.outDirRad);
-        const cx = c.x * S, cz = c.z * S, cy = 0.095;
+        const cx = c.x * S, cz = c.z * S, cy = 0.118;
 
         // Translucent golden CAD pie sector on floor
         const steps = 28;
@@ -2084,7 +2325,7 @@
           depthWrite: false,
         });
         const rMesh = new THREE.Mesh(snapRing, snapMat);
-        rMesh.position.set(px, 0.092, pz);
+        rMesh.position.set(px, 0.115, pz);
         this.floorArcGroup.add(rMesh);
 
         // Glowing magnetic connector dot right on the zidić end face
