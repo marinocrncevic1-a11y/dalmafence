@@ -388,6 +388,14 @@
     tip.style.top = `${Math.max(8, top)}px`;
   }
 
+  function handleSelectTurnDir(wantDir) {
+    if (state.shape === 'l_shaped') state.flipLR = (wantDir === 'left');
+    else if (state.shape === 'u_shaped') state.flipLR = (wantDir === 'right');
+    else return;
+    syncInputsFromState();
+    recalculate(false);
+  }
+
   /* ==================== STAGE SUBTAB NAVIGATION ==================== */
   function setSubTab(tab) {
     activeSubTab = tab;
@@ -403,13 +411,7 @@
       if (!view3d) {
         view3d = new global.SMS.View3D($('viewport3d'), {
           onHoverPart: handleHoverPart,
-          onSelectTurnDir: (wantDir) => {
-            if (state.shape === 'l_shaped') state.flipLR = (wantDir === 'left');
-            else if (state.shape === 'u_shaped') state.flipLR = (wantDir === 'right');
-            else return;
-            syncInputsFromState();
-            recalculate(false);
-          },
+          onSelectTurnDir: handleSelectTurnDir,
         });
         view3d.setTheme(theme);
       }
@@ -1028,7 +1030,10 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     view2d = new global.SMS.View2D($('canvas2d'), $('canvasTooltip'));
-    view3d = new global.SMS.View3D($('viewport3d'), { onHoverPart: handleHoverPart });
+    view3d = new global.SMS.View3D($('viewport3d'), {
+      onHoverPart: handleHoverPart,
+      onSelectTurnDir: handleSelectTurnDir,
+    });
     view3d.setTheme(theme);
     bindAll();
     syncInputsFromState();

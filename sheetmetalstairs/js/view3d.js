@@ -628,11 +628,11 @@
         ? (cfg.flipLR ? 'left' : 'right')
         : (cfg.flipLR ? 'right' : 'left');
 
-      // Consistent sunlit estrih floor zone right in front-right of stairs (never hidden under stairs or toolbar!)
-      const padSize = 0.64;
+      // Consistent sunlit estrih floor zone right in open floor beside stairs (completely clear of stairs & bottom toolbar!)
+      const padSize = 0.62;
       const gap = 0.12;
-      const cx = A * 0.28;
-      const cz = B / 2 + 0.50;
+      const cx = m.shape === 'l_shaped' ? (A * 0.36) : (A * 0.32);
+      const cz = m.shape === 'l_shaped' ? (B / 2 + 0.34) : (B / 2 + 0.38);
       const yPad = 0.008;
 
       for (const dir of ['left', 'right']) {
