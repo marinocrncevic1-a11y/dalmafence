@@ -602,13 +602,14 @@
    *      * Bottom hole at x = postBottomHole - 2 mm (128 mm from tube bottom -> Y = 130 mm assembled)
    *      * Top hole at x = L - postTopHole (L - 80 mm -> Y = H - 80 mm assembled)
    * ==================================================================================== */
-  function emitOpenHollowSquareTube(ig, ox, oy, oz, L, S, w, xHolesLocal, rHole, postKind) {
+  function emitOpenHollowSquareTube(ig, ox, oy, oz, L, S, w, xHolesLocal, rHole, postKind, rOutOpt) {
     // Backwards compatibility if boolean was passed (true = 'corner', false = 'middle')
     const kind = postKind === true ? 'corner' : (postKind === false || !postKind ? 'middle' : String(postKind));
     const hs = S * 0.5;
     const hi = hs - w;
-    const rIn = Math.max(0.5, w);
-    const rOut = Math.min(hs * 0.45, rIn + w);
+    // EN 10219-2 40×40×2 tube corner radii: R_out = 3.0 mm, R_in = R_out - w = 1.0 mm
+    const rOut = Math.min(hs * 0.45, Math.max(w + 0.5, Number(rOutOpt != null ? rOutOpt : 3.0)));
+    const rIn = Math.max(0.5, rOut - w);
     const f = hs - rOut; // Shared flat half-width for both outer and inner faces (hi - rIn === hs - rOut!)
     const x0 = ox, x1 = ox + L;
 
@@ -803,6 +804,7 @@
     const kind = postKind === true ? 'corner' : (postKind === false ? 'middle' : String(postKind || 'middle'));
     const S = Number(m.postSize || 40);
     const w = Number(m.postWall || 2.0);
+    const rOut = Number(m.postOuterRadius != null ? m.postOuterRadius : 3.0);
     const weldRecess = Number(m.postWeldRecess != null ? m.postWeldRecess : 2.0);
     const L = Number(m.postTubeLength || (Number(m.fenceHeight || 950) - weldRecess));
     const rHole = 4.0;
@@ -812,7 +814,7 @@
     const tag = kind === 'end' ? 'krajnji_1strana' : (kind === 'corner' ? 'kutni_2strane' : 'srednji_prolazne');
     const fname = `dalmafence_stup_${tag}_${S}x${S}x${w}_L${Math.round(L)}.igs`;
     const ig = new IgesWriter(fname);
-    emitOpenHollowSquareTube(ig, 0, 0, 0, L, S, w, [xBotHole, xTopHole], rHole, kind);
+    emitOpenHollowSquareTube(ig, 0, 0, 0, L, S, w, [xBotHole, xTopHole], rHole, kind, rOut);
     return ig.buildText();
   }
 
@@ -825,6 +827,7 @@
     const posts = model.posts || [];
     const S = Number(m.postSize || 40);
     const w = Number(m.postWall || 2.0);
+    const rOut = Number(m.postOuterRadius != null ? m.postOuterRadius : 3.0);
     const weldRecess = Number(m.postWeldRecess != null ? m.postWeldRecess : 2.0);
     const L = Number(m.postTubeLength || (Number(m.fenceHeight || 950) - weldRecess));
     const rHole = 4.0;
@@ -848,7 +851,7 @@
         barIdx++;
         curX = 0;
       }
-      emitOpenHollowSquareTube(ig, curX, barIdx * barPitchY, 0, L, S, w, [xBotHole, xTopHole], rHole, p.kind || 'middle');
+      emitOpenHollowSquareTube(ig, curX, barIdx * barPitchY, 0, L, S, w, [xBotHole, xTopHole], rHole, p.kind || 'middle', rOut);
       curX += L + kerf;
     }
 

@@ -61,6 +61,7 @@
     maxPanelWidth: 1920,      // SW equation max panel width (mm)
     postSize: 40,             // 40×40 mm square post
     postWall: 2.0,            // 2.0 mm tube wall
+    postOuterRadius: 3.0,     // EN 10219-2 40×40×2 standard corner radii: R_out = 3.0 mm, R_in = 1.0 mm
     postWeldRecess: 2.0,      // 2.0 mm lift above underside of 4 mm mounting plate (prostora za zavarit odozdo!) -> tube len = H - 2 mm
     basePlateSize: 100,       // 100×100 mm regular rounded octagon (8× R10 mm, flat-to-flat 100 mm)
     basePlateThick: 4.0,      // 4.0 mm octagonal baseplate (Marino's exact stopa DXF!)
@@ -805,6 +806,8 @@
       mountMode,
       postSize: postW,
       postWall,
+      postOuterRadius: round(Number(cfg.postOuterRadius != null ? cfg.postOuterRadius : 3.0), 2),
+      postInnerRadius: round(Math.max(0.5, Number(cfg.postOuterRadius != null ? cfg.postOuterRadius : 3.0) - postWall), 2),
       postWeldRecess: round(postWeldRecess, 2),
       postTotalHeight: round(postTotalHeight, 1),
       postTubeLength: round(postTubeLength, 1),
