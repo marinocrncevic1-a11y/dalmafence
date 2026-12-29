@@ -200,20 +200,21 @@
   function resolvePolyline(rawSegments, installMode) {
     const segs = (rawSegments && rawSegments.length)
       ? rawSegments.map((s, idx) => Object.assign({
-          id: `L${idx + 1}`,
-          length: 3000,
+          id: s.id || (s.kind === 'wall' ? `Z${idx + 1}` : `L${idx + 1}`),
+          kind: s.kind === 'wall' ? 'wall' : 'fence', // 'fence' (zidić + ograda) | 'wall' (puni zid iste širine kao zidić!)
+          length: s.kind === 'wall' ? 1500 : 3000,
           side: idx === 0 ? 'base' : 'right',
-          turnDir: idx === 0 ? 'straight' : 'up',
+          turnDir: idx === 0 ? 'straight' : 'left',
           angleDeg: idx === 0 ? 180 : 90,
           gapMm: 0,
           slopeDeg: 0,
           wallAtStart: false,
           wallAtEnd: false,
         }, s))
-      : [Object.assign({}, DEFAULT_CONFIG.segments[0])];
+      : [Object.assign({ kind: 'fence' }, DEFAULT_CONFIG.segments[0])];
 
     // Base segment L1 runs horizontally along +X from (0,0) to (L1,0)
-    const baseLen = clamp(Number(segs[0].length) || 4000, 400, 50000);
+    const baseLen = clamp(Number(segs[0].length) || 4000, 300, 50000);
     const baseSlope = installMode === 'stubiste' ? clamp(Number(segs[0].slopeDeg) || 0, -45, 45) : 0;
     const baseDy = baseLen * Math.tan(baseSlope * DEG2RAD);
 
@@ -224,6 +225,7 @@
     const s0 = {
       index: 0,
       id: segs[0].id || 'L1',
+      kind: segs[0].kind === 'wall' ? 'wall' : 'fence',
       raw: segs[0],
       length: baseLen,
       side: 'base',
@@ -247,20 +249,23 @@
 
     for (let i = 1; i < segs.length; i++) {
       const sg = segs[i];
-      const len = clamp(Number(sg.length) || 2500, 400, 50000);
+      const kind = sg.kind === 'wall' ? 'wall' : 'fence';
+      const len = clamp(Number(sg.length) || (kind === 'wall' ? 1500 : 2500), 300, 50000);
       const side = sg.side === 'left' ? 'left' : 'right';
       const gapMm = Math.max(0, Math.min(10000, Number(sg.gapMm) || 0));
-      const slopeDeg = installMode === 'stubiste' ? clamp(Number(sg.slopeDeg) || 0, -45, 45) : 0;
+      const slopeDeg = (installMode === 'stubiste' && kind === 'fence') ? clamp(Number(sg.slopeDeg) || 0, -45, 45) : 0;
 
-      // Normalize turn direction strictly RELATIVE to the fence's current direction of travel (outRad):
-      //  - 'left'     = turn LEFT  when walking toward this open end (outRad - deflectRad)
-      //  - 'right'    = turn RIGHT when walking toward this open end (outRad + deflectRad)
-      //  - 'straight' = continue straight (allowed ONLY for passage gaps gapMm > 0 or stair slope change!)
+      const tip = side === 'left' ? leftTip : rightTip;
+      const prevKind = resolved[tip.segIdx] ? resolved[tip.segIdx].kind : 'fence';
+      // Straight (180°) is allowed when: adding a gap (Prolaz), switching between Fence <-> Wall, or Stubište mode!
+      // Continuous Fence->Fence or Wall->Wall can ONLY turn Left or Right!
+      const allowStraight = (gapMm > 0.5) || (kind !== prevKind) || (installMode === 'stubiste');
+
       let turnDir;
       if (sg.turnDir === 'left' || sg.turnDir === 'right') {
         turnDir = sg.turnDir;
       } else if (sg.turnDir === 'straight') {
-        turnDir = (gapMm > 0.5 || installMode === 'stubiste') ? 'straight' : 'left';
+        turnDir = allowStraight ? 'straight' : 'left';
       } else if (sg.turnDir === 'up') {
         turnDir = side === 'right' ? 'left' : 'right';
       } else if (sg.turnDir === 'down') {
@@ -269,10 +274,8 @@
         turnDir = 'left';
       }
 
-      const maxAng = (turnDir === 'straight' || gapMm > 0.5 || installMode === 'stubiste') ? 180 : 170;
+      const maxAng = allowStraight ? 180 : 170;
       const angleDeg = turnDir === 'straight' ? 180 : clamp(Number(sg.angleDeg) || 90, 30, maxAng);
-
-      const tip = side === 'left' ? leftTip : rightTip;
       const deflectRad = (180 - angleDeg) * DEG2RAD;
 
       // Heading-relative turn math (universal for both left & right tips!):
@@ -307,7 +310,7 @@
           dirRad: newDir,
           label: `Prolaz ${Math.round(gapMm)} mm`,
           afterSegId: resolved[tip.segIdx].id,
-          beforeSegId: sg.id || `L${i + 1}`,
+          beforeSegId: sg.id || (kind === 'wall' ? `Z${i + 1}` : `L${i + 1}`),
         });
       }
 
@@ -317,7 +320,8 @@
 
       const segObj = {
         index: i,
-        id: sg.id || `L${i + 1}`,
+        id: sg.id || (kind === 'wall' ? `Z${i + 1}` : `L${i + 1}`),
+        kind,
         raw: sg,
         length: len,
         side,
@@ -334,7 +338,7 @@
         endConnSegIdx: -1,
       };
 
-      // Mark previous tip as connected if gap == 0 and record floor corner junction!
+      // Mark previous tip as connected if gap == 0 and record floor corner junction (only when bent, angle < 179°)!
       if (gapMm <= 0.5) {
         const prevSeg = resolved[tip.segIdx];
         if (tip.whichEnd === 'start') {
@@ -344,18 +348,23 @@
           prevSeg.endConnected = true;
           prevSeg.endConnSegIdx = i;
         }
-        corners.push({
-          segIndex: i,
-          prevSegIndex: tip.segIdx,
-          segId: segObj.id,
-          prevSegId: prevSeg.id,
-          x: sx, z: sz, y: sy,
-          inDirRad: tip.outRad + Math.PI,
-          outDirRad: newDir,
-          angleDeg,
-          turnDir,
-          side,
-        });
+        if (angleDeg < 179.5) {
+          corners.push({
+            segIndex: i,
+            prevSegIndex: tip.segIdx,
+            segId: segObj.id,
+            prevSegId: prevSeg.id,
+            segKind: kind,
+            prevKind,
+            allowStraight,
+            x: sx, z: sz, y: sy,
+            inDirRad: tip.outRad + Math.PI,
+            outDirRad: newDir,
+            angleDeg,
+            turnDir,
+            side,
+          });
+        }
       }
 
       resolved.push(segObj);
@@ -872,30 +881,31 @@
       dxfLayerMode: cfg.dxfLayerMode,
     };
 
+    let wallSegCount = 0;
+
     for (const seg of poly.segments) {
       const Lseg = seg.length;
-      totalFenceLength += Lseg;
+      const isWallSeg = seg.kind === 'wall';
 
-      // Determine open ends & wall mounts
+      // Open ends & tip detection
       const startOpen = !seg.startConnected;
       const endOpen = !seg.endConnected;
-      const startWall = startOpen && !!seg.raw.wallAtStart;
-      const endWall = endOpen && !!seg.raw.wallAtEnd;
-
-      const ux = Math.cos(seg.dirRad);
-      const uz = Math.sin(seg.dirRad);
-      const tanSlope = Math.tan(seg.slopeDeg * DEG2RAD);
+      const startConnSeg = seg.startConnSegIdx >= 0 ? poly.segments[seg.startConnSegIdx] : null;
+      const endConnSeg = seg.endConnSegIdx >= 0 ? poly.segments[seg.endConnSegIdx] : null;
 
       if (startOpen) {
-        const lbl = seg.index === 0 ? `${seg.id} — Lijevi kraj` : `${seg.id} — Početak (kod prolaza)`;
+        const lbl = isWallSeg
+          ? `${seg.id} (Zid) — Početak`
+          : (seg.index === 0 ? `${seg.id} — Lijevi kraj` : `${seg.id} — Početak (kod prolaza)`);
         const isLeftTip = poly.leftTip && poly.leftTip.segIdx === seg.index && poly.leftTip.whichEnd === 'start';
         const isRightTip = poly.rightTip && poly.rightTip.segIdx === seg.index && poly.rightTip.whichEnd === 'start';
         openEnds.push({
           segIndex: seg.index,
           segId: seg.id,
+          segKind: seg.kind,
           whichEnd: 'start',
           label: lbl,
-          isWall: startWall,
+          isWall: !isWallSeg && !!seg.raw.wallAtStart,
           x: seg.x0, z: seg.z0, y: seg.y0,
           outDirRad: seg.dirRad + Math.PI,
           canExtend: !!(isLeftTip || isRightTip),
@@ -903,23 +913,70 @@
         });
       }
       if (endOpen) {
-        const lbl = seg.index === 0
-          ? `${seg.id} — Desni kraj`
-          : `${seg.id} — Otvoreni kraj (${seg.side === 'left' ? 'Lijevo' : 'Desno'})`;
+        const lbl = isWallSeg
+          ? `${seg.id} (Zid) — Kraj zida`
+          : (seg.index === 0
+              ? `${seg.id} — Desni kraj`
+              : `${seg.id} — Otvoreni kraj (${seg.side === 'left' ? 'Lijevo' : 'Desno'})`);
         const isLeftTip = poly.leftTip && poly.leftTip.segIdx === seg.index && poly.leftTip.whichEnd === 'end';
         const isRightTip = poly.rightTip && poly.rightTip.segIdx === seg.index && poly.rightTip.whichEnd === 'end';
         openEnds.push({
           segIndex: seg.index,
           segId: seg.id,
+          segKind: seg.kind,
           whichEnd: 'end',
           label: lbl,
-          isWall: endWall,
+          isWall: !isWallSeg && !!seg.raw.wallAtEnd,
           x: seg.x1, z: seg.z1, y: seg.y1,
           outDirRad: seg.dirRad,
           canExtend: !!(isLeftTip || isRightTip),
           extendSide: isLeftTip ? 'left' : (isRightTip ? 'right' : null),
         });
       }
+
+      // Parametric full-height Wall Segment (kind === 'wall'): exact same width as zidić (wallThickness), NO steel panels or posts!
+      if (isWallSeg) {
+        wallSegCount++;
+        segResults.push({
+          index: seg.index,
+          id: seg.id,
+          kind: 'wall',
+          length: round(Lseg, 1),
+          side: seg.side,
+          turnDir: seg.turnDir,
+          angleDeg: seg.angleDeg,
+          gapMm: seg.gapMm,
+          slopeDeg: 0,
+          x0: seg.x0, z0: seg.z0, y0: seg.y0,
+          x1: seg.x1, z1: seg.z1, y1: seg.y1,
+          dirRad: seg.dirRad,
+          startConnected: seg.startConnected,
+          endConnected: seg.endConnected,
+          startWall: false,
+          endWall: false,
+          RL: 0,
+          panelCount: 0,
+          totalNetPanelsW: 0,
+          panelWidth: 0,
+          panelHeight: round(panelHeight, 1),
+          bayPitch: 0,
+          panels: [],
+          panelPart: null,
+        });
+        continue;
+      }
+
+      totalFenceLength += Lseg;
+
+      // Fence mounted to wall either via open-end wall toggle OR because it connects directly to a parametric Wall segment!
+      const startToWallSeg = !!(startConnSeg && startConnSeg.kind === 'wall');
+      const endToWallSeg = !!(endConnSeg && endConnSeg.kind === 'wall');
+      const startWall = (startOpen && !!seg.raw.wallAtStart) || startToWallSeg;
+      const endWall = (endOpen && !!seg.raw.wallAtEnd) || endToWallSeg;
+
+      const ux = Math.cos(seg.dirRad);
+      const uz = Math.sin(seg.dirRad);
+      const tanSlope = Math.tan(seg.slopeDeg * DEG2RAD);
 
       const startHasPost = !startWall;
       const endHasPost = !endWall;
@@ -952,6 +1009,7 @@
           dirRad: seg.dirRad, // points into the fence away from wall
           segId: seg.id,
           whichEnd: 'start',
+          fromWallSeg: startToWallSeg,
         });
       }
 
@@ -963,6 +1021,7 @@
           dirRad: seg.dirRad + Math.PI, // points into the fence away from wall
           segId: seg.id,
           whichEnd: 'end',
+          fromWallSeg: endToWallSeg,
         });
       }
 
@@ -1019,6 +1078,7 @@
       segResults.push({
         index: seg.index,
         id: seg.id,
+        kind: 'fence',
         length: round(Lseg, 1),
         side: seg.side,
         turnDir: seg.turnDir,
@@ -1207,7 +1267,8 @@
     const metrics = Object.assign({}, baseMetrics, {
       totalLength: round(totalFenceLength, 1),
       totalLengthM: round(totalFenceLength / 1000, 2),
-      segmentCount: segResults.length,
+      segmentCount: segResults.filter(s => s.kind !== 'wall').length,
+      wallSegmentCount: wallSegCount,
       gapCount: poly.gaps.length,
       RL: firstSeg.RL,
       panelCount: totalPanelCount,

@@ -297,14 +297,14 @@
       out += `<text x="${(x1 + x2) / 2}" y="${(y1 + y2) / 2 - 5}" fill="#e5c870" font-size="9" font-family="Consolas,monospace" text-anchor="middle">${Math.round(g.gapMm)}</text>`;
     }
 
-    // Fence segments
+    // Fence & Wall segments
     for (const seg of currentModel.segments) {
       const x1 = px(seg.x0), y1 = pz(seg.z0), x2 = px(seg.x1), y2 = pz(seg.z1);
-      out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#55c48c" stroke-width="4" stroke-linecap="round"/>`;
+      const isW = seg.kind === 'wall';
+      out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${isW ? '#f08a8a' : '#55c48c'}" stroke-width="${isW ? '6' : '4'}" stroke-linecap="${isW ? 'butt' : 'round'}"/>`;
       const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
-      // Offset label slightly perpendicular
       const nx = -Math.sin(seg.dirRad) * 11, ny = Math.cos(seg.dirRad) * 11;
-      out += `<text x="${(mx + nx).toFixed(1)}" y="${(my + ny + 3).toFixed(1)}" fill="#e5c870" font-size="9.5" font-weight="700" font-family="Consolas,monospace" text-anchor="middle">${seg.id} (${(seg.length / 1000).toFixed(1)}m)</text>`;
+      out += `<text x="${(mx + nx).toFixed(1)}" y="${(my + ny + 3).toFixed(1)}" fill="${isW ? '#ffb8b8' : '#e5c870'}" font-size="9.5" font-weight="700" font-family="Consolas,monospace" text-anchor="middle">${seg.id} (${(seg.length / 1000).toFixed(1)}m)</text>`;
     }
 
     // Posts (gold squares)
@@ -340,11 +340,12 @@
       chipsWrap.innerHTML = '';
       for (let i = 0; i < state.segments.length; i++) {
         const s = state.segments[i];
+        const isW = s.kind === 'wall';
         const chip = document.createElement('div');
-        chip.className = 'seg-chip';
-        const angTag = i > 0 ? ` · ${s.angleDeg}°` : '';
+        chip.className = 'seg-chip' + (isW ? ' seg-chip-wall' : '');
+        const angTag = (i > 0 && s.angleDeg < 179) ? ` · ${s.angleDeg}°` : '';
         const gapTag = (s.gapMm || 0) > 0 ? ` · ↔${(s.gapMm / 1000).toFixed(1)}m` : '';
-        chip.innerHTML = `<span title="Klikni za izmjenu duljine u 3D">${s.id}: ${(s.length / 1000).toFixed(2)}m${angTag}${gapTag}</span>${i > 0 ? '<button type="button" class="seg-chip-x" title="Ukloni">×</button>' : ''}`;
+        chip.innerHTML = `<span title="Klikni za izmjenu duljine u 3D">${isW ? '🧱 ' : ''}${s.id}: ${(s.length / 1000).toFixed(2)}m${angTag}${gapTag}</span>${i > 0 ? '<button type="button" class="seg-chip-x" title="Ukloni">×</button>' : ''}`;
         chip.querySelector('span').addEventListener('click', () => {
           setActiveTab('3d');
           if (view3d && view3d.openOverlay) view3d.openOverlay(`seg_len_${i}`);
@@ -354,9 +355,9 @@
           delX.addEventListener('click', (ev) => {
             ev.stopPropagation();
             state.segments.splice(i, 1);
-            state.segments.forEach((sg, idx) => { sg.id = `L${idx + 1}`; });
+            state.segments.forEach((sg, idx) => { sg.id = (sg.kind === 'wall' ? 'Z' : 'L') + (idx + 1); });
             recalculate(false);
-            showToast(`Uklonjena linija ${s.id}`);
+            showToast(`Uklonjen ${s.id}`);
           });
         }
         chipsWrap.appendChild(chip);
@@ -1428,7 +1429,8 @@
       onEditSegmentLength: (segIndex, lenMm) => {
         const seg = state.segments[segIndex];
         if (!seg) return;
-        seg.length = Math.max(400, Math.min(30000, Math.round(lenMm)));
+        const minL = seg.kind === 'wall' ? 300 : 400;
+        seg.length = Math.max(minL, Math.min(30000, Math.round(lenMm)));
         if (segIndex === 0) {
           if ($('inpBaseLength')) $('inpBaseLength').value = seg.length;
           if ($('rngBaseLength')) $('rngBaseLength').value = Math.max(1000, Math.min(20000, seg.length));
@@ -1446,9 +1448,9 @@
         if (segIndex <= 0 || segIndex >= state.segments.length) return;
         const removedId = state.segments[segIndex].id;
         state.segments.splice(segIndex, 1);
-        state.segments.forEach((s, idx) => { s.id = `L${idx + 1}`; });
+        state.segments.forEach((s, idx) => { s.id = (s.kind === 'wall' ? 'Z' : 'L') + (idx + 1); });
         recalculate(false);
-        showToast(`Uklonjena linija ${removedId}`);
+        showToast(`Uklonjen ${removedId}`);
       },
       onEditCornerAngle: (segIndex, angleDeg, turnDir) => {
         const seg = state.segments[segIndex];
@@ -1479,20 +1481,24 @@
         recalculate(false);
       },
       onMagneticAdd: (payload) => {
-        const len = Math.max(400, Math.min(20000, Math.round(payload.length || 2500)));
-        const gap = Math.max(0, Math.min(6000, Math.round(payload.gapMm || 0)));
-        // Continuous fence ('ograda', gap == 0) can ONLY turn 'left' or 'right' relative to travel direction;
-        // 'straight' is allowed ONLY when adding a passage ('prolaz', gap > 0)!
+        const kind = payload.kind === 'wall' ? 'wall' : 'fence';
+        const minL = kind === 'wall' ? 300 : 400;
+        const len = Math.max(minL, Math.min(20000, Math.round(payload.length || (kind === 'wall' ? 1500 : 2500))));
+        const gap = kind === 'wall' ? 0 : Math.max(0, Math.min(6000, Math.round(payload.gapMm || 0)));
+        const prevSeg = payload.segIndex != null ? state.segments[payload.segIndex] : null;
+        const prevKind = prevSeg && prevSeg.kind === 'wall' ? 'wall' : 'fence';
+        const allowStraight = (gap > 0.5) || (kind !== prevKind);
         let td = payload.turnDir === 'right' ? 'right' : (payload.turnDir === 'straight' ? 'straight' : 'left');
-        if (gap <= 0.5 && td === 'straight') td = 'left';
+        if (!allowStraight && td === 'straight') td = 'left';
         const ang = td === 'straight' ? 180 : Math.max(30, Math.min(170, Math.round(payload.angleDeg || 90)));
-        if (gap <= 0.5 && payload.segIndex != null && state.segments[payload.segIndex]) {
-          if (payload.whichEnd === 'start') state.segments[payload.segIndex].wallAtStart = false;
-          else state.segments[payload.segIndex].wallAtEnd = false;
+        if (gap <= 0.5 && prevSeg) {
+          if (payload.whichEnd === 'start') prevSeg.wallAtStart = false;
+          else prevSeg.wallAtEnd = false;
         }
-        const nextId = `L${state.segments.length + 1}`;
+        const nextId = `${kind === 'wall' ? 'Z' : 'L'}${state.segments.length + 1}`;
         state.segments.push({
           id: nextId,
+          kind,
           length: len,
           side: payload.side === 'left' ? 'left' : 'right',
           turnDir: td,
@@ -1504,9 +1510,11 @@
         });
         recalculate(false);
         const dirText = td === 'left' ? `Lijevo ${ang}°` : (td === 'right' ? `Desno ${ang}°` : 'Ravno');
-        showToast(gap > 0
-          ? `↔ Dodan prolaz ${gap} mm + ${nextId} (${len} mm, ${dirText})`
-          : `🛡 Dodana ograda ${nextId} (${len} mm, ${dirText})`);
+        showToast(kind === 'wall'
+          ? `🧱 Dodan zid ${nextId} (${len} mm × šir. ${state.wallThickness} mm, ${dirText} — bez stupa)`
+          : (gap > 0
+            ? `↔ Dodan prolaz ${gap} mm + ${nextId} (${len} mm, ${dirText})`
+            : `🛡 Dodana ograda ${nextId} (${len} mm, ${dirText})`));
       },
       onToggleWallEnd: (segIndex, whichEnd, isWall) => {
         const seg = state.segments[segIndex];

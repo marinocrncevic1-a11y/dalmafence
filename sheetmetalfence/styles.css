@@ -1688,6 +1688,24 @@ body.admin-unlocked .admin-only-flex { display: flex !important; }
   font-size: 11px;
   padding: 4px 8px;
 }
+.dim3d-pill-wallseg {
+  background: rgba(46, 24, 24, 0.92);
+  border-color: #f08a8a;
+  color: #ffd8d2;
+}
+.mag-dir-wall {
+  border-color: rgba(240, 138, 138, 0.45);
+}
+.mag-dir-wall:hover {
+  border-color: #f08a8a;
+  background: rgba(240, 138, 138, 0.20);
+  color: #ffe2dc;
+}
+.seg-chip-wall {
+  border-color: rgba(240, 138, 138, 0.48);
+  background: rgba(240, 138, 138, 0.10);
+  color: #ffd2ca;
+}
 .dim3d-pill-gap {
   background: rgba(22, 46, 38, 0.92);
   border-color: #55c48c;
