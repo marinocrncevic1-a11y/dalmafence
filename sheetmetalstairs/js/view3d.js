@@ -1601,13 +1601,13 @@
       for (let k = 0; k < nTabs; k++) {
         const tx = xF + (nTabs === 1 ? plateD / 2 : (off + tabL / 2) + (k / (nTabs - 1)) * Math.max(0.01, plateD - 2 * off - tabL));
         // Right tab (+Z side) — TRUE solid sheet-metal continuation of the tread with 45° chamfer & recessed weld depth!
-        const rTab = new THREE.Mesh(tabGeoBase, mats.treadTop);
+        const rTab = new THREE.Mesh(tabGeoBase, mats.tabBody || mats.treadTop);
         rTab.position.set(tx, 0, w / 2);
         rTab.castShadow = true;
         rTab.receiveShadow = true;
         grp.add(rTab);
         // Left tab (-Z side, mirrored Z)
-        const lTab = new THREE.Mesh(tabGeoBase, mats.treadTop);
+        const lTab = new THREE.Mesh(tabGeoBase, mats.tabBody || mats.treadTop);
         lTab.scale.z = -1;
         lTab.position.set(tx, 0, -w / 2);
         lTab.castShadow = true;
@@ -1827,6 +1827,14 @@
                 hole.lineTo(corners[3][0], corners[3][1]);
                 hole.closePath();
                 webShape.holes.push(hole);
+                // Crisp outer laser-cut slot rim so punched slots are unmistakably readable even on RAL 9005 matte black!
+                if (mats.slotRim) {
+                  const zRim = zSign === -1 ? (-halfW - 0.0003) : (halfW + 0.0003);
+                  const rimPts = corners.map(([cx, cy]) => new THREE.Vector3(cx, cy, zRim));
+                  const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rimPts), mats.slotRim);
+                  rim.userData.isSeamMarker = true;
+                  seg.add(rim);
+                }
               }
             }
           }
@@ -2049,6 +2057,18 @@
             hole.lineTo(u - hw, cy + hh);
             hole.closePath();
             webShape.holes.push(hole);
+            if (mats.slotRim) {
+              const zRim = inwardSign < 0 ? 0.0003 : -0.0003;
+              const rimPts = [
+                new THREE.Vector3(u - hw, cy - hh, zRim),
+                new THREE.Vector3(u + hw, cy - hh, zRim),
+                new THREE.Vector3(u + hw, cy + hh, zRim),
+                new THREE.Vector3(u - hw, cy + hh, zRim),
+              ];
+              const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rimPts), mats.slotRim);
+              rim.userData.isSeamMarker = true;
+              grp.add(rim);
+            }
           }
         }
       }
@@ -2132,7 +2152,7 @@
         ts.closePath();
         const tg = new THREE.ExtrudeGeometry(ts, { depth: t, bevelEnabled: false });
         tg.rotateX(Math.PI / 2);
-        const mesh = new THREE.Mesh(tg, mats.treadTop);
+        const mesh = new THREE.Mesh(tg, mats.tabBody || mats.treadTop);
         if (outSign < 0) mesh.scale.z = -1;
         mesh.position.set(cx, yTop, cz);
         mesh.rotation.y = rotY;
@@ -2614,9 +2634,22 @@
             side: THREE.DoubleSide,
           })
         : steelMat;
+      const isDarkFin = ['ral9005', 'ral7016', 'ral8019'].includes(cfg.finish) && !isGalvRaw;
       const mats = {
         steel: steelMat,
         treadTop: treadTopMat,
+        tabBody: new THREE.MeshStandardMaterial({
+          color: isDarkFin ? 0x3a4149 : baseColor,
+          metalness: isDarkFin ? 0.34 : baseMetal,
+          roughness: isDarkFin ? 0.54 : baseRough,
+          wireframe: this.wireframe,
+          side: THREE.DoubleSide,
+        }),
+        slotRim: new THREE.LineBasicMaterial({
+          color: isDarkFin ? 0x8e99a4 : 0x2a3238,
+          transparent: true,
+          opacity: isDarkFin ? 0.72 : 0.62,
+        }),
         tab: new THREE.MeshStandardMaterial({ color: 0xc4a464, metalness: 0.72, roughness: 0.3, wireframe: this.wireframe, side: THREE.DoubleSide }),
         seam: new THREE.MeshBasicMaterial({ color: 0xe5c870 }),
         slot: new THREE.MeshBasicMaterial({ color: 0xd4af37 }),
@@ -2859,7 +2892,7 @@
                 ts.closePath();
                 const tg = new THREE.ExtrudeGeometry(ts, { depth: t, bevelEnabled: false });
                 tg.rotateX(Math.PI / 2); // local +X along edge, local +Z = out (+tabD), depth = -Y (0..-t)
-                const mesh = new THREE.Mesh(tg, mats.treadTop);
+                const mesh = new THREE.Mesh(tg, mats.tabBody || mats.treadTop);
                 // Orient local +X -> (dirX, dirZ), check if local +Z aligns with (outX, outZ)
                 const rY = -Math.atan2(dirZ, dirX);
                 const locZx = -dirZ, locZz = dirX;
@@ -3165,8 +3198,8 @@
           const stepIdx = Math.min(3, Math.max(1, Math.floor(fl0.treads / 2)));
           const tx = -fl0.run * SCALE / 2 + (stepIdx - 0.5) * fl0.going * SCALE;
           const ty = stepIdx * fl0.riserHeight * SCALE;
-          target.set(tx, ty - 0.01, zFlip * W * 0.5);
-          this.camera.position.set(tx - 0.14, ty + 0.10, zFlip * (W * 0.5 + 0.28));
+          target.set(tx, ty - 0.03, zFlip * W * 0.5);
+          this.camera.position.set(tx - 0.24, ty + 0.14, zFlip * (W * 0.5 + 0.48));
         } else if (m.shape === 'l_shaped' && fl1 && land) {
           const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
           const turnSpanM = (land.turnSpan || land.width) * SCALE;
@@ -3175,24 +3208,24 @@
           const tx = -A / 2 + turnSpanM + (stepIdx - 0.5) * fl1.going * SCALE;
           const ty = exitY + stepIdx * fl1.riserHeight * SCALE;
           const tz = (-B / 2 + land.depth * SCALE / 2 + W * 0.5) * zFlip;
-          target.set(tx, ty - 0.01, tz);
-          this.camera.position.set(tx - 0.16, ty + 0.12, tz + zFlip * 0.34);
+          target.set(tx, ty - 0.03, tz);
+          this.camera.position.set(tx - 0.24, ty + 0.14, tz + zFlip * 0.50);
         } else if (m.shape === 'u_shaped' && fl0) {
           const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
           const stepIdx = Math.min(3, Math.max(1, Math.floor(fl0.treads / 2)));
           const tx = -A / 2 + (stepIdx - 0.5) * fl0.going * SCALE;
           const ty = stepIdx * fl0.riserHeight * SCALE;
           const tz = (B / 2) * zFlip;
-          target.set(tx, ty - 0.01, tz);
-          this.camera.position.set(tx - 0.16, ty + 0.12, tz + zFlip * 0.34);
+          target.set(tx, ty - 0.03, tz);
+          this.camera.position.set(tx - 0.24, ty + 0.14, tz + zFlip * 0.50);
         } else if (m.shape === 'custom_cad' && cad && cad.legs && cad.legs.length) {
           let bestLg = cad.legs.find(l => l.flight && l.treads > 0) || cad.legs[0];
           for (const lg of cad.legs) if (lg.flight && lg.treads > (bestLg.treads || 0)) bestLg = lg;
           const tx = (bestLg.qStart[0] + bestLg.qEnd[0]) * 0.5 * SCALE;
           const tz = (bestLg.qStart[1] + bestLg.qEnd[1]) * 0.5 * SCALE;
           const ty = ((bestLg.startY + (bestLg.endY || H / SCALE * 0.5)) * 0.5) * SCALE;
-          target.set(tx, ty - 0.01, tz);
-          this.camera.position.set(tx + bestLg.norm[0] * 0.34 - bestLg.dir[0] * 0.12, ty + 0.12, tz + bestLg.norm[1] * 0.34 - bestLg.dir[1] * 0.12);
+          target.set(tx, ty - 0.03, tz);
+          this.camera.position.set(tx + bestLg.norm[0] * 0.52 - bestLg.dir[0] * 0.22, ty + 0.14, tz + bestLg.norm[1] * 0.52 - bestLg.dir[1] * 0.22);
         } else {
           target.set(0, H * 0.48, W * 0.45);
           this.camera.position.set(-0.35, H * 0.54, W * 0.5 + 0.42);
