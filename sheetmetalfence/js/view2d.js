@@ -102,15 +102,36 @@
         return oy + (part.width - x) * scale;
       };
 
+      // Helper to trace an ordered chain of LINE / ARC entities in part coordinates
+      const traceEntChain = (ents) => {
+        ctx.beginPath();
+        let started = false;
+        for (const p of ents) {
+          if (p.type === 'LINE') {
+            const x1 = tx(p.x1, p.y1), y1 = ty(p.x1, p.y1);
+            const x2 = tx(p.x2, p.y2), y2 = ty(p.x2, p.y2);
+            if (!started) { ctx.moveTo(x1, y1); started = true; }
+            else ctx.lineTo(x1, y1);
+            ctx.lineTo(x2, y2);
+          } else if (p.type === 'ARC') {
+            const steps = 12;
+            let span = p.a1 - p.a0;
+            if (span <= 0) span += 360;
+            for (let k = 0; k <= steps; k++) {
+              const rad = ((p.a0 + (span * k) / steps) * Math.PI) / 180;
+              const px = tx(p.cx + p.r * Math.cos(rad), p.cy + p.r * Math.sin(rad));
+              const py = ty(p.cx + p.r * Math.cos(rad), p.cy + p.r * Math.sin(rad));
+              if (!started) { ctx.moveTo(px, py); started = true; }
+              else ctx.lineTo(px, py);
+            }
+          }
+        }
+        ctx.closePath();
+      };
+
       // Filled silhouette
       if (part.outer && part.outer.length) {
-        ctx.beginPath();
-        part.outer.forEach((p, idx) => {
-          const sx = tx(p.x1, p.y1), sy = ty(p.x1, p.y1);
-          if (idx === 0) ctx.moveTo(sx, sy);
-          else ctx.lineTo(sx, sy);
-        });
-        ctx.closePath();
+        traceEntChain(part.outer);
         ctx.fillStyle = isLight ? 'rgba(24, 66, 60, 0.10)' : 'rgba(52, 211, 153, 0.09)';
         ctx.fill();
         ctx.strokeStyle = isLight ? '#0e7c56' : '#34d399';
@@ -118,8 +139,15 @@
         ctx.stroke();
       }
 
-      // Pattern cutouts (CUT = Green / Dark cutout fill — native bezierCurveTo when splines present!)
-      if (part.curveCutouts && part.curveCutouts.length) {
+      // Pattern cutouts (CUT = Green / Dark cutout fill — native bezierCurveTo / exact ARC cutouts!)
+      if (part.cutoutEnts && part.cutoutEnts.length) {
+        traceEntChain(part.cutoutEnts);
+        ctx.fillStyle = isLight ? '#f3f1ec' : '#0b1211';
+        ctx.strokeStyle = isLight ? '#0e7c56' : '#34d399';
+        ctx.lineWidth = 1.4;
+        ctx.fill();
+        ctx.stroke();
+      } else if (part.curveCutouts && part.curveCutouts.length) {
         ctx.fillStyle = isLight ? '#f3f1ec' : '#0b1211';
         ctx.strokeStyle = isLight ? '#0e7c56' : '#34d399';
         ctx.lineWidth = Math.max(0.85, Math.min(1.4, scale * 1.1));

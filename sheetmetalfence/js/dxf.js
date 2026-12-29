@@ -180,17 +180,37 @@
     const mkCircle = (cx, cy, r, ly) => nextH ? circleDxf15(cx, cy, r, ly, nextH()) : circleDxf(cx, cy, r, ly);
     const mkArc = (cx, cy, r, a0, a1, ly) => nextH ? arcDxf15(cx, cy, r, a0, a1, ly, nextH()) : arcDxf(cx, cy, r, a0, a1, ly);
 
-    // Outer contour (CUT)
+    const normDeg = (d) => ((d % 360) + 360) % 360;
+
+    // Outer contour (CUT — supports exact native LINE & ARC entities!)
     for (const p of (part.outer || [])) {
       if (p.type === 'LINE') {
         const [x1, y1] = transformPt(p.x1, p.y1, tx, ty, rotated, origH);
         const [x2, y2] = transformPt(p.x2, p.y2, tx, ty, rotated, origH);
         out.push(...mkLine(x1, y1, x2, y2, 'CUT'));
+      } else if (p.type === 'ARC') {
+        const [acx, acy] = transformPt(p.cx, p.cy, tx, ty, rotated, origH);
+        const a0 = rotated ? normDeg(p.a0 + 90) : normDeg(p.a0);
+        const a1 = rotated ? normDeg(p.a1 + 90) : normDeg(p.a1);
+        out.push(...mkArc(acx, acy, p.r, a0, a1, 'CUT'));
       }
     }
 
-    // Laser-cut decorative pattern loops (CUT) — emit TRUE NATIVE SPLINEs when curveCutouts present!
-    if (part.curveCutouts && part.curveCutouts.length && nextH) {
+    // Laser-cut inner cutouts (CUT): native LINE+ARC entities (e.g. rounded socket), native SPLINEs, or polygon loops
+    if (part.cutoutEnts && part.cutoutEnts.length) {
+      for (const p of part.cutoutEnts) {
+        if (p.type === 'LINE') {
+          const [x1, y1] = transformPt(p.x1, p.y1, tx, ty, rotated, origH);
+          const [x2, y2] = transformPt(p.x2, p.y2, tx, ty, rotated, origH);
+          out.push(...mkLine(x1, y1, x2, y2, 'CUT'));
+        } else if (p.type === 'ARC') {
+          const [acx, acy] = transformPt(p.cx, p.cy, tx, ty, rotated, origH);
+          const a0 = rotated ? normDeg(p.a0 + 90) : normDeg(p.a0);
+          const a1 = rotated ? normDeg(p.a1 + 90) : normDeg(p.a1);
+          out.push(...mkArc(acx, acy, p.r, a0, a1, 'CUT'));
+        }
+      }
+    } else if (part.curveCutouts && part.curveCutouts.length && nextH) {
       for (const clp of part.curveCutouts) {
         for (const s of clp) {
           if (s[0] === 'C') {

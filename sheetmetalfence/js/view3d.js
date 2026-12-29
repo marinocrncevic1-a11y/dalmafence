@@ -1070,22 +1070,60 @@
 
       const grp = new THREE.Group();
 
-      // 1. Beveled Base Plate (100×100×5 mm) with 40×40 center socket cutout
-      const ch = 0.01, hb = bp / 2, hps = ps / 2;
+      // 1. Exact Marino Octagonal Base Plate (100×100×4 mm, 8× R10 mm fillets + 40.2×40.2 R1.5 mm center socket!)
+      const hb = bp / 2;
+      const rOct = Math.min(0.010, bp * 0.12); // R10 mm fillets
+      const dFlat = hb - rOct;
+      const aOff = dFlat * (Math.SQRT2 - 1);
+      const octCenters = [
+        [ dFlat,  aOff,   0,  45],
+        [ aOff,   dFlat, 45,  90],
+        [-aOff,   dFlat, 90, 135],
+        [-dFlat,  aOff, 135, 180],
+        [-dFlat, -aOff, 180, 225],
+        [-aOff,  -dFlat,225, 270],
+        [ aOff,  -dFlat,270, 315],
+        [ dFlat, -aOff, 315, 360],
+      ];
       const bs = new THREE.Shape();
-      bs.moveTo(-hb + ch, -hb); bs.lineTo(hb - ch, -hb);
-      bs.lineTo(hb, -hb + ch); bs.lineTo(hb, hb - ch);
-      bs.lineTo(hb - ch, hb); bs.lineTo(-hb + ch, hb);
-      bs.lineTo(-hb, hb - ch); bs.lineTo(-hb, -hb + ch);
+      for (let k = 0; k < 8; k++) {
+        const [acx, acy, a0, a1] = octCenters[k];
+        const r0 = a0 * DEG2RAD, r1 = a1 * DEG2RAD;
+        if (k === 0) bs.moveTo(acx + rOct * Math.cos(r0), acy + rOct * Math.sin(r0));
+        else bs.lineTo(acx + rOct * Math.cos(r0), acy + rOct * Math.sin(r0));
+        bs.absarc(acx, acy, rOct, r0, r1, false);
+      }
       bs.closePath();
 
+      // Inner 40.2×40.2 mm rounded square cutout (4× R1.5 mm fillets)
+      const hsq = (ps + 0.0002) / 2;
+      const rIn = 0.0015;
+      const hi = hsq - rIn;
+      const inCenters = [
+        [ hi,  hi,   0,  90],
+        [-hi,  hi,  90, 180],
+        [-hi, -hi, 180, 270],
+        [ hi, -hi, 270, 360],
+      ];
       const holeSq = new THREE.Path();
-      holeSq.moveTo(-hps, -hps); holeSq.lineTo(-hps, hps);
-      holeSq.lineTo(hps, hps); holeSq.lineTo(hps, -hps);
+      for (let k = 0; k < 4; k++) {
+        const [icx, icy, a0, a1] = inCenters[k];
+        const r0 = a0 * DEG2RAD, r1 = a1 * DEG2RAD;
+        if (k === 0) holeSq.moveTo(icx + rIn * Math.cos(r0), icy + rIn * Math.sin(r0));
+        else holeSq.lineTo(icx + rIn * Math.cos(r0), icy + rIn * Math.sin(r0));
+        holeSq.absarc(icx, icy, rIn, r0, r1, false);
+      }
       holeSq.closePath();
       bs.holes.push(holeSq);
 
-      const bpGeo = new THREE.ExtrudeGeometry(bs, { depth: bpt, bevelEnabled: false });
+      // 2× Ø8 mm anchor holes @ ±35 mm along Z
+      for (const sgn of [-1, 1]) {
+        const hCirc = new THREE.Path();
+        hCirc.absarc(0, sgn * anchorSp / 2, 0.004, 0, Math.PI * 2, true);
+        bs.holes.push(hCirc);
+      }
+
+      const bpGeo = new THREE.ExtrudeGeometry(bs, { depth: bpt, bevelEnabled: false, curveSegments: 10 });
       bpGeo.rotateX(-Math.PI / 2);
       const bpMesh = new THREE.Mesh(bpGeo, steelMat);
       bpMesh.castShadow = true;
@@ -1101,7 +1139,7 @@
       }
 
       // 3. Closed Square Steel Tube (40×40×2 mm) — NO plastic cap, flush in plane with fence top (Y = H),
-      //    socketed 3 mm into 5 mm baseplate with 2 mm underside weld recess (Y = 2 mm .. H)!
+      //    socketed 2 mm into 4 mm octagonal baseplate with 2 mm underside weld recess (Y = 2 mm .. H)!
       const tubeGeo = scaleBoxUVs(new THREE.BoxGeometry(ps, tubeH, ps), ps, tubeH, ps, 0.6);
       const tubeMesh = new THREE.Mesh(tubeGeo, steelMat);
       tubeMesh.position.set(0, weldRecess + tubeH / 2, 0);

@@ -61,10 +61,10 @@
     maxPanelWidth: 1920,      // SW equation max panel width (mm)
     postSize: 40,             // 40×40 mm square post
     postWall: 2.0,            // 2.0 mm tube wall
-    postWeldRecess: 2.0,      // 2.0 mm lift above underside of 5 mm mounting plate (prostora za zavarit odozdo!) -> tube len = H - 2 mm
-    basePlateSize: 100,       // 100×100 mm baseplate (with 40×40 center socket cutout!)
-    basePlateThick: 5.0,      // 5.0 mm baseplate
-    baseHoleSpacing: 70,      // 70 mm anchor hole spacing
+    postWeldRecess: 2.0,      // 2.0 mm lift above underside of 4 mm mounting plate (prostora za zavarit odozdo!) -> tube len = H - 2 mm
+    basePlateSize: 100,       // 100×100 mm regular rounded octagon (8× R10 mm, flat-to-flat 100 mm)
+    basePlateThick: 4.0,      // 4.0 mm octagonal baseplate (Marino's exact stopa DXF!)
+    baseHoleSpacing: 70,      // 70 mm anchor hole spacing (2× Ø8 @ ±35 mm)
     bottomClearance: 50,      // 50 mm gap above wall/slab/stair nosing
     thickness: 2.0,           // Sheet metal thickness t (1.5, 2.0, 2.5, 3.0 mm)
     autoBendRadius: true,     // R_in = t (R_out = R_in + t = 4.0 mm @ 2 mm)
@@ -608,55 +608,111 @@
   }
 
   function buildBasePlatePart(m, postCount) {
-    const s = m.basePlateSize;
-    const t = m.basePlateThick;
-    const sp = m.baseHoleSpacing;
+    // Exact geometry from Marino's stopa_5mm_osmerokut_rupa_8_mm_promjera_10cm.DXF @ t = 4.0 mm:
+    //  - Outer regular rounded octagon: 100×100 mm flat-to-flat, 8 straight sides (33.1371 mm) + 8× R10 mm corner fillets
+    //  - Inner square socket: (postSize + 0.2) = 40.2×40.2 mm slip-fit, 4 straight sides (37.2 mm) + 4× R1.5 mm corner fillets
+    //  - 2× Ø8.0 mm anchor holes @ 70.0 mm spacing (0, ±35 mm)
+    const s = m.basePlateSize || 100;
+    const t = m.basePlateThick || 4.0;
+    const sp = m.baseHoleSpacing || 70;
     const ps = m.postSize || 40;
-    const rHole = 4.0;
-    const ch = 10;
+    const sq = ps + 0.2; // 40.2 mm slip-fit socket cutout (exact match to Marino's DXF!)
+    const rHole = 4.0;   // Ø8.0 mm
+    const rOct = Math.min(10.0, s * 0.12); // R10.0 mm outer octagon fillets
+    const rIn = 1.5;     // R1.5 mm inner square socket fillets
 
-    const pts = [
-      [ch, 0], [s - ch, 0], [s, ch], [s, s - ch],
-      [s - ch, s], [ch, s], [0, s - ch], [0, ch],
-    ];
-    const outer = [];
-    let perim = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], b = pts[(i + 1) % pts.length];
-      outer.push({ type: 'LINE', x1: a[0], y1: a[1], x2: b[0], y2: b[1] });
-      perim += Math.hypot(b[0] - a[0], b[1] - a[1]);
-    }
-    // Exact SolidWorks Sketch1 40×40 center square cutout so post tube inserts 3 mm into 5 mm plate (2 mm recess underneath for welding!)
-    const hps = ps * 0.5;
     const cx = s * 0.5, cy = s * 0.5;
-    const cutouts = [
-      [[cx - hps, cy - hps], [cx + hps, cy - hps], [cx + hps, cy + hps], [cx - hps, cy + hps]],
+    const H = s * 0.5; // 50.0 mm apothem
+    const dFlat = H - rOct; // 40.0 mm
+    const aOff = dFlat * (Math.SQRT2 - 1); // 16.568542 mm -> straight side = 2*aOff = 33.1371 mm!
+
+    // 8 outer octagon corner fillet centers (CCW starting at 0°..45°):
+    const octCenters = [
+      [cx + dFlat, cy + aOff,   0,  45],
+      [cx + aOff,  cy + dFlat, 45,  90],
+      [cx - aOff,  cy + dFlat, 90, 135],
+      [cx - dFlat, cy + aOff, 135, 180],
+      [cx - dFlat, cy - aOff, 180, 225],
+      [cx - aOff,  cy - dFlat,225, 270],
+      [cx + aOff,  cy - dFlat,270, 315],
+      [cx + dFlat, cy - aOff, 315, 360],
     ];
+
+    const outer = [];
+    for (let k = 0; k < 8; k++) {
+      const [acx, acy, a0, a1] = octCenters[k];
+      const [ncx, ncy, na0] = octCenters[(k + 1) % 8];
+      outer.push({ type: 'ARC', cx: acx, cy: acy, r: rOct, a0, a1 });
+      const rad1 = a1 * DEG2RAD;
+      const rad2 = na0 * DEG2RAD;
+      outer.push({
+        type: 'LINE',
+        x1: acx + rOct * Math.cos(rad1), y1: acy + rOct * Math.sin(rad1),
+        x2: ncx + rOct * Math.cos(rad2), y2: ncy + rOct * Math.sin(rad2),
+      });
+    }
+    const outerPerim = 8 * (2 * aOff) + 2 * Math.PI * rOct;
+    const outerArea = 8 * dFlat * dFlat * (Math.SQRT2 - 1) + 8 * rOct * (2 * aOff) + Math.PI * rOct * rOct;
+
+    // Inner 40.2×40.2 mm socket cutout with 4× R1.5 mm corner fillets (CCW):
+    const hs = sq * 0.5;        // 20.1 mm
+    const hi = hs - rIn;        // 18.6 mm -> straight edge = 37.2 mm!
+    const inCenters = [
+      [cx + hi, cy + hi,   0,  90],
+      [cx - hi, cy + hi,  90, 180],
+      [cx - hi, cy - hi, 180, 270],
+      [cx + hi, cy - hi, 270, 360],
+    ];
+    const cutoutEnts = [];
+    const innerPoly = [];
+    for (let k = 0; k < 4; k++) {
+      const [icx, icy, a0, a1] = inCenters[k];
+      const [ncx, ncy, na0] = inCenters[(k + 1) % 4];
+      cutoutEnts.push({ type: 'ARC', cx: icx, cy: icy, r: rIn, a0, a1 });
+      const rad1 = a1 * DEG2RAD;
+      const rad2 = na0 * DEG2RAD;
+      cutoutEnts.push({
+        type: 'LINE',
+        x1: icx + rIn * Math.cos(rad1), y1: icy + rIn * Math.sin(rad1),
+        x2: ncx + rIn * Math.cos(rad2), y2: ncy + rIn * Math.sin(rad2),
+      });
+      for (let st = 0; st <= 6; st++) {
+        const ang = (a0 + ((a1 - a0) * st) / 6) * DEG2RAD;
+        innerPoly.push([icx + rIn * Math.cos(ang), icy + rIn * Math.sin(ang)]);
+      }
+    }
+    const innerPerim = 4 * (2 * hi) + 2 * Math.PI * rIn;
+    const innerArea = sq * sq - (4 - Math.PI) * rIn * rIn;
+
     const holes = [
-      { cx: s / 2 - sp / 2, cy: s / 2, r: rHole, label: 'Ø8' },
-      { cx: s / 2 + sp / 2, cy: s / 2, r: rHole, label: 'Ø8' },
+      { cx, cy: cy - sp * 0.5, r: rHole, label: 'Ø8' },
+      { cx, cy: cy + sp * 0.5, r: rHole, label: 'Ø8' },
     ];
-    const netAreaMm2 = Math.max(1000, s * s - 2 * ch * ch - ps * ps - 2 * Math.PI * rHole * rHole);
+    const holesArea = 2 * Math.PI * rHole * rHole;
+    const holesPerim = 2 * 2 * Math.PI * rHole;
+
+    const netAreaMm2 = Math.max(1000, outerArea - innerArea - holesArea);
     const weightPerPcKg = (netAreaMm2 / 1e6) * (t / 1000) * STEEL_DENSITY_KG_M3;
 
     return {
-      id: `STOPA-${s}x${s}`,
-      name: `Stopa stupa ${s}×${s}×${t} mm (otvor ${ps}×${ps} + 2× Ø8 @ ${sp} mm)`,
+      id: `STOPA-${s}x${s}-t${t}`,
+      name: `Osmerokutna stopa ${s}×${s}×${t} mm (R${rOct}, otvor ${round(sq, 1)}×${round(sq, 1)} R${rIn} + 2× Ø8 @ ${sp} mm)`,
       qty: postCount,
       thickness: t,
       width: s,
       height: s,
       outer,
-      cutouts,
+      cutoutEnts,
+      cutouts: [innerPoly],
       holes,
       bendLines: [],
       bendsPerPc: 0,
       piercesPerPc: 4,
-      cutLengthMm: round(perim + 4 * ps + 2 * Math.PI * 8, 1),
+      cutLengthMm: round(outerPerim + innerPerim + holesPerim, 1),
       netAreaMm2: round(netAreaMm2, 1),
       weightPerPcKg: round(weightPerPcKg, 3),
       totalWeightKg: round(weightPerPcKg * postCount, 2),
-      labelText: `STOPA ${s}x${s} t${t}`,
+      labelText: `STOPA OCT ${s}x${s} t${t}`,
     };
   }
 
@@ -1014,7 +1070,7 @@
     if (totalPostCount > 0) {
       hardwareBom.push(
         { code: 'STUP-40', name: `Čelični stup ${postW}×${postW}×${postWall} mm — otvorena cijev (IGES L=${round(postTubeLength, 0)} mm, H−${postWeldRecess} mm za var odozdo, vrh zatvoren u ravnini)`, qty: totalPostCount, unit: 'kom', detail: `${round(totalTubeLenM, 2)} m (${tubeBars6m}× 6m)${sharedCornerPosts ? ` • ${sharedCornerPosts} kutni` : ''}${savedWallPosts ? ` • −${savedWallPosts} na zid` : ''}`, weightKg: round(totalTubeWeightKg, 1), isTubeRow: true },
-        { code: 'STOPA-5', name: `Stopa stupa ${cfg.basePlateSize}×${cfg.basePlateSize}×${cfg.basePlateThick} mm (otvor ${postW}×${postW} + 2× Ø8 @ ${cfg.baseHoleSpacing} mm)`, qty: totalPostCount, unit: 'kom', detail: `Laserski rezani čelik ${cfg.basePlateThick} mm · var odozdo 2 mm`, weightKg: basePlatePart.totalWeightKg },
+        { code: 'STOPA-4', name: `Osmerokutna stopa ${cfg.basePlateSize}×${cfg.basePlateSize}×${cfg.basePlateThick} mm (R10, otvor ${round(postW + 0.2, 1)}×${round(postW + 0.2, 1)} R1.5 + 2× Ø8 @ ${cfg.baseHoleSpacing} mm)`, qty: totalPostCount, unit: 'kom', detail: `Laserski rezani čelik ${cfg.basePlateThick} mm · var odozdo ${postWeldRecess} mm`, weightKg: basePlatePart.totalWeightKg },
       );
     }
     if (distanceQty > 0) {
