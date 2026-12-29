@@ -167,31 +167,82 @@
       ctx.fillRect(0, 0, 3, N);
     }, false, 1);
 
-    // 3. Architectural Courtyard Paving Ground (Daylight Travertine Pavers + Studio Dark Slate)
-    const makePaver = (baseHex, jointRgba, seed) => makeCanvasTex(512, (ctx, N) => {
+    // 3. Realistic Mediterranean Grass Lawn Ground (Daylight sunlit lawn + Dalmafence deep emerald lawn)
+    const makeGrassTurf = (palette, seed) => makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(seed);
-      ctx.fillStyle = baseHex;
+      ctx.fillStyle = palette.base;
       ctx.fillRect(0, 0, N, N);
-      const grid = 2; // 2x2 slabs per tile
-      const step = N / grid;
-      for (let gx = 0; gx < grid; gx++) {
-        for (let gy = 0; gy < grid; gy++) {
-          const tint = (rnd() - 0.5) * 26;
-          ctx.fillStyle = tint > 0 ? `rgba(255,248,236,${(tint / 170).toFixed(3)})` : `rgba(38,34,28,${(-tint / 170).toFixed(3)})`;
-          ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
-        }
+      // Soft organic lawn soil & meadow patches (zero tile grid!)
+      for (let i = 0; i < 420; i++) {
+        const x = rnd() * N, y = rnd() * N, r = 18 + rnd() * 58;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, rnd() > 0.48 ? palette.patchA : palette.patchB);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       }
-      // Organic travertine / concrete stone speckle
+      // Fine organic grass-blade woven micro-strokes (tiled seamlessly!)
+      for (let i = 0; i < 4800; i++) {
+        const x = rnd() * N, y = rnd() * N;
+        const len = 4 + rnd() * 9;
+        const ang = (rnd() - 0.5) * 1.4 - Math.PI * 0.5;
+        ctx.strokeStyle = palette.blades[Math.floor(rnd() * palette.blades.length)];
+        ctx.lineWidth = 0.8 + rnd() * 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+      // Subtle organic soil speckle
       const img = ctx.getImageData(0, 0, N, N);
       const d = img.data;
       for (let i = 0; i < d.length; i += 4) {
         const n = (rnd() - 0.5) * 18;
-        d[i]     = Math.max(0, Math.min(255, d[i] + n));
+        d[i]     = Math.max(0, Math.min(255, d[i] + n * 0.85));
         d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.75));
       }
       ctx.putImageData(img, 0, 0);
-      // Crisp stone paver grout joints
+    }, true, 24);
+
+    const groundDayColor = makeGrassTurf({
+      base: '#4c7538',
+      patchA: 'rgba(116,156,74,0.22)',
+      patchB: 'rgba(48,78,34,0.22)',
+      blades: ['rgba(128,168,78,0.45)', 'rgba(84,126,56,0.45)', 'rgba(54,88,38,0.42)', 'rgba(154,182,92,0.32)'],
+    }, 301);
+    const groundStudioColor = makeGrassTurf({
+      base: '#1f3f2d',
+      patchA: 'rgba(58,108,74,0.22)',
+      patchB: 'rgba(16,36,25,0.28)',
+      blades: ['rgba(74,132,88,0.46)', 'rgba(44,92,62,0.48)', 'rgba(26,58,40,0.45)', 'rgba(98,150,96,0.30)'],
+    }, 302);
+    const groundBump = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(303);
+      ctx.fillStyle = '#7e7e7e';
+      ctx.fillRect(0, 0, N, N);
+      for (let i = 0; i < 4200; i++) {
+        const x = rnd() * N, y = rnd() * N, len = 3 + rnd() * 7;
+        const c = rnd() > 0.45 ? 190 : 65;
+        ctx.strokeStyle = `rgba(${c},${c},${c},0.5)`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 4, y - len); ctx.stroke();
+      }
+    }, false, 24);
+
+    // 4. Outdoor Balcony Porcelain Tile (60x60 cm)
+    const makePaver = (baseHex, jointRgba, seed) => makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(seed);
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, N, N);
+      const grid = 2, step = N / grid;
+      for (let gx = 0; gx < grid; gx++) {
+        for (let gy = 0; gy < grid; gy++) {
+          const tint = (rnd() - 0.5) * 24;
+          ctx.fillStyle = tint > 0 ? `rgba(255,248,236,${(tint / 170).toFixed(3)})` : `rgba(38,34,28,${(-tint / 170).toFixed(3)})`;
+          ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+        }
+      }
       ctx.strokeStyle = jointRgba;
       ctx.lineWidth = 4;
       for (let k = 0; k < grid; k++) {
@@ -199,30 +250,8 @@
         ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, N); ctx.stroke();
         ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(N, p); ctx.stroke();
       }
-    }, true, 32);
-
-    const groundDayColor = makePaver('#b9b1a3', 'rgba(72,66,58,0.52)', 301);
-    const groundStudioColor = makePaver('#1f3530', 'rgba(9,20,17,0.72)', 302);
-    const groundBump = makeCanvasTex(512, (ctx, N) => {
-      const rnd = seededRng(303);
-      ctx.fillStyle = '#858585';
-      ctx.fillRect(0, 0, N, N);
-      for (let i = 0; i < 2000; i++) {
-        const c = 110 + Math.floor(rnd() * 40);
-        ctx.fillStyle = `rgb(${c},${c},${c})`;
-        ctx.fillRect(rnd() * N, rnd() * N, 2, 2);
-      }
-      ctx.strokeStyle = '#2b2b2b';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(1, 1, N / 2 - 2, N / 2 - 2);
-      ctx.strokeRect(N / 2 + 1, 1, N / 2 - 2, N / 2 - 2);
-      ctx.strokeRect(1, N / 2 + 1, N / 2 - 2, N / 2 - 2);
-      ctx.strokeRect(N / 2 + 1, N / 2 + 1, N / 2 - 2, N / 2 - 2);
-    }, false, 28);
-
-    // 4. Outdoor Balcony Porcelain Tile (60x60 cm)
+    }, true, 1);
     const balconyTileColor = makePaver('#cfc9be', 'rgba(95,90,82,0.42)', 401);
-    balconyTileColor.repeat.set(1, 1);
 
     // 5. Matte Powder-Coat Fine-Structure Bump (Plastifikacija fina struktura mat)
     const powderBump = makeCanvasTex(256, (ctx, N) => {
@@ -414,6 +443,11 @@
       this.envRT = null;
       this.skyDome = null;
       this.groundMesh = null;
+      this.grassGroup = null;
+      this.grassMesh = null;
+      this._grassTuftGeo = null;
+      this._windUniform = { value: 0 };
+      this._windStartMs = performance.now();
       this.lastModel = null;
       this._rafId = null;
 
@@ -517,6 +551,8 @@
       this.dimGroup = new THREE.Group();
       this.floorArcGroup = new THREE.Group();
       this.ghostGroup = new THREE.Group();
+      this.grassGroup = new THREE.Group();
+      this.scene.add(this.grassGroup);
       this.scene.add(this.envGroup);
       this.scene.add(this.fenceGroup);
       this.scene.add(this.dimGroup);
@@ -563,14 +599,14 @@
       );
       this.scene.add(this.skyDome);
 
-      // Textured architectural courtyard ground slab that visibly receives crisp laser-cut shadows!
+      // Textured grass lawn ground plane that visibly receives crisp laser-cut fence shadows!
       const gMat = new THREE.MeshStandardMaterial({
         map: isDay ? this.texCache.groundDayColor : this.texCache.groundStudioColor,
         bumpMap: this.texCache.groundBump,
-        bumpScale: 0.015,
-        roughness: isDay ? 0.92 : 0.86,
-        metalness: 0.02,
-        envMapIntensity: isDay ? 0.32 : 0.35,
+        bumpScale: 0.024,
+        roughness: isDay ? 0.94 : 0.90,
+        metalness: 0.0,
+        envMapIntensity: isDay ? 0.24 : 0.26,
       });
       this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), gMat);
       this.groundMesh.rotation.x = -Math.PI / 2;
@@ -662,6 +698,237 @@
           }
         });
       }
+    }
+
+    /* ==================== REALISTIC WIND-SWAYING 3D GRASS FIELD (60 FPS GPU SHADER) ==================== */
+    _getGrassTuftGeometry() {
+      if (this._grassTuftGeo) return this._grassTuftGeo;
+      // 4 slender curved tapered 3D grass blades per tuft (3 vertical segments + pointed tip)
+      const positions = [];
+      const normals = [];
+      const uvs = [];
+      const colors = [];
+      const indices = [];
+      let vCursor = 0;
+
+      const bladeSpecs = [
+        { ang: 0.15,  ox: -0.012, oz:  0.008, h: 0.095, w: 0.014, lean: 0.022 },
+        { ang: 1.72,  ox:  0.014, oz: -0.006, h: 0.082, w: 0.013, lean: 0.018 },
+        { ang: 3.35,  ox: -0.005, oz: -0.015, h: 0.105, w: 0.015, lean: 0.026 },
+        { ang: 4.88,  ox:  0.008, oz:  0.014, h: 0.072, w: 0.012, lean: 0.015 },
+      ];
+
+      for (const b of bladeSpecs) {
+        const ca = Math.cos(b.ang), sa = Math.sin(b.ang);
+        // Perpendicular tangent (blade width) & forward lean direction
+        const tx = -sa, tz = ca;
+        const fx = ca, fz = sa;
+        const segs = 3;
+
+        for (let s = 0; s < segs; s++) {
+          const v = s / segs;
+          const halfW = b.w * 0.5 * (1.0 - v * 0.72);
+          const y = b.h * v;
+          const curve = b.lean * v * v;
+          const cx = b.ox + fx * curve;
+          const cz = b.oz + fz * curve;
+          // Root-to-tip ambient occlusion gradient (darker rich soil-shadowed base -> sunlit lush tip!)
+          const ao = 0.44 + 0.68 * v;
+
+          positions.push(
+            cx - tx * halfW, y, cz - tz * halfW,
+            cx + tx * halfW, y, cz + tz * halfW
+          );
+          normals.push(fx * 0.35, 0.94, fz * 0.35, fx * 0.35, 0.94, fz * 0.35);
+          uvs.push(0, v, 1, v);
+          colors.push(ao * 0.92, ao * 1.0, ao * 0.88, ao * 0.92, ao * 1.0, ao * 0.88);
+        }
+
+        // Pointed tip vertex (v = 1)
+        const tipX = b.ox + fx * b.lean;
+        const tipZ = b.oz + fz * b.lean;
+        positions.push(tipX, b.h, tipZ);
+        normals.push(fx * 0.25, 0.97, fz * 0.25);
+        uvs.push(0.5, 1.0);
+        colors.push(1.06, 1.15, 0.94);
+
+        const base = vCursor;
+        for (let s = 0; s < segs - 1; s++) {
+          const i0 = base + s * 2;
+          indices.push(i0, i0 + 1, i0 + 3, i0, i0 + 3, i0 + 2);
+        }
+        const topPair = base + (segs - 1) * 2;
+        const tipIdx = base + segs * 2;
+        indices.push(topPair, topPair + 1, tipIdx);
+        vCursor = tipIdx + 1;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(indices);
+      this._grassTuftGeo = geo;
+      return geo;
+    }
+
+    _rebuildGrassField(model) {
+      if (!this.grassGroup || !THREE.InstancedMesh) return;
+      // Remove previous grass mesh WITHOUT disposing the shared cached tuft geometry!
+      if (this.grassMesh) {
+        this.grassGroup.remove(this.grassMesh);
+        if (this.grassMesh.material) this.grassMesh.material.dispose();
+        if (typeof this.grassMesh.dispose === 'function') this.grassMesh.dispose();
+        this.grassMesh = null;
+      }
+      if (!model || !model.bounds) return;
+
+      const isDay = this.sceneLighting === 'daylight';
+      const b = model.bounds;
+      const m = model.metrics;
+      const segs = model.segments || [];
+      const clearDist = ((m.wallThickness || 150) * 0.5 + 45) * S; // Keep blades neatly outside concrete zidić & walls!
+      const isStair = m.installMode === 'stubiste';
+      const stairW = (m.stairWidth || 1100) * S;
+
+      // Lawn extents centered around fence bounds
+      const halfX = Math.max(8.0, (b.spanX * S) * 0.5 + 6.5);
+      const halfZ = Math.max(7.5, (b.spanZ * S) * 0.5 + 6.5);
+      const centerX = ((b.minX + b.maxX) * 0.5) * S;
+      const centerZ = ((b.minZ + b.maxZ) * 0.5) * S;
+
+      const ptBlockedBySeg = (px, pz, s) => {
+        const ax = s.x0 * S, az = s.z0 * S, bx = s.x1 * S, bz = s.z1 * S;
+        const dx = bx - ax, dz = bz - az;
+        const l2 = dx * dx + dz * dz;
+        if (l2 < 1e-6) {
+          const d2 = (px - ax) * (px - ax) + (pz - az) * (pz - az);
+          return d2 < clearDist * clearDist;
+        }
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+        const qx = ax + t * dx, qz = az + t * dz;
+        const d2 = (px - qx) * (px - qx) + (pz - qz) * (pz - qz);
+        if (d2 < clearDist * clearDist) return true;
+        if (isStair && s.kind !== 'wall') {
+          const invL = 1 / Math.sqrt(l2);
+          const ux = dx * invL, uz = dz * invL;
+          const nx = uz, nz = -ux;
+          const along = (px - ax) * ux + (pz - az) * uz;
+          const segL = Math.sqrt(l2);
+          if (along >= -0.14 && along <= segL + 0.14) {
+            const side = (px - ax) * nx + (pz - az) * nz;
+            if (side >= -0.14 && side <= stairW + 0.06) return true;
+          }
+        }
+        return false;
+      };
+
+      const rnd = seededRng(8841);
+      const targetCount = 13500; // 13,500 tufts = 54,000 swaying 3D grass blades in 1 single GPU draw call!
+      const matrices = [];
+      const colors = [];
+      const dummy = new THREE.Object3D();
+      const col = new THREE.Color();
+
+      const attempts = targetCount * 2;
+
+      for (let i = 0; i < attempts && matrices.length < targetCount; i++) {
+        // Blend uniform lawn coverage + denser lush foreground around the fence
+        const nearBand = (i % 3 !== 0);
+        const rx = nearBand ? (rnd() * 2 - 1) * Math.min(halfX, (b.spanX * S) * 0.5 + 3.4) : (rnd() * 2 - 1) * halfX;
+        const rz = nearBand ? (rnd() * 2 - 1) * Math.min(halfZ, (b.spanZ * S) * 0.5 + 3.4) : (rnd() * 2 - 1) * halfZ;
+        const gx = centerX + rx;
+        const gz = centerZ + rz;
+
+        // Skip inside any zidić / wall / stair footprint
+        let blocked = false;
+        for (let k = 0; k < segs.length; k++) {
+          if (ptBlockedBySeg(gx, gz, segs[k])) { blocked = true; break; }
+        }
+        if (blocked) continue;
+
+        // Smooth edge feathering so 3D blades taper organically into the grass horizon
+        const edgeFrac = Math.max(Math.abs(rx) / halfX, Math.abs(rz) / halfZ);
+        if (edgeFrac > 0.78 && rnd() < (edgeFrac - 0.78) / 0.22) continue;
+
+        const taper = edgeFrac > 0.72 ? Math.max(0.35, 1.0 - (edgeFrac - 0.72) * 2.1) : 1.0;
+        const scXZ = (0.85 + rnd() * 0.75) * (nearBand ? 1.0 : 1.2);
+        const scY = (0.72 + rnd() * 0.76) * taper;
+
+        dummy.position.set(gx, 0, gz);
+        dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
+        dummy.scale.set(scXZ, scY, scXZ);
+        dummy.updateMatrix();
+        matrices.push(dummy.matrix.clone());
+
+        // Organic natural lawn hue variation per tuft
+        if (isDay) {
+          col.setHSL(0.255 + (rnd() - 0.5) * 0.055, 0.46 + rnd() * 0.16, 0.36 + rnd() * 0.14);
+        } else {
+          col.setHSL(0.370 + (rnd() - 0.5) * 0.055, 0.44 + rnd() * 0.15, 0.25 + rnd() * 0.11);
+        }
+        colors.push(col.clone());
+      }
+
+      const geo = this._getGrassTuftGeometry();
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        roughness: 0.86,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+        envMapIntensity: isDay ? 0.25 : 0.32,
+      });
+
+      const windUniform = this._windUniform;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWindTime = windUniform;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+            float gH = clamp(position.y / 0.105, 0.0, 1.0);
+            float gBend = gH * gH;
+            #ifdef USE_INSTANCING
+              vec3 gRoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #else
+              vec3 gRoot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            #endif
+            float gWave1 = sin(uWindTime * 1.12 - gRoot.x * 0.38 - gRoot.z * 0.24);
+            float gWave2 = sin(uWindTime * 1.95 - gRoot.x * 0.82 + gRoot.z * 0.54);
+            float gGust = gWave1 * 0.65 + gWave2 * 0.35;
+            float gLean = (0.022 + 0.032 * gGust) * gBend;
+            float gCross = sin(uWindTime * 1.55 + gRoot.z * 0.85 - gRoot.x * 0.42) * 0.013 * gBend;
+            vec2 gWindWorld = vec2(gLean, gLean * 0.42 + gCross);
+            #ifdef USE_INSTANCING
+              vec2 gIx = instanceMatrix[0].xz;
+              vec2 gIz = instanceMatrix[2].xz;
+              transformed.x += dot(gWindWorld, gIx) / max(dot(gIx, gIx), 0.0001);
+              transformed.z += dot(gWindWorld, gIz) / max(dot(gIz, gIz), 0.0001);
+            #else
+              transformed.x += gWindWorld.x;
+              transformed.z += gWindWorld.y;
+            #endif
+            transformed.y -= abs(gLean) * 0.20;`
+          );
+      };
+      mat.customProgramCacheKey = () => 'dalmafence_wind_grass_v2';
+
+      const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
+      mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      for (let i = 0; i < matrices.length; i++) {
+        mesh.setMatrixAt(i, matrices[i]);
+        mesh.setColorAt(i, colors[i]);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.frustumCulled = false;
+
+      this.grassMesh = mesh;
+      this.grassGroup.add(mesh);
     }
 
     /**
@@ -1539,7 +1806,7 @@
           Math.max(0.52, Math.min(segA ? segA.length * S : 2, segB ? segB.length * S : 2) * 0.42)
         );
         const arc = this._shortestArcAngles(c.inDirRad, c.outDirRad);
-        const cx = c.x * S, cz = c.z * S, cy = 0.024;
+        const cx = c.x * S, cz = c.z * S, cy = 0.095;
 
         // Translucent golden CAD pie sector on floor
         const steps = 28;
@@ -1610,7 +1877,7 @@
           depthWrite: false,
         });
         const rMesh = new THREE.Mesh(snapRing, snapMat);
-        rMesh.position.set(px, 0.018, pz);
+        rMesh.position.set(px, 0.092, pz);
         this.floorArcGroup.add(rMesh);
 
         // Glowing magnetic connector dot right on the zidić end face
@@ -2501,9 +2768,10 @@
       this.keyLight.shadow.camera.far = sunDist * 3.8;
       this.keyLight.shadow.camera.updateProjectionMatrix();
 
-      // 5. DIMENSIONS, FLOOR CORNER ARCS, MAGNETIC PADS & INTERACTIVE 3D OVERLAYS
+      // 5. DIMENSIONS, FLOOR CORNER ARCS, MAGNETIC PADS, WIND-SWAYING GRASS & INTERACTIVE 3D OVERLAYS
       this._buildDimensionsAndGaps(model, baseY);
       this._buildFloorArcsAndMagneticPads(model, baseY);
+      this._rebuildGrassField(model);
       this._clearMagneticGhost();
       this.dimGroup.visible = this.showDimensions;
       if (this.floorArcGroup) this.floorArcGroup.visible = this.showDimensions;
@@ -2569,6 +2837,9 @@
 
     _animate() {
       this._rafId = requestAnimationFrame(() => this._animate());
+      if (this._windUniform) {
+        this._windUniform.value = (performance.now() - this._windStartMs) * 0.001;
+      }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this._updateOverlayPositions();
