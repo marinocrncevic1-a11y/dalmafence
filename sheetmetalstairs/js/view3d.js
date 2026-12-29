@@ -15,6 +15,8 @@
       this.onHoverPart = options.onHoverPart || (() => {});
       this.onSelectTurnDir = options.onSelectTurnDir || (() => {});
       this.onEditDimension = options.onEditDimension || (() => {});
+      this.onCadPtsChange = options.onCadPtsChange || (() => {});
+      this.onCadDrawModeChange = options.onCadDrawModeChange || (() => {});
       this.scene = null;
       this.camera = null;
       this.renderer = null;
@@ -23,6 +25,17 @@
       this.envGroup = null;
       this.dimGroup = null;
       this.floorCtrlGroup = null;
+      this.cadSketchGroup = null;
+      this.cadPreviewGroup = null;
+      this.cadHandleMeshes = [];
+      this.cadDrawMode = false;
+      this.cadSnapMode = 'ortho90'; // 'ortho90' | 'snap45' | 'free'
+      this.cadDraftPts = [];
+      this.cadCursorPt = null;
+      this.cadTypedLen = '';
+      this.draggingHandleIdx = -1;
+      this._floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      this._cadCursorEl = null;
       this.dimOverlayEl = null;
       this._dimNodes = {};
       this.activeDimKey = null;
@@ -89,6 +102,12 @@
       this.dimOverlayEl.className = 'dim3d-layer';
       this.container.appendChild(this.dimOverlayEl);
 
+      // Live floating CAD cursor length & angle pill when sketching on the 3D floor!
+      this._cadCursorEl = document.createElement('div');
+      this._cadCursorEl.className = 'cad-cursor-badge';
+      this._cadCursorEl.style.display = 'none';
+      this.container.appendChild(this._cadCursorEl);
+
       this.controls = new THREE.OrbitControls(this.camera, this.renderer.domElement);
       this.controls.enableDamping = true;
       this.controls.dampingFactor = 0.07;
@@ -142,10 +161,14 @@
       this.stairsGroup = new THREE.Group();
       this.dimGroup = new THREE.Group();
       this.floorCtrlGroup = new THREE.Group();
+      this.cadSketchGroup = new THREE.Group();
+      this.cadPreviewGroup = new THREE.Group();
       this.scene.add(this.envGroup);
       this.scene.add(this.stairsGroup);
       this.scene.add(this.dimGroup);
       this.scene.add(this.floorCtrlGroup);
+      this.scene.add(this.cadSketchGroup);
+      this.scene.add(this.cadPreviewGroup);
 
       this.matHighlight = new THREE.MeshStandardMaterial({
         color: 0xd8b45f,
@@ -452,9 +475,70 @@
         this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         return true;
       };
+      const intersectFloorMm = () => {
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const hit = new THREE.Vector3();
+        if (!this.raycaster.ray.intersectPlane(this._floorPlane, hit)) return null;
+        return [Math.round((hit.x / SCALE) / 50) * 50, Math.round((hit.z / SCALE) / 50) * 50];
+      };
+      const snapCadPoint = (rawPt, anchorPt) => {
+        if (!anchorPt || this.cadSnapMode === 'free') return rawPt;
+        const dx = rawPt[0] - anchorPt[0], dz = rawPt[1] - anchorPt[1];
+        const dist = Math.hypot(dx, dz);
+        if (dist < 40) return rawPt;
+        const stepRad = this.cadSnapMode === 'ortho90' ? (Math.PI / 2) : (Math.PI / 4);
+        const ang = Math.round(Math.atan2(dz, dx) / stepRad) * stepRad;
+        const snappedDist = Math.max(100, Math.round(dist / 50) * 50);
+        return [
+          Math.round(anchorPt[0] + Math.cos(ang) * snappedDist),
+          Math.round(anchorPt[1] + Math.sin(ang) * snappedDist),
+        ];
+      };
+
       dom.addEventListener('pointermove', (e) => {
-        if (e.buttons !== 0) return;
         if (!updatePointer(e)) return;
+        const rect = dom.getBoundingClientRect();
+
+        // 0A. Active dragging of a CAD floor vertex handle!
+        if (this.draggingHandleIdx >= 0 && this.lastModel && this.lastModel.cfg.shape === 'custom_cad') {
+          const raw = intersectFloorMm();
+          if (!raw) return;
+          const pts = (this.lastModel.cfg.cadWallPts || []).map(p => [p[0], p[1]]);
+          const anchor = this.draggingHandleIdx > 0 ? pts[this.draggingHandleIdx - 1] : (pts.length > 1 ? pts[1] : null);
+          const snapped = snapCadPoint(raw, anchor);
+          pts[this.draggingHandleIdx] = snapped;
+          this.onCadPtsChange(pts, false);
+          this._showCadCursorBadge(e.clientX - rect.left, e.clientY - rect.top, anchor, snapped);
+          dom.style.cursor = 'grabbing';
+          return;
+        }
+
+        // 0B. Active 3D Floor CAD Drawing Mode (rubberband line + stair width preview!)
+        if (this.cadDrawMode) {
+          if (e.buttons !== 0) return;
+          const raw = intersectFloorMm();
+          if (!raw) return;
+          const anchor = this.cadDraftPts.length > 0 ? this.cadDraftPts[this.cadDraftPts.length - 1] : null;
+          this.cadCursorPt = snapCadPoint(raw, anchor);
+          this._renderCadDrawPreview();
+          this._showCadCursorBadge(e.clientX - rect.left, e.clientY - rect.top, anchor, this.cadCursorPt);
+          dom.style.cursor = 'crosshair';
+          return;
+        }
+
+        if (e.buttons !== 0) return;
+
+        // 0C. Hovering draggable CAD vertex handle on the floor
+        if (this.cadHandleMeshes.length > 0) {
+          this.raycaster.setFromCamera(this.pointer, this.camera);
+          const hHits = this.raycaster.intersectObjects(this.cadHandleMeshes, false);
+          if (hHits.length) {
+            this._clearHover();
+            dom.style.cursor = 'grab';
+            return;
+          }
+        }
+
         // 1. Check clickable 3D floor turn arrows first!
         if (this.floorControlMeshes.length > 0) {
           this.raycaster.setFromCamera(this.pointer, this.camera);
@@ -473,27 +557,302 @@
         if (!this.highlightParts || this.hoverMeshes.length === 0) return;
         this._checkHover({ x: e.clientX, y: e.clientY });
       });
+
       dom.addEventListener('pointerdown', (e) => {
         this._downPos = { x: e.clientX, y: e.clientY };
         this._clearHover();
         if (this.activeDimKey) this._closeDimEditor();
-      });
+        if (e.button === 2 && this.cadDrawMode) {
+          e.preventDefault();
+          this.finishCadDraw();
+          return;
+        }
+        if (e.button !== 0) return;
+        if (!updatePointer(e)) return;
+
+        // Start dragging a CAD floor vertex handle (pause OrbitControls while dragging!)
+        if (!this.cadDrawMode && this.cadHandleMeshes.length > 0) {
+          this.raycaster.setFromCamera(this.pointer, this.camera);
+          const hHits = this.raycaster.intersectObjects(this.cadHandleMeshes, false);
+          if (hHits.length && typeof hHits[0].object.userData.cadIdx === 'number') {
+            this.draggingHandleIdx = hHits[0].object.userData.cadIdx;
+            this.controls.enabled = false;
+            dom.style.cursor = 'grabbing';
+            e.stopImmediatePropagation();
+            return;
+          }
+        }
+      }, true);
+
       dom.addEventListener('pointerup', (e) => {
-        if (!this._downPos || this.floorControlMeshes.length === 0) { this._downPos = null; return; }
+        if (this.draggingHandleIdx >= 0) {
+          this.draggingHandleIdx = -1;
+          this.controls.enabled = true;
+          this._hideCadCursorBadge();
+          dom.style.cursor = '';
+          this._downPos = null;
+          return;
+        }
+        if (!this._downPos) return;
         const moved = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
         this._downPos = null;
-        if (moved > 7) return; // orbit drag, not a click
+        if (moved > 7 || e.button !== 0) return; // orbit drag, not a click
         if (!updatePointer(e)) return;
+
+        // CAD Floor Draw Mode: place next wall vertex!
+        if (this.cadDrawMode) {
+          const raw = intersectFloorMm();
+          if (!raw) return;
+          const anchor = this.cadDraftPts.length > 0 ? this.cadDraftPts[this.cadDraftPts.length - 1] : null;
+          const pt = snapCadPoint(raw, anchor);
+          if (!anchor || Math.hypot(pt[0] - anchor[0], pt[1] - anchor[1]) >= 120) {
+            this.cadDraftPts.push(pt);
+            this.cadTypedLen = '';
+            this._renderCadDrawPreview();
+            if (this.cadDraftPts.length >= 2) {
+              this.onCadPtsChange(this.cadDraftPts.map(p => [p[0], p[1]]), false);
+            }
+          }
+          return;
+        }
+
+        if (this.floorControlMeshes.length === 0) return;
         this.raycaster.setFromCamera(this.pointer, this.camera);
         const fHits = this.raycaster.intersectObjects(this.floorControlMeshes, false);
         if (fHits.length && fHits[0].object && fHits[0].object.userData && fHits[0].object.userData.turnDir) {
           this.onSelectTurnDir(fHits[0].object.userData.turnDir);
         }
       });
+
+      dom.addEventListener('dblclick', () => {
+        if (this.cadDrawMode) this.finishCadDraw();
+      });
+
+      dom.addEventListener('contextmenu', (e) => {
+        if (this.cadDrawMode) { e.preventDefault(); this.finishCadDraw(); }
+      });
+
       dom.addEventListener('pointerleave', () => {
         this._downPos = null;
         this._setFloorHover(null);
         this._clearHover();
+        if (this.draggingHandleIdx < 0) this._hideCadCursorBadge();
+      });
+
+      // AutoCAD Direct Distance Entry on keyboard while drawing on the 3D floor!
+      window.addEventListener('keydown', (e) => {
+        if (!this.cadDrawMode) return;
+        const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this.finishCadDraw();
+        } else if (e.key === 'Backspace') {
+          if (this.cadTypedLen.length > 0) {
+            e.preventDefault();
+            this.cadTypedLen = this.cadTypedLen.slice(0, -1);
+          } else if (this.cadDraftPts.length > 0) {
+            e.preventDefault();
+            this.undoCadPoint();
+          }
+        } else if (/^[0-9]$/.test(e.key)) {
+          if (this.cadTypedLen.length < 5) {
+            this.cadTypedLen += e.key;
+            if (this._cadCursorEl && this._cadCursorEl.style.display !== 'none') {
+              this._cadCursorEl.innerHTML = `Upiši duljinu: <strong>${this.cadTypedLen} mm</strong> · Enter za potvrdu`;
+            }
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (this.cadTypedLen.length > 0) {
+            const len = Number(this.cadTypedLen);
+            this.cadTypedLen = '';
+            if (len >= 200 && len <= 12000) this.addCadPointAtDistance(len);
+          } else {
+            this.finishCadDraw();
+          }
+        }
+      });
+    }
+
+    setCadDrawMode(active, clearExisting = false) {
+      this.cadDrawMode = !!active;
+      this.cadTypedLen = '';
+      if (this.cadDrawMode) {
+        this._clearHover();
+        if (clearExisting) {
+          this.cadDraftPts = [];
+        } else if (this.lastModel && this.lastModel.cfg && Array.isArray(this.lastModel.cfg.cadWallPts)) {
+          this.cadDraftPts = this.lastModel.cfg.cadWallPts.map(p => [p[0], p[1]]);
+        } else {
+          this.cadDraftPts = [];
+        }
+        this.cadCursorPt = null;
+        this._renderCadDrawPreview();
+        if (this.renderer && this.renderer.domElement) this.renderer.domElement.style.cursor = 'crosshair';
+      } else {
+        this._disposeGroup(this.cadPreviewGroup);
+        this._hideCadCursorBadge();
+        if (this.renderer && this.renderer.domElement) this.renderer.domElement.style.cursor = '';
+      }
+      this.onCadDrawModeChange(this.cadDrawMode);
+    }
+
+    setCadSnapMode(mode) {
+      this.cadSnapMode = ['ortho90', 'snap45', 'free'].includes(mode) ? mode : 'ortho90';
+    }
+
+    undoCadPoint() {
+      if (this.cadDrawMode) {
+        if (this.cadDraftPts.length > 0) {
+          this.cadDraftPts.pop();
+          this._renderCadDrawPreview();
+          if (this.cadDraftPts.length >= 2) this.onCadPtsChange(this.cadDraftPts.map(p => [p[0], p[1]]), false);
+        }
+      } else if (this.lastModel && this.lastModel.cfg && Array.isArray(this.lastModel.cfg.cadWallPts) && this.lastModel.cfg.cadWallPts.length > 2) {
+        const nextPts = this.lastModel.cfg.cadWallPts.slice(0, -1).map(p => [p[0], p[1]]);
+        this.onCadPtsChange(nextPts, false);
+      }
+    }
+
+    addCadPointAtDistance(distMm) {
+      const pts = this.cadDrawMode ? this.cadDraftPts : ((this.lastModel && this.lastModel.cfg.cadWallPts) ? this.lastModel.cfg.cadWallPts.map(p => [p[0], p[1]]) : []);
+      if (pts.length === 0) {
+        const start = [-Math.round(distMm / 2), 600];
+        const end = [Math.round(distMm / 2), 600];
+        if (this.cadDrawMode) this.cadDraftPts = [start, end];
+        this.onCadPtsChange([start, end], false);
+        this._renderCadDrawPreview();
+        return;
+      }
+      const last = pts[pts.length - 1];
+      let dir = [1, 0];
+      if (this.cadCursorPt && Math.hypot(this.cadCursorPt[0] - last[0], this.cadCursorPt[1] - last[1]) > 20) {
+        const dx = this.cadCursorPt[0] - last[0], dz = this.cadCursorPt[1] - last[1];
+        const l = Math.hypot(dx, dz);
+        dir = [dx / l, dz / l];
+      } else if (pts.length >= 2) {
+        const prev = pts[pts.length - 2];
+        const dx = last[0] - prev[0], dz = last[1] - prev[1];
+        const l = Math.hypot(dx, dz) || 1;
+        // Turn 90° right by default if no cursor reference
+        dir = [-dz / l, dx / l];
+      }
+      const nextPt = [Math.round(last[0] + dir[0] * distMm), Math.round(last[1] + dir[1] * distMm)];
+      pts.push(nextPt);
+      if (this.cadDrawMode) this.cadDraftPts = pts;
+      this._renderCadDrawPreview();
+      if (pts.length >= 2) this.onCadPtsChange(pts.map(p => [p[0], p[1]]), false);
+    }
+
+    finishCadDraw() {
+      if (!this.cadDrawMode) return;
+      const finalPts = this.cadDraftPts.slice();
+      this.setCadDrawMode(false, false);
+      if (finalPts.length >= 2) {
+        this.onCadPtsChange(finalPts, true);
+      }
+    }
+
+    _showCadCursorBadge(px, py, anchor, cur) {
+      if (!this._cadCursorEl || !cur) return;
+      this._cadCursorEl.style.display = 'block';
+      this._cadCursorEl.style.left = `${Math.min((this.container.clientWidth || 600) - 180, Math.max(12, px + 16))}px`;
+      this._cadCursorEl.style.top = `${Math.max(48, py - 34)}px`;
+      if (this.cadTypedLen.length > 0) {
+        this._cadCursorEl.innerHTML = `Duljina: <strong>${this.cadTypedLen} mm</strong> · Enter`;
+      } else if (anchor) {
+        const dx = cur[0] - anchor[0], dz = cur[1] - anchor[1];
+        const len = Math.round(Math.hypot(dx, dz));
+        let angDeg = Math.round((Math.atan2(-dz, dx) * 180) / Math.PI);
+        if (angDeg < 0) angDeg += 360;
+        const snapLbl = this.cadSnapMode === 'ortho90' ? '90°' : (this.cadSnapMode === 'snap45' ? '45°' : 'Slob.');
+        this._cadCursorEl.innerHTML = `<strong>L = ${len} mm</strong> · ${angDeg}° <span style="opacity:.7">(${snapLbl} · upiši mm)</span>`;
+      } else {
+        this._cadCursorEl.innerHTML = `Klikni na estrih za početak zida (P1)`;
+      }
+    }
+
+    _hideCadCursorBadge() {
+      if (this._cadCursorEl) this._cadCursorEl.style.display = 'none';
+    }
+
+    _renderCadDrawPreview() {
+      this._disposeGroup(this.cadPreviewGroup);
+      if (!this.cadDrawMode) return;
+      const pts = this.cadDraftPts.slice();
+      if (this.cadCursorPt) pts.push(this.cadCursorPt);
+      if (pts.length === 0) return;
+
+      const yG = 0.018;
+      // Glowing gold wall polyline preview
+      if (pts.length >= 2) {
+        const v3 = pts.map(p => new THREE.Vector3(p[0] * SCALE, yG, p[1] * SCALE));
+        const lineMat = new THREE.LineBasicMaterial({ color: 0xf5d469 });
+        this.cadPreviewGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v3), lineMat));
+
+        // Translucent stair-width W footprint preview along the active rubberband segment!
+        const W = ((this.lastModel && this.lastModel.cfg.totalWidth) || 1000) * SCALE;
+        const sideSign = (this.lastModel && this.lastModel.cfg.cadWallSide === 'left') ? -1 : 1;
+        const pA = pts[pts.length - 2], pB = pts[pts.length - 1];
+        const dx = (pB[0] - pA[0]) * SCALE, dz = (pB[1] - pA[1]) * SCALE;
+        const len = Math.hypot(dx, dz);
+        if (len > 0.08) {
+          const tx = dx / len, tz = dz / len;
+          const nx = sideSign > 0 ? -tz : tz, nz = sideSign > 0 ? tx : -tx;
+          const sh = new THREE.Shape();
+          sh.moveTo(0, 0); sh.lineTo(len, 0); sh.lineTo(len, -W); sh.lineTo(0, -W); sh.closePath();
+          const g = new THREE.ShapeGeometry(sh);
+          g.rotateX(-Math.PI / 2);
+          // Rotate local +X -> (tx, tz) and local +Z -> (nx, nz)
+          const fpMat = new THREE.MeshBasicMaterial({ color: 0xd4af37, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false });
+          const fp = new THREE.Mesh(g, fpMat);
+          fp.position.set(pA[0] * SCALE, yG - 0.003, pA[1] * SCALE);
+          fp.rotation.y = -Math.atan2(tz, tx);
+          if (sideSign < 0) fp.scale.z = -1;
+          this.cadPreviewGroup.add(fp);
+        }
+      }
+      // Crisp floor markers for every drafted vertex
+      const pinGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.016, 20);
+      const pinMat = new THREE.MeshBasicMaterial({ color: 0xf7df8b });
+      pts.forEach((p, idx) => {
+        const m = new THREE.Mesh(pinGeo, pinMat);
+        m.position.set(p[0] * SCALE, yG, p[1] * SCALE);
+        if (idx === pts.length - 1 && this.cadCursorPt) m.scale.set(0.85, 1, 0.85);
+        this.cadPreviewGroup.add(m);
+      });
+    }
+
+    _buildCadFloorOverlay(cad) {
+      this._disposeGroup(this.cadSketchGroup);
+      this.cadHandleMeshes = [];
+      if (!cad || !cad.wallPts || cad.wallPts.length < 2) return;
+
+      const yLine = 0.014;
+      // Crisp drawn outer wall polyline on the grey estrih floor!
+      const v3 = cad.wallPts.map(p => new THREE.Vector3(p[0] * SCALE, yLine, p[1] * SCALE));
+      const wallLineMat = new THREE.LineBasicMaterial({ color: 0xe5c870 });
+      this.cadSketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v3), wallLineMat));
+
+      // Draggable 3D vertex handle pins on the estrih floor (grab & drag to reshape stairs live!)
+      const ringGeo = new THREE.RingGeometry(0.075, 0.115, 24);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0x131c1a, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+      const pinGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.022, 24);
+      const pinMat = new THREE.MeshBasicMaterial({ color: 0xf0d27a });
+
+      cad.wallPts.forEach((pt, idx) => {
+        const x = pt[0] * SCALE, z = pt[1] * SCALE;
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.position.set(x, yLine - 0.002, z);
+        this.cadSketchGroup.add(ring);
+
+        const pin = new THREE.Mesh(pinGeo, pinMat);
+        pin.position.set(x, yLine + 0.006, z);
+        pin.userData = { cadIdx: idx };
+        this.cadSketchGroup.add(pin);
+        this.cadHandleMeshes.push(pin);
       });
     }
 
@@ -1172,7 +1531,7 @@
       const rOut = rIn + t;
 
       // Exact slope coordinates (in meters) relative to Step 1 sharp nosing (-nosM, h)
-      const isUpperFlight = fl.id === 'upper';
+      const isUpperFlight = fl.id === 'upper' || ((fl.startY || 0) > 1);
       const sBotFloorM = (webH * cosA - h) / sinA;
       const sBotUpperPlumbM = -webH * Math.tan(alpha); // exact vertical plumb miter at x = -nosM for upper flight!
       const sTopTopM = Math.min((runM + nosM) / cosA, (riseM - h) / sinA);
@@ -2286,10 +2645,185 @@
           { key: 'planDepthB', prefix: 'B', title: 'Ukupna širina (B)', value: m.planDepthB, min: 1600, max: 4500, step: 10 });
         addDim(new THREE.Vector3(-A / 2 - 0.26, 0.04, (B / 2 - W) * zFlip), new THREE.Vector3(-A / 2 - 0.26, 0.04, (B / 2) * zFlip),
           { key: 'totalWidth', prefix: 'W', title: 'Širina kraka (W)', value: m.totalWidth, min: 650, max: 1400, step: 10 });
+      } else if (m.shape === 'custom_cad' && model.customCad) {
+        // HYBRID 3D CAD POLYLINE STAIRCASE: arbitrary legs, 90° & 45°/135° turns, winders or platforms, C1 smooth curves!
+        const cad = model.customCad;
+        const t = m.thickness * SCALE, flW = m.stringerFlange * SCALE, lipH = m.stepFrontLip * SCALE;
+        const sideSign = cad.sideSign;
+
+        // 1. Straight Flights along every active CAD leg
+        let flCounter = 0;
+        for (const lg of cad.legs) {
+          if (!lg.flight || lg.flight.treads <= 0) continue;
+          const segB = model.flightSegBounds[flCounter++] || [0, lg.flight.slopeLength];
+          const fGrp = this._buildFlightAssembly(lg.flight, segB, m, cfg, mats, partMap, cad.legBlends ? cad.legBlends[lg.index] : null, null);
+          fGrp.position.set(lg.cStart[0] * SCALE, lg.startY * SCALE, lg.cStart[1] * SCALE);
+          fGrp.rotation.y = -Math.atan2(lg.dir[1], lg.dir[0]);
+          root.add(fGrp);
+        }
+
+        // 2. Corner Turns (balanced fanned winder treads OR flat landing deck + 4 separate 1×90° C1 corner L-stringers + corner plates!)
+        for (const cor of cad.corners) {
+          const cGrp = new THREE.Group();
+          const dropPrev = cor.dropPrev * SCALE, dropNext = cor.dropNext * SCALE, dropCor = cor.dropCor * SCALE;
+          const yE = cor.yEntry * SCALE, yM = cor.yMid * SCALE, yEndC = cor.yEnd * SCALE;
+
+          if (this.showTreads) {
+            if (cor.turnStyle === 'winders' && cor.winderSteps && cor.winderSteps.length) {
+              cor.winderSteps.forEach((ws, wIdx) => {
+                const wGrp = new THREE.Group();
+                const yTop = ws.elevationY * SCALE;
+                const pts2 = ws.pts.map(([uMm, vMm]) => new THREE.Vector2(uMm * SCALE, -vMm * SCALE));
+                const sh = new THREE.Shape(pts2);
+                const topGeo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
+                topGeo.rotateX(-Math.PI / 2);
+                const topMesh = new THREE.Mesh(topGeo, mats.treadTop);
+                topMesh.position.y = yTop - t;
+                topMesh.castShadow = true; topMesh.receiveShadow = true;
+                wGrp.add(topMesh);
+
+                // Downward 50 mm folded front/rear riser lips on internal step edges
+                const ptsM = ws.pts.map(([uMm, vMm]) => [uMm * SCALE, vMm * SCALE]);
+                const distSeg = (px, pz, a, b) => {
+                  const ax = a[0] * SCALE, az = a[1] * SCALE, bx = b[0] * SCALE, bz = b[1] * SCALE;
+                  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-9;
+                  const fr = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+                  return Math.hypot(px - (ax + fr * dx), pz - (az + fr * dz));
+                };
+                const wallSegs = [[cor.pEntry, cor.pCor], [cor.pCor, cor.pExit], [cor.qEntry, cor.qCor], [cor.qCor, cor.qExit]];
+                for (let ei = 0; ei < ptsM.length; ei++) {
+                  const [x1, z1] = ptsM[ei], [x2, z2] = ptsM[(ei + 1) % ptsM.length];
+                  const elen = Math.hypot(x2 - x1, z2 - z1);
+                  if (elen < 0.025) continue;
+                  const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
+                  const onWall = wallSegs.some(([a, b]) => distSeg(mx, mz, a, b) < 0.015);
+                  if (onWall) continue;
+                  const sk = new THREE.Mesh(new THREE.BoxGeometry(elen, lipH - t, t), mats.treadTop);
+                  sk.position.set(mx, yTop - t - (lipH - t) / 2, mz);
+                  sk.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+                  sk.castShadow = true; sk.receiveShadow = true;
+                  wGrp.add(sk);
+                }
+
+                if (cfg.treadSurface === 'wood_inlay') {
+                  const wg = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false });
+                  wg.rotateX(-Math.PI / 2);
+                  const wm = new THREE.Mesh(wg, mats.wood);
+                  wm.position.y = yTop + 0.001;
+                  wGrp.add(wm);
+                }
+                cGrp.add(wGrp);
+                const pid = `ZAVOJ_K${cor.index}_${ws.index}`;
+                this._registerHoverable(wGrp, partMap[pid] || { id: pid, nameHr: `Zavojno gazište #${ws.stepNum}`, thickness: m.thickness, bends: 2, qty: 1 });
+                this.partNodes.push({ obj: wGrp, basePos: wGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0.16 + wIdx * 0.06, 0) });
+              });
+            } else {
+              // Flat polygonal landing platform spanning (pEntry -> pCor -> pExit -> qExit -> qCor -> qEntry)
+              const platPts = [cor.pEntry, cor.pCor, cor.pExit, cor.qExit, cor.qCor, cor.qEntry];
+              const sh = new THREE.Shape(platPts.map(([u, v]) => new THREE.Vector2(u * SCALE, -v * SCALE)));
+              const pg = new THREE.ExtrudeGeometry(sh, { depth: 0.055, bevelEnabled: false });
+              pg.rotateX(-Math.PI / 2);
+              const pm = new THREE.Mesh(pg, mats.treadTop);
+              pm.position.y = cor.platformY * SCALE - 0.055;
+              pm.castShadow = true; pm.receiveShadow = true;
+              cGrp.add(pm);
+              this._registerHoverable(pm, { id: `PODEST_${cor.index}`, nameHr: `Podest Kuta ${cor.index}`, thickness: m.thickness, bends: 4, qty: 1 });
+            }
+          }
+
+          // 4 Separate 1×90° L-Profile Corner Stringers with smooth C1 ribbons & punched Tab & Slot holes!
+          const addCadSeg = (id, segObj, expV) => {
+            cGrp.add(segObj);
+            this._registerHoverable(segObj, partMap[id] || { id, nameHr: id, thickness: m.thickness, bends: 1, qty: 1 });
+            this.partNodes.push({ obj: segObj, basePos: segObj.position.clone(), explodeVec: expV });
+          };
+          const slP1 = (cor.slots && cor.slots.p1 || []).map(s => ({ u: s.u * SCALE, y: s.y * SCALE }));
+          const slP2 = (cor.slots && cor.slots.p2 || []).map(s => ({ u: s.u * SCALE, y: s.y * SCALE }));
+          const slQ1 = (cor.slots && cor.slots.q1 || []).map(s => ({ u: s.u * SCALE, y: s.y * SCALE }));
+          const slQ2 = (cor.slots && cor.slots.q2 || []).map(s => ({ u: s.u * SCALE, y: s.y * SCALE }));
+          const capP = cor.pIsOuter && Math.abs(cor.turnDeg - 90) < 12;
+          const capQ = !cor.pIsOuter && Math.abs(cor.turnDeg - 90) < 12;
+
+          addCadSeg(`OBR_KUT${cor.index}_Z1`, this._buildMiteredLStringerSeg(cor.pEntry[0] * SCALE, cor.pEntry[1] * SCALE, yE, dropPrev, cor.pCor[0] * SCALE, cor.pCor[1] * SCALE, yM, dropCor, sideSign, slP1, m, mats, cor.blendsP && cor.blendsP.seg1, capP ? { horzCapEnd: m.stringerFlange } : null), new THREE.Vector3(0, -0.05, 0.25));
+          addCadSeg(`OBR_KUT${cor.index}_Z2`, this._buildMiteredLStringerSeg(cor.pCor[0] * SCALE, cor.pCor[1] * SCALE, yM, dropCor, cor.pExit[0] * SCALE, cor.pExit[1] * SCALE, yEndC, dropNext, sideSign, slP2, m, mats, cor.blendsP && cor.blendsP.seg2, capP ? { horzCapStart: m.stringerFlange } : null), new THREE.Vector3(0.25, 0.05, 0));
+          addCadSeg(`OBR_KUT${cor.index}_U1`, this._buildMiteredLStringerSeg(cor.qEntry[0] * SCALE, cor.qEntry[1] * SCALE, yE, dropPrev, cor.qCor[0] * SCALE, cor.qCor[1] * SCALE, yM, dropCor, -sideSign, slQ1, m, mats, cor.blendsQ && cor.blendsQ.seg1, capQ ? { horzCapEnd: m.stringerFlange } : null), new THREE.Vector3(0, -0.05, -0.20));
+          addCadSeg(`OBR_KUT${cor.index}_U2`, this._buildMiteredLStringerSeg(cor.qCor[0] * SCALE, cor.qCor[1] * SCALE, yM, dropCor, cor.qExit[0] * SCALE, cor.qExit[1] * SCALE, yEndC, dropNext, -sideSign, slQ2, m, mats, cor.blendsQ && cor.blendsQ.seg2, capQ ? { horzCapStart: m.stringerFlange } : null), new THREE.Vector3(-0.20, 0.05, 0));
+
+          // Bottom horizontal corner closing plates at both pCor and qCor
+          const addCornerPad = (pt, dirA, dirB, inSgn) => {
+            const pad = new THREE.Mesh(new THREE.BoxGeometry(flW, t, flW), mats.steel);
+            const nA = inSgn > 0 ? [-dirA[1], dirA[0]] : [dirA[1], -dirA[0]];
+            const nB = inSgn > 0 ? [-dirB[1], dirB[0]] : [dirB[1], -dirB[0]];
+            const bx = nA[0] + nB[0], bz = nA[1] + nB[1], bl = Math.hypot(bx, bz) || 1;
+            const shift = (flW * 0.52);
+            pad.position.set(pt[0] * SCALE + (bx / bl) * shift, yM - dropCor + t / 2, pt[1] * SCALE + (bz / bl) * shift);
+            pad.rotation.y = -Math.atan2(dirA[1], dirA[0]);
+            pad.castShadow = true; pad.receiveShadow = true;
+            addCadSeg(`PL_KUT_${cor.index}`, pad, new THREE.Vector3(0, -0.22, 0));
+          };
+          const dPrev = cad.legs[cor.prevLegIndex].dir, dNext = cad.legs[cor.nextLegIndex].dir;
+          addCornerPad(cor.pCor, dPrev, dNext, sideSign);
+          addCornerPad(cor.qCor, dPrev, dNext, -sideSign);
+          root.add(cGrp);
+        }
+
+        // 3. Top Anchor Plates (PL_GORNJA) + Upper Concrete Slab aligned cleanly with final CAD leg!
+        const lastLg = cad.legs[cad.legs.length - 1];
+        const endRotY = -Math.atan2(lastLg.dir[1], lastLg.dir[0]);
+        const endAngle = lastLg.angleRad || (model.flights[model.flights.length - 1].angleRad);
+        const topH = (m.stringerHeight / Math.cos(endAngle)) * SCALE;
+        const endGrp = new THREE.Group();
+        endGrp.position.set(lastLg.cEnd[0] * SCALE, 0, lastLg.cEnd[1] * SCALE);
+        endGrp.rotation.y = endRotY;
+        for (const zSign of [-1, 1]) {
+          const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
+          p.position.set(t / 2, H - topH / 2, zSign * (W / 2 - flW / 2));
+          endGrp.add(p);
+          if (partMap['PL_GORNJA']) {
+            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], { instanceTag: zSign < 0 ? 'Lijeva gornja ploča' : 'Desna gornja ploča' }));
+          }
+        }
+        root.add(endGrp);
+
+        // Concrete upper slab aligned to final leg exit!
+        const slabGrp = new THREE.Group();
+        slabGrp.position.set(lastLg.cEnd[0] * SCALE, 0, lastLg.cEnd[1] * SCALE);
+        slabGrp.rotation.y = endRotY;
+        const slabMesh = new THREE.Mesh(new THREE.BoxGeometry(1.3, slabH, W + 0.7), slabMat);
+        slabMesh.position.set(t + 0.65, H - slabH / 2, 0);
+        slabMesh.castShadow = true; slabMesh.receiveShadow = true;
+        slabGrp.add(slabMesh);
+        const slabEdges = new THREE.LineSegments(new THREE.EdgesGeometry(slabMesh.geometry), slabEdgeMat);
+        slabEdges.position.copy(slabMesh.position);
+        slabGrp.add(slabEdges);
+        this.envGroup.add(slabGrp);
+
+        // 4. Interactive 3D Dimensions: Y (height), W (width) & every CAD wall segment length L1, L2, L3...
+        const firstLg = cad.legs[0];
+        const yOffX = lastLg.cEnd[0] * SCALE + lastLg.dir[0] * 0.25 + lastLg.norm[0] * (W / 2 + 0.32);
+        const yOffZ = lastLg.cEnd[1] * SCALE + lastLg.dir[1] * 0.25 + lastLg.norm[1] * (W / 2 + 0.32);
+        addDim(new THREE.Vector3(yOffX, 0, yOffZ), new THREE.Vector3(yOffX, H, yOffZ),
+          { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
+        const wOff = -0.28;
+        addDim(
+          new THREE.Vector3(firstLg.pStart[0] * SCALE + firstLg.dir[0] * wOff, 0.04, firstLg.pStart[1] * SCALE + firstLg.dir[1] * wOff),
+          new THREE.Vector3(firstLg.qStart[0] * SCALE + firstLg.dir[0] * wOff, 0.04, firstLg.qStart[1] * SCALE + firstLg.dir[1] * wOff),
+          { key: 'totalWidth', prefix: 'W', title: 'Širina skala (W)', value: m.totalWidth, min: 650, max: 1500, step: 10 }
+        );
+        cad.legs.forEach((lg, idx) => {
+          const pA = cad.wallPts[idx], pB = cad.wallPts[idx + 1];
+          const outOff = -0.28; // slightly outside the drawn wall line so it's super easy to click!
+          const ox = lg.norm[0] * outOff, oz = lg.norm[1] * outOff;
+          addDim(
+            new THREE.Vector3(pA[0] * SCALE + ox, 0.04, pA[1] * SCALE + oz),
+            new THREE.Vector3(pB[0] * SCALE + ox, 0.04, pB[1] * SCALE + oz),
+            { key: `cadSeg_${idx}`, prefix: `L${idx + 1}`, title: `Duljina zida L${idx + 1}`, value: Math.round(lg.wallLen), min: 600, max: 8000, step: 50 }
+          );
+        });
       }
 
-      // Flip Left-Right if requested (SteelCalcPro option!)
-      if (cfg.flipLR) {
+      // Flip Left-Right if requested (SteelCalcPro option — not applied to custom_cad where user draws exact side!)
+      if (cfg.flipLR && m.shape !== 'custom_cad') {
         root.scale.z = -1;
         this.envGroup.scale.z = -1;
       } else {
@@ -2309,6 +2843,13 @@
       this.envGroup.visible = this.showSlabs;
       this.dimGroup.visible = this.showDimensions;
       this._buildFloorTurnArrows(m, cfg);
+      if (m.shape === 'custom_cad' && model.customCad) {
+        this._buildCadFloorOverlay(model.customCad);
+      } else {
+        this._disposeGroup(this.cadSketchGroup);
+        this.cadHandleMeshes = [];
+        if (this.cadDrawMode) this.setCadDrawMode(false, false);
+      }
       this._syncDimOverlays(dimSpecs);
 
       // Tightly fit directional keyLight shadow frustum to the actual stair bounding box for ultra-crisp shadows!
@@ -2339,20 +2880,25 @@
     setCameraPreset(preset) {
       if (!this.lastModel) return;
       const m = this.lastModel.metrics;
-      const L = Math.max(m.totalRun, m.planLengthA || 0, m.planDepthB || 0) * SCALE;
+      const cad = this.lastModel.customCad;
+      const L = (m.shape === 'custom_cad' && cad)
+        ? Math.max(cad.bounds.w, cad.bounds.d, 2600) * SCALE
+        : Math.max(m.totalRun, m.planLengthA || 0, m.planDepthB || 0) * SCALE;
       const H = m.totalHeight * SCALE;
       const W = m.totalWidth * SCALE;
       const span = Math.max(L, H, 2.8);
-      const target = new THREE.Vector3(0, H * 0.46, 0);
+      const cx = (m.shape === 'custom_cad' && cad) ? (cad.bounds.cx * SCALE) : 0;
+      const cz = (m.shape === 'custom_cad' && cad) ? (cad.bounds.cz * SCALE) : 0;
+      const target = new THREE.Vector3(cx, preset === 'top' ? 0 : H * 0.46, cz);
 
       if (preset === 'iso') {
-        this.camera.position.set(-span * 0.94, H * 1.16 + 1.15, span * 1.08);
+        this.camera.position.set(cx - span * 0.94, H * 1.16 + 1.15, cz + span * 1.08);
       } else if (preset === 'side') {
-        this.camera.position.set(0, H * 0.5, span * 1.48);
+        this.camera.position.set(cx, H * 0.5, cz + span * 1.48);
       } else if (preset === 'front') {
-        this.camera.position.set(-span * 1.38, H * 0.55, 0.01);
+        this.camera.position.set(cx - span * 1.38, H * 0.55, cz + 0.01);
       } else if (preset === 'top') {
-        this.camera.position.set(0, span * 1.55, 0.01);
+        this.camera.position.set(cx, span * 1.65, cz + 0.02);
       } else if (preset === 'detail') {
         // Close-up macro view of real punched-through laser slots, chamfered tabs & matte fine-structure texture!
         const fl0 = this.lastModel.flights[0];

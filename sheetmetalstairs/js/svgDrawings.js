@@ -214,6 +214,101 @@
     const W = 680, H = 330;
     const pad = 58;
 
+    if (m.shape === 'custom_cad' && model.customCad) {
+      const cad = model.customCad;
+      const b = cad.bounds;
+      const scale = Math.min((W - pad * 2) / Math.max(400, b.w), (H - pad * 2) / Math.max(400, b.d));
+      const dw = b.w * scale, dh = b.d * scale;
+      const ox = (W - dw) / 2 - b.minX * scale;
+      const oy = (H - dh) / 2 - b.minZ * scale;
+      const px = (x) => ox + x * scale;
+      const py = (z) => oy + z * scale;
+
+      let body = '';
+
+      // 1. Subtle dashed inward offset edge Q0..Qn
+      if (cad.oppPts && cad.oppPts.length >= 2) {
+        const qStr = cad.oppPts.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
+        body += `<polyline points="${qStr}" fill="none" stroke="rgba(150,175,170,0.45)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+      }
+
+      // 2. Straight legs: individual treads rotated along lg.dir with step numbers
+      for (const lg of (cad.legs || [])) {
+        if (!lg.treads || lg.treads <= 0) continue;
+        const [tx, tz] = lg.dir;
+        const [nx, nz] = lg.norm;
+        const stW = m.totalWidth;
+        const g = lg.going;
+        for (let i = 0; i < lg.treads; i++) {
+          const s0 = i * g, s1 = (i + 1) * g;
+          const p0 = [lg.pStart[0] + tx * s0, lg.pStart[1] + tz * s0];
+          const p1 = [lg.pStart[0] + tx * s1, lg.pStart[1] + tz * s1];
+          const q1 = [p1[0] + nx * stW, p1[1] + nz * stW];
+          const q0 = [p0[0] + nx * stW, p0[1] + nz * stW];
+          const ptsStr = [p0, p1, q1, q0].map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
+          const mx = (p0[0] + p1[0] + q1[0] + q0[0]) / 4;
+          const mz = (p0[1] + p1[1] + q1[1] + q0[1]) / 4;
+          body += `
+            <polygon points="${ptsStr}" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="1.2"/>
+            <text x="${px(mx).toFixed(1)}" y="${(py(mz) + 3).toFixed(1)}" fill="var(--text)" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${lg.startStep + i + 1}</text>
+          `;
+        }
+      }
+
+      // 3. Corners: winder polygons (gold) or flat platform polygon (teal)
+      for (const c of (cad.corners || [])) {
+        if (c.turnStyle === 'winders' && c.winderSteps && c.winderSteps.length) {
+          for (const ws of c.winderSteps) {
+            const ptsStr = ws.pts.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
+            const mx = ws.pts.reduce((s, p) => s + p[0], 0) / ws.pts.length;
+            const mz = ws.pts.reduce((s, p) => s + p[1], 0) / ws.pts.length;
+            body += `
+              <polygon points="${ptsStr}" fill="rgba(229,200,112,0.22)" stroke="#e5c870" stroke-width="1.25"/>
+              <text x="${px(mx).toFixed(1)}" y="${(py(mz) + 3).toFixed(1)}" fill="#f3e7c6" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${ws.stepNum}</text>
+            `;
+          }
+        } else {
+          const poly = [c.pEntry, c.pCor, c.pExit, c.qExit, c.qCor, c.qEntry];
+          const ptsStr = poly.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
+          const mx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
+          const mz = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+          body += `
+            <polygon points="${ptsStr}" fill="rgba(118,184,173,0.22)" stroke="#76b8ad" stroke-width="1.3"/>
+            <text x="${px(mx).toFixed(1)}" y="${(py(mz) + 3).toFixed(1)}" fill="#76b8ad" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">PODEST +${Math.round(c.platformY)}</text>
+          `;
+        }
+      }
+
+      // 4. Bold drawn outer wall polyline P0..Pn + vertex pins + L1/L2/L3 length labels
+      if (cad.wallPts && cad.wallPts.length >= 2) {
+        const wStr = cad.wallPts.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
+        body += `<polyline points="${wStr}" fill="none" stroke="#e5c870" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
+
+        for (let i = 0; i < cad.wallPts.length - 1; i++) {
+          const a = cad.wallPts[i], bPt = cad.wallPts[i + 1];
+          const segLen = Math.round(Math.hypot(bPt[0] - a[0], bPt[1] - a[1]));
+          const lg = cad.legs && cad.legs[i];
+          const outNx = lg ? -lg.norm[0] : 0;
+          const outNz = lg ? -lg.norm[1] : -1;
+          const midX = px((a[0] + bPt[0]) / 2) + outNx * 16;
+          const midY = py((a[1] + bPt[1]) / 2) + outNz * 16;
+          body += `
+            <rect x="${(midX - 34).toFixed(1)}" y="${(midY - 8.5).toFixed(1)}" width="68" height="17" rx="4" fill="rgba(15,24,22,0.88)" stroke="rgba(229,200,112,0.55)" stroke-width="1"/>
+            <text x="${midX.toFixed(1)}" y="${(midY + 3).toFixed(1)}" fill="#f3e7c6" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">L${i + 1}=${segLen}</text>
+          `;
+        }
+
+        cad.wallPts.forEach((p, idx) => {
+          body += `
+            <circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="4.2" fill="#e5c870" stroke="#0f1715" stroke-width="1.4"/>
+            <text x="${(px(p[0]) + 7).toFixed(1)}" y="${(py(p[1]) - 6).toFixed(1)}" fill="#e5c870" font-size="9" font-weight="700" font-family="JetBrains Mono, monospace">P${idx + 1}</text>
+          `;
+        });
+      }
+
+      return `<svg viewBox="0 0 ${W} ${H}" class="tech-svg" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
+    }
+
     let planW, planH;
     if (m.shape === 'straight') {
       planW = m.totalRun;

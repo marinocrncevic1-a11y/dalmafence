@@ -492,10 +492,10 @@ html, body {
 .acc-chev { font-size: 10px; color: var(--text-soft); transition: transform 0.15s ease; }
 .card.collapsed .acc-chev { transform: rotate(-90deg); }
 
-/* Shape Selector Cards (Straight / L-Shaped / U-Shaped) */
+/* Shape Selector Cards (Straight / L-Shaped / U-Shaped / Custom CAD) */
 .shape-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 8px;
 }
 
@@ -1205,6 +1205,98 @@ body.admin-unlocked #btnAdmin { border-color: var(--gold); color: var(--gold-bri
   font-size: 11.5px;
   line-height: 1.35;
 }
+
+/* Floating Hybrid CAD Line-Drawing Toolbar & Live Cursor Pill */
+.cad-toolbar {
+  position: absolute;
+  top: 48px;
+  left: 12px;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 11px;
+  background: rgba(16, 25, 23, 0.90);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  max-width: calc(100% - 24px);
+}
+[data-theme="light"] .cad-toolbar { background: rgba(250, 249, 246, 0.95); }
+.cad-btn {
+  padding: 5px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.cad-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.cad-btn.active {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+  box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.25);
+}
+.cad-btn.cad-finish {
+  background: var(--gold-grad);
+  border-color: var(--gold-bright);
+  color: var(--gold-ink);
+}
+.cad-len-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 2px 3px 2px 6px;
+}
+.cad-len-inp {
+  width: 58px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-align: right;
+}
+.cad-cursor-badge {
+  position: absolute;
+  z-index: 28;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(15, 24, 22, 0.94);
+  border: 1.5px solid #f0d27a;
+  color: #f7e8bd;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+}
+.cad-sidebar-tip {
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--bg-sub);
+  border: 1px dashed var(--border-strong);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.cad-sidebar-tip strong { color: var(--gold-bright); }
 
 /* Print CSS for Assembly PDF Export */
 @media print {

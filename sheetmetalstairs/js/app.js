@@ -102,9 +102,12 @@
       else if (m.recommendedShape === 'u_shaped') normBadge = '💡 Bolje U-Oblik';
       else if (m.lengthAdvice === 'longer') normBadge = `↑ Duže +${m.lengthDeltaMm}mm`;
       else if (m.lengthAdvice === 'shorter') normBadge = `↓ Kraće −${m.lengthDeltaMm}mm`;
+      const cadLegsN = (m.shape === 'custom_cad' && currentModel.customCad) ? currentModel.customCad.legs.length : 0;
       const dirTag = m.shape === 'l_shaped'
         ? (state.flipLR ? 'L-lijevo ↰' : 'L-desno ↱')
-        : (m.shape === 'u_shaped' ? (state.flipLR ? 'U-desno ↷' : 'U-lijevo ↶') : '');
+        : (m.shape === 'u_shaped'
+            ? (state.flipLR ? 'U-desno ↷' : 'U-lijevo ↶')
+            : (m.shape === 'custom_cad' ? `✎ CAD · ${cadLegsN} kr.` : ''));
       hud3d.innerHTML = `
         ${dirTag ? `<span class="gold-text"><strong>${dirTag}</strong></span><span class="hud-sep"></span>` : ''}
         <span><strong>${m.rises}</strong> usp. / <strong>${m.visibleTreads}</strong> gaz.</span>
@@ -131,6 +134,16 @@
       planWrap.style.display = 'none';
       $('overviewTitle').textContent = 'Pregled geometrije — Bočni nacrt (Ravne skale)';
       $('elevOverviewWrap').innerHTML = SVG.renderElevationSvg(currentModel, ovOpts);
+    } else if (m.shape === 'custom_cad') {
+      planWrap.style.display = 'block';
+      const nLegs = currentModel.customCad ? currentModel.customCad.legs.length : currentModel.flights.length;
+      $('overviewTitle').textContent = `Pregled geometrije — CAD Tlocrt & Bočni nacrt (${nLegs} kraka)`;
+      planWrap.innerHTML = SVG.renderPlanSvg(currentModel, ovOpts);
+      const flIdx = detailFlightIdx < currentModel.flights.length ? detailFlightIdx : 0;
+      $('elevOverviewWrap').innerHTML = SVG.renderElevationSvg(currentModel, Object.assign({}, ovOpts, {
+        flight: currentModel.flights[flIdx],
+        segBounds: currentModel.flightSegBounds[flIdx],
+      }));
     } else {
       planWrap.style.display = 'block';
       const dirHr = m.shape === 'l_shaped'
@@ -221,7 +234,18 @@
     }
 
     const fsBar = $('flightSwitchBar');
-    fsBar.style.display = currentModel.flights.length > 1 ? 'flex' : 'none';
+    if (currentModel.flights.length > 1) {
+      fsBar.style.display = 'flex';
+      fsBar.innerHTML = currentModel.flights.map((f, idx) =>
+        `<button type="button" class="mini-btn${idx === detailFlightIdx ? ' active' : ''}" data-fldetail="${idx}">${f.labelHr || `Krak ${idx + 1}`}</button>`
+      ).join('');
+      fsBar.querySelectorAll('[data-fldetail]').forEach(b => b.addEventListener('click', () => {
+        detailFlightIdx = Number(b.dataset.fldetail);
+        renderStep1Panels();
+      }));
+    } else {
+      fsBar.style.display = 'none';
+    }
     $('stepDetailWrap').innerHTML = SVG.renderStepDetailSvg(currentModel, detailFlightIdx);
 
     const activeFl = currentModel.flights[detailFlightIdx] || currentModel.flights[0];
@@ -237,7 +261,9 @@
       ? 'Ravne'
       : (m.shape === 'l_shaped'
           ? (state.flipLR ? 'L-Oblik 90° (Lijevo ↰)' : 'L-Oblik 90° (Desno ↱)')
-          : (state.flipLR ? 'U-Oblik 180° (Desno ↷)' : 'U-Oblik 180° (Lijevo ↶)'));
+          : (m.shape === 'u_shaped'
+              ? (state.flipLR ? 'U-Oblik 180° (Desno ↷)' : 'U-Oblik 180° (Lijevo ↶)')
+              : `CAD Linije (${currentModel.customCad ? currentModel.customCad.legs.length : currentModel.flights.length} kraka)`));
     $('resultsGridHost').innerHTML = `
       <div class="res-cell"><span>Broj uspona / gazišta</span><strong>${m.rises} uspona / ${m.visibleTreads} gaz.</strong></div>
       <div class="res-cell"><span>Visina koraka (R)</span><strong class="${statusCls(m.riserStatus)}">${m.riserHeight} mm</strong></div>
@@ -399,9 +425,45 @@
   function handleEditDimension(key, val) {
     const v = Math.round(Number(val));
     if (!Number.isFinite(v)) return;
+    if (typeof key === 'string' && key.startsWith('cadSeg_')) {
+      const segIdx = Number(key.slice(7));
+      const pts = Array.isArray(state.cadWallPts) ? state.cadWallPts.map(p => [p[0], p[1]]) : [];
+      if (Number.isInteger(segIdx) && segIdx >= 0 && segIdx < pts.length - 1) {
+        const a = pts[segIdx], b = pts[segIdx + 1];
+        const dx = b[0] - a[0], dz = b[1] - a[1];
+        const oldLen = Math.hypot(dx, dz);
+        if (oldLen > 1) {
+          const newLen = Math.max(300, Math.min(12000, v));
+          const delta = newLen - oldLen;
+          const ox = (dx / oldLen) * delta;
+          const oz = (dz / oldLen) * delta;
+          for (let j = segIdx + 1; j < pts.length; j++) {
+            pts[j] = [Math.round(pts[j][0] + ox), Math.round(pts[j][1] + oz)];
+          }
+          state.cadWallPts = pts;
+          syncInputsFromState();
+          recalculate(false);
+        }
+      }
+      return;
+    }
     state[key] = v;
     syncInputsFromState();
     recalculate(false);
+  }
+
+  function handleCadPtsChange(pts, finished) {
+    if (!Array.isArray(pts) || pts.length < 2) return;
+    state.cadWallPts = pts.map(p => [Math.round(p[0]), Math.round(p[1])]);
+    if (state.shape !== 'custom_cad') state.shape = 'custom_cad';
+    syncInputsFromState();
+    recalculate(!!finished);
+    if (finished) showToast(`CAD skale generirane (${pts.length - 1} kraka)!`);
+  }
+
+  function handleCadDrawModeChange(active) {
+    if ($('btnCadDraw')) $('btnCadDraw').classList.toggle('active', !!active);
+    if ($('btnCadFinish')) $('btnCadFinish').style.display = active ? 'inline-flex' : 'none';
   }
 
   /* ==================== STAGE SUBTAB NAVIGATION ==================== */
@@ -421,6 +483,8 @@
           onHoverPart: handleHoverPart,
           onSelectTurnDir: handleSelectTurnDir,
           onEditDimension: handleEditDimension,
+          onCadPtsChange: handleCadPtsChange,
+          onCadDrawModeChange: handleCadDrawModeChange,
         });
         view3d.setTheme(theme);
       }
@@ -449,10 +513,23 @@
     document.querySelectorAll('[data-turnstyle]').forEach(b => b.classList.toggle('active', b.dataset.turnstyle === state.turnStyle));
     $('straightDimsBox').style.display = state.shape === 'straight' ? 'flex' : 'none';
     $('luDimsBox').style.display = state.shape === 'straight' ? 'none' : 'flex';
+    if ($('btnSuggestLU')) $('btnSuggestLU').style.display = (state.shape === 'l_shaped' || state.shape === 'u_shaped') ? 'inline-flex' : 'none';
+
+    const isCad = state.shape === 'custom_cad';
+    if ($('cadSidebarBox')) $('cadSidebarBox').style.display = isCad ? 'flex' : 'none';
+    if ($('cadToolbar')) $('cadToolbar').style.display = isCad ? 'flex' : 'none';
+    if ($('btnCadFlipSide2')) {
+      $('btnCadFlipSide2').textContent = state.cadWallSide === 'left'
+        ? '⇄ Strana zida: Lijevo od linije'
+        : '⇄ Strana zida: Desno od linije';
+    }
+    if (!isCad && view3d && view3d.cadDrawMode) {
+      view3d.setCadDrawMode(false, false);
+    }
 
     // Turn Direction (Left / Right) selector right in Section 1 for L-Oblik & U-Oblik
     if ($('turnDirBox')) {
-      const isLU = state.shape !== 'straight';
+      const isLU = state.shape === 'l_shaped' || state.shape === 'u_shaped';
       $('turnDirBox').style.display = isLU ? 'flex' : 'none';
       if (isLU) {
         const curDir = getActiveTurnDir();
@@ -540,9 +617,20 @@
 
   function openQuoteModal() {
     const m = currentModel.metrics, q = currentModel.quote;
-    const shapeHr = m.shape === 'straight' ? 'Ravne' : (m.shape === 'l_shaped' ? 'L-Oblik 90°' : 'U-Oblik 180°');
+    const shapeHr = m.shape === 'straight'
+      ? 'Ravne'
+      : (m.shape === 'l_shaped'
+          ? 'L-Oblik 90°'
+          : (m.shape === 'u_shaped'
+              ? 'U-Oblik 180°'
+              : `CAD Linije (${currentModel.customCad ? currentModel.customCad.legs.length : currentModel.flights.length} kraka)`));
+    const dimHr = m.shape === 'straight'
+      ? `X=${m.totalRun}`
+      : (m.shape === 'custom_cad'
+          ? `${currentModel.customCad ? currentModel.customCad.legs.map((l, i) => `L${i + 1}=${Math.round(l.wallLen)}`).join(' · ') : ''}`
+          : `A=${m.planLengthA}×B=${m.planDepthB}`);
     $('quoteSummaryBox').innerHTML = `
-      <div><strong>Oblik &amp; Dimenzije:</strong> ${shapeHr} • Y=${m.totalHeight} × ${m.shape === 'straight' ? `X=${m.totalRun}` : `A=${m.planLengthA}×B=${m.planDepthB}`} × W=${m.totalWidth} mm (${m.angleDeg}°)</div>
+      <div><strong>Oblik &amp; Dimenzije:</strong> ${shapeHr} • Y=${m.totalHeight} × ${dimHr} × W=${m.totalWidth} mm (${m.angleDeg}°)</div>
       <div><strong>Lim &amp; Savijanje:</strong> ${m.sheetMaterialLabel} (3 kW ${m.assistGas}), t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, ${m.visibleTreads} gazišta</div>
       <div><strong>Nesting &amp; Masa:</strong> ${currentModel.nesting.formatSummary} (${currentModel.nesting.utilizationPct}%), ${q.netWeightKg} kg neto</div>
       <div class="quote-total-line"><strong>Ukupna cijena ponude:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(PDV nije obračunat — nismo u sustavu PDV-a)</small></div>
@@ -568,7 +656,9 @@
       fd.append('Telefon', $('qPhone').value.trim() || '—'); fd.append('Napomena', $('qNotes').value.trim() || '—');
       const dirTxt = m.shape === 'l_shaped'
         ? (state.flipLR ? ' [LIJEVO 90°]' : ' [DESNO 90°]')
-        : (m.shape === 'u_shaped' ? (state.flipLR ? ' [DESNO 180°]' : ' [LIJEVO 180°]') : '');
+        : (m.shape === 'u_shaped'
+            ? (state.flipLR ? ' [DESNO 180°]' : ' [LIJEVO 180°]')
+            : (m.shape === 'custom_cad' && currentModel.customCad ? ` [CAD ${currentModel.customCad.legs.length} kr., ${state.cadWallSide}]` : ''));
       fd.append('Oblik_i_Dimenzije', `${m.shape}${dirTxt} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
       fd.append('Lim_Savijanje', `${m.sheetMaterialLabel} | 3 kW ${m.assistGas} | t=${m.thickness}mm, R=${m.bendRadius}mm, K=${m.kFactor}, BA=${m.bendAllowance90}, BD=${m.bendDeduction90}`);
       fd.append('Nesting_CypCut', `${n.formatSummary} (${n.utilizationPct}%) | Masa ${q.netWeightKg} kg neto`);
@@ -600,7 +690,7 @@
       state.shape = b.dataset.shape;
       if (state.shape === 'l_shaped') { state.planLengthA = 3400; state.planDepthB = 2200; state.flightDistMode = 'auto'; }
       if (state.shape === 'u_shaped') { state.planLengthA = 3200; state.planDepthB = 2160; state.flightDistMode = 'auto'; }
-      if (state.shape !== 'straight') {
+      if (state.shape === 'l_shaped' || state.shape === 'u_shaped') {
         const sug = global.SMS.Math.suggestIdealDistribution(state);
         state.lowerFlightTreads = sug.lowerFlightTreads;
         state.upperFlightTreads = sug.upperFlightTreads;
@@ -609,6 +699,60 @@
       syncInputsFromState();
       recalculate(true);
     }));
+
+    // Hybrid CAD Presets & Floating 3D CAD Toolbar
+    document.querySelectorAll('[data-cadpreset]').forEach(b => b.addEventListener('click', () => {
+      const preset = global.SMS.Math.CAD_PRESETS && global.SMS.Math.CAD_PRESETS[b.dataset.cadpreset];
+      if (!preset) return;
+      state.shape = 'custom_cad';
+      state.cadWallSide = preset.wallSide || 'right';
+      state.cadWallPts = preset.pts.map(p => [p[0], p[1]]);
+      if (view3d && view3d.cadDrawMode) view3d.setCadDrawMode(false, false);
+      detailFlightIdx = 0;
+      syncInputsFromState();
+      recalculate(true);
+      showToast(`Učitan CAD predložak: ${preset.labelHr}`);
+    }));
+
+    const toggleCadWallSide = () => {
+      state.cadWallSide = state.cadWallSide === 'left' ? 'right' : 'left';
+      syncInputsFromState();
+      recalculate(false);
+    };
+    if ($('btnCadFlipSide')) $('btnCadFlipSide').addEventListener('click', toggleCadWallSide);
+    if ($('btnCadFlipSide2')) $('btnCadFlipSide2').addEventListener('click', toggleCadWallSide);
+
+    if ($('btnCadDraw')) $('btnCadDraw').addEventListener('click', () => {
+      if (!view3d) return;
+      const next = !view3d.cadDrawMode;
+      view3d.setCadDrawMode(next, false);
+      if (next) showToast('CAD crtanje aktivno — klikaj po podu (ili upiši mm + Enter). Esc/Gotovo za kraj.');
+    });
+    if ($('btnCadTopView')) $('btnCadTopView').addEventListener('click', () => {
+      if (view3d) view3d.setCameraPreset('top');
+    });
+    document.querySelectorAll('[data-cadsnap]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-cadsnap]').forEach(x => x.classList.toggle('active', x === b));
+      if (view3d) view3d.setCadSnapMode(b.dataset.cadsnap);
+    }));
+    if ($('btnCadAddLen')) $('btnCadAddLen').addEventListener('click', () => {
+      const len = Math.round(Number($('inpCadSegLen') ? $('inpCadSegLen').value : 2000));
+      if (view3d && Number.isFinite(len) && len >= 300) view3d.addCadPointAtDistance(len);
+    });
+    if ($('btnCadUndo')) $('btnCadUndo').addEventListener('click', () => {
+      if (view3d) view3d.undoCadPoint();
+    });
+    if ($('btnCadClear')) $('btnCadClear').addEventListener('click', () => {
+      if (!view3d) return;
+      view3d.setCameraPreset('top');
+      view3d.setCadDrawMode(true, true);
+      showToast('Nova CAD skica — klikni prvu točku zida na podu (90° Ortho uključen).');
+    });
+    if ($('btnCadFinish')) $('btnCadFinish').addEventListener('click', () => {
+      if (!view3d) return;
+      view3d.finishCadDraw();
+      view3d.setCameraPreset('iso');
+    });
 
     document.querySelectorAll('[data-turndir]').forEach(b => b.addEventListener('click', () => {
       const wantDir = b.dataset.turndir;
@@ -621,7 +765,7 @@
     document.querySelectorAll('[data-turnstyle]').forEach(b => b.addEventListener('click', () => {
       state.turnStyle = b.dataset.turnstyle === 'platform' ? 'platform' : 'winders';
       state.flightDistMode = 'auto';
-      if (state.shape !== 'straight') {
+      if (state.shape === 'l_shaped' || state.shape === 'u_shaped') {
         const sug = global.SMS.Math.suggestIdealDistribution(state);
         state.lowerFlightTreads = sug.lowerFlightTreads;
         state.upperFlightTreads = sug.upperFlightTreads;
@@ -1043,6 +1187,8 @@
       onHoverPart: handleHoverPart,
       onSelectTurnDir: handleSelectTurnDir,
       onEditDimension: handleEditDimension,
+      onCadPtsChange: handleCadPtsChange,
+      onCadDrawModeChange: handleCadDrawModeChange,
     });
     view3d.setTheme(theme);
     bindAll();
