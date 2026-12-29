@@ -2442,15 +2442,24 @@
         const dropPrev = cor.dropPrev, dropNext = cor.dropNext, dropCor = cor.dropCor;
 
         const slP1 = [], slP2 = [], slQ1 = [], slQ2 = [];
+        const addEdgeSlots = (u0, u1, len1, arr1, arr2, ySl) => {
+          const span = Math.max(0, u1 - u0);
+          if (span < 45) return;
+          const fracs = span > 190 ? [0.28, 0.72] : [0.5];
+          for (const fr of fracs) {
+            const u = u0 + span * fr;
+            if (u <= len1) arr1.push({ u, y: ySl });
+            else arr2.push({ u: u - len1, y: ySl });
+          }
+        };
         for (const ws of cor.winderSteps) {
           parts.push(Object.assign(buildWinderStepPart(metrics, ws), {
             id: `ZAVOJ_K${cor.index}_${ws.index}`,
             nameHr: `Zavojno gazište #${ws.stepNum} (Kut ${cor.index}, ${cor.turnDeg}°)`,
           }));
           const ySl = ws.elevationY - tM / 2;
-          const midP = (ws.uP0 + ws.uP1) / 2, midQ = (ws.uQ0 + ws.uQ1) / 2;
-          if (midP <= cor.lenP1) slP1.push({ u: midP, y: ySl }); else slP2.push({ u: midP - cor.lenP1, y: ySl });
-          if (midQ <= cor.lenQ1) slQ1.push({ u: midQ, y: ySl }); else slQ2.push({ u: midQ - cor.lenQ1, y: ySl });
+          addEdgeSlots(ws.uP0, ws.uP1, cor.lenP1, slP1, slP2, ySl);
+          addEdgeSlots(ws.uQ0, ws.uQ1, cor.lenQ1, slQ1, slQ2, ySl);
         }
         cor.slots = { p1: slP1, p2: slP2, q1: slQ1, q2: slQ2 };
 

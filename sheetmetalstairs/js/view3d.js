@@ -137,9 +137,9 @@
       this.keyLight.shadow.camera.right = d;
       this.keyLight.shadow.camera.top = d;
       this.keyLight.shadow.camera.bottom = -d;
-      this.keyLight.shadow.bias = -0.00025;
-      this.keyLight.shadow.normalBias = 0.014;
-      this.keyLight.shadow.radius = 2.4;
+      this.keyLight.shadow.bias = -0.00018;
+      this.keyLight.shadow.normalBias = 0.0022;
+      this.keyLight.shadow.radius = 2.2;
       this.scene.add(this.keyLight);
       this.scene.add(this.keyLight.target);
 
@@ -1546,7 +1546,8 @@
       const grp = new THREE.Group();
       const plateD = fl.treadPlateDepth * SCALE;
       const nos = (m.treadNosing || 0) * SCALE;
-      const w = m.clearWidth * SCALE;
+      // Keep tread strictly inside the inner face of the 4/5/6 mm L-stringers (0.4 mm visual clearance prevents any Z-fighting!)
+      const w = Math.max(0.1, (m.clearWidth - 0.5) * SCALE);
       const t = m.thickness * SCALE;
       const lipH = m.stepFrontLip * SCALE;
       const rIn = Math.min(m.bendRadius * SCALE, lipH * 0.4, plateD * 0.2);
@@ -2015,15 +2016,32 @@
       webShape.closePath();
 
       // Punch REAL horizontal laser slots (30.4 x (t+0.4) mm) cleanly through the corner L-stringer web!
+      // Evaluate the ACTUAL curved topBlend.fullPts height at u so slots on concave/convex curves are NEVER skipped!
+      const evalTopAtU = (uM) => {
+        if (topBlend && topBlend.fullPts && topBlend.fullPts.length >= 2) {
+          const pts = topBlend.fullPts;
+          const uMm = uM / SCALE;
+          if (uMm <= pts[0][0]) return pts[0][1] * SCALE;
+          if (uMm >= pts[pts.length - 1][0]) return pts[pts.length - 1][1] * SCALE;
+          for (let i = 0; i < pts.length - 1; i++) {
+            if (uMm <= pts[i + 1][0] + 1e-4) {
+              const span = Math.max(1e-6, pts[i + 1][0] - pts[i][0]);
+              const fr = (uMm - pts[i][0]) / span;
+              return (pts[i][1] + (pts[i + 1][1] - pts[i][1]) * fr) * SCALE;
+            }
+          }
+        }
+        return y1 + (uM / len) * dyTop;
+      };
       if (slotSpecs && slotSpecs.length) {
         const slotW = (m.tabLength + 2 * m.tabClearance) * SCALE;
         const slotH = (m.thickness + 2 * m.tabClearance) * SCALE;
         const hw = slotW / 2, hh = slotH / 2;
         for (const sl of slotSpecs) {
           const u = sl.u, cy = sl.y;
-          const yTopAtU = y1 + (u / len) * dyTop;
+          const yTopAtU = Math.min(evalTopAtU(u - hw), evalTopAtU(u + hw));
           const yBotAtU = yb1 + (u / len) * dyBot + rOutDropV;
-          if (u - hw > 0.008 && u + hw < len - 0.008 && cy + hh < yTopAtU - 0.002 && cy - hh > yBotAtU + 0.004) {
+          if (u - hw > 0.006 && u + hw < len - 0.006 && cy + hh < yTopAtU - 0.0015 && cy - hh > yBotAtU + 0.003) {
             const hole = new THREE.Path();
             hole.moveTo(u - hw, cy - hh);
             hole.lineTo(u + hw, cy - hh);
@@ -2823,10 +2841,69 @@
 
           if (this.showTreads) {
             if (cor.turnStyle === 'winders' && cor.winderSteps && cor.winderSteps.length) {
+              const prevLgC = cad.legs[cor.prevLegIndex];
+              const nextLgC = cad.legs[cor.nextLegIndex];
+              const nPrev = prevLgC ? prevLgC.norm : [1, 0];
+              const nNext = nextLgC ? nextLgC.norm : [0, 1];
+              const insetDist = t + 0.0006; // strictly inside the 4/5/6 mm L-stringer web (zero bleed-through!)
+              const tabD = m.tabDepth * SCALE, tabL = m.tabLength * SCALE;
+              const ch = Math.min((m.tabChamfer || 1.5) * SCALE, tabD * 0.9, tabL * 0.35);
+              const makeCadTab = (cx, yTop, cz, dirX, dirZ, outX, outZ) => {
+                const ts = new THREE.Shape();
+                ts.moveTo(-tabL / 2, 0);
+                ts.lineTo(-tabL / 2, tabD - ch);
+                ts.lineTo(-tabL / 2 + ch, tabD);
+                ts.lineTo(tabL / 2 - ch, tabD);
+                ts.lineTo(tabL / 2, tabD - ch);
+                ts.lineTo(tabL / 2, 0);
+                ts.closePath();
+                const tg = new THREE.ExtrudeGeometry(ts, { depth: t, bevelEnabled: false });
+                tg.rotateX(Math.PI / 2); // local +X along edge, local +Z = out (+tabD), depth = -Y (0..-t)
+                const mesh = new THREE.Mesh(tg, mats.treadTop);
+                // Orient local +X -> (dirX, dirZ), check if local +Z aligns with (outX, outZ)
+                const rY = -Math.atan2(dirZ, dirX);
+                const locZx = -dirZ, locZz = dirX;
+                if (locZx * outX + locZz * outZ < 0) mesh.scale.z = -1;
+                mesh.position.set(cx, yTop, cz);
+                mesh.rotation.y = rY;
+                mesh.castShadow = true; mesh.receiveShadow = true;
+                return mesh;
+              };
+              const distSeg = (px, pz, a, b) => {
+                const ax = a[0] * SCALE, az = a[1] * SCALE, bx = b[0] * SCALE, bz = b[1] * SCALE;
+                const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-9;
+                const fr = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+                return Math.hypot(px - (ax + fr * dx), pz - (az + fr * dz));
+              };
+              // 4 wall segments with exact inward unit normals pointing INTO the stair corridor!
+              const wallDefs = [
+                { a: cor.pEntry, b: cor.pCor,  inN: [ nPrev[0],  nPrev[1]] },
+                { a: cor.pCor,   b: cor.pExit, inN: [ nNext[0],  nNext[1]] },
+                { a: cor.qEntry, b: cor.qCor,  inN: [-nPrev[0], -nPrev[1]] },
+                { a: cor.qCor,   b: cor.qExit, inN: [-nNext[0], -nNext[1]] },
+              ];
+              const insetPoint = (uMm, vMm) => {
+                const px = uMm * SCALE, pz = vMm * SCALE;
+                const hits = [];
+                for (const wd of wallDefs) {
+                  if (distSeg(px, pz, wd.a, wd.b) < 0.0025) hits.push(wd.inN);
+                }
+                if (hits.length === 1) {
+                  return [px + hits[0][0] * insetDist, pz + hits[0][1] * insetDist];
+                }
+                if (hits.length >= 2) {
+                  const n1 = hits[0], n2 = hits[1];
+                  const denom = Math.max(0.25, 1 + n1[0] * n2[0] + n1[1] * n2[1]);
+                  return [px + ((n1[0] + n2[0]) / denom) * insetDist, pz + ((n1[1] + n2[1]) / denom) * insetDist];
+                }
+                return [px, pz];
+              };
+
               cor.winderSteps.forEach((ws, wIdx) => {
                 const wGrp = new THREE.Group();
                 const yTop = ws.elevationY * SCALE;
-                const pts2 = ws.pts.map(([uMm, vMm]) => new THREE.Vector2(uMm * SCALE, -vMm * SCALE));
+                const insetPts = ws.pts.map(([uMm, vMm]) => insetPoint(uMm, vMm));
+                const pts2 = insetPts.map(([x, z]) => new THREE.Vector2(x, -z));
                 const sh = new THREE.Shape(pts2);
                 const topGeo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
                 topGeo.rotateX(-Math.PI / 2);
@@ -2835,22 +2912,28 @@
                 topMesh.castShadow = true; topMesh.receiveShadow = true;
                 wGrp.add(topMesh);
 
-                // Downward 50 mm folded front/rear riser lips on internal step edges
-                const ptsM = ws.pts.map(([uMm, vMm]) => [uMm * SCALE, vMm * SCALE]);
-                const distSeg = (px, pz, a, b) => {
-                  const ax = a[0] * SCALE, az = a[1] * SCALE, bx = b[0] * SCALE, bz = b[1] * SCALE;
-                  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-9;
-                  const fr = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
-                  return Math.hypot(px - (ax + fr * dx), pz - (az + fr * dz));
-                };
-                const wallSegs = [[cor.pEntry, cor.pCor], [cor.pCor, cor.pExit], [cor.qEntry, cor.qCor], [cor.qCor, cor.qExit]];
-                for (let ei = 0; ei < ptsM.length; ei++) {
-                  const [x1, z1] = ptsM[ei], [x2, z2] = ptsM[(ei + 1) % ptsM.length];
+                // Downward 50 mm folded front/rear riser lips on free edges + REAL chamfered Tabs on wall edges!
+                for (let ei = 0; ei < insetPts.length; ei++) {
+                  const [x1, z1] = insetPts[ei], [x2, z2] = insetPts[(ei + 1) % insetPts.length];
                   const elen = Math.hypot(x2 - x1, z2 - z1);
                   if (elen < 0.025) continue;
+                  const [ru1, rv1] = ws.pts[ei], [ru2, rv2] = ws.pts[(ei + 1) % ws.pts.length];
+                  const rmx = ((ru1 + ru2) * 0.5) * SCALE, rmz = ((rv1 + rv2) * 0.5) * SCALE;
+                  const hitWall = wallDefs.find(wd => distSeg(rmx, rmz, wd.a, wd.b) < 0.008);
+                  if (hitWall) {
+                    // Add 1 or 2 real chamfered sheet-metal Tabs entering the punched laser slots!
+                    if (elen >= 0.045) {
+                      const fracs = elen > 0.19 ? [0.28, 0.72] : [0.5];
+                      const dirX = (x2 - x1) / elen, dirZ = (z2 - z1) / elen;
+                      const outX = -hitWall.inN[0], outZ = -hitWall.inN[1];
+                      for (const fr of fracs) {
+                        const tx = x1 + (x2 - x1) * fr, tz = z1 + (z2 - z1) * fr;
+                        wGrp.add(makeCadTab(tx, yTop, tz, dirX, dirZ, outX, outZ));
+                      }
+                    }
+                    continue;
+                  }
                   const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2;
-                  const onWall = wallSegs.some(([a, b]) => distSeg(mx, mz, a, b) < 0.015);
-                  if (onWall) continue;
                   const sk = new THREE.Mesh(new THREE.BoxGeometry(elen, lipH - t, t), mats.treadTop);
                   sk.position.set(mx, yTop - t - (lipH - t) / 2, mz);
                   sk.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
@@ -3102,6 +3185,14 @@
           const tz = (B / 2) * zFlip;
           target.set(tx, ty - 0.01, tz);
           this.camera.position.set(tx - 0.16, ty + 0.12, tz + zFlip * 0.34);
+        } else if (m.shape === 'custom_cad' && cad && cad.legs && cad.legs.length) {
+          let bestLg = cad.legs.find(l => l.flight && l.treads > 0) || cad.legs[0];
+          for (const lg of cad.legs) if (lg.flight && lg.treads > (bestLg.treads || 0)) bestLg = lg;
+          const tx = (bestLg.qStart[0] + bestLg.qEnd[0]) * 0.5 * SCALE;
+          const tz = (bestLg.qStart[1] + bestLg.qEnd[1]) * 0.5 * SCALE;
+          const ty = ((bestLg.startY + (bestLg.endY || H / SCALE * 0.5)) * 0.5) * SCALE;
+          target.set(tx, ty - 0.01, tz);
+          this.camera.position.set(tx + bestLg.norm[0] * 0.34 - bestLg.dir[0] * 0.12, ty + 0.12, tz + bestLg.norm[1] * 0.34 - bestLg.dir[1] * 0.12);
         } else {
           target.set(0, H * 0.48, W * 0.45);
           this.camera.position.set(-0.35, H * 0.54, W * 0.5 + 0.42);
