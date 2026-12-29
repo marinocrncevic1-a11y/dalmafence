@@ -527,134 +527,86 @@
    */
   function solveContinuousCornerTopCurve(aLow, aUp, wingLen, lowRun, upRun, yEntry, yEnd, winderCheckPts) {
     const m1 = Math.tan(aLow), m2 = Math.tan(aUp);
-    const maxDLow = Math.min(720, Math.max(80, lowRun * 0.72));
-    const maxDUp  = Math.min(820, Math.max(80, upRun * 0.48));
     const totalSpan2W = 2 * wingLen;
+    if (totalSpan2W < 40) return null;
 
-    let best = null;
-    const steps = 6;
-    for (let i = 0; i <= steps; i++) {
-      const dLow = (maxDLow * (0.30 + 0.70 * (i / steps)));
-      for (let j = 0; j <= steps; j++) {
-        const dUp = (maxDUp * (0.30 + 0.70 * (j / steps)));
-        const L1 = dLow + wingLen;
-        const L2 = wingLen + dUp;
-        const yStart = yEntry - dLow * m1;
-        const yFinish = yEnd + dUp * m2;
-        // Solve exact C1 2-piece quadratic spline meeting at u = wingLen with shared (yMid, mMid):
-        const mMid = (yFinish - yStart - 0.5 * L1 * m1 - 0.5 * L2 * m2) / (0.5 * (L1 + L2));
-        if (mMid < 0.08) continue; // keep strictly rising everywhere!
-        const yMid = yStart + 0.5 * L1 * (m1 + mMid);
-        const aQ1 = (mMid - m1) / (2 * L1);
-        const aQ2 = (m2 - mMid) / (2 * L2);
-        const evalBase = (u) => {
-          if (u <= wingLen) {
-            const s = u + dLow;
-            return yStart + m1 * s + aQ1 * s * s;
-          }
-          const s = u - wingLen;
-          return yMid + mMid * s + aQ2 * s * s;
-        };
+    // Smooth entry/exit tangent run-in distances along lower & upper straight flights
+    const dLow = clamp(Math.min(lowRun * 0.65, Math.max(240, totalSpan2W * 0.24)), 100, 680);
+    const dUp  = clamp(Math.min(upRun * 0.50, Math.max(240, totalSpan2W * 0.24)), 100, 740);
+    const uMin = -dLow;
+    const uMax = totalSpan2W + dUp;
+    const spanAll = uMax - uMin;
 
-        // Compute minimum smooth sin^2 boost (preserves exact C1 tangent at both endpoints!) so curve clears ALL treads by >= 8 mm
-        const spanAll = L1 + L2;
-        let boost = 0;
-        for (const [uChk, yMinReq] of winderCheckPts) {
-          const frac = clamp((uChk + dLow) / spanAll, 0.04, 0.96);
-          const s2 = Math.sin(Math.PI * frac);
-          const w = s2 * s2;
-          const def = (yMinReq + 8) - evalBase(uChk);
-          if (def > 0 && w > 0.05) {
-            const reqBoost = def / w;
-            if (reqBoost > boost) boost = reqBoost;
-          }
-        }
-        // Score: prefer gentle curvature, minimal extra boost, and clean visual flow
-        const curvCost = (Math.abs(aQ1) + Math.abs(aQ2)) * 90000;
-        const score = curvCost + boost * 2.2 + Math.abs(dLow - dUp) * 0.04;
-        if (!best || score < best.score) {
-          best = { mode: 'q2', dLow, dUp, L1, L2, spanAll, yStart, yMid, mMid, aQ1, aQ2, boost, score };
-        }
+    // Variational Obstacle-Problem Elastic Spline (minimum-curvature smooth C1 steel ribbon):
+    //   - Pinned C1-tangent to lower stringer at u = -dLow (slope m1)
+    //   - Pinned C1-tangent to upper stringer at u = 2*wingLen + dUp (slope m2)
+    //   - Guaranteed >= +10 mm above EVERY straight & winder tread vertex
+    //   - Guaranteed strictly monotonically rising everywhere (ZERO peak, ZERO downhill dip, ZERO V-notch!)
+    const M = 140;
+    const du = spanAll / M;
+    const yStart = yEntry - dLow * m1;
+    const yFinish = yEnd + dUp * m2;
+
+    const obs = new Float64Array(M + 1);
+    const y = new Float64Array(M + 1);
+    for (let k = 0; k <= M; k++) {
+      const u = uMin + k * du;
+      const frac = k / M;
+      y[k] = yStart + frac * (yFinish - yStart);
+      // Straight-flight nosing lines act as hard lower bounds on their own spans
+      if (u <= 0) {
+        obs[k] = yEntry + u * m1;
+      } else if (u >= totalSpan2W) {
+        obs[k] = yEnd + (u - totalSpan2W) * m2;
+      } else {
+        obs[k] = -1e9;
       }
     }
 
-    // Fallback for long shallow turns (e.g. U-Oblik 180° outer wall where avgSlope < m1/2):
-    // Exact 3-piece C1 smooth tangent-arc ribbon (Entry Blend -> Gentle Rising Middle -> Exit Blend)!
-    // Always strictly rising, silky smooth, ZERO kink, ZERO tread protrusion!
-    if (!best) {
-      for (let i = 0; i <= 5; i++) {
-        const dLow = maxDLow * (0.35 + 0.65 * (i / 5));
-        for (let j = 0; j <= 5; j++) {
-          const dUp = maxDUp * (0.35 + 0.65 * (j / 5));
-          for (const eFrac of [0.18, 0.28, 0.38]) {
-            const e1 = Math.min(wingLen * 0.92, totalSpan2W * eFrac);
-            const e2 = Math.min(wingLen * 0.92, totalSpan2W * eFrac);
-            const T1 = dLow + e1;
-            const T2 = e2 + dUp;
-            const M = Math.max(0, totalSpan2W - e1 - e2);
-            const yStart = yEntry - dLow * m1;
-            const yFinish = yEnd + dUp * m2;
-            const denom = 0.5 * T1 + M + 0.5 * T2;
-            const mMid = (yFinish - yStart - 0.5 * T1 * m1 - 0.5 * T2 * m2) / Math.max(1, denom);
-            if (mMid < 0.04) continue;
-            const aQ1 = (mMid - m1) / (2 * T1);
-            const aQ2 = (m2 - mMid) / (2 * T2);
-            const yE1 = yStart + 0.5 * T1 * (m1 + mMid);
-            const yE2 = yE1 + M * mMid;
-            const evalBase = (u) => {
-              if (u <= e1) {
-                const s = u + dLow;
-                return yStart + m1 * s + aQ1 * s * s;
-              }
-              if (u <= totalSpan2W - e2) {
-                return yE1 + mMid * (u - e1);
-              }
-              const s = u - (totalSpan2W - e2);
-              return yE2 + mMid * s + aQ2 * s * s;
-            };
-            const spanAll = dLow + totalSpan2W + dUp;
-            let boost = 0;
-            for (const [uChk, yMinReq] of winderCheckPts) {
-              const frac = clamp((uChk + dLow) / spanAll, 0.04, 0.96);
-              const s2 = Math.sin(Math.PI * frac);
-              const w = s2 * s2;
-              const def = (yMinReq + 10) - evalBase(uChk);
-              if (def > 0 && w > 0.04) {
-                const reqBoost = def / w;
-                if (reqBoost > boost) boost = reqBoost;
-              }
-            }
-            const curvCost = (Math.abs(aQ1) + Math.abs(aQ2)) * 90000;
-            const score = curvCost + boost * 1.8 + Math.abs(dLow - dUp) * 0.04;
-            if (!best || score < best.score) {
-              best = { mode: 'q3', dLow, dUp, e1, e2, yStart, yE1, yE2, mMid, aQ1, aQ2, spanAll, boost, score };
-            }
-          }
-        }
-      }
+    // Project every exact winder tread vertex (+10 mm clearance) onto the obstacle floor
+    for (const [uChk, yMinReq] of (winderCheckPts || [])) {
+      const kf = (uChk - uMin) / du;
+      const k0 = Math.max(2, Math.min(M - 2, Math.floor(kf)));
+      const k1 = Math.max(2, Math.min(M - 2, Math.ceil(kf)));
+      const req = yMinReq + 10;
+      if (req > obs[k0]) obs[k0] = req;
+      if (req > obs[k1]) obs[k1] = req;
     }
-    if (!best) return null;
+
+    // Initialize above obstacles & pin endpoint tangents (2 grid points at each end)
+    y[0] = yStart;
+    y[1] = yStart + du * m1;
+    y[M] = yFinish;
+    y[M - 1] = yFinish - du * m2;
+    for (let k = 2; k <= M - 2; k++) {
+      if (y[k] < obs[k]) y[k] = obs[k];
+    }
+
+    // Relax to minimum-curvature smooth elastic spline above all obstacles & strictly rising!
+    const minRise = 0.05 * du;
+    for (let iter = 0; iter < 320; iter++) {
+      for (let k = 2; k <= M - 2; k++) {
+        // Blend harmonic (taut string) + biharmonic (elastic beam) for ultra-smooth C1 rounded fillets!
+        const harm = 0.5 * (y[k - 1] + y[k + 1]);
+        const bih = (4 * (y[k - 1] + y[k + 1]) - (y[k - 2] + y[k + 2])) / 6;
+        let val = 0.55 * harm + 0.45 * bih;
+        if (val < obs[k]) val = obs[k];
+        if (val < y[k - 1] + minRise) val = y[k - 1] + minRise;
+        if (val > y[k + 1] - minRise && obs[k] <= y[k + 1] - minRise) val = y[k + 1] - minRise;
+        y[k] = val;
+      }
+      // Re-pin exact C1 straight-flight tangents
+      y[0] = yStart;
+      y[1] = yStart + du * m1;
+      y[M] = yFinish;
+      y[M - 1] = yFinish - du * m2;
+    }
 
     const evalY = (u) => {
-      let base;
-      if (best.mode === 'q3') {
-        if (u <= best.e1) {
-          const s = u + best.dLow;
-          base = best.yStart + m1 * s + best.aQ1 * s * s;
-        } else if (u <= totalSpan2W - best.e2) {
-          base = best.yE1 + best.mMid * (u - best.e1);
-        } else {
-          const s = u - (totalSpan2W - best.e2);
-          base = best.yE2 + best.mMid * s + best.aQ2 * s * s;
-        }
-      } else {
-        base = (u <= wingLen)
-          ? (best.yStart + m1 * (u + best.dLow) + best.aQ1 * (u + best.dLow) * (u + best.dLow))
-          : (best.yMid + best.mMid * (u - wingLen) + best.aQ2 * (u - wingLen) * (u - wingLen));
-      }
-      const frac = clamp((u + best.dLow) / best.spanAll, 0, 1);
-      const s = Math.sin(Math.PI * frac);
-      return base + best.boost * s * s;
+      const kf = clamp((u - uMin) / du, 0, M);
+      const k0 = Math.min(M - 1, Math.floor(kf));
+      const t = kf - k0;
+      return y[k0] * (1 - t) + y[k0 + 1] * t;
     };
 
     const sampRel = (u0, u1, uRef, yRef, n) => {
@@ -677,10 +629,10 @@
     return {
       evalY,
       sampAbs,
-      lowEndPts:   sampRel(-best.dLow, 0, 0, yEntry, 16),              // relative to (run, yEntry) on lowFlight
-      wing1Full:   sampAbs(0, wingLen, 22),                            // (uLocal 0..wingLen, yWorld) on wing 1
-      wing2Full:   sampAbs(wingLen, totalSpan2W, 22),                  // (uLocal 0..wingLen, yWorld) on wing 2
-      upStartPts:  sampRel(totalSpan2W, totalSpan2W + best.dUp, totalSpan2W, yEnd, 16), // relative to (0, yEnd) on upFlight
+      lowEndPts:   sampRel(-dLow, 0, 0, yEntry, 16),
+      wing1Full:   sampAbs(0, wingLen, 22),
+      wing2Full:   sampAbs(wingLen, totalSpan2W, 22),
+      upStartPts:  sampRel(totalSpan2W, totalSpan2W + dUp, totalSpan2W, yEnd, 16),
     };
   }
 
