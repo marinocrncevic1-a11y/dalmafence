@@ -954,6 +954,8 @@
       }
 
       // Parametric full-height Wall Segment (kind === 'wall'): exact same width as zidić (wallThickness), NO steel panels or posts!
+      const defaultCopingW = (cfg.wallThickness || 150) + 2 * (cfg.copingOverhang || 25);
+      const segCopingW = clamp(Number(seg.raw && seg.raw.copingWidth != null ? seg.raw.copingWidth : defaultCopingW), 100, 600);
       if (isWallSeg) {
         wallSegCount++;
         segResults.push({
@@ -961,6 +963,7 @@
           id: seg.id,
           kind: 'wall',
           length: round(Lseg, 1),
+          copingWidth: round(segCopingW, 0),
           side: seg.side,
           turnDir: seg.turnDir,
           angleDeg: seg.angleDeg,
@@ -1101,6 +1104,7 @@
         id: seg.id,
         kind: 'fence',
         length: round(Lseg, 1),
+        copingWidth: round(segCopingW, 0),
         side: seg.side,
         turnDir: seg.turnDir,
         angleDeg: seg.angleDeg,

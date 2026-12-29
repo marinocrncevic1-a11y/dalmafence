@@ -1437,6 +1437,12 @@
         }
         recalculate(false);
       },
+      onEditSegmentCopingWidth: (segIndex, cwMm) => {
+        const seg = state.segments[segIndex];
+        if (!seg) return;
+        seg.copingWidth = Math.max(100, Math.min(600, Math.round(cwMm)));
+        recalculate(false);
+      },
       onEditSegmentSlope: (segIndex, slopeDeg) => {
         const seg = state.segments[segIndex];
         if (!seg) return;

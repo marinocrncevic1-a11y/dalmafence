@@ -379,6 +379,7 @@
       this.container = container;
       this.callbacks = {
         onEditSegmentLength: options.onEditSegmentLength || (() => {}),
+        onEditSegmentCopingWidth: options.onEditSegmentCopingWidth || (() => {}),
         onEditSegmentSlope: options.onEditSegmentSlope || (() => {}),
         onDeleteSegment: options.onDeleteSegment || (() => {}),
         onEditCornerAngle: options.onEditCornerAngle || (() => {}),
@@ -1327,12 +1328,15 @@
           wMesh.receiveShadow = true;
           this.envGroup.add(wMesh);
 
+          const cW = (seg.copingWidth != null ? seg.copingWidth : (m.wallThickness + 2 * m.copingOverhang)) * S;
+          const cLen = segLen + (seg.startWall ? 0 : cOv) + (seg.endWall ? 0 : cOv);
+          const cShift = ((seg.endWall ? 0 : cOv) - (seg.startWall ? 0 : cOv)) * 0.5;
           const cGeo = scaleBoxUVs(
-            new THREE.BoxGeometry(segLen + 2 * cOv, cH, wT + 2 * cOv),
-            segLen + 2 * cOv, cH, wT + 2 * cOv, 1.05
+            new THREE.BoxGeometry(cLen, cH, cW),
+            cLen, cH, cW, 1.05
           );
           const cMesh = new THREE.Mesh(cGeo, copingMat);
-          cMesh.position.set(mx, wH + cH / 2, mz);
+          cMesh.position.set(mx + ux * cShift, wH + cH / 2, mz + uz * cShift);
           cMesh.rotation.y = -seg.dirRad;
           cMesh.castShadow = true;
           cMesh.receiveShadow = true;
@@ -1450,9 +1454,10 @@
         wMesh.receiveShadow = true;
         this.envGroup.add(wMesh);
 
+        const wCopingW = (seg.copingWidth != null ? seg.copingWidth : (m.wallThickness + 2 * m.copingOverhang)) * S;
         const cGeo = scaleBoxUVs(
-          new THREE.BoxGeometry(segLen + 2 * wallSegCapOv, wallSegCapH, wallSegThick + 2 * wallSegCapOv),
-          segLen + 2 * wallSegCapOv, wallSegCapH, wallSegThick + 2 * wallSegCapOv, 1.05
+          new THREE.BoxGeometry(segLen + 2 * wallSegCapOv, wallSegCapH, wCopingW),
+          segLen + 2 * wallSegCapOv, wallSegCapH, wCopingW, 1.05
         );
         const cMesh = new THREE.Mesh(cGeo, copingMat);
         cMesh.position.set(mx, seg.y0 * S + bodyH + wallSegCapH / 2, mz);
@@ -1924,11 +1929,24 @@
           pos3d: new THREE.Vector3(mx, my, mz),
           pillClass: isWallSeg ? 'dim3d-pill-wallseg' : '',
           pillHtml: isWallSeg
-            ? `<span>🧱 ${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">šir. ${m.wallThickness}</small><i class="dim3d-pen">✎</i>`
+            ? `<span>🧱 ${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">kapa ${Math.round(seg.copingWidth || 200)}</small><i class="dim3d-pen">✎</i>`
             : `<span>${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">${seg.panelCount}×${Math.round(seg.panelWidth)}</small><i class="dim3d-pen">✎</i>`,
           onChange: (v) => this.callbacks.onEditSegmentLength(seg.index, v),
           renderExtra: (el) => {
             let html = '';
+            const curCW = Math.round(seg.copingWidth || (m.wallThickness + 2 * m.copingOverhang));
+            if (isWallSeg || m.installMode === 'zidic') {
+              html += `
+                <div class="dim3d-extra-row">
+                  <label>Širina kamene kape</label>
+                  <div style="display:flex;align-items:center;gap:4px;">
+                    <button type="button" class="dim3d-step" style="height:24px;padding:0 5px;" data-cw-delta="-10">−10</button>
+                    <input type="number" class="dim3d-mini-inp" style="width:58px;" data-copingw="1" min="100" max="600" step="10" value="${curCW}"/>
+                    <button type="button" class="dim3d-step" style="height:24px;padding:0 5px;" data-cw-delta="10">+10</button>
+                  </div>
+                </div>
+              `;
+            }
             if (m.installMode === 'stubiste' && !isWallSeg) {
               html += `<div class="dim3d-extra-row"><label>Nagib (°)</label><input type="number" class="dim3d-mini-inp" data-slope="1" min="-42" max="42" step="1" value="${Math.round(seg.slopeDeg || 0)}"/></div>`;
             }
@@ -1936,6 +1954,21 @@
               html += `<button type="button" class="dim3d-del-btn" data-del="1">🗑 Ukloni ${seg.id}</button>`;
             }
             el.innerHTML = html;
+            const cwInp = el.querySelector('[data-copingw]');
+            if (cwInp) {
+              const emitCW = (val) => {
+                const clamped = Math.max(100, Math.min(600, Math.round(Number(val) || 200)));
+                cwInp.value = clamped;
+                this.callbacks.onEditSegmentCopingWidth(seg.index, clamped);
+              };
+              cwInp.addEventListener('change', () => emitCW(cwInp.value));
+              el.querySelectorAll('[data-cw-delta]').forEach(btn => {
+                btn.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  emitCW((Number(cwInp.value) || curCW) + Number(btn.dataset.cwDelta));
+                });
+              });
+            }
             const sl = el.querySelector('[data-slope]');
             if (sl) sl.addEventListener('change', () => this.callbacks.onEditSegmentSlope(seg.index, Number(sl.value) || 0));
             const del = el.querySelector('[data-del]');
