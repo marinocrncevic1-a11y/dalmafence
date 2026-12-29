@@ -167,68 +167,96 @@
       ctx.fillRect(0, 0, 3, N);
     }, false, 1);
 
-    // 3. Realistic Mediterranean Grass Lawn Ground (Daylight sunlit lawn + Dalmafence deep emerald lawn)
+    // 3. Photorealistic Fine-Mowed Mediterranean Lawn Turf (High-freq micro-blades + soil/thatch, seamlessly matched to 3D grass!)
     const makeGrassTurf = (palette, seed) => makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(seed);
       ctx.fillStyle = palette.base;
       ctx.fillRect(0, 0, N, N);
-      // Soft organic lawn soil & meadow patches (zero tile grid!)
-      for (let i = 0; i < 420; i++) {
-        const x = rnd() * N, y = rnd() * N, r = 18 + rnd() * 58;
+      // Soft organic soil & mossy turf depth (subtle, natural olive/earth undertones)
+      for (let i = 0; i < 360; i++) {
+        const x = rnd() * N, y = rnd() * N, r = 14 + rnd() * 44;
         const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, rnd() > 0.48 ? palette.patchA : palette.patchB);
+        g.addColorStop(0, rnd() > 0.5 ? palette.patchA : palette.patchB);
         g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
       }
-      // Fine organic grass-blade woven micro-strokes (tiled seamlessly!)
-      for (let i = 0; i < 4800; i++) {
+      // Dense micro-mowed turf hairs (9,500 fine short interwoven strokes + occasional dry sun-kissed thatch flecks)
+      for (let i = 0; i < 9500; i++) {
         const x = rnd() * N, y = rnd() * N;
-        const len = 4 + rnd() * 9;
-        const ang = (rnd() - 0.5) * 1.4 - Math.PI * 0.5;
+        const len = 2.2 + rnd() * 5.2;
+        const ang = rnd() * Math.PI * 2;
         ctx.strokeStyle = palette.blades[Math.floor(rnd() * palette.blades.length)];
-        ctx.lineWidth = 0.8 + rnd() * 1.2;
+        ctx.lineWidth = 0.7 + rnd() * 0.9;
         ctx.beginPath();
         ctx.moveTo(x, y);
         ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
         ctx.stroke();
       }
-      // Subtle organic soil speckle
+      // Subtle warm earth/thatch micro-grain for tactile realism
       const img = ctx.getImageData(0, 0, N, N);
       const d = img.data;
       for (let i = 0; i < d.length; i += 4) {
-        const n = (rnd() - 0.5) * 18;
-        d[i]     = Math.max(0, Math.min(255, d[i] + n * 0.85));
+        const n = (rnd() - 0.5) * 16;
+        d[i]     = Math.max(0, Math.min(255, d[i] + n * 0.92));
         d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.75));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.72));
       }
       ctx.putImageData(img, 0, 0);
-    }, true, 24);
+    }, true, 38);
 
     const groundDayColor = makeGrassTurf({
-      base: '#4c7538',
-      patchA: 'rgba(116,156,74,0.22)',
-      patchB: 'rgba(48,78,34,0.22)',
-      blades: ['rgba(128,168,78,0.45)', 'rgba(84,126,56,0.45)', 'rgba(54,88,38,0.42)', 'rgba(154,182,92,0.32)'],
+      base: '#4b6533',
+      patchA: 'rgba(104,132,64,0.20)',
+      patchB: 'rgba(46,66,28,0.22)',
+      blades: [
+        'rgba(108,138,66,0.48)',
+        'rgba(82,112,50,0.52)',
+        'rgba(58,82,36,0.48)',
+        'rgba(128,148,78,0.34)',
+        'rgba(136,126,76,0.22)', // subtle natural dry thatch speck
+      ],
     }, 301);
     const groundStudioColor = makeGrassTurf({
-      base: '#1f3f2d',
-      patchA: 'rgba(58,108,74,0.22)',
-      patchB: 'rgba(16,36,25,0.28)',
-      blades: ['rgba(74,132,88,0.46)', 'rgba(44,92,62,0.48)', 'rgba(26,58,40,0.45)', 'rgba(98,150,96,0.30)'],
+      base: '#203b2a',
+      patchA: 'rgba(54,96,64,0.20)',
+      patchB: 'rgba(18,36,25,0.24)',
+      blades: [
+        'rgba(66,114,76,0.46)',
+        'rgba(44,84,56,0.50)',
+        'rgba(28,58,38,0.48)',
+        'rgba(88,128,84,0.28)',
+      ],
     }, 302);
     const groundBump = makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(303);
       ctx.fillStyle = '#7e7e7e';
       ctx.fillRect(0, 0, N, N);
-      for (let i = 0; i < 4200; i++) {
-        const x = rnd() * N, y = rnd() * N, len = 3 + rnd() * 7;
-        const c = rnd() > 0.45 ? 190 : 65;
-        ctx.strokeStyle = `rgba(${c},${c},${c},0.5)`;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 4, y - len); ctx.stroke();
+      for (let i = 0; i < 7500; i++) {
+        const x = rnd() * N, y = rnd() * N, len = 2 + rnd() * 5;
+        const a = rnd() * Math.PI * 2;
+        const c = rnd() > 0.45 ? 195 : 58;
+        ctx.strokeStyle = `rgba(${c},${c},${c},0.46)`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
       }
-    }, false, 24);
+    }, false, 38);
+
+    // Soft ground contact ambient-occlusion skirt under concrete zidić & walls (grounds concrete into grass!)
+    const contactAoTex = makeCanvasTex(256, (ctx, N) => {
+      ctx.clearRect(0, 0, N, N);
+      const g = ctx.createLinearGradient(0, 0, 0, N);
+      g.addColorStop(0.00, 'rgba(16,24,12,0.0)');
+      g.addColorStop(0.24, 'rgba(16,24,12,0.24)');
+      g.addColorStop(0.42, 'rgba(12,18,9,0.56)');
+      g.addColorStop(0.58, 'rgba(12,18,9,0.56)');
+      g.addColorStop(0.76, 'rgba(16,24,12,0.24)');
+      g.addColorStop(1.00, 'rgba(16,24,12,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, N, N);
+    }, false, 1);
+    contactAoTex.wrapS = THREE.ClampToEdgeWrapping;
+    contactAoTex.wrapT = THREE.ClampToEdgeWrapping;
 
     // 4. Outdoor Balcony Porcelain Tile (60x60 cm)
     const makePaver = (baseHex, jointRgba, seed) => makeCanvasTex(512, (ctx, N) => {
@@ -324,7 +352,7 @@
     return {
       plasterColor, plasterBump,
       stoneColor, stoneBump,
-      groundDayColor, groundStudioColor, groundBump,
+      groundDayColor, groundStudioColor, groundBump, contactAoTex,
       balconyTileColor,
       powderBump,
       cortenColor, cortenBump,
@@ -339,16 +367,17 @@
     const ctx = c.getContext('2d');
     const g = ctx.createLinearGradient(0, 0, 0, 512);
     if (isDaylight) {
-      g.addColorStop(0.00, '#6fa5d6'); // Mediterranean zenith sky
-      g.addColorStop(0.28, '#a6cae6'); // Mid sky
-      g.addColorStop(0.49, '#e7eef2'); // Soft sunlit horizon
-      g.addColorStop(0.52, '#ddd8cd'); // Horizon bounce
-      g.addColorStop(1.00, '#c8c2b6'); // Lower hemisphere
+      g.addColorStop(0.00, '#5a94ce'); // Crisp Mediterranean azure zenith
+      g.addColorStop(0.28, '#9bc2e4'); // Soft sunlit mid sky
+      g.addColorStop(0.47, '#dce7ee'); // Warm atmospheric horizon haze
+      g.addColorStop(0.505, '#cad6c8'); // Distant misty meadow horizon band
+      g.addColorStop(0.56, '#9cb08c'); // Lower grass bounce
+      g.addColorStop(1.00, '#6e8260'); // Lower hemisphere
     } else {
       g.addColorStop(0.00, '#071311'); // Deep Dalmafence emerald zenith
-      g.addColorStop(0.32, '#0e231f'); // Forest mid sky
-      g.addColorStop(0.49, '#193831'); // Soft dark-green horizon glow
-      g.addColorStop(0.53, '#142b26'); // Horizon blend
+      g.addColorStop(0.32, '#0d221e'); // Forest mid sky
+      g.addColorStop(0.48, '#17342d'); // Soft dark-green horizon glow
+      g.addColorStop(0.53, '#132a23'); // Horizon blend
       g.addColorStop(1.00, '#0a1714'); // Deep forest base
     }
     ctx.fillStyle = g;
@@ -589,8 +618,8 @@
         this.groundMesh.material.dispose();
       }
 
-      this.scene.background = new THREE.Color(isDay ? 0xd2e2f0 : 0x0d1d1a);
-      this.scene.fog = new THREE.Fog(isDay ? 0xd9e4ec : 0x112622, 34, 90);
+      this.scene.background = new THREE.Color(isDay ? 0xd8e5ec : 0x0d1d1a);
+      this.scene.fog = new THREE.Fog(isDay ? 0xd5e1e4 : 0x122722, isDay ? 22 : 18, isDay ? 70 : 62);
 
       // Sky gradient dome
       this.skyDome = new THREE.Mesh(
@@ -599,16 +628,42 @@
       );
       this.scene.add(this.skyDome);
 
-      // Textured grass lawn ground plane that visibly receives crisp laser-cut fence shadows!
+      // Textured grass lawn ground plane with world-space organic meadow patches + synchronized wind sheen!
       const gMat = new THREE.MeshStandardMaterial({
         map: isDay ? this.texCache.groundDayColor : this.texCache.groundStudioColor,
         bumpMap: this.texCache.groundBump,
-        bumpScale: 0.024,
-        roughness: isDay ? 0.94 : 0.90,
+        bumpScale: 0.018,
+        roughness: isDay ? 0.93 : 0.90,
         metalness: 0.0,
-        envMapIntensity: isDay ? 0.24 : 0.26,
+        envMapIntensity: isDay ? 0.22 : 0.24,
       });
-      this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(90, 90), gMat);
+      const windUniform = this._windUniform;
+      gMat.onBeforeCompile = (shader) => {
+        shader.uniforms.uWindTime = windUniform;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vLawnWorldPos;')
+          .replace(
+            '#include <begin_vertex>',
+            '#include <begin_vertex>\nvLawnWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nvarying vec3 vLawnWorldPos;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            float lp1 = sin(vLawnWorldPos.x * 0.24 + cos(vLawnWorldPos.z * 0.21) * 1.35) * cos(vLawnWorldPos.z * 0.27 - sin(vLawnWorldPos.x * 0.18));
+            float lp2 = sin(vLawnWorldPos.x * 0.72 - vLawnWorldPos.z * 0.64) * 0.5 + 0.5;
+            float lpPatch = clamp(0.5 + lp1 * 0.34 + (lp2 - 0.5) * 0.18, 0.0, 1.0);
+            vec3 lpTint = mix(vec3(0.84, 0.89, 0.78), vec3(1.14, 1.11, 0.94), lpPatch);
+            float lpWind = sin(uWindTime * 0.88 - vLawnWorldPos.x * 0.36 - vLawnWorldPos.z * 0.22) * 0.5 + 0.5;
+            float lpWind2 = sin(uWindTime * 1.52 - vLawnWorldPos.x * 0.74 + vLawnWorldPos.z * 0.44) * 0.5 + 0.5;
+            float lpSheen = 0.955 + 0.090 * (lpWind * 0.68 + lpWind2 * 0.32);
+            diffuseColor.rgb *= lpTint * lpSheen;`
+          );
+      };
+      gMat.customProgramCacheKey = () => isDay ? 'dalmafence_lawn_ground_day_v2' : 'dalmafence_lawn_ground_studio_v2';
+
+      this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), gMat);
       this.groundMesh.rotation.x = -Math.PI / 2;
       this.groundMesh.position.y = 0;
       this.groundMesh.receiveShadow = true;
@@ -700,73 +755,64 @@
       }
     }
 
-    /* ==================== REALISTIC WIND-SWAYING 3D GRASS FIELD (60 FPS GPU SHADER) ==================== */
+    /* ==================== PHOTOREALISTIC VELVET WIND-SWAYING 3D LAWN (60 FPS GPU SHADER) ==================== */
     _getGrassTuftGeometry() {
       if (this._grassTuftGeo) return this._grassTuftGeo;
-      // 4 slender curved tapered 3D grass blades per tuft (3 vertical segments + pointed tip)
+      // 9 ultra-fine naturally arched mowed grass blades per tight rosette tuft (27 tris/tuft)
+      // Smooth upward-domed normals prevent backface darkening so the lawn looks lush & velvety!
       const positions = [];
       const normals = [];
-      const uvs = [];
       const colors = [];
       const indices = [];
       let vCursor = 0;
 
       const bladeSpecs = [
-        { ang: 0.15,  ox: -0.012, oz:  0.008, h: 0.095, w: 0.014, lean: 0.022 },
-        { ang: 1.72,  ox:  0.014, oz: -0.006, h: 0.082, w: 0.013, lean: 0.018 },
-        { ang: 3.35,  ox: -0.005, oz: -0.015, h: 0.105, w: 0.015, lean: 0.026 },
-        { ang: 4.88,  ox:  0.008, oz:  0.014, h: 0.072, w: 0.012, lean: 0.015 },
+        { ang: 0.12, ox:  0.000, oz:  0.000, h: 0.062, w: 0.0068, lean: 0.022 },
+        { ang: 0.84, ox:  0.014, oz:  0.010, h: 0.052, w: 0.0062, lean: 0.020 },
+        { ang: 1.56, ox: -0.008, oz:  0.018, h: 0.066, w: 0.0066, lean: 0.026 },
+        { ang: 2.28, ox: -0.018, oz:  0.006, h: 0.048, w: 0.0058, lean: 0.018 },
+        { ang: 3.00, ox: -0.015, oz: -0.012, h: 0.058, w: 0.0064, lean: 0.023 },
+        { ang: 3.72, ox:  0.003, oz: -0.020, h: 0.068, w: 0.0068, lean: 0.028 },
+        { ang: 4.44, ox:  0.018, oz: -0.011, h: 0.044, w: 0.0056, lean: 0.016 },
+        { ang: 5.16, ox:  0.021, oz:  0.005, h: 0.055, w: 0.0062, lean: 0.021 },
+        { ang: 5.82, ox: -0.004, oz: -0.006, h: 0.040, w: 0.0054, lean: 0.014 },
       ];
 
       for (const b of bladeSpecs) {
         const ca = Math.cos(b.ang), sa = Math.sin(b.ang);
-        // Perpendicular tangent (blade width) & forward lean direction
         const tx = -sa, tz = ca;
         const fx = ca, fz = sa;
-        const segs = 3;
 
-        for (let s = 0; s < segs; s++) {
-          const v = s / segs;
-          const halfW = b.w * 0.5 * (1.0 - v * 0.72);
-          const y = b.h * v;
-          const curve = b.lean * v * v;
-          const cx = b.ox + fx * curve;
-          const cz = b.oz + fz * curve;
-          // Root-to-tip ambient occlusion gradient (darker rich soil-shadowed base -> sunlit lush tip!)
-          const ao = 0.44 + 0.68 * v;
+        // Ring 0 (root: seamlessly blends into ground turf — NO dark stipple dots!)
+        const hw0 = b.w * 0.5;
+        positions.push(b.ox - tx * hw0, 0.0, b.oz - tz * hw0, b.ox + tx * hw0, 0.0, b.oz + tz * hw0);
+        normals.push(fx * 0.10, 0.995, fz * 0.10, fx * 0.10, 0.995, fz * 0.10);
+        colors.push(0.68, 0.72, 0.64, 0.68, 0.72, 0.64);
 
-          positions.push(
-            cx - tx * halfW, y, cz - tz * halfW,
-            cx + tx * halfW, y, cz + tz * halfW
-          );
-          normals.push(fx * 0.35, 0.94, fz * 0.35, fx * 0.35, 0.94, fz * 0.35);
-          uvs.push(0, v, 1, v);
-          colors.push(ao * 0.92, ao * 1.0, ao * 0.88, ao * 0.92, ao * 1.0, ao * 0.88);
-        }
+        // Ring 1 (mid-arch, v = 0.52)
+        const v1 = 0.52;
+        const hw1 = b.w * 0.30;
+        const y1 = b.h * v1;
+        const c1 = b.lean * v1 * v1;
+        const mx = b.ox + fx * c1, mz = b.oz + fz * c1;
+        positions.push(mx - tx * hw1, y1, mz - tz * hw1, mx + tx * hw1, y1, mz + tz * hw1);
+        normals.push(fx * 0.18, 0.984, fz * 0.18, fx * 0.18, 0.984, fz * 0.18);
+        colors.push(0.95, 0.99, 0.90, 0.95, 0.99, 0.90);
 
-        // Pointed tip vertex (v = 1)
-        const tipX = b.ox + fx * b.lean;
-        const tipZ = b.oz + fz * b.lean;
+        // Pointed fine tip (v = 1.0, sunlit warm-green highlight)
+        const tipX = b.ox + fx * b.lean, tipZ = b.oz + fz * b.lean;
         positions.push(tipX, b.h, tipZ);
-        normals.push(fx * 0.25, 0.97, fz * 0.25);
-        uvs.push(0.5, 1.0);
-        colors.push(1.06, 1.15, 0.94);
+        normals.push(fx * 0.24, 0.970, fz * 0.24);
+        colors.push(1.12, 1.15, 0.96);
 
         const base = vCursor;
-        for (let s = 0; s < segs - 1; s++) {
-          const i0 = base + s * 2;
-          indices.push(i0, i0 + 1, i0 + 3, i0, i0 + 3, i0 + 2);
-        }
-        const topPair = base + (segs - 1) * 2;
-        const tipIdx = base + segs * 2;
-        indices.push(topPair, topPair + 1, tipIdx);
-        vCursor = tipIdx + 1;
+        indices.push(base, base + 1, base + 3, base, base + 3, base + 2, base + 2, base + 3, base + 4);
+        vCursor = base + 5;
       }
 
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
       geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
       geo.setIndex(indices);
       this._grassTuftGeo = geo;
@@ -775,26 +821,57 @@
 
     _rebuildGrassField(model) {
       if (!this.grassGroup || !THREE.InstancedMesh) return;
-      // Remove previous grass mesh WITHOUT disposing the shared cached tuft geometry!
-      if (this.grassMesh) {
-        this.grassGroup.remove(this.grassMesh);
-        if (this.grassMesh.material) this.grassMesh.material.dispose();
-        if (typeof this.grassMesh.dispose === 'function') this.grassMesh.dispose();
-        this.grassMesh = null;
+      // Remove previous grass mesh & AO skirts WITHOUT disposing the shared cached tuft geometry!
+      while (this.grassGroup.children.length > 0) {
+        const ch = this.grassGroup.children[0];
+        this.grassGroup.remove(ch);
+        if (ch === this.grassMesh) {
+          if (ch.material) ch.material.dispose();
+          if (typeof ch.dispose === 'function') ch.dispose();
+        } else {
+          if (ch.geometry) ch.geometry.dispose();
+          if (ch.material) ch.material.dispose();
+        }
       }
+      this.grassMesh = null;
       if (!model || !model.bounds) return;
 
       const isDay = this.sceneLighting === 'daylight';
       const b = model.bounds;
       const m = model.metrics;
       const segs = model.segments || [];
-      const clearDist = ((m.wallThickness || 150) * 0.5 + 45) * S; // Keep blades neatly outside concrete zidić & walls!
+      const wallHalfT = ((m.wallThickness || 150) * 0.5) * S;
+      const clearDist = wallHalfT + 0.022; // Let blades hug naturally right up to the concrete edge!
       const isStair = m.installMode === 'stubiste';
       const stairW = (m.stairWidth || 1100) * S;
 
-      // Lawn extents centered around fence bounds
-      const halfX = Math.max(8.0, (b.spanX * S) * 0.5 + 6.5);
-      const halfZ = Math.max(7.5, (b.spanZ * S) * 0.5 + 6.5);
+      // Soft contact AO skirt under every zidić & wall so concrete sits heavily & realistically in the lawn
+      if (m.installMode === 'zidic' || segs.some(s => s.kind === 'wall')) {
+        const aoMat = new THREE.MeshBasicMaterial({
+          map: this.texCache.contactAoTex,
+          transparent: true,
+          opacity: isDay ? 0.58 : 0.45,
+          depthWrite: false,
+        });
+        for (const s of segs) {
+          if (m.installMode !== 'zidic' && s.kind !== 'wall') continue;
+          const len = s.length * S + 0.24;
+          const w = (m.wallThickness || 150) * S + 0.36;
+          const mx = ((s.x0 + s.x1) * 0.5) * S;
+          const mz = ((s.z0 + s.z1) * 0.5) * S;
+          const aoPlane = new THREE.Mesh(new THREE.PlaneGeometry(len, w), aoMat);
+          aoPlane.rotation.x = -Math.PI / 2;
+          aoPlane.rotation.z = -s.dirRad;
+          aoPlane.position.set(mx, 0.0025, mz);
+          this.grassGroup.add(aoPlane);
+        }
+      }
+
+      // Dense velvety lawn carpet covering BOTH front AND back around the fence, tapering invisibly into the turf!
+      const spanX = Math.max(4.5, b.spanX * S);
+      const spanZ = Math.max(3.5, b.spanZ * S);
+      const halfX = Math.min(14.5, spanX * 0.5 + 5.8);
+      const halfZ = Math.min(12.5, spanZ * 0.5 + 5.8);
       const centerX = ((b.minX + b.maxX) * 0.5) * S;
       const centerZ = ((b.minZ + b.maxZ) * 0.5) * S;
 
@@ -825,83 +902,118 @@
       };
 
       const rnd = seededRng(8841);
-      const targetCount = 13500; // 13,500 tufts = 54,000 swaying 3D grass blades in 1 single GPU draw call!
+      const targetCount = 26000; // 26,000 dense 9-blade rosettes = 234,000 fine swaying grass blades in 1 draw call!
       const matrices = [];
       const colors = [];
       const dummy = new THREE.Object3D();
       const col = new THREE.Color();
 
-      const attempts = targetCount * 2;
-
-      for (let i = 0; i < attempts && matrices.length < targetCount; i++) {
-        // Blend uniform lawn coverage + denser lush foreground around the fence
-        const nearBand = (i % 3 !== 0);
-        const rx = nearBand ? (rnd() * 2 - 1) * Math.min(halfX, (b.spanX * S) * 0.5 + 3.4) : (rnd() * 2 - 1) * halfX;
-        const rz = nearBand ? (rnd() * 2 - 1) * Math.min(halfZ, (b.spanZ * S) * 0.5 + 3.4) : (rnd() * 2 - 1) * halfZ;
-        const gx = centerX + rx;
-        const gz = centerZ + rz;
-
-        // Skip inside any zidić / wall / stair footprint
-        let blocked = false;
-        for (let k = 0; k < segs.length; k++) {
-          if (ptBlockedBySeg(gx, gz, segs[k])) { blocked = true; break; }
-        }
-        if (blocked) continue;
-
-        // Smooth edge feathering so 3D blades taper organically into the grass horizon
-        const edgeFrac = Math.max(Math.abs(rx) / halfX, Math.abs(rz) / halfZ);
-        if (edgeFrac > 0.78 && rnd() < (edgeFrac - 0.78) / 0.22) continue;
-
-        const taper = edgeFrac > 0.72 ? Math.max(0.35, 1.0 - (edgeFrac - 0.72) * 2.1) : 1.0;
-        const scXZ = (0.85 + rnd() * 0.75) * (nearBand ? 1.0 : 1.2);
-        const scY = (0.72 + rnd() * 0.76) * taper;
-
+      // Helper matching the EXACT world-space organic meadow patches in the ground shader!
+      const pushTuft = (gx, gz, scXZ, scY, isEdge) => {
         dummy.position.set(gx, 0, gz);
         dummy.rotation.set(0, rnd() * Math.PI * 2, 0);
         dummy.scale.set(scXZ, scY, scXZ);
         dummy.updateMatrix();
         matrices.push(dummy.matrix.clone());
 
-        // Organic natural lawn hue variation per tuft
+        const lp1 = Math.sin(gx * 0.24 + Math.cos(gz * 0.21) * 1.35) * Math.cos(gz * 0.27 - Math.sin(gx * 0.18));
+        const lp2 = Math.sin(gx * 0.72 - gz * 0.64) * 0.5 + 0.5;
+        const patch = Math.max(0, Math.min(1, 0.5 + lp1 * 0.34 + (lp2 - 0.5) * 0.18));
+        const micro = (rnd() - 0.5) * 0.045;
+        const warmDry = rnd() < 0.06 ? -0.04 : 0.0; // occasional sun-kissed warm straw/olive tuft
+
         if (isDay) {
-          col.setHSL(0.255 + (rnd() - 0.5) * 0.055, 0.46 + rnd() * 0.16, 0.36 + rnd() * 0.14);
+          // Exact natural Mediterranean lawn palette matched 1:1 with groundDayColor (#4b6533)
+          const h = 0.245 + (patch - 0.5) * 0.032 + micro * 0.4 + warmDry;
+          const s = 0.34 + patch * 0.08 + micro * 0.5;
+          const l = (isEdge ? 0.27 : 0.295) + patch * 0.075 + micro * 0.6;
+          col.setHSL(h, s, l);
         } else {
-          col.setHSL(0.370 + (rnd() - 0.5) * 0.055, 0.44 + rnd() * 0.15, 0.25 + rnd() * 0.11);
+          // Exact Dalmafence dark-emerald velvet lawn matched 1:1 with groundStudioColor (#203b2a)
+          const h = 0.375 + (patch - 0.5) * 0.028 + micro * 0.4;
+          const s = 0.32 + patch * 0.08 + micro * 0.4;
+          const l = (isEdge ? 0.165 : 0.185) + patch * 0.055 + micro * 0.5;
+          col.setHSL(h, s, l);
         }
         colors.push(col.clone());
+      };
+
+      // Pass A: Lush natural edging tufts hugging right along the base of the concrete zidić & walls (~3,200 tufts)
+      const edgeBudget = Math.min(3200, segs.length * 900);
+      for (let e = 0; e < edgeBudget && segs.length > 0; e++) {
+        const s = segs[Math.floor(rnd() * segs.length)];
+        const ux = Math.cos(s.dirRad), uz = Math.sin(s.dirRad);
+        const nx = -uz, nz = ux;
+        const along = (rnd() * (s.length * S + 0.16)) - 0.08;
+        const sideSign = rnd() > 0.5 ? 1 : -1;
+        const off = clearDist + 0.010 + Math.pow(rnd(), 1.6) * 0.28;
+        const gx = s.x0 * S + ux * along + nx * sideSign * off;
+        const gz = s.z0 * S + uz * along + nz * sideSign * off;
+
+        let blocked = false;
+        for (let k = 0; k < segs.length; k++) {
+          if (ptBlockedBySeg(gx, gz, segs[k])) { blocked = true; break; }
+        }
+        if (blocked) continue;
+        pushTuft(gx, gz, 0.95 + rnd() * 0.65, 0.95 + rnd() * 0.62, true);
+      }
+
+      // Pass B: Dense uniform architectural lawn carpet around the entire fence (both sides!) with seamless horizon taper
+      const attempts = targetCount * 2;
+      for (let i = 0; i < attempts && matrices.length < targetCount; i++) {
+        const innerFocus = (i % 5 !== 0);
+        const rx = innerFocus ? (rnd() * 2 - 1) * Math.min(halfX, spanX * 0.5 + 3.2) : (rnd() * 2 - 1) * halfX;
+        const rz = innerFocus ? (rnd() * 2 - 1) * Math.min(halfZ, spanZ * 0.5 + 3.2) : (rnd() * 2 - 1) * halfZ;
+        const gx = centerX + rx;
+        const gz = centerZ + rz;
+
+        let blocked = false;
+        for (let k = 0; k < segs.length; k++) {
+          if (ptBlockedBySeg(gx, gz, segs[k])) { blocked = true; break; }
+        }
+        if (blocked) continue;
+
+        const edgeFrac = Math.max(Math.abs(rx) / halfX, Math.abs(rz) / halfZ);
+        if (edgeFrac > 0.68 && rnd() < (edgeFrac - 0.68) / 0.32) continue;
+
+        const distTaper = edgeFrac > 0.60 ? Math.max(0.18, 1.0 - (edgeFrac - 0.60) * 2.15) : 1.0;
+        const scXZ = (1.05 + rnd() * 0.72) * (innerFocus ? 1.0 : 1.25);
+        const scY = (0.72 + rnd() * 0.56) * distTaper;
+        pushTuft(gx, gz, scXZ, scY, false);
       }
 
       const geo = this._getGrassTuftGeometry();
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
         vertexColors: true,
-        roughness: 0.86,
+        roughness: 0.90,
         metalness: 0.0,
         side: THREE.DoubleSide,
-        envMapIntensity: isDay ? 0.25 : 0.32,
+        envMapIntensity: isDay ? 0.22 : 0.26,
       });
 
       const windUniform = this._windUniform;
       mat.onBeforeCompile = (shader) => {
         shader.uniforms.uWindTime = windUniform;
         shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+          .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nvarying float vGrassH;\nvarying float vGrassGust;')
           .replace(
             '#include <begin_vertex>',
             `#include <begin_vertex>
-            float gH = clamp(position.y / 0.105, 0.0, 1.0);
+            float gH = clamp(position.y / 0.068, 0.0, 1.0);
             float gBend = gH * gH;
             #ifdef USE_INSTANCING
               vec3 gRoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             #else
               vec3 gRoot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             #endif
-            float gWave1 = sin(uWindTime * 1.12 - gRoot.x * 0.38 - gRoot.z * 0.24);
-            float gWave2 = sin(uWindTime * 1.95 - gRoot.x * 0.82 + gRoot.z * 0.54);
-            float gGust = gWave1 * 0.65 + gWave2 * 0.35;
-            float gLean = (0.022 + 0.032 * gGust) * gBend;
-            float gCross = sin(uWindTime * 1.55 + gRoot.z * 0.85 - gRoot.x * 0.42) * 0.013 * gBend;
-            vec2 gWindWorld = vec2(gLean, gLean * 0.42 + gCross);
+            float gWave1 = sin(uWindTime * 0.88 - gRoot.x * 0.36 - gRoot.z * 0.22);
+            float gWave2 = sin(uWindTime * 1.52 - gRoot.x * 0.74 + gRoot.z * 0.44);
+            float gFlutter = sin(uWindTime * 3.10 + gRoot.x * 2.3 + gRoot.z * 1.9) * 0.08;
+            float gGust = gWave1 * 0.65 + gWave2 * 0.30 + gFlutter;
+            float gLean = (0.014 + 0.022 * gGust) * gBend;
+            float gCross = sin(uWindTime * 1.35 + gRoot.z * 0.78 - gRoot.x * 0.40) * 0.009 * gBend;
+            vec2 gWindWorld = vec2(gLean, gLean * 0.40 + gCross);
             #ifdef USE_INSTANCING
               vec2 gIx = instanceMatrix[0].xz;
               vec2 gIz = instanceMatrix[2].xz;
@@ -911,10 +1023,29 @@
               transformed.x += gWindWorld.x;
               transformed.z += gWindWorld.y;
             #endif
-            transformed.y -= abs(gLean) * 0.20;`
+            transformed.y -= abs(gLean) * 0.24;
+            vGrassH = gH;
+            vGrassGust = gGust * 0.5 + 0.5;`
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vGrassH;\nvarying float vGrassGust;')
+          .replace(
+            '#include <normal_fragment_begin>',
+            `#include <normal_fragment_begin>
+            // Keep grass normals smoothly upward-facing on BOTH sides (eliminates noisy dark backface spikes!)
+            normal = normalize( vNormal );
+            geometryNormal = normal;`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            // Subtle sunlit translucency & traveling breeze sheen along blade tips
+            float gSheen = 0.94 + 0.14 * vGrassH * (0.45 + 0.55 * vGrassGust);
+            diffuseColor.rgb *= gSheen;
+            diffuseColor.rgb += vec3(0.028, 0.036, 0.008) * vGrassH * vGrassH * vGrassGust;`
           );
       };
-      mat.customProgramCacheKey = () => 'dalmafence_wind_grass_v2';
+      mat.customProgramCacheKey = () => isDay ? 'dalmafence_velvet_grass_day_v3' : 'dalmafence_velvet_grass_studio_v3';
 
       const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
       mesh.receiveShadow = true;
