@@ -35,6 +35,39 @@
     };
   }
 
+  function lawnHash2(ix, iz) {
+    let px = (ix * 123.34) % 1; if (px < 0) px += 1;
+    let pz = (iz * 456.21) % 1; if (pz < 0) pz += 1;
+    const d = px * (px + 45.32) + pz * (pz + 45.32);
+    px += d; pz += d;
+    const v = (px * pz) % 1;
+    return v < 0 ? v + 1 : v;
+  }
+
+  function lawnNoise2(x, z) {
+    const ix = Math.floor(x), iz = Math.floor(z);
+    let fx = x - ix, fz = z - iz;
+    fx = fx * fx * (3 - 2 * fx);
+    fz = fz * fz * (3 - 2 * fz);
+    const a = lawnHash2(ix, iz);
+    const b = lawnHash2(ix + 1, iz);
+    const c = lawnHash2(ix, iz + 1);
+    const d = lawnHash2(ix + 1, iz + 1);
+    return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+  }
+
+  function lawnFbm2(x, z) {
+    let v = 0, amp = 0.5, px = x, pz = z;
+    for (let i = 0; i < 4; i++) {
+      v += amp * lawnNoise2(px, pz);
+      const nx = (0.80 * px - 0.60 * pz) * 2.03 + 17.1;
+      const nz = (0.60 * px + 0.80 * pz) * 2.03 + 31.7;
+      px = nx; pz = nz;
+      amp *= 0.5;
+    }
+    return v;
+  }
+
   function makeCanvasTex(size, drawFn, isColor = true, repeat = 1) {
     const c = document.createElement('canvas');
     c.width = size;
@@ -167,80 +200,91 @@
       ctx.fillRect(0, 0, 3, N);
     }, false, 1);
 
-    // 3. Photorealistic Fine-Mowed Mediterranean Lawn Turf (High-freq micro-blades + soil/thatch, seamlessly matched to 3D grass!)
+    // 3. 100% Seamless Toroidally-Wrapped Micro-Turf (ZERO tile seams! Large organic patches come from world-space fBM!)
     const makeGrassTurf = (palette, seed) => makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(seed);
       ctx.fillStyle = palette.base;
       ctx.fillRect(0, 0, N, N);
-      // Soft organic soil & mossy turf depth (subtle, natural olive/earth undertones)
-      for (let i = 0; i < 360; i++) {
-        const x = rnd() * N, y = rnd() * N, r = 14 + rnd() * 44;
-        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-        g.addColorStop(0, rnd() > 0.5 ? palette.patchA : palette.patchB);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-      }
-      // Dense micro-mowed turf hairs (9,500 fine short interwoven strokes + occasional dry sun-kissed thatch flecks)
-      for (let i = 0; i < 9500; i++) {
+      // Uniform toroidally-wrapped fine mowed grass micro-strokes (NO edge-clipped blotches -> ZERO grid/tiles!)
+      const drawWrappedStroke = (x0, y0, dx, dy, style, lw) => {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = lw;
+        for (let ox = -1; ox <= 1; ox++) {
+          const sx = x0 + ox * N;
+          if (sx + Math.max(0, dx) < -2 || sx + Math.min(0, dx) > N + 2) continue;
+          for (let oy = -1; oy <= 1; oy++) {
+            const sy = y0 + oy * N;
+            if (sy + Math.max(0, dy) < -2 || sy + Math.min(0, dy) > N + 2) continue;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx + dx, sy + dy);
+            ctx.stroke();
+          }
+        }
+      };
+      for (let i = 0; i < 12000; i++) {
         const x = rnd() * N, y = rnd() * N;
-        const len = 2.2 + rnd() * 5.2;
+        const len = 2.0 + rnd() * 5.0;
         const ang = rnd() * Math.PI * 2;
-        ctx.strokeStyle = palette.blades[Math.floor(rnd() * palette.blades.length)];
-        ctx.lineWidth = 0.7 + rnd() * 0.9;
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
-        ctx.stroke();
+        drawWrappedStroke(
+          x, y, Math.cos(ang) * len, Math.sin(ang) * len,
+          palette.blades[Math.floor(rnd() * palette.blades.length)],
+          0.7 + rnd() * 0.95
+        );
       }
-      // Subtle warm earth/thatch micro-grain for tactile realism
+      // Fine isotropic pixel grain (completely seamless by definition)
       const img = ctx.getImageData(0, 0, N, N);
       const d = img.data;
       for (let i = 0; i < d.length; i += 4) {
-        const n = (rnd() - 0.5) * 16;
+        const n = (rnd() - 0.5) * 14;
         d[i]     = Math.max(0, Math.min(255, d[i] + n * 0.92));
         d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n));
-        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.72));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.75));
       }
       ctx.putImageData(img, 0, 0);
-    }, true, 38);
+    }, true, 46);
 
     const groundDayColor = makeGrassTurf({
-      base: '#4b6533',
-      patchA: 'rgba(104,132,64,0.20)',
-      patchB: 'rgba(46,66,28,0.22)',
+      base: '#4d6734',
       blades: [
-        'rgba(108,138,66,0.48)',
-        'rgba(82,112,50,0.52)',
-        'rgba(58,82,36,0.48)',
-        'rgba(128,148,78,0.34)',
-        'rgba(136,126,76,0.22)', // subtle natural dry thatch speck
+        'rgba(104,134,64,0.44)',
+        'rgba(82,110,50,0.48)',
+        'rgba(58,82,36,0.44)',
+        'rgba(122,144,74,0.30)',
+        'rgba(130,122,74,0.18)',
       ],
     }, 301);
     const groundStudioColor = makeGrassTurf({
-      base: '#203b2a',
-      patchA: 'rgba(54,96,64,0.20)',
-      patchB: 'rgba(18,36,25,0.24)',
+      base: '#203c2a',
       blades: [
-        'rgba(66,114,76,0.46)',
-        'rgba(44,84,56,0.50)',
-        'rgba(28,58,38,0.48)',
-        'rgba(88,128,84,0.28)',
+        'rgba(62,108,72,0.44)',
+        'rgba(42,82,54,0.48)',
+        'rgba(26,56,36,0.44)',
+        'rgba(82,122,80,0.26)',
       ],
     }, 302);
     const groundBump = makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(303);
       ctx.fillStyle = '#7e7e7e';
       ctx.fillRect(0, 0, N, N);
-      for (let i = 0; i < 7500; i++) {
-        const x = rnd() * N, y = rnd() * N, len = 2 + rnd() * 5;
+      for (let i = 0; i < 8500; i++) {
+        const x = rnd() * N, y = rnd() * N, len = 2 + rnd() * 4.5;
         const a = rnd() * Math.PI * 2;
-        const c = rnd() > 0.45 ? 195 : 58;
-        ctx.strokeStyle = `rgba(${c},${c},${c},0.46)`;
+        const dx = Math.cos(a) * len, dy = Math.sin(a) * len;
+        const c = rnd() > 0.45 ? 192 : 62;
+        ctx.strokeStyle = `rgba(${c},${c},${c},0.42)`;
         ctx.lineWidth = 1.0;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
+        for (let ox = -1; ox <= 1; ox++) {
+          const sx = x + ox * N;
+          if (sx + Math.max(0, dx) < -2 || sx + Math.min(0, dx) > N + 2) continue;
+          for (let oy = -1; oy <= 1; oy++) {
+            const sy = y + oy * N;
+            if (sy + Math.max(0, dy) < -2 || sy + Math.min(0, dy) > N + 2) continue;
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + dx, sy + dy); ctx.stroke();
+          }
+        }
       }
-    }, false, 38);
+    }, false, 46);
 
     // Soft ground contact ambient-occlusion skirt under concrete zidić & walls (grounds concrete into grass!)
     const contactAoTex = makeCanvasTex(256, (ctx, N) => {
@@ -647,21 +691,52 @@
             '#include <begin_vertex>\nvLawnWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
           );
         shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform float uWindTime;\nvarying vec3 vLawnWorldPos;')
+          .replace(
+            '#include <common>',
+            `#include <common>
+            uniform float uWindTime;
+            varying vec3 vLawnWorldPos;
+            float lawnHash(vec2 p) {
+              p = fract(p * vec2(123.34, 456.21));
+              p += dot(p, p + 45.32);
+              return fract(p.x * p.y);
+            }
+            float lawnNoise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              float a = lawnHash(i);
+              float b = lawnHash(i + vec2(1.0, 0.0));
+              float c = lawnHash(i + vec2(0.0, 1.0));
+              float d = lawnHash(i + vec2(1.0, 1.0));
+              return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+            }
+            float lawnFbm(vec2 p) {
+              float v = 0.0;
+              float amp = 0.5;
+              mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+              for (int i = 0; i < 4; i++) {
+                v += amp * lawnNoise(p);
+                p = rot * p * 2.03 + vec2(17.1, 31.7);
+                amp *= 0.5;
+              }
+              return v;
+            }`
+          )
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
-            float lp1 = sin(vLawnWorldPos.x * 0.24 + cos(vLawnWorldPos.z * 0.21) * 1.35) * cos(vLawnWorldPos.z * 0.27 - sin(vLawnWorldPos.x * 0.18));
-            float lp2 = sin(vLawnWorldPos.x * 0.72 - vLawnWorldPos.z * 0.64) * 0.5 + 0.5;
-            float lpPatch = clamp(0.5 + lp1 * 0.34 + (lp2 - 0.5) * 0.18, 0.0, 1.0);
-            vec3 lpTint = mix(vec3(0.84, 0.89, 0.78), vec3(1.14, 1.11, 0.94), lpPatch);
-            float lpWind = sin(uWindTime * 0.88 - vLawnWorldPos.x * 0.36 - vLawnWorldPos.z * 0.22) * 0.5 + 0.5;
-            float lpWind2 = sin(uWindTime * 1.52 - vLawnWorldPos.x * 0.74 + vLawnWorldPos.z * 0.44) * 0.5 + 0.5;
-            float lpSheen = 0.955 + 0.090 * (lpWind * 0.68 + lpWind2 * 0.32);
+            // 100% aperiodic rotated 4-octave world-space fBM meadow clouds (ZERO squares / ZERO tile grid!)
+            float lpPatch = smoothstep(0.24, 0.78, lawnFbm(vLawnWorldPos.xz * 0.16));
+            float lpMicro = lawnNoise(vLawnWorldPos.xz * 1.45) - 0.5;
+            vec3 lpTint = mix(vec3(0.82, 0.88, 0.76), vec3(1.15, 1.12, 0.93), clamp(lpPatch + lpMicro * 0.12, 0.0, 1.0));
+            float lpWind = sin(uWindTime * 0.88 - vLawnWorldPos.x * 0.34 - vLawnWorldPos.z * 0.22 + lpPatch * 2.2) * 0.5 + 0.5;
+            float lpWind2 = sin(uWindTime * 1.48 - vLawnWorldPos.x * 0.68 + vLawnWorldPos.z * 0.42) * 0.5 + 0.5;
+            float lpSheen = 0.96 + 0.08 * (lpWind * 0.68 + lpWind2 * 0.32);
             diffuseColor.rgb *= lpTint * lpSheen;`
           );
       };
-      gMat.customProgramCacheKey = () => isDay ? 'dalmafence_lawn_ground_day_v2' : 'dalmafence_lawn_ground_studio_v2';
+      gMat.customProgramCacheKey = () => isDay ? 'dalmafence_lawn_ground_day_v3' : 'dalmafence_lawn_ground_studio_v3';
 
       this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), gMat);
       this.groundMesh.rotation.x = -Math.PI / 2;
@@ -916,23 +991,23 @@
         dummy.updateMatrix();
         matrices.push(dummy.matrix.clone());
 
-        const lp1 = Math.sin(gx * 0.24 + Math.cos(gz * 0.21) * 1.35) * Math.cos(gz * 0.27 - Math.sin(gx * 0.18));
-        const lp2 = Math.sin(gx * 0.72 - gz * 0.64) * 0.5 + 0.5;
-        const patch = Math.max(0, Math.min(1, 0.5 + lp1 * 0.34 + (lp2 - 0.5) * 0.18));
+        const fbmVal = lawnFbm2(gx * 0.16, gz * 0.16);
+        const tPatch = Math.max(0, Math.min(1, (fbmVal - 0.24) / (0.78 - 0.24)));
+        const patch = tPatch * tPatch * (3 - 2 * tPatch);
         const micro = (rnd() - 0.5) * 0.045;
         const warmDry = rnd() < 0.06 ? -0.04 : 0.0; // occasional sun-kissed warm straw/olive tuft
 
         if (isDay) {
-          // Exact natural Mediterranean lawn palette matched 1:1 with groundDayColor (#4b6533)
+          // Exact natural Mediterranean lawn palette matched 1:1 with groundDayColor (#4d6734)
           const h = 0.245 + (patch - 0.5) * 0.032 + micro * 0.4 + warmDry;
           const s = 0.34 + patch * 0.08 + micro * 0.5;
-          const l = (isEdge ? 0.27 : 0.295) + patch * 0.075 + micro * 0.6;
+          const l = (isEdge ? 0.275 : 0.30) + patch * 0.075 + micro * 0.6;
           col.setHSL(h, s, l);
         } else {
-          // Exact Dalmafence dark-emerald velvet lawn matched 1:1 with groundStudioColor (#203b2a)
+          // Exact Dalmafence dark-emerald velvet lawn matched 1:1 with groundStudioColor (#203c2a)
           const h = 0.375 + (patch - 0.5) * 0.028 + micro * 0.4;
           const s = 0.32 + patch * 0.08 + micro * 0.4;
-          const l = (isEdge ? 0.165 : 0.185) + patch * 0.055 + micro * 0.5;
+          const l = (isEdge ? 0.17 : 0.19) + patch * 0.055 + micro * 0.5;
           col.setHSL(h, s, l);
         }
         colors.push(col.clone());
@@ -958,12 +1033,14 @@
         pushTuft(gx, gz, 0.95 + rnd() * 0.65, 0.95 + rnd() * 0.62, true);
       }
 
-      // Pass B: Dense uniform architectural lawn carpet around the entire fence (both sides!) with seamless horizon taper
-      const attempts = targetCount * 2;
+      // Pass B: Dense organic elliptical lawn carpet around the entire fence (ZERO square bounding box!)
+      const attempts = targetCount * 2.4;
       for (let i = 0; i < attempts && matrices.length < targetCount; i++) {
         const innerFocus = (i % 5 !== 0);
-        const rx = innerFocus ? (rnd() * 2 - 1) * Math.min(halfX, spanX * 0.5 + 3.2) : (rnd() * 2 - 1) * halfX;
-        const rz = innerFocus ? (rnd() * 2 - 1) * Math.min(halfZ, spanZ * 0.5 + 3.2) : (rnd() * 2 - 1) * halfZ;
+        const rx = innerFocus ? (rnd() * 2 - 1) * Math.min(halfX, spanX * 0.5 + 3.6) : (rnd() * 2 - 1) * halfX;
+        const rz = innerFocus ? (rnd() * 2 - 1) * Math.min(halfZ, spanZ * 0.5 + 3.6) : (rnd() * 2 - 1) * halfZ;
+        const radial = Math.hypot(rx / halfX, rz / halfZ);
+        if (radial > 1.0) continue;
         const gx = centerX + rx;
         const gz = centerZ + rz;
 
@@ -973,10 +1050,9 @@
         }
         if (blocked) continue;
 
-        const edgeFrac = Math.max(Math.abs(rx) / halfX, Math.abs(rz) / halfZ);
-        if (edgeFrac > 0.68 && rnd() < (edgeFrac - 0.68) / 0.32) continue;
+        if (radial > 0.62 && rnd() < (radial - 0.62) / 0.38) continue;
 
-        const distTaper = edgeFrac > 0.60 ? Math.max(0.18, 1.0 - (edgeFrac - 0.60) * 2.15) : 1.0;
+        const distTaper = radial > 0.56 ? Math.max(0.18, 1.0 - (radial - 0.56) * 1.95) : 1.0;
         const scXZ = (1.05 + rnd() * 0.72) * (innerFocus ? 1.0 : 1.25);
         const scY = (0.72 + rnd() * 0.56) * distTaper;
         pushTuft(gx, gz, scXZ, scY, false);
