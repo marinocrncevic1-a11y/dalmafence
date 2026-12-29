@@ -1528,39 +1528,72 @@
         cornerMeta.push({ k, active: true, turnRad, turnDeg: round(turnDeg, 1), pIsOuter, miterDist, nW, dIn: dInBase, innerExt, outerExt });
       }
 
-      // 3. Ensure every straight segment has non-negative remaining run between adjacent corners!
+      // 3. Ensure every straight segment has non-negative remaining run WITHOUT EVER folding inner miter (outerExt >= miterDist ALWAYS!)
       const trimStartP = new Array(nSeg).fill(0);
       const trimEndP   = new Array(nSeg).fill(0);
       const trimStartQ = new Array(nSeg).fill(0);
       const trimEndQ   = new Array(nSeg).fill(0);
+
+      // Iteratively shrink ONLY innerExt (never below 0, keeping outerExt = miterDist + innerExt) if two adjacent corners overlap on a short segment
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < nSeg; i++) {
+          const cStart = i > 0 ? cornerMeta[i - 1] : null;
+          const cEnd   = i < nSeg - 1 ? cornerMeta[i] : null;
+          const reqStart = (cStart && cStart.active) ? (cStart.pIsOuter ? (cStart.miterDist + cStart.innerExt) : cStart.innerExt) : 0;
+          const reqEnd   = (cEnd && cEnd.active)     ? (cEnd.pIsOuter   ? (cEnd.miterDist   + cEnd.innerExt)   : cEnd.innerExt)   : 0;
+          const totalReq = reqStart + reqEnd;
+          if (totalReq > segLens[i]) {
+            const availInner = Math.max(0, segLens[i]
+              - ((cStart && cStart.active && cStart.pIsOuter) ? cStart.miterDist : 0)
+              - ((cEnd && cEnd.active && cEnd.pIsOuter) ? cEnd.miterDist : 0));
+            const curInner = ((cStart && cStart.active) ? cStart.innerExt : 0) + ((cEnd && cEnd.active) ? cEnd.innerExt : 0);
+            if (curInner > 1e-3) {
+              const scaleIn = clamp(availInner / curInner, 0, 1);
+              if (cStart && cStart.active) {
+                cStart.innerExt = Math.max(0, cStart.innerExt * scaleIn);
+                cStart.outerExt = cStart.miterDist + cStart.innerExt;
+                cStart.dIn = isWinders ? round((cStart.innerExt * 2) / cStart.nW, 1) : 0;
+              }
+              if (cEnd && cEnd.active) {
+                cEnd.innerExt = Math.max(0, cEnd.innerExt * scaleIn);
+                cEnd.outerExt = cEnd.miterDist + cEnd.innerExt;
+                cEnd.dIn = isWinders ? round((cEnd.innerExt * 2) / cEnd.nW, 1) : 0;
+              }
+            }
+          }
+        }
+      }
+
       for (const cm of cornerMeta) {
         if (!cm.active) continue;
         const prevIdx = cm.k - 1, nextIdx = cm.k;
-        // Max allowable extension along prev & next segments (keep >= 45% of segment for adjacent corner)
-        const maxPrev = segLens[prevIdx] * (prevIdx === 0 ? 0.68 : 0.48);
-        const maxNext = segLens[nextIdx] * (nextIdx === nSeg - 1 ? 0.68 : 0.48);
-        const maxAllow = Math.min(maxPrev, maxNext);
-        if (cm.outerExt > maxAllow) {
-          const shrink = Math.max(0.25, maxAllow / Math.max(1, cm.outerExt));
-          cm.innerExt = Math.max(isWinders ? 55 : 0, cm.innerExt * shrink);
-          cm.outerExt = Math.min(maxAllow, cm.miterDist + cm.innerExt);
-          cm.dIn = isWinders ? round((cm.innerExt * 2) / cm.nW, 1) : 0;
-        }
-        // Cut line perpendicular to segment k-1 passes through innerCorner - innerExt*T0 & outerCorner - outerExt*T0
+        cm.outerExt = cm.miterDist + Math.max(0, cm.innerExt);
         trimEndP[prevIdx]   = cm.pIsOuter ? cm.outerExt : cm.innerExt;
         trimEndQ[prevIdx]   = cm.pIsOuter ? cm.innerExt : cm.outerExt;
         trimStartP[nextIdx] = cm.pIsOuter ? cm.outerExt : cm.innerExt;
         trimStartQ[nextIdx] = cm.pIsOuter ? cm.innerExt : cm.outerExt;
       }
 
-      // 4. Build straight leg descriptors (exact entry/exit points on Wall A = P and Wall B = Q)
+      // 4. Build straight leg descriptors (exact entry/exit points on Wall A = P and Wall B = Q, clamped so a stub < W never folds backwards!)
       const legs = [];
       for (let i = 0; i < nSeg; i++) {
         const T = segDirs[i], N = segNorms[i];
-        const pS = [P[i][0] + trimStartP[i] * T[0], P[i][1] + trimStartP[i] * T[1]];
-        const pE = [P[i + 1][0] - trimEndP[i] * T[0], P[i + 1][1] - trimEndP[i] * T[1]];
-        const qS = [pS[0] + W * N[0], pS[1] + W * N[1]];
-        const qE = [pE[0] + W * N[0], pE[1] + W * N[1]];
+        let tS = trimStartP[i], tE = trimEndP[i];
+        if (tS + tE > segLens[i]) {
+          const sum = Math.max(1e-3, tS + tE);
+          tS = segLens[i] * (tS / sum);
+          tE = segLens[i] - tS;
+        }
+        const pS = [P[i][0] + tS * T[0], P[i][1] + tS * T[1]];
+        const pE = [P[i + 1][0] - tE * T[0], P[i + 1][1] - tE * T[1]];
+        // Keep Q endpoints strictly between Q[i] and Q[i+1] so corner inner polylines NEVER self-intersect!
+        const qSegDx = Q[i + 1][0] - Q[i][0], qSegDz = Q[i + 1][1] - Q[i][1];
+        const qSegLen = Math.max(1e-3, Math.hypot(qSegDx, qSegDz));
+        const projQ = (pt) => clamp(((pt[0] - Q[i][0]) * qSegDx + (pt[1] - Q[i][1]) * qSegDz) / (qSegLen * qSegLen), 0, 1);
+        const fQs = projQ([pS[0] + W * N[0], pS[1] + W * N[1]]);
+        const fQe = Math.max(fQs, projQ([pE[0] + W * N[0], pE[1] + W * N[1]]));
+        const qS = [Q[i][0] + fQs * qSegDx, Q[i][1] + fQs * qSegDz];
+        const qE = [Q[i][0] + fQe * qSegDx, Q[i][1] + fQe * qSegDz];
         const runLen = Math.max(0, (pE[0] - pS[0]) * T[0] + (pE[1] - pS[1]) * T[1]);
         const cS = [(pS[0] + qS[0]) / 2, (pS[1] + qS[1]) / 2];
         const cE = [(pE[0] + qE[0]) / 2, (pE[1] + qE[1]) / 2];

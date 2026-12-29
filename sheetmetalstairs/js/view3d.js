@@ -2889,10 +2889,11 @@
       const span = Math.max(L, H, 2.8);
       const cx = (m.shape === 'custom_cad' && cad) ? (cad.bounds.cx * SCALE) : 0;
       const cz = (m.shape === 'custom_cad' && cad) ? (cad.bounds.cz * SCALE) : 0;
-      const target = new THREE.Vector3(cx, preset === 'top' ? 0 : H * 0.46, cz);
+      const target = new THREE.Vector3(cx, preset === 'top' ? 0 : H * 0.48, cz);
 
       if (preset === 'iso') {
-        this.camera.position.set(cx - span * 0.94, H * 1.16 + 1.15, cz + span * 1.08);
+        const isoMult = (m.shape === 'custom_cad' && cad) ? 1.18 : 1.0;
+        this.camera.position.set(cx - span * 0.94 * isoMult, (H * 1.16 + 1.15) * isoMult, cz + span * 1.08 * isoMult);
       } else if (preset === 'side') {
         this.camera.position.set(cx, H * 0.5, cz + span * 1.48);
       } else if (preset === 'front') {
