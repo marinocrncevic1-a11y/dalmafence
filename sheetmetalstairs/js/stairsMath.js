@@ -530,33 +530,42 @@
     const S = 2 * wingLen;
     if (S < 20 || yEnd <= yEntry) return null;
 
-    // Smooth transition starts ~1 rectangular step before the winders and finishes ~1 rectangular step after!
-    const dLow = Math.min(380, Math.max(120, lowRun * 0.40));
-    const dUp  = Math.min(380, Math.max(120, upRun * 0.40));
+    const avgSlope = (yEnd - yEntry) / S;
+    const isInnerSteep = avgSlope > (m1 + m2) * 0.5;
+
+    // Convex corners round COMPLETELY INSIDE the winder zone (0.00 mm protrusion above the rectangular steps!):
+    //   - INNER wall (steep winders): concave entry (small blend on lower end), CONVEX exit -> dUp = 0, y(S) === yEnd, y'(S) === m2!
+    //   - OUTER wall (gentle winders): CONVEX entry -> dLow = 0, y(0) === yEntry, y'(0) === m1; concave exit (small blend on upper start)!
+    const dLow = isInnerSteep ? Math.min(260, Math.max(100, lowRun * 0.28)) : 0;
+    const dUp  = isInnerSteep ? 0 : Math.min(260, Math.max(100, upRun * 0.28));
     const yStart  = yEntry - dLow * m1;
     const yFinish = yEnd + dUp * m2;
 
-    // 5-Knot Fritsch-Carlson Monotone C1 Cubic Hermite Spline (PCHIP):
-    //   Knot 0: (-dLow, yStart)   [exact tangent slope m1 onto lower rectangular flight]
-    //   Knot 1: (0, yEntry + p0)  [entry of triangular winder zone]
-    //   Knot 2: (S/2, yMid + pm)  [center of triangular winder zone]
-    //   Knot 3: (S, yEnd + pS)    [exit of triangular winder zone]
-    //   Knot 4: (S + dUp, yFinish)[exact tangent slope m2 onto upper rectangular flight]
-    // Mathematically guaranteed: 100% C1 smooth, 100% strictly rising (ZERO V-notch / dip ever!), ZERO ballooning!
-    const maxP0 = Math.max(14, Math.min(60, dLow * m1 * 0.45));
-    const maxPS = Math.max(14, Math.min(60, dUp * m2 * 0.45));
-    let p0 = 16, pm = 16, pS = 16;
+    const maxP0 = dLow > 0 ? Math.max(12, Math.min(48, dLow * m1 * 0.40)) : 0;
+    const maxPS = dUp > 0  ? Math.max(12, Math.min(48, dUp * m2 * 0.40)) : 0;
+    let p0 = dLow > 0 ? Math.min(18, maxP0) : 0;
+    let pm = 18;
+    let pS = dUp > 0  ? Math.min(18, maxPS) : 0;
 
     const buildPchip = (pad0, padM, padS) => {
-      const xs = [-dLow, 0, S * 0.5, S, S + dUp];
-      const ys = [yStart, yEntry + pad0, (yEntry + yEnd) * 0.5 + padM, yEnd + padS, yFinish];
+      // Build deduplicated strictly-increasing knot list (omitting zero-length endpoint spans!)
+      const xs = [], ys = [];
+      if (dLow > 1) { xs.push(-dLow); ys.push(yStart); }
+      xs.push(0);       ys.push(yEntry + pad0);
+      xs.push(S * 0.5); ys.push((yEntry + yEnd) * 0.5 + padM);
+      xs.push(S);       ys.push(yEnd + padS);
+      if (dUp > 1)  { xs.push(S + dUp); ys.push(yFinish); }
+
+      const nK = xs.length;
       const d = [];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < nK - 1; i++) {
         d.push((ys[i + 1] - ys[i]) / Math.max(1e-6, xs[i + 1] - xs[i]));
       }
-      // Harmonic-mean slopes at interior knots + exact straight-flight tangent slopes at endpoints!
-      const ms = [m1, 0, 0, 0, m2];
-      for (let i = 1; i <= 3; i++) {
+      // Exact straight-flight tangent slopes at both endpoints + weighted harmonic mean at interior knots
+      const ms = new Array(nK).fill(0);
+      ms[0] = m1;
+      ms[nK - 1] = m2;
+      for (let i = 1; i < nK - 1; i++) {
         const dL = d[i - 1], dR = d[i];
         if (dL <= 0 || dR <= 0) {
           ms[i] = 0;
@@ -566,25 +575,27 @@
           ms[i] = (w1 + w2) / (w1 / dL + w2 / dR);
         }
       }
-      // Fritsch-Carlson monotonicity clamp on every interval (guarantees ZERO dip / ZERO overshoot!)
-      for (let i = 0; i < 4; i++) {
+      // Fritsch-Carlson monotonicity clamp on every interval (guarantees ZERO dip / ZERO overshoot / ZERO sharp spike!)
+      for (let i = 0; i < nK - 1; i++) {
         if (d[i] <= 1e-6) {
-          ms[i] = 0; ms[i + 1] = 0;
+          if (i > 0) ms[i] = 0;
+          if (i + 1 < nK - 1) ms[i + 1] = 0;
         } else {
           const a = ms[i] / d[i], b = ms[i + 1] / d[i];
           const r2 = a * a + b * b;
           if (r2 > 9) {
             const tau = 3 / Math.sqrt(r2);
             if (i > 0) ms[i] = tau * a * d[i];
-            if (i < 3) ms[i + 1] = tau * b * d[i];
+            if (i + 1 < nK - 1) ms[i + 1] = tau * b * d[i];
           }
         }
       }
+
       const evalY = (u) => {
-        if (u <= xs[0]) return yStart + m1 * (u - xs[0]);
-        if (u >= xs[4]) return yFinish + m2 * (u - xs[4]);
+        if (u <= xs[0]) return xs[0] === 0 ? yEntry : (yStart + m1 * (u - xs[0]));
+        if (u >= xs[nK - 1]) return xs[nK - 1] === S ? yEnd : (yFinish + m2 * (u - xs[nK - 1]));
         let idx = 0;
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < nK - 1; i++) {
           if (u <= xs[i + 1] + 1e-6) { idx = i; break; }
         }
         const h = xs[idx + 1] - xs[idx];
@@ -599,23 +610,26 @@
       return evalY;
     };
 
-    // Iteratively ensure >= +10 mm clearance over EVERY triangular winder step corner while staying ultra-sleek
+    // Iteratively ensure >= +10 mm clearance over EVERY interior winder step corner while keeping convex ends 100% flush!
     let evalY = buildPchip(p0, pm, pS);
     for (let iter = 0; iter < 5; iter++) {
       let maxDef0 = 0, maxDefM = 0, maxDefS = 0;
       for (const [uChk, yMinReq] of (winderCheckPts || [])) {
+        // Endpoints at convex flush joints (u=0 on outer, u=S on inner) kiss the nosing line exactly at +0 mm!
+        if (dLow === 0 && uChk < 1) continue;
+        if (dUp === 0 && uChk > S - 1) continue;
         const def = (yMinReq + 10) - evalY(uChk);
         if (def > 0.2) {
           const fr = clamp(uChk / S, 0, 1);
-          if (fr < 0.30) maxDef0 = Math.max(maxDef0, def);
-          else if (fr > 0.70) maxDefS = Math.max(maxDefS, def);
+          if (fr < 0.30 && dLow > 0) maxDef0 = Math.max(maxDef0, def);
+          else if (fr > 0.70 && dUp > 0) maxDefS = Math.max(maxDefS, def);
           else maxDefM = Math.max(maxDefM, def);
         }
       }
       if (maxDef0 < 0.5 && maxDefM < 0.5 && maxDefS < 0.5) break;
-      p0 = Math.min(maxP0, p0 + maxDef0 * 1.15);
-      pm = Math.min(85, pm + maxDefM * 1.15);
-      pS = Math.min(maxPS, pS + maxDefS * 1.15);
+      if (dLow > 0) p0 = Math.min(maxP0, p0 + maxDef0 * 1.15);
+      pm = Math.min(90, pm + maxDefM * 1.15);
+      if (dUp > 0) pS = Math.min(maxPS, pS + maxDefS * 1.15);
       evalY = buildPchip(p0, pm, pS);
     }
 
@@ -639,10 +653,10 @@
     return {
       evalY,
       sampAbs,
-      lowEndPts:   sampRel(-dLow, 0, 0, yEntry, 16),
+      lowEndPts:   dLow > 1 ? sampRel(-dLow, 0, 0, yEntry, 14) : null,
       wing1Full:   sampAbs(0, wingLen, 22),
       wing2Full:   sampAbs(wingLen, S, 22),
-      upStartPts:  sampRel(S, S + dUp, S, yEnd, 16),
+      upStartPts:  dUp > 1  ? sampRel(S, S + dUp, S, yEnd, 14) : null,
     };
   }
 
