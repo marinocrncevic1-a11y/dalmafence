@@ -542,8 +542,6 @@
         const yStart = yEntry - dLow * m1;
         const yFinish = yEnd + dUp * m2;
         // Solve exact C1 2-piece quadratic spline meeting at u = wingLen with shared (yMid, mMid):
-        //   yMid = yStart  + 0.5 * L1 * (m1 + mMid)
-        //   yMid = yFinish - 0.5 * L2 * (m2 + mMid)
         const mMid = (yFinish - yStart - 0.5 * L1 * m1 - 0.5 * L2 * m2) / (0.5 * (L1 + L2));
         if (mMid < 0.08) continue; // keep strictly rising everywhere!
         const yMid = yStart + 0.5 * L1 * (m1 + mMid);
@@ -575,16 +573,85 @@
         const curvCost = (Math.abs(aQ1) + Math.abs(aQ2)) * 90000;
         const score = curvCost + boost * 2.2 + Math.abs(dLow - dUp) * 0.04;
         if (!best || score < best.score) {
-          best = { dLow, dUp, L1, L2, spanAll, yStart, yMid, mMid, aQ1, aQ2, boost, score };
+          best = { mode: 'q2', dLow, dUp, L1, L2, spanAll, yStart, yMid, mMid, aQ1, aQ2, boost, score };
+        }
+      }
+    }
+
+    // Fallback for long shallow turns (e.g. U-Oblik 180° outer wall where avgSlope < m1/2):
+    // Exact 3-piece C1 smooth tangent-arc ribbon (Entry Blend -> Gentle Rising Middle -> Exit Blend)!
+    // Always strictly rising, silky smooth, ZERO kink, ZERO tread protrusion!
+    if (!best) {
+      for (let i = 0; i <= 5; i++) {
+        const dLow = maxDLow * (0.35 + 0.65 * (i / 5));
+        for (let j = 0; j <= 5; j++) {
+          const dUp = maxDUp * (0.35 + 0.65 * (j / 5));
+          for (const eFrac of [0.18, 0.28, 0.38]) {
+            const e1 = Math.min(wingLen * 0.92, totalSpan2W * eFrac);
+            const e2 = Math.min(wingLen * 0.92, totalSpan2W * eFrac);
+            const T1 = dLow + e1;
+            const T2 = e2 + dUp;
+            const M = Math.max(0, totalSpan2W - e1 - e2);
+            const yStart = yEntry - dLow * m1;
+            const yFinish = yEnd + dUp * m2;
+            const denom = 0.5 * T1 + M + 0.5 * T2;
+            const mMid = (yFinish - yStart - 0.5 * T1 * m1 - 0.5 * T2 * m2) / Math.max(1, denom);
+            if (mMid < 0.04) continue;
+            const aQ1 = (mMid - m1) / (2 * T1);
+            const aQ2 = (m2 - mMid) / (2 * T2);
+            const yE1 = yStart + 0.5 * T1 * (m1 + mMid);
+            const yE2 = yE1 + M * mMid;
+            const evalBase = (u) => {
+              if (u <= e1) {
+                const s = u + dLow;
+                return yStart + m1 * s + aQ1 * s * s;
+              }
+              if (u <= totalSpan2W - e2) {
+                return yE1 + mMid * (u - e1);
+              }
+              const s = u - (totalSpan2W - e2);
+              return yE2 + mMid * s + aQ2 * s * s;
+            };
+            const spanAll = dLow + totalSpan2W + dUp;
+            let boost = 0;
+            for (const [uChk, yMinReq] of winderCheckPts) {
+              const frac = clamp((uChk + dLow) / spanAll, 0.04, 0.96);
+              const s2 = Math.sin(Math.PI * frac);
+              const w = s2 * s2;
+              const def = (yMinReq + 10) - evalBase(uChk);
+              if (def > 0 && w > 0.04) {
+                const reqBoost = def / w;
+                if (reqBoost > boost) boost = reqBoost;
+              }
+            }
+            const curvCost = (Math.abs(aQ1) + Math.abs(aQ2)) * 90000;
+            const score = curvCost + boost * 1.8 + Math.abs(dLow - dUp) * 0.04;
+            if (!best || score < best.score) {
+              best = { mode: 'q3', dLow, dUp, e1, e2, yStart, yE1, yE2, mMid, aQ1, aQ2, spanAll, boost, score };
+            }
+          }
         }
       }
     }
     if (!best) return null;
 
     const evalY = (u) => {
-      const base = (u <= wingLen)
-        ? (best.yStart + m1 * (u + best.dLow) + best.aQ1 * (u + best.dLow) * (u + best.dLow))
-        : (best.yMid + best.mMid * (u - wingLen) + best.aQ2 * (u - wingLen) * (u - wingLen));
+      let base;
+      if (best.mode === 'q3') {
+        if (u <= best.e1) {
+          const s = u + best.dLow;
+          base = best.yStart + m1 * s + best.aQ1 * s * s;
+        } else if (u <= totalSpan2W - best.e2) {
+          base = best.yE1 + best.mMid * (u - best.e1);
+        } else {
+          const s = u - (totalSpan2W - best.e2);
+          base = best.yE2 + best.mMid * s + best.aQ2 * s * s;
+        }
+      } else {
+        base = (u <= wingLen)
+          ? (best.yStart + m1 * (u + best.dLow) + best.aQ1 * (u + best.dLow) * (u + best.dLow))
+          : (best.yMid + best.mMid * (u - wingLen) + best.aQ2 * (u - wingLen) * (u - wingLen));
+      }
       const frac = clamp((u + best.dLow) / best.spanAll, 0, 1);
       const s = Math.sin(Math.PI * frac);
       return base + best.boost * s * s;
@@ -1802,11 +1869,19 @@
           const yI1 = yEntry + (inW / inTot) * 6 * Rstep;
           const yI2 = yEntry + ((inW + gapU) / inTot) * 6 * Rstep;
 
-          // Build continuous C1 outer & inner ribbons over all 6 winder steps!
-          const outChecks = [], inChecks = [];
-          for (let k = 0; k <= 6; k++) {
-            outChecks.push([(k / 6) * outTot, yEntry + k * Rstep]);
-            inChecks.push([(k / 6) * inTot,  yEntry + k * Rstep]);
+          // Build continuous C1 outer & inner ribbons using EXACT 3D winder tread vertices along U1/U2/U3 and InD/InS/InG!
+          const outChecks = [[0, yEntry], [outTot, yEnd]];
+          const inChecks  = [[0, yEntry], [inTot,  yEnd]];
+          for (const ws of landing.winderSteps) {
+            const yTop = ws.elevationY;
+            for (const [vx, vz] of ws.pts) {
+              if (Math.abs(vz - hW) < 2) outChecks.push([vx + hD, yTop]);
+              if (Math.abs(vx - hD) < 2) outChecks.push([D + (hW - vz), yTop]);
+              if (Math.abs(vz + hW) < 2) outChecks.push([D + Bw + (hD - vx), yTop]);
+              if (Math.abs(vz - hG) < 2 && vx <= xIn + 2) inChecks.push([vx + hD, yTop]);
+              if (Math.abs(vx - xIn) < 2 && Math.abs(vz) <= hG + 2) inChecks.push([inW + (hG - vz), yTop]);
+              if (Math.abs(vz + hG) < 2 && vx <= xIn + 2) inChecks.push([inW + gapU + (xIn - vx), yTop]);
+            }
           }
           const outRibbon = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, outTot / 2, flLow.run, flUp.run, yEntry, yEnd, outChecks);
           const inRibbon  = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, inTot / 2,  flLow.run, flUp.run, yEntry, yEnd, inChecks);
