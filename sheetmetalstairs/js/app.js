@@ -717,11 +717,23 @@
       recalculate(false);
     }));
 
+    const reverseCadDirection = () => {
+      if (!Array.isArray(state.cadWallPts) || state.cadWallPts.length < 2) return;
+      state.cadWallPts = state.cadWallPts.slice().reverse().map(p => [p[0], p[1]]);
+      state.cadWallSide = state.cadWallSide === 'left' ? 'right' : 'left';
+      if (view3d && view3d.cadDrawMode) view3d.setCadDrawMode(false, false);
+      syncInputsFromState();
+      recalculate(false);
+      showToast('Smjer penjanja obrnut (Dno ↔ Kat na istoj strani zida)!');
+    };
+    if ($('btnCadReverse')) $('btnCadReverse').addEventListener('click', reverseCadDirection);
+    if ($('btnCadReverse2')) $('btnCadReverse2').addEventListener('click', reverseCadDirection);
+
     if ($('btnCadDraw')) $('btnCadDraw').addEventListener('click', () => {
       if (!view3d) return;
       const next = !view3d.cadDrawMode;
       view3d.setCadDrawMode(next, false);
-      if (next) showToast('CAD crtanje aktivno — klikaj po podu (ili upiši mm + Enter). Esc/Gotovo za kraj.');
+      if (next) showToast('CAD crtanje: klikni početak nove linije na podu (ili klikni zelenu/žutu točku za nastavak)!');
     });
     if ($('btnCadTopView')) $('btnCadTopView').addEventListener('click', () => {
       if (view3d) view3d.setCameraPreset('top');

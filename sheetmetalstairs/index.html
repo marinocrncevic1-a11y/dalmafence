@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261229v" />
+  <link rel="stylesheet" href="styles.css?v=20261229w" />
 </head>
 <body>
 
@@ -114,6 +114,7 @@
                 <span>Desno od linije</span>
               </button>
             </div>
+            <button type="button" id="btnCadReverse2" class="btn-secondary" style="width:100%;" title="Zamijeni početak (dno) i kraj (kat) na istoj strani zida">↕ Obrni smjer penjanja (Dno ↔ Kat)</button>
             <label style="margin-top:2px;">Brzi CAD predlošci (vanjski rub uz zid)</label>
             <div class="pill-row cols-2">
               <button type="button" class="pill-btn" data-cadpreset="single_line">1 linija (ravna)</button>
@@ -558,6 +559,7 @@
           <span class="tb-sep"></span>
           <button type="button" class="cad-btn active" data-cadside="left" title="Postavi skale na lijevu stranu nacrtane linije">◧ Lijevo</button>
           <button type="button" class="cad-btn" data-cadside="right" title="Postavi skale na desnu stranu nacrtane linije">Desno ◨</button>
+          <button type="button" id="btnCadReverse" class="cad-btn" title="Obrni smjer penjanja skala (zamijeni početak P1 i vrh)">↕ Smjer</button>
           <div class="cad-len-wrap" title="Dodaj segment točne duljine u mm">
             <input id="inpCadSegLen" class="cad-len-inp" type="number" value="2000" min="300" max="8000" step="50" />
             <button type="button" id="btnCadAddLen" class="cad-btn">+ mm</button>
@@ -820,12 +822,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261229v"></script>
-  <script src="js/stairsMath.js?v=20261229v"></script>
-  <script src="js/svgDrawings.js?v=20261229v"></script>
-  <script src="js/dxf.js?v=20261229v"></script>
-  <script src="js/view3d.js?v=20261229v"></script>
-  <script src="js/view2d.js?v=20261229v"></script>
-  <script src="js/app.js?v=20261229v"></script>
+  <script src="js/nesting.js?v=20261229w"></script>
+  <script src="js/stairsMath.js?v=20261229w"></script>
+  <script src="js/svgDrawings.js?v=20261229w"></script>
+  <script src="js/dxf.js?v=20261229w"></script>
+  <script src="js/view3d.js?v=20261229w"></script>
+  <script src="js/view2d.js?v=20261229w"></script>
+  <script src="js/app.js?v=20261229w"></script>
 </body>
 </html>

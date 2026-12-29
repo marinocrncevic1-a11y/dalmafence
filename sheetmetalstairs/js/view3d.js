@@ -31,6 +31,8 @@
       this.cadDrawMode = false;
       this.cadSnapMode = 'ortho90'; // 'ortho90' | 'snap45' | 'free'
       this.cadDraftPts = [];
+      this.cadExtendMode = 'new'; // 'new' | 'append' | 'prepend'
+      this.cadAllowSnapExisting = true;
       this.cadCursorPt = null;
       this.cadTypedLen = '';
       this.draggingHandleIdx = -1;
@@ -518,10 +520,35 @@
           if (e.buttons !== 0) return;
           const raw = intersectFloorMm();
           if (!raw) return;
-          const anchor = this.cadDraftPts.length > 0 ? this.cadDraftPts[this.cadDraftPts.length - 1] : null;
-          this.cadCursorPt = snapCadPoint(raw, anchor);
+          let anchor = null;
+          let snapHint = '';
+          if (this.cadDraftPts.length > 0) {
+            anchor = this.cadExtendMode === 'prepend' ? this.cadDraftPts[0] : this.cadDraftPts[this.cadDraftPts.length - 1];
+            this.cadCursorPt = snapCadPoint(raw, anchor);
+          } else {
+            // Awaiting first click: snap to P1 or Pn if hovering near an endpoint of existing line, otherwise fresh point!
+            const ex = (this.cadAllowSnapExisting && this.lastModel && this.lastModel.cfg && Array.isArray(this.lastModel.cfg.cadWallPts))
+              ? this.lastModel.cfg.cadWallPts : null;
+            if (ex && ex.length >= 2) {
+              const dStart = Math.hypot(raw[0] - ex[0][0], raw[1] - ex[0][1]);
+              const dEnd   = Math.hypot(raw[0] - ex[ex.length - 1][0], raw[1] - ex[ex.length - 1][1]);
+              if (dStart < 280 && dStart <= dEnd) {
+                this.cadCursorPt = [ex[0][0], ex[0][1]];
+                snapHint = 'Klikni P1 za nastavak od početka skala';
+              } else if (dEnd < 280) {
+                this.cadCursorPt = [ex[ex.length - 1][0], ex[ex.length - 1][1]];
+                snapHint = `Klikni P${ex.length} za nastavak od vrha skala`;
+              } else {
+                this.cadCursorPt = raw;
+                snapHint = 'Klikni početak nove linije (ili klikni P1 / kraj za nastavak)';
+              }
+            } else {
+              this.cadCursorPt = raw;
+              snapHint = 'Klikni na estrih za početak zida (P1)';
+            }
+          }
           this._renderCadDrawPreview();
-          this._showCadCursorBadge(e.clientX - rect.left, e.clientY - rect.top, anchor, this.cadCursorPt);
+          this._showCadCursorBadge(e.clientX - rect.left, e.clientY - rect.top, anchor, this.cadCursorPt, snapHint);
           dom.style.cursor = 'crosshair';
           return;
         }
@@ -603,10 +630,37 @@
         if (this.cadDrawMode) {
           const raw = intersectFloorMm();
           if (!raw) return;
-          const anchor = this.cadDraftPts.length > 0 ? this.cadDraftPts[this.cadDraftPts.length - 1] : null;
+          if (this.cadDraftPts.length === 0) {
+            const ex = (this.cadAllowSnapExisting && this.lastModel && this.lastModel.cfg && Array.isArray(this.lastModel.cfg.cadWallPts))
+              ? this.lastModel.cfg.cadWallPts : null;
+            if (ex && ex.length >= 2) {
+              const dStart = Math.hypot(raw[0] - ex[0][0], raw[1] - ex[0][1]);
+              const dEnd   = Math.hypot(raw[0] - ex[ex.length - 1][0], raw[1] - ex[ex.length - 1][1]);
+              if (dStart < 280 && dStart <= dEnd) {
+                this.cadDraftPts = ex.map(p => [p[0], p[1]]);
+                this.cadExtendMode = 'prepend';
+                this.cadTypedLen = '';
+                this._renderCadDrawPreview();
+                return;
+              } else if (dEnd < 280) {
+                this.cadDraftPts = ex.map(p => [p[0], p[1]]);
+                this.cadExtendMode = 'append';
+                this.cadTypedLen = '';
+                this._renderCadDrawPreview();
+                return;
+              }
+            }
+            this.cadExtendMode = 'new';
+            this.cadDraftPts = [raw];
+            this.cadTypedLen = '';
+            this._renderCadDrawPreview();
+            return;
+          }
+          const anchor = this.cadExtendMode === 'prepend' ? this.cadDraftPts[0] : this.cadDraftPts[this.cadDraftPts.length - 1];
           const pt = snapCadPoint(raw, anchor);
-          if (!anchor || Math.hypot(pt[0] - anchor[0], pt[1] - anchor[1]) >= 120) {
-            this.cadDraftPts.push(pt);
+          if (Math.hypot(pt[0] - anchor[0], pt[1] - anchor[1]) >= 120) {
+            if (this.cadExtendMode === 'prepend') this.cadDraftPts.unshift(pt);
+            else this.cadDraftPts.push(pt);
             this.cadTypedLen = '';
             this._renderCadDrawPreview();
             if (this.cadDraftPts.length >= 2) {
@@ -683,13 +737,9 @@
         this._disposeGroup(this.floorCtrlGroup);
         this.floorControlMeshes = [];
         this.hoveredFloorMesh = null;
-        if (clearExisting) {
-          this.cadDraftPts = [];
-        } else if (this.lastModel && this.lastModel.cfg && Array.isArray(this.lastModel.cfg.cadWallPts)) {
-          this.cadDraftPts = this.lastModel.cfg.cadWallPts.map(p => [p[0], p[1]]);
-        } else {
-          this.cadDraftPts = [];
-        }
+        this.cadDraftPts = [];
+        this.cadExtendMode = 'new';
+        this.cadAllowSnapExisting = !clearExisting;
         this.cadCursorPt = null;
         this._renderCadDrawPreview();
         if (this.renderer && this.renderer.domElement) this.renderer.domElement.style.cursor = 'crosshair';
@@ -709,7 +759,8 @@
     undoCadPoint() {
       if (this.cadDrawMode) {
         if (this.cadDraftPts.length > 0) {
-          this.cadDraftPts.pop();
+          if (this.cadExtendMode === 'prepend') this.cadDraftPts.shift();
+          else this.cadDraftPts.pop();
           this._renderCadDrawPreview();
           if (this.cadDraftPts.length >= 2) this.onCadPtsChange(this.cadDraftPts.map(p => [p[0], p[1]]), false);
         }
@@ -720,30 +771,32 @@
     }
 
     addCadPointAtDistance(distMm) {
-      const pts = this.cadDrawMode ? this.cadDraftPts : ((this.lastModel && this.lastModel.cfg.cadWallPts) ? this.lastModel.cfg.cadWallPts.map(p => [p[0], p[1]]) : []);
+      const pts = (this.cadDrawMode && this.cadDraftPts.length > 0)
+        ? this.cadDraftPts
+        : ((this.lastModel && this.lastModel.cfg.cadWallPts) ? this.lastModel.cfg.cadWallPts.map(p => [p[0], p[1]]) : []);
       if (pts.length === 0) {
-        const start = [-Math.round(distMm / 2), 600];
-        const end = [Math.round(distMm / 2), 600];
+        const start = [-Math.round(distMm / 2), 0];
+        const end = [Math.round(distMm / 2), 0];
         if (this.cadDrawMode) this.cadDraftPts = [start, end];
         this.onCadPtsChange([start, end], false);
         this._renderCadDrawPreview();
         return;
       }
-      const last = pts[pts.length - 1];
+      const isPre = this.cadDrawMode && this.cadExtendMode === 'prepend';
+      const anchor = isPre ? pts[0] : pts[pts.length - 1];
       let dir = [1, 0];
-      if (this.cadCursorPt && Math.hypot(this.cadCursorPt[0] - last[0], this.cadCursorPt[1] - last[1]) > 20) {
-        const dx = this.cadCursorPt[0] - last[0], dz = this.cadCursorPt[1] - last[1];
+      if (this.cadCursorPt && Math.hypot(this.cadCursorPt[0] - anchor[0], this.cadCursorPt[1] - anchor[1]) > 20) {
+        const dx = this.cadCursorPt[0] - anchor[0], dz = this.cadCursorPt[1] - anchor[1];
         const l = Math.hypot(dx, dz);
         dir = [dx / l, dz / l];
       } else if (pts.length >= 2) {
-        const prev = pts[pts.length - 2];
-        const dx = last[0] - prev[0], dz = last[1] - prev[1];
+        const prev = isPre ? pts[1] : pts[pts.length - 2];
+        const dx = anchor[0] - prev[0], dz = anchor[1] - prev[1];
         const l = Math.hypot(dx, dz) || 1;
-        // Turn 90° right by default if no cursor reference
         dir = [-dz / l, dx / l];
       }
-      const nextPt = [Math.round(last[0] + dir[0] * distMm), Math.round(last[1] + dir[1] * distMm)];
-      pts.push(nextPt);
+      const nextPt = [Math.round(anchor[0] + dir[0] * distMm), Math.round(anchor[1] + dir[1] * distMm)];
+      if (isPre) pts.unshift(nextPt); else pts.push(nextPt);
       if (this.cadDrawMode) this.cadDraftPts = pts;
       this._renderCadDrawPreview();
       if (pts.length >= 2) this.onCadPtsChange(pts.map(p => [p[0], p[1]]), false);
@@ -758,10 +811,10 @@
       }
     }
 
-    _showCadCursorBadge(px, py, anchor, cur) {
+    _showCadCursorBadge(px, py, anchor, cur, customHint = '') {
       if (!this._cadCursorEl || !cur) return;
       this._cadCursorEl.style.display = 'block';
-      this._cadCursorEl.style.left = `${Math.min((this.container.clientWidth || 600) - 180, Math.max(12, px + 16))}px`;
+      this._cadCursorEl.style.left = `${Math.min((this.container.clientWidth || 600) - 220, Math.max(12, px + 16))}px`;
       this._cadCursorEl.style.top = `${Math.max(48, py - 34)}px`;
       if (this.cadTypedLen.length > 0) {
         this._cadCursorEl.innerHTML = `Duljina: <strong>${this.cadTypedLen} mm</strong> · Enter`;
@@ -773,7 +826,7 @@
         const snapLbl = this.cadSnapMode === 'ortho90' ? '90°' : (this.cadSnapMode === 'snap45' ? '45°' : 'Slob.');
         this._cadCursorEl.innerHTML = `<strong>L = ${len} mm</strong> · ${angDeg}° <span style="opacity:.7">(${snapLbl} · upiši mm)</span>`;
       } else {
-        this._cadCursorEl.innerHTML = `Klikni na estrih za početak zida (P1)`;
+        this._cadCursorEl.innerHTML = customHint || `Klikni na estrih za početak zida (P1)`;
       }
     }
 
@@ -784,8 +837,12 @@
     _renderCadDrawPreview() {
       this._disposeGroup(this.cadPreviewGroup);
       if (!this.cadDrawMode) return;
+      const isPre = this.cadExtendMode === 'prepend';
       const pts = this.cadDraftPts.slice();
-      if (this.cadCursorPt) pts.push(this.cadCursorPt);
+      if (this.cadCursorPt) {
+        if (isPre) pts.unshift(this.cadCursorPt);
+        else pts.push(this.cadCursorPt);
+      }
       if (pts.length === 0) return;
 
       const yG = 0.018;
@@ -798,12 +855,12 @@
         // Translucent stair-width W footprint preview along the active rubberband segment!
         const W = ((this.lastModel && this.lastModel.cfg.totalWidth) || 1000) * SCALE;
         const sideSign = (this.lastModel && this.lastModel.cfg.cadWallSide === 'left') ? -1 : 1;
-        const pA = pts[pts.length - 2], pB = pts[pts.length - 1];
+        const pA = isPre ? pts[0] : pts[pts.length - 2];
+        const pB = isPre ? pts[1] : pts[pts.length - 1];
         const dx = (pB[0] - pA[0]) * SCALE, dz = (pB[1] - pA[1]) * SCALE;
         const len = Math.hypot(dx, dz);
         if (len > 0.08) {
           const tx = dx / len, tz = dz / len;
-          const nx = sideSign > 0 ? -tz : tz, nz = sideSign > 0 ? tx : -tx;
           const sh = new THREE.Shape();
           sh.moveTo(0, 0); sh.lineTo(len, 0); sh.lineTo(len, -W); sh.lineTo(0, -W); sh.closePath();
           const g = new THREE.ShapeGeometry(sh);
@@ -817,13 +874,15 @@
           this.cadPreviewGroup.add(fp);
         }
       }
-      // Crisp floor markers for every drafted vertex
+      // Crisp floor markers for every drafted vertex (Start P1 in emerald green, others in gold!)
       const pinGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.016, 20);
+      const startMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
       const pinMat = new THREE.MeshBasicMaterial({ color: 0xf7df8b });
       pts.forEach((p, idx) => {
-        const m = new THREE.Mesh(pinGeo, pinMat);
+        const m = new THREE.Mesh(pinGeo, idx === 0 ? startMat : pinMat);
         m.position.set(p[0] * SCALE, yG, p[1] * SCALE);
-        if (idx === pts.length - 1 && this.cadCursorPt) m.scale.set(0.85, 1, 0.85);
+        const isCursor = this.cadCursorPt && (isPre ? idx === 0 : idx === pts.length - 1);
+        if (isCursor) m.scale.set(0.88, 1, 0.88);
         this.cadPreviewGroup.add(m);
       });
     }
@@ -839,11 +898,12 @@
       const wallLineMat = new THREE.LineBasicMaterial({ color: 0xe5c870 });
       this.cadSketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v3), wallLineMat));
 
-      // Draggable 3D vertex handle pins on the estrih floor (grab & drag to reshape stairs live!)
+      // Draggable 3D vertex handle pins on the estrih floor (P1 Start = Emerald Green, P2..Pn = Gold!)
       const ringGeo = new THREE.RingGeometry(0.075, 0.115, 24);
       ringGeo.rotateX(-Math.PI / 2);
       const ringMat = new THREE.MeshBasicMaterial({ color: 0x131c1a, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
       const pinGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.022, 24);
+      const startPinMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
       const pinMat = new THREE.MeshBasicMaterial({ color: 0xf0d27a });
 
       cad.wallPts.forEach((pt, idx) => {
@@ -852,7 +912,7 @@
         ring.position.set(x, yLine - 0.002, z);
         this.cadSketchGroup.add(ring);
 
-        const pin = new THREE.Mesh(pinGeo, pinMat);
+        const pin = new THREE.Mesh(pinGeo, idx === 0 ? startPinMat : pinMat);
         pin.position.set(x, yLine + 0.006, z);
         pin.userData = { cadIdx: idx };
         this.cadSketchGroup.add(pin);
