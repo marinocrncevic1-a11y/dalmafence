@@ -965,9 +965,9 @@
         let sy = (-v.y * 0.5 + 0.5) * h;
         // Keep badges cleanly inside viewport bounds (below top HUD & above bottom toolbar!)
         const isEditing = this.activeDimKey === k;
-        const padX = isEditing ? 115 : 58;
-        const padTop = isEditing ? 128 : 54;
-        const padBot = isEditing ? 96 : 86;
+        const padX = isEditing ? 118 : 62;
+        const padTop = isEditing ? 132 : 56;
+        const padBot = isEditing ? 118 : 114;
         sx = Math.max(padX, Math.min(w - padX, sx));
         sy = Math.max(padTop, Math.min(h - padBot, sy));
         node.wrap.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
@@ -2233,7 +2233,7 @@
           { key: 'planLengthA', prefix: 'A', title: 'Plan duljina (A)', value: m.planLengthA, min: 1800, max: 7500, step: 10 });
         addDim(new THREE.Vector3(-A / 2 - 0.32, 0.04, -B / 2), new THREE.Vector3(-A / 2 - 0.32, 0.04, B / 2),
           { key: 'planDepthB', prefix: 'B', title: 'Plan dubina (B)', value: m.planDepthB, min: 1500, max: 6500, step: 10 });
-        addDim(new THREE.Vector3(lx - W / 2, 0.04, (B / 2 + 0.26) * zFlip), new THREE.Vector3(lx + W / 2, 0.04, (B / 2 + 0.26) * zFlip),
+        addDim(new THREE.Vector3(A / 2 - 0.15, H + 0.08, (lz - W / 2) * zFlip), new THREE.Vector3(A / 2 - 0.15, H + 0.08, (lz + W / 2) * zFlip),
           { key: 'totalWidth', prefix: 'W', title: 'Širina skala (W)', value: m.totalWidth, min: 650, max: 1500, step: 10 });
       } else {
         // U-Shaped (180° return)
