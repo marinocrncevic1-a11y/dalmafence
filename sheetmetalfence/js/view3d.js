@@ -1148,27 +1148,46 @@
       grp.add(tubeMesh);
 
       // 4. M8 Mounting Bolts (80 mm from top, 130 mm from bottom)
+      //    - End posts ('end'): ONE-SIDED fastening ONLY on the panel side (outer exposed face is 100% smooth with NO hole/bolt!)
+      //    - Middle posts ('middle'): full through-rod fastening both opposite panels
+      //    - Corner posts ('corner'): fasteners on both adjacent panel attachment faces
       const yTopBolt = (m.postTotalHeight - m.postTopHole) * S;
       const yBotBolt = m.postBottomHole * S;
-      const rodLen = m.mountMode === 'spacers' ? (isEnd ? 0.095 : 0.13) : (isEnd ? 0.064 : 0.086);
-      const rodGeo = new THREE.CylinderGeometry(0.0045, 0.0045, rodLen, 8);
-      rodGeo.rotateZ(Math.PI / 2);
       const nutGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.009, 6);
       nutGeo.rotateZ(Math.PI / 2);
 
-      for (const yB of [yTopBolt, yBotBolt]) {
-        const rod = new THREE.Mesh(rodGeo, hardwareMat);
-        rod.position.set(0, yB, 0);
-        grp.add(rod);
-        for (const sgn of [-1, 1]) {
+      if (isEnd) {
+        const sgn = post.attachSide === -1 ? -1 : 1; // +1 = panel on +X, -1 = panel on -X
+        const stubLen = m.mountMode === 'spacers' ? (m.spacerGap * S + 0.022) : 0.020;
+        const stubGeo = new THREE.CylinderGeometry(0.0045, 0.0045, stubLen, 8);
+        stubGeo.rotateZ(Math.PI / 2);
+        for (const yB of [yTopBolt, yBotBolt]) {
+          // Sits strictly on the inward panel side — ZERO protrusion on the outer face of the end post!
+          const bolt = new THREE.Mesh(stubGeo, hardwareMat);
+          bolt.position.set(sgn * (ps * 0.5 + stubLen * 0.5 - 0.004), yB, 0);
+          grp.add(bolt);
           const nut = new THREE.Mesh(nutGeo, hardwareMat);
-          nut.position.set(sgn * rodLen / 2, yB, 0);
+          nut.position.set(sgn * (ps * 0.5 + stubLen - 0.006), yB, 0);
           grp.add(nut);
         }
-        if (isCorner) {
-          const rodZ = rod.clone();
-          rodZ.rotation.y = Math.PI / 2;
-          grp.add(rodZ);
+      } else {
+        const rodLen = m.mountMode === 'spacers' ? 0.13 : 0.086;
+        const rodGeo = new THREE.CylinderGeometry(0.0045, 0.0045, rodLen, 8);
+        rodGeo.rotateZ(Math.PI / 2);
+        for (const yB of [yTopBolt, yBotBolt]) {
+          const rod = new THREE.Mesh(rodGeo, hardwareMat);
+          rod.position.set(0, yB, 0);
+          grp.add(rod);
+          for (const sgn of [-1, 1]) {
+            const nut = new THREE.Mesh(nutGeo, hardwareMat);
+            nut.position.set(sgn * rodLen / 2, yB, 0);
+            grp.add(nut);
+          }
+          if (isCorner) {
+            const rodZ = rod.clone();
+            rodZ.rotation.y = Math.PI / 2;
+            grp.add(rodZ);
+          }
         }
       }
 

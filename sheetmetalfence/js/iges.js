@@ -594,13 +594,17 @@
   /* ==================== OPEN HOLLOW SQUARE TUBE & TUBE NEST IGES 5.3 ====================
    * For Tube Laser (CypTube / TubePro / SolidWorks):
    *  - OPEN hollow square tube (40×40×2 mm, smooth R_out = 2*w, R_in = w, OPEN at both ends!)
-   *  - Exact cut length = H - 2 mm (lifted 2 mm above underside of 5 mm mounting plate for underside welding!)
-   *  - Exact analytic Ø8 mm through-holes:
-   *      * Bottom hole at x = postBottomHole - 2 mm (e.g. 128 mm from tube bottom -> Y = 130 mm assembled!)
-   *      * Top hole at x = L - postTopHole (e.g. L - 80 mm -> Y = H - 80 mm assembled!)
-   *    (2 opposite faces for straight posts, all 4 faces for corner posts!)
+   *  - Exact cut length = H - 2 mm (lifted 2 mm above underside of 4 mm octagonal baseplate for underside welding!)
+   *  - Exact analytic Ø8 mm mounting holes by post kind:
+   *      * 'end'    (Krajnji stup):  2× Ø8 ONLY on ONE wall (+Y — panel attachment side; outer face 100% clean!)
+   *      * 'middle' (Srednji stup):  4× Ø8 through-holes on BOTH opposite walls (+Y & -Y)
+   *      * 'corner' (Kutni stup):    4× Ø8 on 2 adjacent inward walls (+Y & +Z; outer corner faces 100% clean!)
+   *      * Bottom hole at x = postBottomHole - 2 mm (128 mm from tube bottom -> Y = 130 mm assembled)
+   *      * Top hole at x = L - postTopHole (L - 80 mm -> Y = H - 80 mm assembled)
    * ==================================================================================== */
-  function emitOpenHollowSquareTube(ig, ox, oy, oz, L, S, w, xHolesLocal, rHole, allFourWalls) {
+  function emitOpenHollowSquareTube(ig, ox, oy, oz, L, S, w, xHolesLocal, rHole, postKind) {
+    // Backwards compatibility if boolean was passed (true = 'corner', false = 'middle')
+    const kind = postKind === true ? 'corner' : (postKind === false || !postKind ? 'middle' : String(postKind));
     const hs = S * 0.5;
     const hi = hs - w;
     const rIn = Math.max(0.5, w);
@@ -679,36 +683,44 @@
       }
     };
 
-    // 1. +Y & -Y WALLS (ALWAYS have Ø8 mounting holes!)
-    const yHolesUV = holeXs.map(xg => [xg, oz]);
+    // 1. +Y & -Y WALLS:
+    //    - 'end'    (Krajnji stup):  holes ONLY on +Y wall (panel side); -Y outer face stays 100% solid!
+    //    - 'middle' (Srednji stup):  through-holes on BOTH +Y and -Y opposite walls!
+    //    - 'corner' (Kutni stup):    holes ONLY on +Y and +Z adjacent inward walls (-Y and -Z outer corner faces stay 100% solid!)
+    const hasYPlus = true;
+    const hasYMinus = (kind === 'middle');
+    const hasZPlus = (kind === 'corner');
+    const hasZMinus = false;
+
+    const yPlusUV = hasYPlus ? holeXs.map(xg => [xg, oz]) : [];
+    const yMinusUV = hasYMinus ? holeXs.map(xg => [xg, oz]) : [];
     // +Y outer (normal +Y: u=+X, v=-Z => d/du x d/dv = (1,0,0)x(0,0,-1) = (0,+1,0))
-    emitWall((u, v) => [u, oy + hs, 2 * oz - v], x0, x1, oz - f, oz + f, yHolesUV);
+    emitWall((u, v) => [u, oy + hs, 2 * oz - v], x0, x1, oz - f, oz + f, yPlusUV);
     // +Y inner (normal -Y: u=+X, v=+Z)
-    emitWall((u, v) => [u, oy + hi, v], x0, x1, oz - f, oz + f, yHolesUV);
+    emitWall((u, v) => [u, oy + hi, v], x0, x1, oz - f, oz + f, yPlusUV);
     // -Y outer (normal -Y: u=+X, v=+Z)
-    emitWall((u, v) => [u, oy - hs, v], x0, x1, oz - f, oz + f, yHolesUV);
+    emitWall((u, v) => [u, oy - hs, v], x0, x1, oz - f, oz + f, yMinusUV);
     // -Y inner (normal +Y: u=+X, v=-Z)
-    emitWall((u, v) => [u, oy - hi, 2 * oz - v], x0, x1, oz - f, oz + f, yHolesUV);
+    emitWall((u, v) => [u, oy - hi, 2 * oz - v], x0, x1, oz - f, oz + f, yMinusUV);
     for (const xg of holeXs) {
-      emitHoleBoreY(xg, oy + hs, oy + hi, true);
-      emitHoleBoreY(xg, oy - hs, oy - hi, false);
+      if (hasYPlus) emitHoleBoreY(xg, oy + hs, oy + hi, true);
+      if (hasYMinus) emitHoleBoreY(xg, oy - hs, oy - hi, false);
     }
 
-    // 2. +Z & -Z WALLS (Ø8 holes only on corner posts!)
-    const zHolesUV = allFourWalls ? holeXs.map(xg => [xg, oy]) : [];
+    // 2. +Z & -Z WALLS (Ø8 holes on +Z only for corner posts!)
+    const zPlusUV = hasZPlus ? holeXs.map(xg => [xg, oy]) : [];
+    const zMinusUV = hasZMinus ? holeXs.map(xg => [xg, oy]) : [];
     // +Z outer (normal +Z: u=+X, v=+Y => (1,0,0)x(0,1,0) = (0,0,+1))
-    emitWall((u, v) => [u, v, oz + hs], x0, x1, oy - f, oy + f, zHolesUV);
+    emitWall((u, v) => [u, v, oz + hs], x0, x1, oy - f, oy + f, zPlusUV);
     // +Z inner (normal -Z: u=+X, v=-Y)
-    emitWall((u, v) => [u, 2 * oy - v, oz + hi], x0, x1, oy - f, oy + f, zHolesUV);
+    emitWall((u, v) => [u, 2 * oy - v, oz + hi], x0, x1, oy - f, oy + f, zPlusUV);
     // -Z outer (normal -Z: u=+X, v=-Y)
-    emitWall((u, v) => [u, 2 * oy - v, oz - hs], x0, x1, oy - f, oy + f, zHolesUV);
+    emitWall((u, v) => [u, 2 * oy - v, oz - hs], x0, x1, oy - f, oy + f, zMinusUV);
     // -Z inner (normal +Z: u=+X, v=+Y)
-    emitWall((u, v) => [u, v, oz - hi], x0, x1, oy - f, oy + f, zHolesUV);
-    if (allFourWalls) {
-      for (const xg of holeXs) {
-        emitHoleBoreZ(xg, oz + hs, oz + hi, true);
-        emitHoleBoreZ(xg, oz - hs, oz - hi, false);
-      }
+    emitWall((u, v) => [u, v, oz - hi], x0, x1, oy - f, oy + f, zMinusUV);
+    for (const xg of holeXs) {
+      if (hasZPlus) emitHoleBoreZ(xg, oz + hs, oz + hi, true);
+      if (hasZMinus) emitHoleBoreZ(xg, oz - hs, oz - hi, false);
     }
 
     // 3. 4 OUTER SMOOTH 90° CORNER CYLINDERS (R_out) & 4 INNER SMOOTH 90° CORNER CYLINDERS (R_in)
@@ -785,26 +797,28 @@
 
   /**
    * Build single OPEN hollow square tube IGES 5.3 (for CypTube / TubePro / SolidWorks)
-   * Cut length = H - 2 mm (postTubeLength), lifted 2 mm from underside of 5 mm mounting plate!
+   * postKind: 'end' (2× Ø8 one side only) | 'middle' (4× Ø8 through-holes) | 'corner' (4× Ø8 on 2 adjacent sides)
    */
-  function buildPostTubeIges(m, isCorner = false) {
+  function buildPostTubeIges(m, postKind = 'middle') {
+    const kind = postKind === true ? 'corner' : (postKind === false ? 'middle' : String(postKind || 'middle'));
     const S = Number(m.postSize || 40);
     const w = Number(m.postWall || 2.0);
     const weldRecess = Number(m.postWeldRecess != null ? m.postWeldRecess : 2.0);
     const L = Number(m.postTubeLength || (Number(m.fenceHeight || 950) - weldRecess));
-    const rHole = 4.0; // Exact Ø8.0 mm through-holes matching SolidWorks Sketch4!
-    // Exact hole X positions measured from bottom cut end of the lifted tube (x = 0 -> Y = +2 mm assembled):
-    const xBotHole = Math.max(20, Number(m.postBottomHole || 130) - weldRecess); // 130 - 2 = 128 mm!
-    const xTopHole = Math.max(xBotHole + 40, L - Number(m.postTopHole || 80));    // 948 - 80 = 868 mm!
+    const rHole = 4.0;
+    const xBotHole = Math.max(20, Number(m.postBottomHole || 130) - weldRecess);
+    const xTopHole = Math.max(xBotHole + 40, L - Number(m.postTopHole || 80));
 
-    const fname = `dalmafence_stup_${isCorner ? 'kutni' : 'ravni'}_${S}x${S}x${w}_L${Math.round(L)}.igs`;
+    const tag = kind === 'end' ? 'krajnji_1strana' : (kind === 'corner' ? 'kutni_2strane' : 'srednji_prolazne');
+    const fname = `dalmafence_stup_${tag}_${S}x${S}x${w}_L${Math.round(L)}.igs`;
     const ig = new IgesWriter(fname);
-    emitOpenHollowSquareTube(ig, 0, 0, 0, L, S, w, [xBotHole, xTopHole], rHole, isCorner);
+    emitOpenHollowSquareTube(ig, 0, 0, 0, L, S, w, [xBotHole, xTopHole], rHole, kind);
     return ig.buildText();
   }
 
   /**
    * Build complete IGES 5.3 Tube Nest (all required OPEN hollow square tubes nested onto 6000 mm stock bars!)
+   * Each tube has exact holes for its role ('end' = 1 wall only, 'middle' = 2 opposite walls, 'corner' = 2 adjacent walls).
    */
   function buildPostTubesNestIges(model) {
     const m = model.metrics;
@@ -819,13 +833,13 @@
 
     const barMaxLen = 6000;
     const kerf = 5;
-    const barPitchY = S + 25; // 65 mm row spacing between 6m stock bars
+    const barPitchY = S + 25;
 
     const fname = `dalmafence_NEST_CIJEVI_${S}x${S}x${w}_L${Math.round(L)}_x${posts.length}.igs`;
     const ig = new IgesWriter(fname);
 
-    // Sort: straight posts first, then corner posts
-    const sorted = posts.slice().sort((a, b) => (a.kind === 'corner' ? 1 : 0) - (b.kind === 'corner' ? 1 : 0));
+    const rank = (k) => (k === 'end' ? 0 : (k === 'middle' ? 1 : 2));
+    const sorted = posts.slice().sort((a, b) => rank(a.kind) - rank(b.kind));
     let curX = 0;
     let barIdx = 0;
 
@@ -834,8 +848,7 @@
         barIdx++;
         curX = 0;
       }
-      const isCorner = p.kind === 'corner';
-      emitOpenHollowSquareTube(ig, curX, barIdx * barPitchY, 0, L, S, w, [xBotHole, xTopHole], rHole, isCorner);
+      emitOpenHollowSquareTube(ig, curX, barIdx * barPitchY, 0, L, S, w, [xBotHole, xTopHole], rHole, p.kind || 'middle');
       curX += L + kerf;
     }
 

@@ -560,22 +560,29 @@
     // 2b. Smooth Analytic IGES 5.3 Open Hollow Post Tubes & Tube Nest (for Tube Laser / SolidWorks)
     if (global.SMF && global.SMF.Iges) {
       if (m.postCount > 0) {
-        const straightCount = (model.posts || []).filter(p => p.kind !== 'corner').length;
+        const endCount = (model.posts || []).filter(p => p.kind === 'end').length;
+        const midCount = (model.posts || []).filter(p => p.kind === 'middle').length;
         const cornerCount = (model.posts || []).filter(p => p.kind === 'corner').length;
         files.push({
           name: `IGES_CIJEVI_LASER/NEST_CIJEVI_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${m.postCount}.igs`,
           content: global.SMF.Iges.buildPostTubesNestIges(model),
         });
-        if (straightCount > 0) {
+        if (endCount > 0) {
           files.push({
-            name: `IGES_CIJEVI_LASER/STUP_RAVNI_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${straightCount}.igs`,
-            content: global.SMF.Iges.buildPostTubeIges(m, false),
+            name: `IGES_CIJEVI_LASER/STUP_KRAJNJI_1STRANA_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${endCount}.igs`,
+            content: global.SMF.Iges.buildPostTubeIges(m, 'end'),
+          });
+        }
+        if (midCount > 0) {
+          files.push({
+            name: `IGES_CIJEVI_LASER/STUP_SREDNJI_PROLAZNO_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${midCount}.igs`,
+            content: global.SMF.Iges.buildPostTubeIges(m, 'middle'),
           });
         }
         if (cornerCount > 0) {
           files.push({
-            name: `IGES_CIJEVI_LASER/STUP_KUTNI_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${cornerCount}.igs`,
-            content: global.SMF.Iges.buildPostTubeIges(m, true),
+            name: `IGES_CIJEVI_LASER/STUP_KUTNI_2STRANE_${m.postSize}x${m.postSize}x${m.postWall}_L${Math.round(m.postTubeLength)}mm_x${cornerCount}.igs`,
+            content: global.SMF.Iges.buildPostTubeIges(m, 'corner'),
           });
         }
       }

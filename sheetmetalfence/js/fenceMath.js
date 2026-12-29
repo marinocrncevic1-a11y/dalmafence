@@ -777,15 +777,16 @@
     const sheetParts = [];
 
     const postMap = new Map();
-    const addOrMergePost = (x, z, y, rotY, kind, segId) => {
+    const addOrMergePost = (x, z, y, rotY, kind, segId, attachSide = 0) => {
       const key = `${Math.round(x)}_${Math.round(z)}`;
       if (postMap.has(key)) {
         const ex = postMap.get(key);
         ex.kind = 'corner';
+        ex.attachSide = 0;
         ex.sharedCount = (ex.sharedCount || 1) + 1;
         return ex;
       }
-      const p = { x, z, y, rotY, kind, segId, sharedCount: 1 };
+      const p = { x, z, y, rotY, kind, segId, attachSide, sharedCount: 1 };
       postMap.set(key, p);
       posts.push(p);
       return p;
@@ -920,9 +921,10 @@
       totalPanelCount += LIM;
 
       // Register start & end posts or wall mounts
+      // attachSide: +1 = panel attaches on local +X face (start of segment), -1 = panel attaches on local -X face (end of segment)
       const postRotY = -seg.dirRad;
       if (startHasPost) {
-        addOrMergePost(seg.x0, seg.z0, seg.y0, postRotY, seg.startConnected ? 'corner' : 'end', seg.id);
+        addOrMergePost(seg.x0, seg.z0, seg.y0, postRotY, seg.startConnected ? 'corner' : 'end', seg.id, +1);
       } else {
         wallMounts.push({
           x: seg.x0, z: seg.z0, y: seg.y0,
@@ -933,7 +935,7 @@
       }
 
       if (endHasPost) {
-        addOrMergePost(seg.x1, seg.z1, seg.y1, postRotY, seg.endConnected ? 'corner' : 'end', seg.id);
+        addOrMergePost(seg.x1, seg.z1, seg.y1, postRotY, seg.endConnected ? 'corner' : 'end', seg.id, -1);
       } else {
         wallMounts.push({
           x: seg.x1, z: seg.z1, y: seg.y1,
@@ -943,7 +945,7 @@
         });
       }
 
-      // Register internal posts along this segment
+      // Register internal posts along this segment (panels on BOTH sides -> attachSide = 0)
       for (let mIdx = 1; mIdx <= midPostsCount; mIdx++) {
         const sPos = startDed + mIdx * DLIM + (mIdx - 0.5) * bayGap;
         addOrMergePost(
@@ -952,7 +954,8 @@
           seg.y0 + sPos * tanSlope,
           postRotY,
           'middle',
-          seg.id
+          seg.id,
+          0
         );
       }
 
@@ -1068,8 +1071,13 @@
       });
     }
     if (totalPostCount > 0) {
+      const midOnlyCount = Math.max(0, totalPostCount - endPostsCount - sharedCornerPosts);
+      const postKindParts = [];
+      if (endPostsCount > 0) postKindParts.push(`${endPostsCount} krajnji (2×Ø8 jednostrano)`);
+      if (midOnlyCount > 0) postKindParts.push(`${midOnlyCount} srednji (4×Ø8 prolazno)`);
+      if (sharedCornerPosts > 0) postKindParts.push(`${sharedCornerPosts} kutni`);
       hardwareBom.push(
-        { code: 'STUP-40', name: `Čelični stup ${postW}×${postW}×${postWall} mm — otvorena cijev (IGES L=${round(postTubeLength, 0)} mm, H−${postWeldRecess} mm za var odozdo, vrh zatvoren u ravnini)`, qty: totalPostCount, unit: 'kom', detail: `${round(totalTubeLenM, 2)} m (${tubeBars6m}× 6m)${sharedCornerPosts ? ` • ${sharedCornerPosts} kutni` : ''}${savedWallPosts ? ` • −${savedWallPosts} na zid` : ''}`, weightKg: round(totalTubeWeightKg, 1), isTubeRow: true },
+        { code: 'STUP-40', name: `Čelični stup ${postW}×${postW}×${postWall} mm — otvorena cijev (IGES L=${round(postTubeLength, 0)} mm, H−${postWeldRecess} mm za var odozdo, vrh zatvoren u ravnini)`, qty: totalPostCount, unit: 'kom', detail: `${round(totalTubeLenM, 2)} m (${tubeBars6m}× 6m) · ${postKindParts.join(' + ')}${savedWallPosts ? ` · −${savedWallPosts} na zid` : ''}`, weightKg: round(totalTubeWeightKg, 1), isTubeRow: true },
         { code: 'STOPA-4', name: `Osmerokutna stopa ${cfg.basePlateSize}×${cfg.basePlateSize}×${cfg.basePlateThick} mm (R10, otvor ${round(postW + 0.2, 1)}×${round(postW + 0.2, 1)} R1.5 + 2× Ø8 @ ${cfg.baseHoleSpacing} mm)`, qty: totalPostCount, unit: 'kom', detail: `Laserski rezani čelik ${cfg.basePlateThick} mm · var odozdo ${postWeldRecess} mm`, weightKg: basePlatePart.totalWeightKg },
       );
     }
@@ -1080,7 +1088,7 @@
       hardwareBom.push({ code: 'NAV-13', name: 'Navojna šipka M8 × 13 cm (srednji / kutni stupovi)', qty: navojne13Qty, unit: 'kom', detail: `${midAndCornerPostsCount} stupova × 2`, weightKg: round(navojne13Qty * 0.045, 2) });
     }
     if (navojne10Qty > 0) {
-      hardwareBom.push({ code: 'NAV-10', name: 'Navojna šipka M8 × 10 cm (krajnji stupovi)', qty: navojne10Qty, unit: 'kom', detail: `${endPostsCount} krajnjih stupova × 2`, weightKg: round(navojne10Qty * 0.035, 2) });
+      hardwareBom.push({ code: 'NAV-10', name: 'Vijak / pričvršćenje M8 (krajnji stup — samo sa strane panela, bez rupe izvana)', qty: navojne10Qty, unit: 'kom', detail: `${endPostsCount} krajnjih stupova × 2 (jednostrane rupe)`, weightKg: round(navojne10Qty * 0.035, 2) });
     }
     if (zidnaSidraQty > 0) {
       hardwareBom.push({ code: 'ZID-M8', name: 'Zidni sidreni vijak M8 (direktna montaža panela na zid)', qty: zidnaSidraQty, unit: 'kom', detail: `${wallMountCount} krajeva na zid × 2 (bez stupa)`, weightKg: round(zidnaSidraQty * 0.055, 2) });
