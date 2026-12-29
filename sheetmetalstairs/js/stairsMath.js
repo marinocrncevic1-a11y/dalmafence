@@ -582,11 +582,10 @@
       if (y[k] < obs[k]) y[k] = obs[k];
     }
 
-    // Relax to minimum-curvature smooth elastic spline above all obstacles & strictly rising!
+    // Relax to initial monotonic upper-envelope spline above all obstacles
     const minRise = 0.05 * du;
-    for (let iter = 0; iter < 320; iter++) {
+    for (let iter = 0; iter < 220; iter++) {
       for (let k = 2; k <= M - 2; k++) {
-        // Blend harmonic (taut string) + biharmonic (elastic beam) for ultra-smooth C1 rounded fillets!
         const harm = 0.5 * (y[k - 1] + y[k + 1]);
         const bih = (4 * (y[k - 1] + y[k + 1]) - (y[k - 2] + y[k + 2])) / 6;
         let val = 0.55 * harm + 0.45 * bih;
@@ -595,11 +594,57 @@
         if (val > y[k + 1] - minRise && obs[k] <= y[k + 1] - minRise) val = y[k + 1] - minRise;
         y[k] = val;
       }
-      // Re-pin exact C1 straight-flight tangents
       y[0] = yStart;
       y[1] = yStart + du * m1;
       y[M] = yFinish;
       y[M - 1] = yFinish - du * m2;
+    }
+
+    // Round ALL convex AND concave corners with wide smooth Gaussian/binomial passes (eliminates sharp pegs!),
+    // then apply gentle localized C1 cosine-bell lifts wherever a convex corner dipped below a tread obstacle!
+    const tmp = new Float64Array(M + 1);
+    const smoothPasses = (nPasses) => {
+      for (let p = 0; p < nPasses; p++) {
+        tmp[0] = yStart;
+        tmp[1] = yStart + du * m1;
+        tmp[M] = yFinish;
+        tmp[M - 1] = yFinish - du * m2;
+        for (let k = 2; k <= M - 2; k++) {
+          tmp[k] = 0.25 * y[k - 1] + 0.5 * y[k] + 0.25 * y[k + 1];
+        }
+        for (let k = 0; k <= M; k++) y[k] = tmp[k];
+      }
+    };
+
+    // Generous rounding passes (~±350 mm smooth fillet radius across every convex/concave transition!)
+    smoothPasses(36);
+
+    // Greedy localized C1 cosine-bell lift: raises curve cleanly >= obs[k] with zero sharp corners and zero huge humps
+    const bellRad = Math.max(8, Math.round(420 / du));
+    for (let liftIter = 0; liftIter < 18; liftIter++) {
+      let maxDef = 0, kBest = -1;
+      for (let k = 2; k <= M - 2; k++) {
+        const def = obs[k] - y[k];
+        if (def > maxDef) { maxDef = def; kBest = k; }
+      }
+      if (maxDef <= 0.5 || kBest < 0) break;
+      const rEff = Math.min(bellRad, kBest - 1, M - 1 - kBest);
+      if (rEff < 2) {
+        y[kBest] += maxDef + 1;
+        continue;
+      }
+      const amp = maxDef + 2.0;
+      for (let k = kBest - rEff; k <= kBest + rEff; k++) {
+        if (k <= 1 || k >= M - 1) continue;
+        const w = 0.5 * (1 + Math.cos(Math.PI * (k - kBest) / rEff));
+        y[k] += amp * w * w;
+      }
+    }
+
+    // Final light polish passes to guarantee C1 smoothness without losing clearance
+    smoothPasses(4);
+    for (let k = 2; k <= M - 2; k++) {
+      if (y[k] < obs[k] - 1.0) y[k] = obs[k] - 1.0;
     }
 
     const evalY = (u) => {
@@ -629,10 +674,10 @@
     return {
       evalY,
       sampAbs,
-      lowEndPts:   sampRel(-dLow, 0, 0, yEntry, 16),
-      wing1Full:   sampAbs(0, wingLen, 22),
-      wing2Full:   sampAbs(wingLen, totalSpan2W, 22),
-      upStartPts:  sampRel(totalSpan2W, totalSpan2W + dUp, totalSpan2W, yEnd, 16),
+      lowEndPts:   sampRel(-dLow, 0, 0, yEntry, 24),
+      wing1Full:   sampAbs(0, wingLen, 28),
+      wing2Full:   sampAbs(wingLen, totalSpan2W, 28),
+      upStartPts:  sampRel(totalSpan2W, totalSpan2W + dUp, totalSpan2W, yEnd, 24),
     };
   }
 
