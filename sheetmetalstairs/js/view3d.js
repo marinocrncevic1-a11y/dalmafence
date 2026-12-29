@@ -2130,7 +2130,10 @@
         const flLow = flights[0], flUp = flights[1] || flights[0];
         const dropLow = webH / Math.cos(flLow.angleRad);
         const dropUp = webH / Math.cos(flUp.angleRad);
-        const dropCorner = Math.max(dropLow, dropUp, R + lipH + m.stringerThroat * SCALE + t);
+        const innerRunM = 2.5 * landing.dIn * SCALE;
+        const steepAngL = Math.atan2(5.0 * R, Math.max(0.12, 2 * innerRunM));
+        const dropSteepL = (webH * 0.90) / Math.max(0.56, Math.cos(steepAngL));
+        const dropCorner = Math.max(dropLow, dropUp, R + lipH + m.stringerThroat * SCALE + t, dropSteepL);
         const yMid = yEntry + 2.5 * R;
         const yEnd = yEntry + 5.0 * R; // exact top-edge height at start of upper straight flight!
 
@@ -2338,11 +2341,13 @@
       const R = m.riserHeight * SCALE;
       const dropLow = webH / Math.cos(flLow.angleRad);
       const dropUp  = webH / Math.cos(flUp.angleRad);
-      const dropCorner = Math.max(dropLow, dropUp, R + lipH + m.stringerThroat * SCALE + t);
       const yEndU = yEntry + 6.0 * R;
 
       const D = landing.depth * SCALE, Bw = landing.width * SCALE;
       const outTot = 2 * D + Bw, inTot = 2 * inWingM + gapM;
+      const steepAngU = Math.atan2(6.0 * R, Math.max(0.12, inTot));
+      const dropSteepU = (webH * 0.90) / Math.max(0.56, Math.cos(steepAngU));
+      const dropCorner = Math.max(dropLow, dropUp, R + lipH + m.stringerThroat * SCALE + t, dropSteepU);
       const yO1 = yEntry + (D / outTot) * 6 * R;
       const yO2 = yEntry + ((D + Bw) / outTot) * 6 * R;
       const yI1 = yEntry + (inWingM / inTot) * 6 * R;

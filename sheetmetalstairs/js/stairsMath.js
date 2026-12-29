@@ -545,30 +545,33 @@
     const isInnerSteep = avgSlope > (m1 + m2) * 0.5;
 
     // Convex corners round COMPLETELY INSIDE the winder zone (0.00 mm protrusion above the rectangular steps!):
-    //   - INNER wall (steep winders): concave entry (small blend on lower end), CONVEX exit -> dUp = 0, y(S) === yEnd, y'(S) === m2!
-    //   - OUTER wall (gentle winders): CONVEX entry -> dLow = 0, y(0) === yEntry, y'(0) === m1; concave exit (small blend on upper start)!
-    const dLow = isInnerSteep ? Math.min(260, Math.max(100, lowRun * 0.28)) : 0;
-    const dUp  = isInnerSteep ? 0 : Math.min(260, Math.max(100, upRun * 0.28));
+    //   - INNER wall (steep winders): generous concave entry sweep, CONVEX exit -> dUp = 0, y(S) === yEnd, y'(S) === m2!
+    //   - OUTER wall (gentle winders): CONVEX entry -> dLow = 0, y(0) === yEntry, y'(0) === m1; generous concave exit sweep!
+    const dLow = isInnerSteep ? Math.min(360, Math.max(110, lowRun * 0.36)) : 0;
+    const dUp  = isInnerSteep ? 0 : Math.min(360, Math.max(110, upRun * 0.36));
     const yStart  = yEntry - dLow * m1;
     const yFinish = yEnd + dUp * m2;
 
-    const maxP0 = dLow > 0 ? Math.max(12, Math.min(48, dLow * m1 * 0.40)) : 0;
-    const maxPS = dUp > 0  ? Math.max(12, Math.min(48, dUp * m2 * 0.40)) : 0;
-    let p0 = dLow > 0 ? Math.min(18, maxP0) : 0;
-    let pm = 18;
-    let pS = dUp > 0  ? Math.min(18, maxPS) : 0;
+    const maxP0 = dLow > 0 ? Math.max(16, Math.min(62, dLow * m1 * 0.45)) : 0;
+    const maxPS = dUp > 0  ? Math.max(16, Math.min(62, dUp * m2 * 0.45)) : 0;
+    let p0 = dLow > 0 ? Math.min(20, maxP0) : 0;
+    let pm = isInnerSteep ? 22 : 18;
+    let pS = dUp > 0  ? Math.min(20, maxPS) : 0;
 
     const buildPchip = (pad0, padM, padS) => {
       // Build deduplicated strictly-increasing knot list (omitting zero-length endpoint spans!)
-      // On long outer U-walls (S > 2800 mm), use two transition knots near entry/exit (~780 mm) so the
-      // long back wall stays sleek & low (~315-325 mm, matching L-Oblik) instead of forming a tall belly!
+      //   - Long outer walls (S > 2400 mm): dual transition knots (~760 mm) so the back wall stays sleek & low!
+      //   - Steep inner wall: knot at 0.36*S leaving 64% span for a gorgeous sweeping convex arc over top triangular steps!
       const xs = [], ys = [];
       if (dLow > 1) { xs.push(-dLow); ys.push(yStart); }
       xs.push(0); ys.push(yEntry + pad0);
-      if (!isInnerSteep && S > 2800) {
-        const uT = Math.min(S * 0.30, 780);
+      if (!isInnerSteep && S > 2400) {
+        const uT = Math.min(S * 0.30, 760);
         xs.push(uT);     ys.push(yEntry + avgSlope * uT + padM);
         xs.push(S - uT); ys.push(yEntry + avgSlope * (S - uT) + padM);
+      } else if (isInnerSteep && S > 240) {
+        const uArc = S * 0.36;
+        xs.push(uArc); ys.push(yEntry + avgSlope * uArc + padM);
       } else {
         xs.push(S * 0.5); ys.push((yEntry + yEnd) * 0.5 + padM);
       }
@@ -629,15 +632,15 @@
       return evalY;
     };
 
-    // Iteratively ensure >= +10 mm clearance over EVERY interior winder step corner while keeping convex ends 100% flush!
+    // Iteratively ensure >= +12 mm clearance over EVERY interior winder step corner while keeping convex ends 100% flush!
     let evalY = buildPchip(p0, pm, pS);
-    for (let iter = 0; iter < 5; iter++) {
+    for (let iter = 0; iter < 6; iter++) {
       let maxDef0 = 0, maxDefM = 0, maxDefS = 0;
       for (const [uChk, yMinReq] of (winderCheckPts || [])) {
         // Endpoints at convex flush joints (u=0 on outer, u=S on inner) kiss the nosing line exactly at +0 mm!
         if (dLow === 0 && uChk < 1) continue;
         if (dUp === 0 && uChk > S - 1) continue;
-        const def = (yMinReq + 10) - evalY(uChk);
+        const def = (yMinReq + 12) - evalY(uChk);
         if (def > 0.2) {
           const fr = clamp(uChk / S, 0, 1);
           if (fr < 0.30 && dLow > 0) maxDef0 = Math.max(maxDef0, def);
@@ -647,7 +650,7 @@
       }
       if (maxDef0 < 0.5 && maxDefM < 0.5 && maxDefS < 0.5) break;
       if (dLow > 0) p0 = Math.min(maxP0, p0 + maxDef0 * 1.15);
-      pm = Math.min(90, pm + maxDefM * 1.15);
+      pm = Math.min(95, pm + maxDefM * 1.15);
       if (dUp > 0) pS = Math.min(maxPS, pS + maxDefS * 1.15);
       evalY = buildPchip(p0, pm, pS);
     }
@@ -672,10 +675,10 @@
     return {
       evalY,
       sampAbs,
-      lowEndPts:   dLow > 1 ? sampRel(-dLow, 0, 0, yEntry, 14) : null,
+      lowEndPts:   dLow > 1 ? sampRel(-dLow, 0, 0, yEntry, 16) : null,
       wing1Full:   sampAbs(0, wingLen, 22),
       wing2Full:   sampAbs(wingLen, S, 22),
-      upStartPts:  dUp > 1  ? sampRel(S, S + dUp, S, yEnd, 14) : null,
+      upStartPts:  dUp > 1  ? sampRel(S, S + dUp, S, yEnd, 16) : null,
     };
   }
 
@@ -2507,12 +2510,14 @@
         if (cfg.shape === 'l_shaped' && landing.dIn > 0) {
           const dropLow = metrics.stringerHeight / Math.cos(flLow.angleRad);
           const dropUp = metrics.stringerHeight / Math.cos(flUp.angleRad);
-          const dropCorner = Math.max(dropLow, dropUp, metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
           const yEntry = landing.elevationY;
           const yMid = yEntry + 2.5 * metrics.riserHeight;
           const yEnd = yEntry + 5.0 * metrics.riserHeight;
           const W = landing.width, L = landing.turnSpan, tM = metrics.thickness;
           const innerRun = 2.5 * landing.dIn;
+          const steepAngL = Math.atan2(yEnd - yEntry, Math.max(120, 2 * innerRun));
+          const dropSteepL = (metrics.stringerHeight * 0.90) / Math.max(0.56, Math.cos(steepAngL));
+          const dropCorner = Math.max(dropLow, dropUp, metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness, dropSteepL);
 
           // Solve ONE continuous silky-smooth C1 top ribbon for OUTER stringer AND ONE for INNER stringer!
           // Rides cleanly OVER all 5 winder treads ("da prati liniju skala kao jedna linija", ZERO špic, ZERO protrusion!)
@@ -2614,7 +2619,6 @@
           //   - Real punched Tab & Slot laser cutouts on every single piece!
           const dropLow = metrics.stringerHeight / Math.cos(flLow.angleRad);
           const dropUp  = metrics.stringerHeight / Math.cos(flUp.angleRad);
-          const dropCorner = Math.max(dropLow, dropUp, metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness);
           const Rstep = metrics.riserHeight;
           const yEntry = landing.elevationY;
           const yEnd = yEntry + 6.0 * Rstep; // exact top height of Upper Tread #1 (0.00 mm step!)
@@ -2624,6 +2628,9 @@
 
           const outTot = 2 * D + Bw;
           const inTot  = 2 * inW + gapU;
+          const steepAngU = Math.atan2(yEnd - yEntry, Math.max(120, inTot));
+          const dropSteepU = (metrics.stringerHeight * 0.90) / Math.max(0.56, Math.cos(steepAngU));
+          const dropCorner = Math.max(dropLow, dropUp, metrics.riserHeight + metrics.stepFrontLip + metrics.stringerThroat + metrics.thickness, dropSteepU);
           const yO1 = yEntry + (D / outTot) * 6 * Rstep;
           const yO2 = yEntry + ((D + Bw) / outTot) * 6 * Rstep;
           const yI1 = yEntry + (inW / inTot) * 6 * Rstep;
