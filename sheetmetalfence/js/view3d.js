@@ -670,24 +670,52 @@
       shape.lineTo(-W / 2 + fxPad, H / 2 - fyPad - halfRise);
       shape.closePath();
 
+      const localCurveLoops = (seg.panelPart && seg.panelPart.panelCurveLoopsLocal) || [];
       const localLoops = (seg.panelPart && seg.panelPart.panelLoopsLocal) || [];
       const effW = seg.panelPart ? seg.panelPart.effW * S : W;
       const xScale = effW > 1e-4 ? (W / effW) : 1;
+      const mapPt = (xMm, yMm) => {
+        const px = (xMm * S) * xScale - W / 2;
+        const py = yMm * S - H / 2 + px * tanS;
+        return [px, py];
+      };
 
-      for (const lp of localLoops) {
-        if (!lp || lp.length < 3) continue;
-        const hole = new THREE.Path();
-        for (let i = 0; i < lp.length; i++) {
-          const px = (lp[i][0] * S) * xScale - W / 2;
-          const py = lp[i][1] * S - H / 2 + px * tanS;
-          if (i === 0) hole.moveTo(px, py);
-          else hole.lineTo(px, py);
+      if (localCurveLoops.length) {
+        for (const clp of localCurveLoops) {
+          if (!clp || !clp.length) continue;
+          const hole = new THREE.Path();
+          for (let i = 0; i < clp.length; i++) {
+            const s = clp[i];
+            if (i === 0) {
+              const p0 = mapPt(s[1], s[2]);
+              hole.moveTo(p0[0], p0[1]);
+            }
+            if (s[0] === 'C') {
+              const c1 = mapPt(s[3], s[4]), c2 = mapPt(s[5], s[6]), p3 = mapPt(s[7], s[8]);
+              hole.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], p3[0], p3[1]);
+            } else {
+              const p1 = mapPt(s[3], s[4]);
+              hole.lineTo(p1[0], p1[1]);
+            }
+          }
+          hole.closePath();
+          shape.holes.push(hole);
         }
-        hole.closePath();
-        shape.holes.push(hole);
+      } else {
+        for (const lp of localLoops) {
+          if (!lp || lp.length < 3) continue;
+          const hole = new THREE.Path();
+          for (let i = 0; i < lp.length; i++) {
+            const p = mapPt(lp[i][0], lp[i][1]);
+            if (i === 0) hole.moveTo(p[0], p[1]);
+            else hole.lineTo(p[0], p[1]);
+          }
+          hole.closePath();
+          shape.holes.push(hole);
+        }
       }
 
-      const faceGeo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 5 });
+      const faceGeo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: localCurveLoops.length ? 12 : 5 });
       faceGeo.translate(0, 0, D / 2 - t);
       addSheetMesh(faceGeo);
 

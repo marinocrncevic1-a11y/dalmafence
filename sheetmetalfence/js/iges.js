@@ -261,22 +261,30 @@
     const rSlot = Number(m.panelHoleDia || 9) * 0.5;
     const slotHalf = Number(m.panelSlotTravel != null ? m.panelSlotTravel : 21) * 0.5;
 
-    // Convert panelLoopsLocal ([0..W, 0..H]) into centered [-hw..+hw, -hh..+hh]
-    const holes = (part.panelLoopsLocal || []).map(lp =>
+    // Native lossless cubic-Bézier / line cutouts (preferred!) or polygonal fallback
+    const DP = global.SMF && global.SMF.DxfPattern;
+    const rawCurveLoops = (part.panelCurveLoopsLocal && part.panelCurveLoopsLocal.length && DP)
+      ? part.panelCurveLoopsLocal.map(clp =>
+          DP.transformCurveLoop(clp, (px, py) => [px - hw, py - hh])
+        ).filter(clp => clp.length >= 1 && DP.curveLoopArea(clp) > 10)
+      : [];
+
+    const holes = rawCurveLoops.length ? [] : (part.panelLoopsLocal || []).map(lp =>
       lp.map(([px, py]) => [px - hw, py - hh])
     ).filter(lp => lp.length >= 3 && Math.abs(signedArea(lp)) > 10);
 
+    const hasAnyCutouts = rawCurveLoops.length > 0 || holes.length > 0;
     const fname = `dalmafence_panel_${Math.round(W)}x${Math.round(H)}.igs`;
     const ig = new IgesWriter(fname);
 
-    // 1. FRONT FACE (Outer Z=+hd & Inner Z=+hd-t) with ALL active merged pattern cutouts!
+    // 1. FRONT FACE (Outer Z=+hd & Inner Z=+hd-t) with ALL active merged pattern cutouts (EXACT NURBS CUBIC SPLINES!)
     const x0 = -hw + rOut, x1 = hw - rOut;
     const y0 = -hh + rOut, y1 = hh - rOut;
 
     const emitFront = (zVal, plusZ) => {
       const xs = plusZ ? 1 : -1;
       const to3 = (u, v) => [xs * u, v, zVal];
-      if (!holes.length) {
+      if (!hasAnyCutouts) {
         ig.addPlane128(to3(x0, y0), to3(x1, y0), to3(x1, y1), to3(x0, y1), x0, x1, y0, y1);
         return;
       }
@@ -293,29 +301,67 @@
         ])
       );
       const in142s = [];
-      for (const lp of holes) {
-        const uvPts = ensureCw(lp.map(([px, py]) => [xs * px, py]));
-        const bu = [], c3 = [];
-        for (let i = 0; i < uvPts.length; i++) {
-          const a = uvPts[i], b = uvPts[(i + 1) % uvPts.length];
-          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) continue;
-          bu.push(ig.addLine126([a[0], a[1], 0], [b[0], b[1], 0]));
-          c3.push(ig.addLine126(to3(a[0], a[1]), to3(b[0], b[1])));
+      if (rawCurveLoops.length) {
+        const w1 = [1, 1, 1, 1];
+        for (const clp of rawCurveLoops) {
+          // Map into UV space (u = xs * x, v = y) and enforce CW orientation for inner hole loop
+          const uvLoop = DP.transformCurveLoop(clp, (px, py) => [xs * px, py]);
+          const cwLoop = DP.curveLoopSignedArea(uvLoop) < 0 ? uvLoop : DP.reverseCurveLoop(uvLoop);
+          const bu = [], c3 = [];
+          for (const s of cwLoop) {
+            if (s[0] === 'C') {
+              bu.push(ig.addCubic126([[s[1], s[2], 0], [s[3], s[4], 0], [s[5], s[6], 0], [s[7], s[8], 0]], w1));
+              c3.push(ig.addCubic126([to3(s[1], s[2]), to3(s[3], s[4]), to3(s[5], s[6]), to3(s[7], s[8])], w1));
+            } else {
+              if (Math.hypot(s[3] - s[1], s[4] - s[2]) < 0.02) continue;
+              bu.push(ig.addLine126([s[1], s[2], 0], [s[3], s[4], 0]));
+              c3.push(ig.addLine126(to3(s[1], s[2]), to3(s[3], s[4])));
+            }
+          }
+          if (bu.length >= 1) in142s.push(ig.addCos142(sDe, ig.addComp102(bu), ig.addComp102(c3)));
         }
-        if (bu.length >= 3) in142s.push(ig.addCos142(sDe, ig.addComp102(bu), ig.addComp102(c3)));
+      } else {
+        for (const lp of holes) {
+          const uvPts = ensureCw(lp.map(([px, py]) => [xs * px, py]));
+          const bu = [], c3 = [];
+          for (let i = 0; i < uvPts.length; i++) {
+            const a = uvPts[i], b = uvPts[(i + 1) % uvPts.length];
+            if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) continue;
+            bu.push(ig.addLine126([a[0], a[1], 0], [b[0], b[1], 0]));
+            c3.push(ig.addLine126(to3(a[0], a[1]), to3(b[0], b[1])));
+          }
+          if (bu.length >= 3) in142s.push(ig.addCos142(sDe, ig.addComp102(bu), ig.addComp102(c3)));
+        }
       }
       ig.addTrim144(sDe, outer142, in142s);
     };
     emitFront(hd, true);
     emitFront(hd - t, false);
 
-    // 2 mm cut walls around every active pattern cutout!
-    for (const lp of holes) {
-      const cw = ensureCw(lp);
-      for (let i = 0; i < cw.length; i++) {
-        const a = cw[i], b = cw[(i + 1) % cw.length];
-        if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) continue;
-        ig.addPlane128([a[0], a[1], hd], [b[0], b[1], hd], [b[0], b[1], hd - t], [a[0], a[1], hd - t]);
+    // 2 mm smooth NURBS cut walls around every active pattern cutout!
+    if (rawCurveLoops.length) {
+      const w1 = [1, 1, 1, 1];
+      for (const clp of rawCurveLoops) {
+        const cwLoop = DP.curveLoopSignedArea(clp) < 0 ? clp : DP.reverseCurveLoop(clp);
+        for (const s of cwLoop) {
+          if (s[0] === 'C') {
+            const pa = [[s[1], s[2], hd], [s[3], s[4], hd], [s[5], s[6], hd], [s[7], s[8], hd]];
+            const pb = [[s[1], s[2], hd - t], [s[3], s[4], hd - t], [s[5], s[6], hd - t], [s[7], s[8], hd - t]];
+            ig.addRuledCubic128(pa, pb, w1);
+          } else {
+            if (Math.hypot(s[3] - s[1], s[4] - s[2]) < 0.02) continue;
+            ig.addPlane128([s[1], s[2], hd], [s[3], s[4], hd], [s[3], s[4], hd - t], [s[1], s[2], hd - t]);
+          }
+        }
+      }
+    } else {
+      for (const lp of holes) {
+        const cw = ensureCw(lp);
+        for (let i = 0; i < cw.length; i++) {
+          const a = cw[i], b = cw[(i + 1) % cw.length];
+          if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) continue;
+          ig.addPlane128([a[0], a[1], hd], [b[0], b[1], hd], [b[0], b[1], hd - t], [a[0], a[1], hd - t]);
+        }
       }
     }
 

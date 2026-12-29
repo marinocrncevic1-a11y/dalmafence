@@ -83,13 +83,76 @@
     ];
   }
 
+  function splineCubicDxf(p0, p1, p2, p3, layer, handleHex) {
+    const color = LAYER_COLOR[layer] || '3';
+    const out = ['0', 'SPLINE'];
+    if (handleHex) out.push('5', handleHex, '330', '1F', '100', 'AcDbEntity');
+    out.push(
+      '8', layer, '62', color,
+      '100', 'AcDbSpline',
+      '210', '0.0', '220', '0.0', '230', '1.0',
+      '70', '8', '71', '3', '72', '8', '73', '4', '74', '0',
+      '42', '0.0000001', '43', '0.0000001',
+      '40', '0.0', '40', '0.0', '40', '0.0', '40', '0.0',
+      '40', '1.0', '40', '1.0', '40', '1.0', '40', '1.0',
+      '10', f(p0[0]), '20', f(p0[1]), '30', '0.0',
+      '10', f(p1[0]), '20', f(p1[1]), '30', '0.0',
+      '10', f(p2[0]), '20', f(p2[1]), '30', '0.0',
+      '10', f(p3[0]), '20', f(p3[1]), '30', '0.0',
+    );
+    return out;
+  }
+
+  function lineDxf15(x1, y1, x2, y2, layer, h) {
+    if (Math.hypot(x2 - x1, y2 - y1) < 0.01) return [];
+    return [
+      '0', 'LINE', '5', h, '330', '1F', '100', 'AcDbEntity',
+      '8', layer, '62', LAYER_COLOR[layer] || '3',
+      '100', 'AcDbLine',
+      '10', f(x1), '20', f(y1), '30', '0.0',
+      '11', f(x2), '21', f(y2), '31', '0.0',
+    ];
+  }
+
+  function circleDxf15(cx, cy, r, layer, h) {
+    if (!r || r < 0.05) return [];
+    return [
+      '0', 'CIRCLE', '5', h, '330', '1F', '100', 'AcDbEntity',
+      '8', layer, '62', LAYER_COLOR[layer] || '3',
+      '100', 'AcDbCircle',
+      '10', f(cx), '20', f(cy), '30', '0.0',
+      '40', f(r),
+    ];
+  }
+
+  function arcDxf15(cx, cy, r, startDeg, endDeg, layer, h) {
+    if (!r || r < 0.05) return [];
+    return [
+      '0', 'ARC', '5', h, '330', '1F', '100', 'AcDbEntity',
+      '8', layer, '62', LAYER_COLOR[layer] || '3',
+      '100', 'AcDbCircle',
+      '10', f(cx), '20', f(cy), '30', '0.0',
+      '40', f(r),
+      '100', 'AcDbArc',
+      '50', f(startDeg), '51', f(endDeg),
+    ];
+  }
+
+  function partHasSplines(part) {
+    if (!part || !part.curveCutouts || !part.curveCutouts.length) return false;
+    for (const lp of part.curveCutouts) {
+      for (const s of lp) if (s[0] === 'C') return true;
+    }
+    return false;
+  }
+
   function transformPt(x, y, tx, ty, rotated, origH) {
     if (!rotated) return [x + tx, y + ty];
     // 90° CCW rotation into [0..origH, 0..origW]
     return [origH - y + tx, x + ty];
   }
 
-  function strokeTextToDxf(text, ox, oy, charH, layer, tx, ty, rotated, origH) {
+  function strokeTextToDxf(text, ox, oy, charH, layer, tx, ty, rotated, origH, nextH) {
     const out = [];
     const str = String(text || '').toUpperCase();
     const charW = charH * 0.62;
@@ -101,7 +164,7 @@
         for (let k = 0; k < poly.length - 1; k++) {
           const [x1, y1] = transformPt(curX + poly[k][0] * charW, oy + poly[k][1] * charH, tx, ty, rotated, origH);
           const [x2, y2] = transformPt(curX + poly[k + 1][0] * charW, oy + poly[k + 1][1] * charH, tx, ty, rotated, origH);
-          out.push(...lineDxf(x1, y1, x2, y2, layer));
+          out.push(...(nextH ? lineDxf15(x1, y1, x2, y2, layer, nextH()) : lineDxf(x1, y1, x2, y2, layer)));
         }
       }
       curX += step;
@@ -109,35 +172,56 @@
     return out;
   }
 
-  function emitPartEntities(part, tx, ty, rotated, layerMode) {
+  function emitPartEntities(part, tx, ty, rotated, layerMode, nextH) {
     const out = [];
     const origH = part.height;
     const bendLayer = layerMode === 'cad3' ? 'BEND' : 'ENGRAVE';
+    const mkLine = (x1, y1, x2, y2, ly) => nextH ? lineDxf15(x1, y1, x2, y2, ly, nextH()) : lineDxf(x1, y1, x2, y2, ly);
+    const mkCircle = (cx, cy, r, ly) => nextH ? circleDxf15(cx, cy, r, ly, nextH()) : circleDxf(cx, cy, r, ly);
+    const mkArc = (cx, cy, r, a0, a1, ly) => nextH ? arcDxf15(cx, cy, r, a0, a1, ly, nextH()) : arcDxf(cx, cy, r, a0, a1, ly);
 
     // Outer contour (CUT)
     for (const p of (part.outer || [])) {
       if (p.type === 'LINE') {
         const [x1, y1] = transformPt(p.x1, p.y1, tx, ty, rotated, origH);
         const [x2, y2] = transformPt(p.x2, p.y2, tx, ty, rotated, origH);
-        out.push(...lineDxf(x1, y1, x2, y2, 'CUT'));
+        out.push(...mkLine(x1, y1, x2, y2, 'CUT'));
       }
     }
 
-    // Laser-cut decorative pattern loops (CUT)
-    for (const lp of (part.cutouts || [])) {
-      for (let i = 0; i < lp.length; i++) {
-        const a = lp[i];
-        const b = lp[(i + 1) % lp.length];
-        const [x1, y1] = transformPt(a[0], a[1], tx, ty, rotated, origH);
-        const [x2, y2] = transformPt(b[0], b[1], tx, ty, rotated, origH);
-        out.push(...lineDxf(x1, y1, x2, y2, 'CUT'));
+    // Laser-cut decorative pattern loops (CUT) — emit TRUE NATIVE SPLINEs when curveCutouts present!
+    if (part.curveCutouts && part.curveCutouts.length && nextH) {
+      for (const clp of part.curveCutouts) {
+        for (const s of clp) {
+          if (s[0] === 'C') {
+            const p0 = transformPt(s[1], s[2], tx, ty, rotated, origH);
+            const p1 = transformPt(s[3], s[4], tx, ty, rotated, origH);
+            const p2 = transformPt(s[5], s[6], tx, ty, rotated, origH);
+            const p3 = transformPt(s[7], s[8], tx, ty, rotated, origH);
+            out.push(...splineCubicDxf(p0, p1, p2, p3, 'CUT', nextH()));
+          } else {
+            const p0 = transformPt(s[1], s[2], tx, ty, rotated, origH);
+            const p1 = transformPt(s[3], s[4], tx, ty, rotated, origH);
+            out.push(...mkLine(p0[0], p0[1], p1[0], p1[1], 'CUT'));
+          }
+        }
+      }
+    } else {
+      for (const lp of (part.cutouts || [])) {
+        for (let i = 0; i < lp.length; i++) {
+          const a = lp[i];
+          const b = lp[(i + 1) % lp.length];
+          const [x1, y1] = transformPt(a[0], a[1], tx, ty, rotated, origH);
+          const [x2, y2] = transformPt(b[0], b[1], tx, ty, rotated, origH);
+          out.push(...mkLine(x1, y1, x2, y2, 'CUT'));
+        }
       }
     }
 
     // Circular holes (Ø12 LED / Ø8 baseplate, CUT)
     for (const h of (part.holes || [])) {
       const [cx, cy] = transformPt(h.cx, h.cy, tx, ty, rotated, origH);
-      out.push(...circleDxf(cx, cy, h.r, 'CUT'));
+      out.push(...mkCircle(cx, cy, h.r, 'CUT'));
     }
 
     // Vertical adjustment slots (9×30 mm: 2× LINE + 2× ARC, exact SW template_dxf.DXF, CUT)
@@ -145,7 +229,7 @@
       const halfL = (sl.travel || 0) * 0.5;
       if (halfL < 0.05) {
         const [cx, cy] = transformPt(sl.cx, sl.cy, tx, ty, rotated, origH);
-        out.push(...circleDxf(cx, cy, sl.r, 'CUT'));
+        out.push(...mkCircle(cx, cy, sl.r, 'CUT'));
       } else {
         const [lx1, ly1] = transformPt(sl.cx - sl.r, sl.cy - halfL, tx, ty, rotated, origH);
         const [lx2, ly2] = transformPt(sl.cx - sl.r, sl.cy + halfL, tx, ty, rotated, origH);
@@ -153,10 +237,10 @@
         const [rx2, ry2] = transformPt(sl.cx + sl.r, sl.cy + halfL, tx, ty, rotated, origH);
         const [tcx, tcy] = transformPt(sl.cx, sl.cy + halfL, tx, ty, rotated, origH);
         const [bcx, bcy] = transformPt(sl.cx, sl.cy - halfL, tx, ty, rotated, origH);
-        out.push(...lineDxf(lx1, ly1, lx2, ly2, 'CUT'));
-        out.push(...lineDxf(rx1, ry1, rx2, ry2, 'CUT'));
-        out.push(...arcDxf(tcx, tcy, sl.r, rotated ? 90 : 0, rotated ? 270 : 180, 'CUT'));
-        out.push(...arcDxf(bcx, bcy, sl.r, rotated ? 270 : 180, rotated ? 90 : 360, 'CUT'));
+        out.push(...mkLine(lx1, ly1, lx2, ly2, 'CUT'));
+        out.push(...mkLine(rx1, ry1, rx2, ry2, 'CUT'));
+        out.push(...mkArc(tcx, tcy, sl.r, rotated ? 90 : 0, rotated ? 270 : 180, 'CUT'));
+        out.push(...mkArc(bcx, bcy, sl.r, rotated ? 270 : 180, rotated ? 90 : 360, 'CUT'));
       }
     }
 
@@ -164,7 +248,7 @@
     for (const b of (part.bendLines || [])) {
       const [x1, y1] = transformPt(b.x1, b.y1, tx, ty, rotated, origH);
       const [x2, y2] = transformPt(b.x2, b.y2, tx, ty, rotated, origH);
-      out.push(...lineDxf(x1, y1, x2, y2, bendLayer));
+      out.push(...mkLine(x1, y1, x2, y2, bendLayer));
     }
 
     // Subtle part ID marking on bottom flange (ENGRAVE)
@@ -175,11 +259,84 @@
         Math.max(5, part.faceRect.y0 * 0.25),
         10,
         'ENGRAVE',
-        tx, ty, rotated, origH
+        tx, ty, rotated, origH, nextH
       ));
     }
 
     return out;
+  }
+
+  function wrapDxfAc1015(entityLines, maxX, maxY, layerMode, handSeedHex) {
+    const layers = [
+      { name: '0',       color: '7',                    ltype: 'CONTINUOUS', h: '10' },
+      { name: 'CUT',     color: LAYER_COLOR.CUT,        ltype: 'CONTINUOUS', h: '11' },
+      { name: 'ENGRAVE', color: LAYER_COLOR.ENGRAVE,    ltype: 'CONTINUOUS', h: '12' },
+    ];
+    if (layerMode === 'cad3') {
+      layers.push({ name: 'BEND', color: LAYER_COLOR.BEND, ltype: 'DASHED', h: '13' });
+    }
+    const header = [
+      '0', 'SECTION', '2', 'HEADER',
+      '9', '$ACADVER', '1', 'AC1015',
+      '9', '$HANDSEED', '5', handSeedHex || 'FFFF',
+      '9', '$INSUNITS', '70', '4',
+      '9', '$MEASUREMENT', '70', '1',
+      '9', '$EXTMIN', '10', '0.0', '20', '0.0', '30', '0.0',
+      '9', '$EXTMAX', '10', f(maxX), '20', f(maxY), '30', '0.0',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'TABLES',
+      '0', 'TABLE', '2', 'VPORT', '5', '8', '330', '0', '100', 'AcDbSymbolTable', '70', '0',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'LTYPE', '5', '5', '330', '0', '100', 'AcDbSymbolTable', '70', '4',
+      '0', 'LTYPE', '5', '14', '330', '5', '100', 'AcDbSymbolTableRecord', '100', 'AcDbLinetypeTableRecord', '2', 'BYBLOCK', '70', '0', '3', '', '72', '65', '73', '0', '40', '0.0',
+      '0', 'LTYPE', '5', '15', '330', '5', '100', 'AcDbSymbolTableRecord', '100', 'AcDbLinetypeTableRecord', '2', 'BYLAYER', '70', '0', '3', '', '72', '65', '73', '0', '40', '0.0',
+      '0', 'LTYPE', '5', '16', '330', '5', '100', 'AcDbSymbolTableRecord', '100', 'AcDbLinetypeTableRecord', '2', 'CONTINUOUS', '70', '0', '3', 'Solid line', '72', '65', '73', '0', '40', '0.0',
+      '0', 'LTYPE', '5', '17', '330', '5', '100', 'AcDbSymbolTableRecord', '100', 'AcDbLinetypeTableRecord', '2', 'DASHED', '70', '0', '3', 'Dashed', '72', '65', '73', '2', '40', '15.0', '49', '10.0', '74', '0', '49', '-5.0', '74', '0',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'LAYER', '5', '2', '330', '0', '100', 'AcDbSymbolTable', '70', String(layers.length),
+    ];
+    for (const l of layers) {
+      header.push(
+        '0', 'LAYER', '5', l.h, '330', '2', '100', 'AcDbSymbolTableRecord', '100', 'AcDbLayerTableRecord',
+        '2', l.name, '70', '0', '62', l.color, '6', l.ltype, '370', '0', '390', 'F'
+      );
+    }
+    header.push(
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'STYLE', '5', '3', '330', '0', '100', 'AcDbSymbolTable', '70', '1',
+      '0', 'STYLE', '5', '18', '330', '3', '100', 'AcDbSymbolTableRecord', '100', 'AcDbTextStyleTableRecord', '2', 'Standard', '70', '0', '40', '0.0', '41', '1.0', '50', '0.0', '71', '0', '42', '2.5', '3', 'txt', '4', '',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'VIEW', '5', '6', '330', '0', '100', 'AcDbSymbolTable', '70', '0',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'UCS', '5', '7', '330', '0', '100', 'AcDbSymbolTable', '70', '0',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'APPID', '5', '9', '330', '0', '100', 'AcDbSymbolTable', '70', '1',
+      '0', 'APPID', '5', '19', '330', '9', '100', 'AcDbSymbolTableRecord', '100', 'AcDbRegAppTableRecord', '2', 'ACAD', '70', '0',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'DIMSTYLE', '5', 'A', '330', '0', '100', 'AcDbSymbolTable', '100', 'AcDbDimStyleTable', '70', '0',
+      '0', 'ENDTAB',
+      '0', 'TABLE', '2', 'BLOCK_RECORD', '5', '1', '330', '0', '100', 'AcDbSymbolTable', '70', '2',
+      '0', 'BLOCK_RECORD', '5', '1F', '330', '1', '100', 'AcDbSymbolTableRecord', '100', 'AcDbBlockTableRecord', '2', '*Model_Space',
+      '0', 'BLOCK_RECORD', '5', '1B', '330', '1', '100', 'AcDbSymbolTableRecord', '100', 'AcDbBlockTableRecord', '2', '*Paper_Space',
+      '0', 'ENDTAB',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'BLOCKS',
+      '0', 'BLOCK', '5', '20', '330', '1F', '100', 'AcDbEntity', '8', '0', '100', 'AcDbBlockBegin', '2', '*Model_Space', '70', '0', '10', '0.0', '20', '0.0', '30', '0.0', '3', '*Model_Space', '1', '',
+      '0', 'ENDBLK', '5', '21', '330', '1F', '100', 'AcDbEntity', '8', '0', '100', 'AcDbBlockEnd',
+      '0', 'BLOCK', '5', '1C', '330', '1B', '100', 'AcDbEntity', '8', '0', '100', 'AcDbBlockBegin', '2', '*Paper_Space', '70', '0', '10', '0.0', '20', '0.0', '30', '0.0', '3', '*Paper_Space', '1', '',
+      '0', 'ENDBLK', '5', '1D', '330', '1B', '100', 'AcDbEntity', '8', '0', '100', 'AcDbBlockEnd',
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'ENTITIES'
+    );
+    const footer = [
+      '0', 'ENDSEC',
+      '0', 'SECTION', '2', 'OBJECTS',
+      '0', 'DICTIONARY', '5', 'C', '330', '0', '100', 'AcDbDictionary', '281', '1', '3', 'ACAD_GROUP', '350', 'D',
+      '0', 'DICTIONARY', '5', 'D', '330', 'C', '100', 'AcDbDictionary', '281', '1',
+      '0', 'ENDSEC',
+      '0', 'EOF',
+    ];
+    return header.concat(entityLines, footer).join('\r\n');
   }
 
   function wrapDxfDocument(entityLines, maxX, maxY, layerMode) {
@@ -217,14 +374,30 @@
   }
 
   function exportSinglePartDxf(part, layerMode) {
-    const ents = emitPartEntities(part, 0, 0, false, layerMode || 'cypcut2');
+    if (partHasSplines(part)) {
+      let hNum = 0x100;
+      const nextH = () => (hNum++).toString(16).toUpperCase();
+      const ents = emitPartEntities(part, 0, 0, false, layerMode || 'cypcut2', nextH);
+      return wrapDxfAc1015(ents, part.width, part.height, layerMode || 'cypcut2', (hNum + 16).toString(16).toUpperCase());
+    }
+    const ents = emitPartEntities(part, 0, 0, false, layerMode || 'cypcut2', null);
     return wrapDxfDocument(ents, part.width, part.height, layerMode || 'cypcut2');
   }
 
   function exportNestedSheetDxf(sheet, layerMode) {
+    const hasSp = (sheet.placements || []).some(pl => partHasSplines(pl.part));
+    if (hasSp) {
+      let hNum = 0x100;
+      const nextH = () => (hNum++).toString(16).toUpperCase();
+      const ents = [];
+      for (const pl of (sheet.placements || [])) {
+        ents.push(...emitPartEntities(pl.part, pl.x, pl.y, pl.rotated, layerMode || 'cypcut2', nextH));
+      }
+      return wrapDxfAc1015(ents, sheet.width, sheet.height, layerMode || 'cypcut2', (hNum + 16).toString(16).toUpperCase());
+    }
     const ents = [];
     for (const pl of (sheet.placements || [])) {
-      ents.push(...emitPartEntities(pl.part, pl.x, pl.y, pl.rotated, layerMode || 'cypcut2'));
+      ents.push(...emitPartEntities(pl.part, pl.x, pl.y, pl.rotated, layerMode || 'cypcut2', null));
     }
     return wrapDxfDocument(ents, sheet.width, sheet.height, layerMode || 'cypcut2');
   }

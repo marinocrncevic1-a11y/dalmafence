@@ -483,7 +483,7 @@
           <input type="checkbox" ${isPub ? 'checked' : ''} />
           <span>${isPub ? 'Klijent' : 'Admin'}</span>
         </label>
-        ${pat.isCustom ? '<button type="button" class="adm-pat-del" title="Obriši ovaj DXF dezen">×</button>' : ''}
+        ${pat.isCustom ? '<button type="button" class="adm-pat-rot" title="Rotiraj dezen za 90°">↻</button><button type="button" class="adm-pat-del" title="Obriši ovaj DXF dezen">×</button>' : ''}
       `;
 
       const selectThis = () => {
@@ -494,6 +494,23 @@
       };
       row.querySelector('.adm-pat-thumb').addEventListener('click', selectThis);
       row.querySelector('.adm-pat-info').addEventListener('click', selectThis);
+
+      const rotBtn = row.querySelector('.adm-pat-rot');
+      if (rotBtn && global.SMF.DxfPattern.rotatePattern90) {
+        rotBtn.addEventListener('click', async () => {
+          const nextCustom = global.SMF.Patterns.getCustomPatterns().map(p =>
+            String(p.id) === String(pat.id) ? global.SMF.DxfPattern.rotatePattern90(p) : p
+          );
+          global.SMF.Patterns.setRuntimeStore(nextCustom, ensurePublishedIdsInitialized());
+          state.patternId = String(pat.id);
+          buildPatternGrid();
+          renderAdminPatternManager();
+          recalculate(false);
+          await savePatternsToServer(false);
+          const updated = nextCustom.find(p => String(p.id) === String(pat.id));
+          showToast(`Rotiran "${pat.name}" za 90° (${Math.round(updated.w)}×${Math.round(updated.h)} mm)`);
+        });
+      }
 
       const chk = row.querySelector('.adm-pat-pub input');
       chk.addEventListener('change', async () => {

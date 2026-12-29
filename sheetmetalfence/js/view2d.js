@@ -118,8 +118,28 @@
         ctx.stroke();
       }
 
-      // Pattern cutouts (CUT = Green / Dark cutout fill)
-      if (part.cutouts && part.cutouts.length) {
+      // Pattern cutouts (CUT = Green / Dark cutout fill — native bezierCurveTo when splines present!)
+      if (part.curveCutouts && part.curveCutouts.length) {
+        ctx.fillStyle = isLight ? '#f3f1ec' : '#0b1211';
+        ctx.strokeStyle = isLight ? '#0e7c56' : '#34d399';
+        ctx.lineWidth = Math.max(0.85, Math.min(1.4, scale * 1.1));
+        for (const clp of part.curveCutouts) {
+          if (!clp || !clp.length) continue;
+          ctx.beginPath();
+          for (let i = 0; i < clp.length; i++) {
+            const s = clp[i];
+            if (i === 0) ctx.moveTo(tx(s[1], s[2]), ty(s[1], s[2]));
+            if (s[0] === 'C') {
+              ctx.bezierCurveTo(tx(s[3], s[4]), ty(s[3], s[4]), tx(s[5], s[6]), ty(s[5], s[6]), tx(s[7], s[8]), ty(s[7], s[8]));
+            } else {
+              ctx.lineTo(tx(s[3], s[4]), ty(s[3], s[4]));
+            }
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (part.cutouts && part.cutouts.length) {
         ctx.fillStyle = isLight ? '#f3f1ec' : '#0b1211';
         ctx.strokeStyle = isLight ? '#0e7c56' : '#34d399';
         ctx.lineWidth = Math.max(0.85, Math.min(1.4, scale * 1.1));

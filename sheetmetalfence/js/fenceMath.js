@@ -143,15 +143,16 @@
   function round(v, dec = 2) { const p = Math.pow(10, dec); return Math.round(v * p) / p; }
 
   function computePatternLoops(pattern, panelW, panelH, margin, filterOpts) {
-    if (!pattern) return { loops: [], removedBorderHoles: 0 };
+    if (!pattern) return { loops: [], curveLoops: [], removedBorderHoles: 0 };
     if (pattern.kind === 'dxf_mm' && global.SMF && global.SMF.DxfPattern) {
       const res = global.SMF.DxfPattern.clipPatternToWindow(pattern, panelW, panelH, margin, filterOpts);
       return {
         loops: res.loopsLocal,
+        curveLoops: res.curveLoopsLocal || [],
         removedBorderHoles: res.removedCount,
       };
     }
-    if (!pattern.loops || !pattern.loops.length) return { loops: [], removedBorderHoles: 0 };
+    if (!pattern.loops || !pattern.loops.length) return { loops: [], curveLoops: [], removedBorderHoles: 0 };
     const mx = Math.min(margin, panelW * 0.15);
     const my = Math.min(margin, panelH * 0.15);
     const innerW = Math.max(40, panelW - 2 * mx);
@@ -159,6 +160,7 @@
 
     return {
       loops: pattern.loops.map(loop => loop.map(([u, v]) => [mx + u * innerW, my + v * innerH])),
+      curveLoops: [],
       removedBorderHoles: 0,
     };
   }
@@ -524,13 +526,22 @@
       minBorderDimMm: m.minBorderDimMm,
     });
     const panelLoopsLocal = patRes.loops;
+    const panelCurveLoopsLocal = patRes.curveLoops || [];
     const removedBorderHoles = patRes.removedBorderHoles || 0;
     const cutouts = [];
+    const curveCutouts = [];
     let cutoutAreaMm2 = 0, cutoutPerimMm = 0;
     for (const lp of panelLoopsLocal) {
       cutoutAreaMm2 += polyAreaMm2(lp);
       cutoutPerimMm += polyPerimMm(lp);
       cutouts.push(lp.map(([px, py]) => [fx0 + px, fy0 + py]));
+    }
+    if (panelCurveLoopsLocal.length && global.SMF && global.SMF.DxfPattern) {
+      cutoutPerimMm = 0;
+      for (const clp of panelCurveLoopsLocal) {
+        cutoutPerimMm += global.SMF.DxfPattern.curveLoopPerim(clp);
+        curveCutouts.push(global.SMF.DxfPattern.transformCurveLoop(clp, (px, py) => [fx0 + px, fy0 + py]));
+      }
     }
 
     const holesCutMm = holes.reduce((acc, h) => acc + 2 * Math.PI * h.r, 0)
@@ -555,7 +566,9 @@
       faceRect: { x0: fx0, y0: fy0, x1: fx1, y1: fy1, w: effW, h: H },
       outer,
       cutouts,
+      curveCutouts,
       panelLoopsLocal,
+      panelCurveLoopsLocal,
       removedBorderHoles,
       holes,
       slots,

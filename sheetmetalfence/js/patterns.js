@@ -364,14 +364,25 @@
       const res = global.SMF.DxfPattern.clipPatternToWindow(pattern, refW, refH, 40, {
         enabled: true, minBorderAreaCm2: 18, minBorderDimMm: 25,
       });
-      holes = res.loopsLocal.map(lp => {
-        const pts = lp.map(([x, y]) => {
-          const sx = 2 + (x / refW) * (w - 4);
-          const sy = 2 + (1 - y / refH) * (h - 4);
-          return `${sx.toFixed(1)},${sy.toFixed(1)}`;
-        }).join(' ');
-        return `<polygon points="${pts}" />`;
-      }).join('');
+      const sx = (x) => (2 + (x / refW) * (w - 4)).toFixed(1);
+      const sy = (y) => (2 + (1 - y / refH) * (h - 4)).toFixed(1);
+      if (res.curveLoopsLocal && res.curveLoopsLocal.length) {
+        holes = res.curveLoopsLocal.map(clp => {
+          let d = '';
+          for (let i = 0; i < clp.length; i++) {
+            const s = clp[i];
+            if (i === 0) d += `M${sx(s[1])},${sy(s[2])}`;
+            if (s[0] === 'C') d += `C${sx(s[3])},${sy(s[4])} ${sx(s[5])},${sy(s[6])} ${sx(s[7])},${sy(s[8])}`;
+            else d += `L${sx(s[3])},${sy(s[4])}`;
+          }
+          return `<path d="${d}Z" />`;
+        }).join('');
+      } else {
+        holes = res.loopsLocal.map(lp => {
+          const pts = lp.map(([x, y]) => `${sx(x)},${sy(y)}`).join(' ');
+          return `<polygon points="${pts}" />`;
+        }).join('');
+      }
     } else {
       holes = (pattern.loops || []).map(lp => {
         const pts = lp.map(([u, v]) => `${(pad + u * iw).toFixed(1)},${(pad + (1 - v) * ih).toFixed(1)}`).join(' ');

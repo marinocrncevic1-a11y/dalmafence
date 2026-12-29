@@ -1555,6 +1555,24 @@ body.admin-unlocked .admin-only-flex { display: flex !important; }
   cursor: pointer;
 }
 
+.adm-pat-rot {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.adm-pat-rot:hover {
+  filter: brightness(1.18);
+}
+
 .adm-pat-del {
   width: 22px;
   height: 22px;
