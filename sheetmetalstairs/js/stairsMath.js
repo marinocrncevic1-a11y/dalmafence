@@ -741,11 +741,17 @@
       if (ci > 0) {
         knots.push({ u: u0, baseY: ce.yEntry, pad: 18, maxPad: 95, fixed: false });
       }
+      const isLastConvex = (ci === nC - 1) && hasNextFl && !isConcaveEnd && (avgLast > m2 * 1.12);
       if (Lc > 2400 && (ce.yEnd - ce.yEntry) / Lc < Math.max(m1, m2) * 0.95) {
         const uT = Math.min(Lc * 0.30, 760);
         const sC = (ce.yEnd - ce.yEntry) / Lc;
         knots.push({ u: u0 + uT, baseY: ce.yEntry + sC * uT, pad: 18, maxPad: 95, fixed: false });
         knots.push({ u: u1 - uT, baseY: ce.yEntry + sC * (Lc - uT), pad: 18, maxPad: 95, fixed: false });
+      } else if (isLastConvex && Lc > 240) {
+        // Leave generous smooth arc span (~55–65% of final corner) so the convex exit sweeps visibly over the top triangular steps!
+        const uArc = u0 + Lc * 0.36;
+        const sC = (ce.yEnd - ce.yEntry) / Lc;
+        knots.push({ u: uArc, baseY: ce.yEntry + sC * (uArc - u0), pad: 22, maxPad: 95, fixed: false });
       } else {
         knots.push({ u: (u0 + u1) * 0.5, baseY: (ce.yEntry + ce.yEnd) * 0.5, pad: 18, maxPad: 95, fixed: false });
       }
@@ -1762,7 +1768,10 @@
         const dInBase = isWinders ? 110 : 0;
         const innerExt = isWinders ? (nW * 0.5) * dInBase : Math.max(0, turnDeg < 75 ? 90 : 0);
         const outerExt = miterDist + innerExt;
-        cornerMeta.push({ k, active: true, turnRad, turnDeg: round(turnDeg, 1), pIsOuter, miterDist, nW, dIn: dInBase, innerExt, outerExt });
+        cornerMeta.push({
+          k, active: true, turnRad, turnDeg: round(turnDeg, 1), pIsOuter, miterDist, nW, dIn: dInBase,
+          innerExt, innerExtIn: innerExt, innerExtOut: innerExt, outerExt,
+        });
       }
 
       // Exact corridor lengths along V_L between consecutive miter corners (handles mixed Vanjska/Unutarnja transitions automatically!)
@@ -1773,38 +1782,40 @@
         segLens.push(Math.max(80, lCor));
       }
 
-      // 3. Ensure every straight segment has non-negative remaining run WITHOUT EVER folding inner miter (outerExt >= miterDist ALWAYS!)
+      // If two same-direction 90° corners sit tightly back-to-back forming a compact 180° U-turn, use 3 + 3 = 6 balanced winders
+      // (matching DIN 18065 & our U-Oblik standard instead of stuffing 10 steep winders into a narrow U-gap!)
+      if (isWinders) {
+        for (let i = 1; i < nSeg - 1; i++) {
+          const cStart = cornerMeta[i - 1], cEnd = cornerMeta[i];
+          if (cStart && cStart.active && cEnd && cEnd.active && cStart.pIsOuter === cEnd.pIsOuter) {
+            const minSpan = (cStart.pIsOuter ? cStart.miterDist : 0) + (cEnd.pIsOuter ? cEnd.miterDist : 0) + 460;
+            if (segLens[i] < minSpan && cStart.nW === 5 && cEnd.nW === 5) {
+              cStart.nW = 3; cEnd.nW = 3;
+            }
+          }
+        }
+      }
+
+      // 3. Independently trim ONLY the touching wing (innerExtOut / innerExtIn) on tight segments so free outer legs keep full 275 mm smooth curve wings!
       const trimStartP = new Array(nSeg).fill(0);
       const trimEndP   = new Array(nSeg).fill(0);
       const trimStartQ = new Array(nSeg).fill(0);
       const trimEndQ   = new Array(nSeg).fill(0);
 
-      // Iteratively shrink ONLY innerExt (never below 0, keeping outerExt = miterDist + innerExt) if two adjacent corners overlap on a short segment
-      for (let pass = 0; pass < 3; pass++) {
-        for (let i = 0; i < nSeg; i++) {
-          const cStart = i > 0 ? cornerMeta[i - 1] : null;
-          const cEnd   = i < nSeg - 1 ? cornerMeta[i] : null;
-          const reqStart = (cStart && cStart.active) ? (cStart.pIsOuter ? (cStart.miterDist + cStart.innerExt) : cStart.innerExt) : 0;
-          const reqEnd   = (cEnd && cEnd.active)     ? (cEnd.pIsOuter   ? (cEnd.miterDist   + cEnd.innerExt)   : cEnd.innerExt)   : 0;
-          const totalReq = reqStart + reqEnd;
-          if (totalReq > segLens[i]) {
-            const availInner = Math.max(0, segLens[i]
-              - ((cStart && cStart.active && cStart.pIsOuter) ? cStart.miterDist : 0)
-              - ((cEnd && cEnd.active && cEnd.pIsOuter) ? cEnd.miterDist : 0));
-            const curInner = ((cStart && cStart.active) ? cStart.innerExt : 0) + ((cEnd && cEnd.active) ? cEnd.innerExt : 0);
-            if (curInner > 1e-3) {
-              const scaleIn = clamp(availInner / curInner, 0, 1);
-              if (cStart && cStart.active) {
-                cStart.innerExt = Math.max(0, cStart.innerExt * scaleIn);
-                cStart.outerExt = cStart.miterDist + cStart.innerExt;
-                cStart.dIn = isWinders ? round((cStart.innerExt * 2) / cStart.nW, 1) : 0;
-              }
-              if (cEnd && cEnd.active) {
-                cEnd.innerExt = Math.max(0, cEnd.innerExt * scaleIn);
-                cEnd.outerExt = cEnd.miterDist + cEnd.innerExt;
-                cEnd.dIn = isWinders ? round((cEnd.innerExt * 2) / cEnd.nW, 1) : 0;
-              }
-            }
+      for (let i = 0; i < nSeg; i++) {
+        const cStart = i > 0 ? cornerMeta[i - 1] : null;
+        const cEnd   = i < nSeg - 1 ? cornerMeta[i] : null;
+        const reqStart = (cStart && cStart.active) ? (cStart.pIsOuter ? (cStart.miterDist + cStart.innerExtOut) : cStart.innerExtOut) : 0;
+        const reqEnd   = (cEnd && cEnd.active)     ? (cEnd.pIsOuter   ? (cEnd.miterDist   + cEnd.innerExtIn)    : cEnd.innerExtIn)    : 0;
+        if (reqStart + reqEnd > segLens[i]) {
+          const availInner = Math.max(0, segLens[i]
+            - ((cStart && cStart.active && cStart.pIsOuter) ? cStart.miterDist : 0)
+            - ((cEnd && cEnd.active && cEnd.pIsOuter) ? cEnd.miterDist : 0));
+          const curInner = ((cStart && cStart.active) ? cStart.innerExtOut : 0) + ((cEnd && cEnd.active) ? cEnd.innerExtIn : 0);
+          if (curInner > 1e-3) {
+            const scaleIn = clamp(availInner / curInner, 0, 1);
+            if (cStart && cStart.active) cStart.innerExtOut = Math.max(0, cStart.innerExtOut * scaleIn);
+            if (cEnd && cEnd.active)     cEnd.innerExtIn    = Math.max(0, cEnd.innerExtIn    * scaleIn);
           }
         }
       }
@@ -1812,11 +1823,15 @@
       for (const cm of cornerMeta) {
         if (!cm.active) continue;
         const prevIdx = cm.k - 1, nextIdx = cm.k;
-        cm.outerExt = cm.miterDist + Math.max(0, cm.innerExt);
-        trimEndP[prevIdx]   = cm.pIsOuter ? cm.outerExt : cm.innerExt;
-        trimEndQ[prevIdx]   = cm.pIsOuter ? cm.innerExt : cm.outerExt;
-        trimStartP[nextIdx] = cm.pIsOuter ? cm.outerExt : cm.innerExt;
-        trimStartQ[nextIdx] = cm.pIsOuter ? cm.innerExt : cm.outerExt;
+        const outIn  = cm.miterDist + Math.max(0, cm.innerExtIn);
+        const outOut = cm.miterDist + Math.max(0, cm.innerExtOut);
+        cm.innerExt = (cm.innerExtIn + cm.innerExtOut) * 0.5;
+        cm.outerExt = cm.miterDist + cm.innerExt;
+        cm.dIn = isWinders ? round((cm.innerExtIn + cm.innerExtOut) / cm.nW, 1) : 0;
+        trimEndP[prevIdx]   = cm.pIsOuter ? outIn  : cm.innerExtIn;
+        trimEndQ[prevIdx]   = cm.pIsOuter ? cm.innerExtIn  : outIn;
+        trimStartP[nextIdx] = cm.pIsOuter ? outOut : cm.innerExtOut;
+        trimStartQ[nextIdx] = cm.pIsOuter ? cm.innerExtOut : outOut;
       }
 
       // 4. Build straight leg descriptors (exact entry/exit points on Wall A = P and Wall B = Q, clamped so a stub < W never folds backwards!)
