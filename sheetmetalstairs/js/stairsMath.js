@@ -528,145 +528,111 @@
   function solveContinuousCornerTopCurve(aLow, aUp, wingLen, lowRun, upRun, yEntry, yEnd, winderCheckPts) {
     const m1 = Math.tan(aLow), m2 = Math.tan(aUp);
     const totalSpan2W = 2 * wingLen;
-    if (totalSpan2W < 40) return null;
+    // Start curving cleanly ~1 rectangular step before winders and finish ~1 rectangular step after winders!
+    const maxDLow = Math.min(390, Math.max(90, lowRun * 0.42));
+    const maxDUp  = Math.min(390, Math.max(90, upRun * 0.42));
+    const maxT = Math.min(wingLen, Math.max(220, wingLen * 0.44));
 
-    // Smooth entry/exit tangent run-in distances along lower & upper straight flights (generous sweeping arcs!)
-    const dLow = clamp(Math.min(lowRun * 0.72, Math.max(260, totalSpan2W * 0.28)), 120, 820);
-    const dUp  = clamp(Math.min(upRun * 0.62, Math.max(260, totalSpan2W * 0.28)), 120, 860);
-    const uMin = -dLow;
-    const uMax = totalSpan2W + dUp;
-    const spanAll = uMax - uMin;
-
-    // Variational Upper-Envelope + Tangent-Extrapolated Wide Gaussian Rounding + C1 Cosine-Bell Lift:
-    //   - Produces ONE sweeping, silky-smooth, generously rounded C1 ribbon across BOTH L-Oblik & U-Oblik!
-    //   - Exact C1 tangent to lower stringer at u = -dLow (slope m1) & upper stringer at u = 2*wingLen + dUp (slope m2)
-    //   - Guaranteed >= +10 mm above EVERY straight & winder tread vertex (ZERO protrusion!)
-    //   - Guaranteed strictly monotonically rising everywhere (ZERO peak, ZERO downhill dip, ZERO V-notch!)
-    const M = 160;
-    const du = spanAll / M;
-    const yStart = yEntry - dLow * m1;
-    const yFinish = yEnd + dUp * m2;
-
-    const obs = new Float64Array(M + 1);
-    const y = new Float64Array(M + 1);
-    for (let k = 0; k <= M; k++) {
-      const u = uMin + k * du;
-      const frac = k / M;
-      y[k] = yStart + frac * (yFinish - yStart);
-      if (u <= 0) {
-        obs[k] = yEntry + u * m1;
-      } else if (u >= totalSpan2W) {
-        obs[k] = yEnd + (u - totalSpan2W) * m2;
-      } else {
-        obs[k] = -1e9;
-      }
-    }
-
-    for (const [uChk, yMinReq] of (winderCheckPts || [])) {
-      const kf = (uChk - uMin) / du;
-      const k0 = Math.max(2, Math.min(M - 2, Math.floor(kf)));
-      const k1 = Math.max(2, Math.min(M - 2, Math.ceil(kf)));
-      const req = yMinReq + 10;
-      if (req > obs[k0]) obs[k0] = req;
-      if (req > obs[k1]) obs[k1] = req;
-    }
-
-    y[0] = yStart;
-    y[1] = yStart + du * m1;
-    y[M] = yFinish;
-    y[M - 1] = yFinish - du * m2;
-    for (let k = 2; k <= M - 2; k++) {
-      if (y[k] < obs[k]) y[k] = obs[k];
-    }
-
-    // 1. Initial taut monotonic upper envelope above all treads
-    const minRise = 0.06 * du;
-    for (let iter = 0; iter < 200; iter++) {
-      for (let k = 2; k <= M - 2; k++) {
-        let val = 0.5 * (y[k - 1] + y[k + 1]);
-        if (val < obs[k]) val = obs[k];
-        if (val < y[k - 1] + minRise) val = y[k - 1] + minRise;
-        if (val > y[k + 1] - minRise && obs[k] <= y[k + 1] - minRise) val = y[k + 1] - minRise;
-        y[k] = val;
-      }
-      y[0] = yStart; y[1] = yStart + du * m1;
-      y[M] = yFinish; y[M - 1] = yFinish - du * m2;
-    }
-
-    // 2. Tangent-extrapolated wide Gaussian convolution: rounds ALL convex & concave elbows into sweeping arcs!
-    const gaussianSmooth = (sigmaMm) => {
-      const sig = Math.max(1.5, sigmaMm / du);
-      const rad = Math.ceil(sig * 2.8);
-      const tmp = new Float64Array(M + 1);
-      const wArr = new Float64Array(rad + 1);
-      for (let d = 0; d <= rad; d++) wArr[d] = Math.exp(-0.5 * (d / sig) * (d / sig));
-      for (let k = 0; k <= M; k++) {
-        let sum = 0, wSum = 0;
-        for (let d = -rad; d <= rad; d++) {
-          const j = k + d;
-          const w = wArr[Math.abs(d)];
-          let yj;
-          if (j < 0) yj = yStart + j * du * m1;
-          else if (j > M) yj = yFinish + (j - M) * du * m2;
-          else yj = y[j];
-          sum += yj * w;
-          wSum += w;
-        }
-        tmp[k] = sum / wSum;
-      }
-      // Smoothly clamp endpoints back to exact C1 tangent lines over outer 12% of run-in
-      const taper = Math.max(4, Math.min(12, Math.floor(Math.min(dLow, dUp) * 0.35 / du)));
-      for (let k = 0; k <= M; k++) {
-        let v = tmp[k];
-        if (k < taper) {
-          const f = k / taper;
-          const blend = f * f * (3 - 2 * f);
-          const yTan = yStart + k * du * m1;
-          v = yTan + (v - yTan) * blend;
-        } else if (k > M - taper) {
-          const f = (M - k) / taper;
-          const blend = f * f * (3 - 2 * f);
-          const yTan = yFinish - (M - k) * du * m2;
-          v = yTan + (v - yTan) * blend;
-        }
-        y[k] = v;
-      }
+    const hermite = (x) => {
+      const t = clamp(x, 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    // Flat-top C1 plateau envelope: 0 (slope 0) at -dLow -> 1.0 across ALL winders [0..totalSpan2W] -> 0 (slope 0) at totalSpan2W+dUp!
+    // Guarantees w(u) === 1.0 at every winder corner so lifting a small clearance deficit NEVER balloons the middle!
+    const plateauW = (u, dLow, dUp) => {
+      if (u <= -dLow || u >= totalSpan2W + dUp) return 0;
+      if (u < 0) return hermite((u + dLow) / Math.max(1, dLow));
+      if (u > totalSpan2W) return hermite((totalSpan2W + dUp - u) / Math.max(1, dUp));
+      return 1;
     };
 
-    const bigSigma = clamp(totalSpan2W * 0.115, 160, 440);
-    gaussianSmooth(bigSigma);
+    let best = null;
+    let fallbackBest = null;
+    const dFracs = [0.32, 0.55, 0.78, 1.0];
+    const tFracs = [0.55, 0.80, 1.0];
+    for (const df1 of dFracs) {
+      const dLow = maxDLow * df1;
+      for (const df2 of dFracs) {
+        const dUp = maxDUp * df2;
+        for (const tf of tFracs) {
+          const t1 = Math.min(wingLen, maxT * tf);
+          const t2 = Math.min(wingLen, maxT * tf);
+          const Lm = Math.max(0, totalSpan2W - t1 - t2);
+          const L1 = dLow + t1;
+          const L2 = t2 + dUp;
+          const yStart = yEntry - dLow * m1;
+          const yFinish = yEnd + dUp * m2;
+          const denom = 0.5 * L1 + Lm + 0.5 * L2;
+          if (denom < 1) continue;
 
-    // 3. Greedy localized wide C1 cosine-bell clearance lift (clears every tread by >= +10 mm with zero kink!)
-    const bellRad = Math.max(10, Math.round(clamp(totalSpan2W * 0.15, 320, 620) / du));
-    for (let liftIter = 0; liftIter < 20; liftIter++) {
-      let maxDef = 0, kBest = -1;
-      for (let k = 2; k <= M - 2; k++) {
-        const def = obs[k] - y[k];
-        if (def > maxDef) { maxDef = def; kBest = k; }
-      }
-      if (maxDef <= 0.5 || kBest < 0) break;
-      const rEff = Math.min(bellRad, kBest - 1, M - 1 - kBest);
-      if (rEff < 2) { y[kBest] += maxDef + 1; continue; }
-      const amp = maxDef + 2.5;
-      for (let k = kBest - rEff; k <= kBest + rEff; k++) {
-        if (k <= 1 || k >= M - 1) continue;
-        const w = 0.5 * (1 + Math.cos(Math.PI * (k - kBest) / rEff));
-        y[k] += amp * w * w;
+          // Exact C1 3-segment spline: entry tangent arc -> straight rising middle -> exit tangent arc
+          const mMid = (yFinish - yStart - 0.5 * L1 * m1 - 0.5 * L2 * m2) / denom;
+          if (mMid < 0.03) continue; // strictly rising everywhere!
+
+          const y1 = yStart + 0.5 * L1 * (m1 + mMid);
+          const y2 = y1 + mMid * Lm;
+          const aQ1 = (mMid - m1) / (2 * L1);
+          const aQ2 = (m2 - mMid) / (2 * L2);
+          const u2Start = totalSpan2W - t2;
+
+          const evalBase = (u) => {
+            if (u <= t1) {
+              const s = u + dLow;
+              return yStart + m1 * s + aQ1 * s * s;
+            }
+            if (u <= u2Start) {
+              return y1 + mMid * (u - t1);
+            }
+            const s = u - u2Start;
+            return y2 + mMid * s + aQ2 * s * s;
+          };
+
+          let boost = 0;
+          for (const [uChk, yMinReq] of winderCheckPts) {
+            const w = plateauW(uChk, dLow, dUp);
+            const def = (yMinReq + 10) - evalBase(uChk);
+            if (def > 0 && w > 0.25) {
+              const reqBoost = def / w;
+              if (reqBoost > boost) boost = reqBoost;
+            }
+          }
+
+          // Sample actual exit ramp slope to guarantee strictly rising curve (zero dip!)
+          let minRampSlope = Infinity;
+          for (let k = 1; k <= 8; k++) {
+            const f = k / 9;
+            const u = totalSpan2W + f * dUp;
+            const baseSlope = mMid + 2 * aQ2 * (u - u2Start);
+            const dw = -6 * f * (1 - f) / Math.max(1, dUp);
+            const sl = baseSlope + boost * dw;
+            if (sl < minRampSlope) minRampSlope = sl;
+          }
+
+          const curvCost = (Math.abs(aQ1) + Math.abs(aQ2)) * 55000;
+          const score = boost * 3.0 + curvCost + Math.abs(dLow - dUp) * 0.03;
+          const cand = { dLow, dUp, t1, t2, u2Start, yStart, y1, y2, mMid, aQ1, aQ2, boost, score };
+          if (!fallbackBest || score < fallbackBest.score) fallbackBest = cand;
+          if (minRampSlope >= 0.03 && (!best || score < best.score)) {
+            best = cand;
+          }
+        }
       }
     }
-
-    // 4. Final gentle Gaussian polish + strict monotonic non-decreasing guarantee (ZERO downhill dip anywhere!)
-    gaussianSmooth(Math.min(150, bigSigma * 0.35));
-    for (let k = 2; k <= M - 2; k++) {
-      if (y[k] < obs[k] - 0.5) y[k] = obs[k] - 0.5;
-      if (y[k] < y[k - 1] + minRise) y[k] = y[k - 1] + minRise;
-    }
+    if (!best) best = fallbackBest;
+    if (!best) return null;
 
     const evalY = (u) => {
-      const kf = clamp((u - uMin) / du, 0, M);
-      const k0 = Math.min(M - 1, Math.floor(kf));
-      const t = kf - k0;
-      return y[k0] * (1 - t) + y[k0 + 1] * t;
+      let base;
+      if (u <= best.t1) {
+        const s = u + best.dLow;
+        base = best.yStart + m1 * s + best.aQ1 * s * s;
+      } else if (u <= best.u2Start) {
+        base = best.y1 + best.mMid * (u - best.t1);
+      } else {
+        const s = u - best.u2Start;
+        base = best.y2 + best.mMid * s + best.aQ2 * s * s;
+      }
+      return base + best.boost * plateauW(u, best.dLow, best.dUp);
     };
 
     const sampRel = (u0, u1, uRef, yRef, n) => {
@@ -689,10 +655,10 @@
     return {
       evalY,
       sampAbs,
-      lowEndPts:   sampRel(-dLow, 0, 0, yEntry, 24),
-      wing1Full:   sampAbs(0, wingLen, 28),
-      wing2Full:   sampAbs(wingLen, totalSpan2W, 28),
-      upStartPts:  sampRel(totalSpan2W, totalSpan2W + dUp, totalSpan2W, yEnd, 24),
+      lowEndPts:   sampRel(-best.dLow, 0, 0, yEntry, 16),              // relative to (run, yEntry) on lowFlight
+      wing1Full:   sampAbs(0, wingLen, 22),                            // (uLocal 0..wingLen, yWorld) on wing 1
+      wing2Full:   sampAbs(wingLen, totalSpan2W, 22),                  // (uLocal 0..wingLen, yWorld) on wing 2
+      upStartPts:  sampRel(totalSpan2W, totalSpan2W + best.dUp, totalSpan2W, yEnd, 16), // relative to (0, yEnd) on upFlight
     };
   }
 
@@ -1881,19 +1847,11 @@
           const yI1 = yEntry + (inW / inTot) * 6 * Rstep;
           const yI2 = yEntry + ((inW + gapU) / inTot) * 6 * Rstep;
 
-          // Build continuous C1 outer & inner ribbons using EXACT 3D winder tread vertices along U1/U2/U3 and InD/InS/InG!
-          const outChecks = [[0, yEntry], [outTot, yEnd]];
-          const inChecks  = [[0, yEntry], [inTot,  yEnd]];
-          for (const ws of landing.winderSteps) {
-            const yTop = ws.elevationY;
-            for (const [vx, vz] of ws.pts) {
-              if (Math.abs(vz - hW) < 2) outChecks.push([vx + hD, yTop]);
-              if (Math.abs(vx - hD) < 2) outChecks.push([D + (hW - vz), yTop]);
-              if (Math.abs(vz + hW) < 2) outChecks.push([D + Bw + (hD - vx), yTop]);
-              if (Math.abs(vz - hG) < 2 && vx <= xIn + 2) inChecks.push([vx + hD, yTop]);
-              if (Math.abs(vx - xIn) < 2 && Math.abs(vz) <= hG + 2) inChecks.push([inW + (hG - vz), yTop]);
-              if (Math.abs(vz + hG) < 2 && vx <= xIn + 2) inChecks.push([inW + gapU + (xIn - vx), yTop]);
-            }
+          // Build continuous C1 outer & inner ribbons over all 6 winder steps!
+          const outChecks = [], inChecks = [];
+          for (let k = 0; k <= 6; k++) {
+            outChecks.push([(k / 6) * outTot, yEntry + k * Rstep]);
+            inChecks.push([(k / 6) * inTot,  yEntry + k * Rstep]);
           }
           const outRibbon = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, outTot / 2, flLow.run, flUp.run, yEntry, yEnd, outChecks);
           const inRibbon  = solveContinuousCornerTopCurve(flLow.angleRad, flUp.angleRad, inTot / 2,  flLow.run, flUp.run, yEntry, yEnd, inChecks);
