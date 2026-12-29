@@ -818,7 +818,8 @@
 
     // 2. SOLVE PANELS, POSTS, CORNERS & WALL MOUNTS PER SEGMENT
     const posts = [];       // Unique physical posts [{ x, z, y, rotY, kind: 'end'|'middle'|'corner', segId }]
-    const wallMounts = [];  // Open ends set to 'Na zid' [{ x, z, y, dirRad, segId, whichEnd, label }]
+    const wallMounts = [];  // Ends mounted directly 'Na zid' (no post!)
+    const wallJoints = [];  // Every fence<->wall-segment junction (toggleable: flush 'Do zida' [default] vs inset 'Stup -75mm')
     const openEnds = [];    // All open endpoints across entire fence (for UI toggle list!)
     const segResults = [];
     const sheetParts = [];
@@ -992,27 +993,64 @@
 
       totalFenceLength += Lseg;
 
-      // Fence mounted to wall either via open-end wall toggle OR because it connects directly to a parametric Wall segment!
+      // Fence<->Wall segment junctions:
+      //  - DEFAULT (wallStartPost=false / wallEndPost=false): fence runs flush DO ZIDA (no post, 2× M8 wall anchors)
+      //  - OPTIONAL (wallStartPost=true / wallEndPost=true): fence steps back from the wall by wallEndOverhang (75 mm,
+      //    identical to start of zidić!) and terminates on a real 40×40 end post (single-sided 2× Ø8 holes)!
+      //  - In BOTH modes, the segment's dimension L is measured strictly from zidić centerline to the wall face!
       const startToWallSeg = !!(startConnSeg && startConnSeg.kind === 'wall');
       const endToWallSeg = !!(endConnSeg && endConnSeg.kind === 'wall');
-      const startWall = (startOpen && !!seg.raw.wallAtStart) || startToWallSeg;
-      const endWall = (endOpen && !!seg.raw.wallAtEnd) || endToWallSeg;
+      const startInsetPost = startToWallSeg && !!seg.raw.wallStartPost;
+      const endInsetPost = endToWallSeg && !!seg.raw.wallEndPost;
+      const startWall = (startOpen && !!seg.raw.wallAtStart) || (startToWallSeg && !startInsetPost);
+      const endWall = (endOpen && !!seg.raw.wallAtEnd) || (endToWallSeg && !endInsetPost);
 
       const ux = Math.cos(seg.dirRad);
       const uz = Math.sin(seg.dirRad);
       const tanSlope = Math.tan(seg.slopeDeg * DEG2RAD);
+      const endOvMm = Math.max(40, Number(cfg.wallEndOverhang != null ? cfg.wallEndOverhang : (cfg.wallThickness || 150) * 0.5));
+
+      if (startToWallSeg) {
+        wallJoints.push({
+          segIndex: seg.index,
+          segId: seg.id,
+          wallSegId: startConnSeg.id,
+          whichEnd: 'start',
+          usePost: startInsetPost,
+          insetMm: endOvMm,
+          x: seg.x0, z: seg.z0, y: seg.y0,
+          dirRad: seg.dirRad,
+          label: `${seg.id} ↔ ${startConnSeg.id}`,
+        });
+      }
+      if (endToWallSeg) {
+        wallJoints.push({
+          segIndex: seg.index,
+          segId: seg.id,
+          wallSegId: endConnSeg.id,
+          whichEnd: 'end',
+          usePost: endInsetPost,
+          insetMm: endOvMm,
+          x: seg.x1, z: seg.z1, y: seg.y1,
+          dirRad: seg.dirRad + Math.PI,
+          label: `${seg.id} ↔ ${endConnSeg.id}`,
+        });
+      }
 
       const startHasPost = !startWall;
       const endHasPost = !endWall;
       if (startWall) savedWallPosts++;
       if (endWall) savedWallPosts++;
 
-      // Exact SW panel division along this segment
+      // Exact SW panel division along this segment (with optional wall-inset post = same overhang as zidić start!)
+      const startPostInset = startInsetPost ? endOvMm : 0;
+      const endPostInset = endInsetPost ? endOvMm : 0;
       const bayGap = postW + 2 * spacerGap; // 40 mm (direct) or 100 mm (spacers)
-      const startDed = startHasPost ? (postW / 2 + spacerGap) : 0;
-      const endDed = endHasPost ? (postW / 2 + spacerGap) : 0;
+      const startDed = startPostInset + (startHasPost ? (postW / 2 + spacerGap) : 0);
+      const endDed = endPostInset + (endHasPost ? (postW / 2 + spacerGap) : 0);
 
-      const RL = Lseg / (maxPanelW + bayGap);
+      const effPanelSpan = Math.max(250, Lseg - startPostInset - endPostInset);
+      const RL = effPanelSpan / (maxPanelW + bayGap);
       const LIM = Math.max(1, Math.ceil(RL - 1e-9));
       const midPostsCount = LIM - 1;
       const usedPostW = startDed + endDed + midPostsCount * bayGap;
@@ -1026,7 +1064,11 @@
       // attachSide: +1 = panel attaches on local +X face (start of segment), -1 = panel attaches on local -X face (end of segment)
       const postRotY = -seg.dirRad;
       if (startHasPost) {
-        addOrMergePost(seg.x0, seg.z0, seg.y0, postRotY, seg.startConnected ? 'corner' : 'end', seg.id, +1);
+        const px0 = seg.x0 + ux * startPostInset;
+        const pz0 = seg.z0 + uz * startPostInset;
+        const py0 = seg.y0 + startPostInset * tanSlope;
+        const pKind = startInsetPost ? 'end' : (seg.startConnected ? 'corner' : 'end');
+        addOrMergePost(px0, pz0, py0, postRotY, pKind, seg.id, +1);
       } else {
         wallMounts.push({
           x: seg.x0, z: seg.z0, y: seg.y0,
@@ -1038,7 +1080,11 @@
       }
 
       if (endHasPost) {
-        addOrMergePost(seg.x1, seg.z1, seg.y1, postRotY, seg.endConnected ? 'corner' : 'end', seg.id, -1);
+        const px1 = seg.x1 - ux * endPostInset;
+        const pz1 = seg.z1 - uz * endPostInset;
+        const py1 = seg.y1 - endPostInset * tanSlope;
+        const pKind = endInsetPost ? 'end' : (seg.endConnected ? 'corner' : 'end');
+        addOrMergePost(px1, pz1, py1, postRotY, pKind, seg.id, -1);
       } else {
         wallMounts.push({
           x: seg.x1, z: seg.z1, y: seg.y1,
@@ -1117,6 +1163,10 @@
         endConnected: seg.endConnected,
         startWall,
         endWall,
+        startToWallSeg,
+        endToWallSeg,
+        startInsetPost,
+        endInsetPost,
         RL: round(RL, 4),
         panelCount: LIM,
         totalNetPanelsW: round(SLIM, 2),
@@ -1319,6 +1369,7 @@
       segments: segResults,
       posts,
       wallMounts,
+      wallJoints,
       openEnds,
       corners: poly.corners || [],
       gaps: poly.gaps,

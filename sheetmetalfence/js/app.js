@@ -1530,6 +1530,17 @@
         recalculate(false);
         showToast(isWall ? `🧱 ${seg.id}: postavljen ZID (stup uklonjen)` : `▮ ${seg.id}: vraćen stup 40×40`);
       },
+      onToggleWallJointMode: (segIndex, whichEnd, usePost) => {
+        const seg = state.segments[segIndex];
+        if (!seg) return;
+        if (whichEnd === 'start') seg.wallStartPost = !!usePost;
+        else seg.wallEndPost = !!usePost;
+        recalculate(false);
+        const ov = Math.round(state.wallEndOverhang || 75);
+        showToast(usePost
+          ? `▮ ${seg.id}: odmaknuto ${ov} mm od zida sa stupom 40×40 (kao početak zidića)`
+          : `🧱 ${seg.id}: ograda prislonjena direktno DO ZIDA (bez stupa)`);
+      },
     });
     view2d = new global.SMF.View2D($('canvas2d'), $('canvasTooltip'));
     bindControls();

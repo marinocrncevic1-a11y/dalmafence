@@ -388,6 +388,7 @@
         onEditWallHeight: options.onEditWallHeight || (() => {}),
         onMagneticAdd: options.onMagneticAdd || (() => {}),
         onToggleWallEnd: options.onToggleWallEnd || (() => {}),
+        onToggleWallJointMode: options.onToggleWallJointMode || (() => {}),
       };
       this.scene = null;
       this.camera = null;
@@ -1311,9 +1312,11 @@
 
         for (const seg of model.segments) {
           if (seg.kind === 'wall') continue; // Full parametric walls rendered right below with exact wallThickness!
-          // Stop zidić cleanly at wall face (0 overhang!) whenever this end connects to a Wall or is marked Na zid!
-          const extStart = seg.startWall ? 0 : (seg.startConnected ? (wT / 2) : endOv);
-          const extEnd = seg.endWall ? 0 : (seg.endConnected ? (wT / 2) : endOv);
+          // Stop zidić cleanly at wall face (0 overhang!) whenever this end connects to a Wall (flush OR inset post!) or is marked Na zid!
+          const atWallStart = seg.startWall || seg.startToWallSeg;
+          const atWallEnd = seg.endWall || seg.endToWallSeg;
+          const extStart = atWallStart ? 0 : (seg.startConnected ? (wT / 2) : endOv);
+          const extEnd = atWallEnd ? 0 : (seg.endConnected ? (wT / 2) : endOv);
           const segLen = seg.length * S + extStart + extEnd;
           const ux = Math.cos(seg.dirRad), uz = Math.sin(seg.dirRad);
           const midShift = (extEnd - extStart) / 2;
@@ -1329,8 +1332,8 @@
           this.envGroup.add(wMesh);
 
           const cW = (seg.copingWidth != null ? seg.copingWidth : (m.wallThickness + 2 * m.copingOverhang)) * S;
-          const cLen = segLen + (seg.startWall ? 0 : cOv) + (seg.endWall ? 0 : cOv);
-          const cShift = ((seg.endWall ? 0 : cOv) - (seg.startWall ? 0 : cOv)) * 0.5;
+          const cLen = segLen + (atWallStart ? 0 : cOv) + (atWallEnd ? 0 : cOv);
+          const cShift = ((atWallEnd ? 0 : cOv) - (atWallStart ? 0 : cOv)) * 0.5;
           const cGeo = scaleBoxUVs(
             new THREE.BoxGeometry(cLen, cH, cW),
             cLen, cH, cW, 1.05
@@ -2075,6 +2078,45 @@
           pillHtml: `<span>↔ Prolaz <strong>${Math.round(g.gapMm)}</strong> mm</span><i class="dim3d-pen">✎</i>`,
           onChange: (v) => this.callbacks.onEditGap(g.segIndex, v),
         });
+      }
+
+      // 5b. WALL-JOINT MODE TOGGLE PILLS (1-click in 3D: 'Do zida (bez stupa)' [default] <-> 'Stup −75 mm'!)
+      for (const wj of (model.wallJoints || [])) {
+        const key = `wj_${wj.segIndex}_${wj.whichEnd}`;
+        activeKeys.add(key);
+        const ux = Math.cos(wj.dirRad), uz = Math.sin(wj.dirRad);
+        const pos3d = new THREE.Vector3(
+          wj.x * S + ux * 0.22,
+          baseY + wj.y * S + H * 0.52,
+          wj.z * S + uz * 0.22
+        );
+        let node = this._overlayNodes[key];
+        if (!node || node.kind !== 'wj') {
+          if (node && node.wrap && node.wrap.parentNode) node.wrap.parentNode.removeChild(node.wrap);
+          const wrap = this._makeStopWrap(key, 'dim3d-wj-node');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'wj-toggle-pill';
+          wrap.appendChild(btn);
+          this.dimOverlayEl.appendChild(wrap);
+          node = { kind: 'wj', wrap, btn, wj, pos3d: pos3d.clone() };
+          this._overlayNodes[key] = node;
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const cur = this._overlayNodes[key];
+            if (!cur) return;
+            this.callbacks.onToggleWallJointMode(cur.wj.segIndex, cur.wj.whichEnd, !cur.wj.usePost);
+          });
+        }
+        node.wj = wj;
+        node.pos3d.copy(pos3d);
+        node.btn.className = 'wj-toggle-pill' + (wj.usePost ? ' is-post' : '');
+        node.btn.title = wj.usePost
+          ? `Ograda odmaknuta ${Math.round(wj.insetMm)} mm od zida na stupu — klikni za spoj direktno DO ZIDA (bez stupa)`
+          : `Ograda prislonjena DO ZIDA (bez stupa) — klikni za odmak ${Math.round(wj.insetMm)} mm sa stupom 40×40`;
+        node.btn.innerHTML = wj.usePost
+          ? `<span>▮ Stup (−${Math.round(wj.insetMm)} mm)</span><i class="wj-sw">⇄</i>`
+          : `<span>🧱 Do zida (bez stupa)</span><i class="wj-sw">⇄</i>`;
       }
 
       // 6. MAGNETIC ENDPOINT HANDLES (+ na svakom kraju zidića za dodavanje ograde ili zida!)
