@@ -2686,7 +2686,7 @@
           { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
         addDim(new THREE.Vector3(-L / 2, 0.04, W / 2 + 0.45), new THREE.Vector3(L / 2, 0.04, W / 2 + 0.45),
           { key: 'totalRun', prefix: 'X', title: 'Duljina otvora (X)', value: m.totalRun, min: 1200, max: 9000, step: 10 });
-        addDim(new THREE.Vector3(-L / 2 - 0.3, 0.04, -W / 2), new THREE.Vector3(-L / 2 - 0.3, 0.04, W / 2),
+        addDim(new THREE.Vector3(0, H * 0.5 + 0.08, -W / 2), new THREE.Vector3(0, H * 0.5 + 0.08, W / 2),
           { key: 'totalWidth', prefix: 'W', title: 'Vanjska širina skala (W)', value: m.totalWidth, min: 600, max: 1600, step: 10 });
       } else if (m.shape === 'l_shaped') {
         const flLow = model.flights[0], flUp = model.flights[1], land = model.landing;
@@ -2741,7 +2741,9 @@
           { key: 'planLengthA', prefix: 'A', title: 'Plan duljina (A)', value: m.planLengthA, min: 1800, max: 7500, step: 10 });
         addDim(new THREE.Vector3(-A / 2 - 0.32, 0.04, -B / 2), new THREE.Vector3(-A / 2 - 0.32, 0.04, B / 2),
           { key: 'planDepthB', prefix: 'B', title: 'Plan dubina (B)', value: m.planDepthB, min: 1500, max: 6500, step: 10 });
-        addDim(new THREE.Vector3(A / 2 - 0.15, H + 0.08, (lz - W / 2) * zFlip), new THREE.Vector3(A / 2 - 0.15, H + 0.08, (lz + W / 2) * zFlip),
+        const xMidL = (-A / 2 + turnSpanM + A / 2) * 0.5;
+        const yMidL = (exitY + H) * 0.5 + 0.08;
+        addDim(new THREE.Vector3(xMidL, yMidL, (lz - W / 2) * zFlip), new THREE.Vector3(xMidL, yMidL, (lz + W / 2) * zFlip),
           { key: 'totalWidth', prefix: 'W', title: 'Širina skala (W)', value: m.totalWidth, min: 650, max: 1500, step: 10 });
       } else if (m.shape === 'u_shaped') {
         // U-Shaped (180° return)
@@ -2792,7 +2794,9 @@
           { key: 'planLengthA', prefix: 'A', title: 'Plan duljina (A)', value: m.planLengthA, min: 1800, max: 7500, step: 10 });
         addDim(new THREE.Vector3(A / 2 + 0.35, 0.04, -B / 2), new THREE.Vector3(A / 2 + 0.35, 0.04, B / 2),
           { key: 'planDepthB', prefix: 'B', title: 'Ukupna širina (B)', value: m.planDepthB, min: 1600, max: 4500, step: 10 });
-        addDim(new THREE.Vector3(-A / 2 - 0.26, 0.04, (B / 2 - W) * zFlip), new THREE.Vector3(-A / 2 - 0.26, 0.04, (B / 2) * zFlip),
+        const xMidU = -landD * 0.5;
+        const yMidU = (land.elevationY * SCALE) * 0.5 + 0.08;
+        addDim(new THREE.Vector3(xMidU, yMidU, (B / 2 - W) * zFlip), new THREE.Vector3(xMidU, yMidU, (B / 2) * zFlip),
           { key: 'totalWidth', prefix: 'W', title: 'Širina kraka (W)', value: m.totalWidth, min: 650, max: 1400, step: 10 });
       } else if (m.shape === 'custom_cad' && model.customCad) {
         // HYBRID 3D CAD POLYLINE STAIRCASE: arbitrary legs, 90° & 45°/135° turns, winders or platforms, C1 smooth curves!
@@ -2953,10 +2957,19 @@
         const yOffZ = lastLg.cEnd[1] * SCALE + lastLg.dir[1] * 0.25 + lastLg.norm[1] * (W / 2 + 0.32);
         addDim(new THREE.Vector3(yOffX, 0, yOffZ), new THREE.Vector3(yOffX, H, yOffZ),
           { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
-        const wOff = -0.28;
+        // Place W badge cleanly across the middle of the longest active CAD leg (right above the middle step!)
+        let wLg = cad.legs[0];
+        for (const lg of cad.legs) {
+          if ((lg.runLen || 0) > (wLg.runLen || 0)) wLg = lg;
+        }
+        const wpMidX = (wLg.pStart[0] + wLg.pEnd[0]) * 0.5 * SCALE;
+        const wpMidZ = (wLg.pStart[1] + wLg.pEnd[1]) * 0.5 * SCALE;
+        const wqMidX = (wLg.qStart[0] + wLg.qEnd[0]) * 0.5 * SCALE;
+        const wqMidZ = (wLg.qStart[1] + wLg.qEnd[1]) * 0.5 * SCALE;
+        const wMidY = ((wLg.startY + (wLg.endY || wLg.startY + m.totalHeight * 0.5)) * 0.5) * SCALE + 0.08;
         addDim(
-          new THREE.Vector3(firstLg.pStart[0] * SCALE + firstLg.dir[0] * wOff, 0.04, firstLg.pStart[1] * SCALE + firstLg.dir[1] * wOff),
-          new THREE.Vector3(firstLg.qStart[0] * SCALE + firstLg.dir[0] * wOff, 0.04, firstLg.qStart[1] * SCALE + firstLg.dir[1] * wOff),
+          new THREE.Vector3(wpMidX, wMidY, wpMidZ),
+          new THREE.Vector3(wqMidX, wMidY, wqMidZ),
           { key: 'totalWidth', prefix: 'W', title: 'Širina skala (W)', value: m.totalWidth, min: 650, max: 1500, step: 10 }
         );
         const refPts = cad.drawnPts || cad.wallPts;
