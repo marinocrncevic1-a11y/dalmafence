@@ -1310,8 +1310,9 @@
 
         for (const seg of model.segments) {
           if (seg.kind === 'wall') continue; // Full parametric walls rendered right below with exact wallThickness!
-          const extStart = seg.startConnected ? (wT / 2) : (seg.startWall ? 0 : endOv);
-          const extEnd = seg.endConnected ? (wT / 2) : (seg.endWall ? 0 : endOv);
+          // Stop zidić cleanly at wall face (0 overhang!) whenever this end connects to a Wall or is marked Na zid!
+          const extStart = seg.startWall ? 0 : (seg.startConnected ? (wT / 2) : endOv);
+          const extEnd = seg.endWall ? 0 : (seg.endConnected ? (wT / 2) : endOv);
           const segLen = seg.length * S + extStart + extEnd;
           const ux = Math.cos(seg.dirRad), uz = Math.sin(seg.dirRad);
           const midShift = (extEnd - extStart) / 2;
@@ -1425,14 +1426,15 @@
       }
 
       // Parametric full-height Wall Segments (kind === 'wall'): EXACT same width/thickness as zidić (wallThickness)!
+      // Only extend half-thickness across corner when the joint is angled (< 179°), NEVER when straight (180°)!
       const wallSegThick = (m.wallThickness || 150) * S;
       const wallSegCapH = (m.copingHeight || 30) * S;
       const wallSegCapOv = Math.min(0.018, (m.copingOverhang || 25) * S * 0.72);
       const wallSegTotalH = baseY + m.fenceHeight * S;
       for (const seg of model.segments) {
         if (seg.kind !== 'wall') continue;
-        const extStart = seg.startConnected ? (wallSegThick * 0.5) : 0;
-        const extEnd = seg.endConnected ? (wallSegThick * 0.5) : 0;
+        const extStart = seg.startBent ? (wallSegThick * 0.5) : 0;
+        const extEnd = seg.endBent ? (wallSegThick * 0.5) : 0;
         const segLen = seg.length * S + extStart + extEnd;
         const ux = Math.cos(seg.dirRad), uz = Math.sin(seg.dirRad);
         const midShift = (extEnd - extStart) / 2;
@@ -1664,8 +1666,20 @@
 
       const ux = Math.cos(newDir), uz = Math.sin(newDir);
       const lenM = Math.max(0.3, (Number(spec.length) || (isWallGhost ? 1500 : 2500)) * S);
-      const sx = oe.x * S + ux * gapM;
-      const sz = oe.z * S + uz * gapM;
+      const curIsWall = oe.segKind === 'wall';
+      let sx = oe.x * S + ux * gapM;
+      let sz = oe.z * S + uz * gapM;
+      if (gapM <= 0.001 && isWallGhost !== curIsWall && angleDeg < 179.5) {
+        const halfT = ((m.wallThickness || 150) * 0.5) * S;
+        const faceShift = Math.min(halfT * 2.0, halfT / Math.max(0.45, Math.abs(Math.sin(deflectRad))));
+        if (isWallGhost) {
+          sx += Math.cos(oe.outDirRad) * faceShift;
+          sz += Math.sin(oe.outDirRad) * faceShift;
+        } else {
+          sx += ux * faceShift;
+          sz += uz * faceShift;
+        }
+      }
       const mx = sx + ux * (lenM * 0.5);
       const mz = sz + uz * (lenM * 0.5);
       const H = m.fenceHeight * S;

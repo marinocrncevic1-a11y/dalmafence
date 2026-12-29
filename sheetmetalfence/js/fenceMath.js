@@ -197,7 +197,8 @@
    *   -Z = Gore (Up on plan), +Z = Dolje (Down on plan)
    *   +Y = Vertical height (used for sloped stair segments)
    */
-  function resolvePolyline(rawSegments, installMode) {
+  function resolvePolyline(rawSegments, installMode, wallThicknessMm = 150) {
+    const wallHalfT = Math.max(40, Number(wallThicknessMm) || 150) * 0.5;
     const segs = (rawSegments && rawSegments.length)
       ? rawSegments.map((s, idx) => Object.assign({
           id: s.id || (s.kind === 'wall' ? `Z${idx + 1}` : `L${idx + 1}`),
@@ -293,7 +294,13 @@
       const ux = Math.cos(newDir);
       const uz = Math.sin(newDir);
 
-      // Starting point (offset by gapMm if a passage gap is specified!)
+      // Starting point:
+      //  - If passage gap > 0: offset by gapMm along newDir.
+      //  - If Fence connects at an angle (< 179°) to a parametric Wall: shift the WALL centerline
+      //    outward by wallHalfT / sin(deflect) along tip.outRad so the WALL'S NEAR FACE sits EXACTLY
+      //    at the end of the fence (0 mm panel penetration; fence dimension L is measured strictly to wall face!).
+      //  - Symmetrically, if a new Fence starts at an angle off a parametric Wall: shift the FENCE start
+      //    outward by wallHalfT / sin(deflect) along newDir so the fence starts flush on the wall's side face!
       let sx = tip.x;
       let sz = tip.z;
       const sy = tip.y;
@@ -312,6 +319,18 @@
           afterSegId: resolved[tip.segIdx].id,
           beforeSegId: sg.id || (kind === 'wall' ? `Z${i + 1}` : `L${i + 1}`),
         });
+      } else if (kind !== prevKind && angleDeg < 179.5) {
+        const sinD = Math.max(0.45, Math.abs(Math.sin(deflectRad)));
+        const faceShift = Math.min(wallHalfT * 2.0, wallHalfT / sinD);
+        if (kind === 'wall') {
+          // Fence -> Wall: push Wall centerline forward along previous fence heading so Wall's near face = exact fence end!
+          sx = tip.x + Math.cos(tip.outRad) * faceShift;
+          sz = tip.z + Math.sin(tip.outRad) * faceShift;
+        } else {
+          // Wall -> Fence: start Fence on Wall's side face so Fence's length L is clear from Wall face!
+          sx = tip.x + ux * faceShift;
+          sz = tip.z + uz * faceShift;
+        }
       }
 
       const ex = sx + ux * len;
@@ -357,7 +376,7 @@
             segKind: kind,
             prevKind,
             allowStraight,
-            x: sx, z: sz, y: sy,
+            x: tip.x, z: tip.z, y: tip.y,
             inDirRad: tip.outRad + Math.PI,
             outDirRad: newDir,
             angleDeg,
@@ -794,8 +813,8 @@
       || catalog[0]
       || { id: 'puni', name: 'Puni lim (bez dezena)', loops: [] };
 
-    // 1. RESOLVE POLYLINE GEOMETRY
-    const poly = resolvePolyline(cfg.segments, installMode);
+    // 1. RESOLVE POLYLINE GEOMETRY (pass wallThickness so fence-to-wall joints sit 100% flush on wall face!)
+    const poly = resolvePolyline(cfg.segments, installMode, cfg.wallThickness);
 
     // 2. SOLVE PANELS, POSTS, CORNERS & WALL MOUNTS PER SEGMENT
     const posts = [];       // Unique physical posts [{ x, z, y, rotY, kind: 'end'|'middle'|'corner', segId }]
@@ -952,6 +971,8 @@
           dirRad: seg.dirRad,
           startConnected: seg.startConnected,
           endConnected: seg.endConnected,
+          startBent: seg.startConnected && seg.angleDeg < 179.5,
+          endBent: !!(endConnSeg && endConnSeg.angleDeg < 179.5),
           startWall: false,
           endWall: false,
           RL: 0,
