@@ -2594,7 +2594,7 @@
           { key: 'planDepthB', prefix: 'B', title: 'Plan dubina (B)', value: m.planDepthB, min: 1500, max: 6500, step: 10 });
         addDim(new THREE.Vector3(A / 2 - 0.15, H + 0.08, (lz - W / 2) * zFlip), new THREE.Vector3(A / 2 - 0.15, H + 0.08, (lz + W / 2) * zFlip),
           { key: 'totalWidth', prefix: 'W', title: 'Širina skala (W)', value: m.totalWidth, min: 650, max: 1500, step: 10 });
-      } else {
+      } else if (m.shape === 'u_shaped') {
         // U-Shaped (180° return)
         const flLow = model.flights[0], flUp = model.flights[1], land = model.landing;
         const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
