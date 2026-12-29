@@ -549,11 +549,19 @@
 
     const buildPchip = (pad0, padM, padS) => {
       // Build deduplicated strictly-increasing knot list (omitting zero-length endpoint spans!)
+      // On long outer U-walls (S > 2800 mm), use two transition knots near entry/exit (~780 mm) so the
+      // long back wall stays sleek & low (~315-325 mm, matching L-Oblik) instead of forming a tall belly!
       const xs = [], ys = [];
       if (dLow > 1) { xs.push(-dLow); ys.push(yStart); }
-      xs.push(0);       ys.push(yEntry + pad0);
-      xs.push(S * 0.5); ys.push((yEntry + yEnd) * 0.5 + padM);
-      xs.push(S);       ys.push(yEnd + padS);
+      xs.push(0); ys.push(yEntry + pad0);
+      if (!isInnerSteep && S > 2800) {
+        const uT = Math.min(S * 0.30, 780);
+        xs.push(uT);     ys.push(yEntry + avgSlope * uT + padM);
+        xs.push(S - uT); ys.push(yEntry + avgSlope * (S - uT) + padM);
+      } else {
+        xs.push(S * 0.5); ys.push((yEntry + yEnd) * 0.5 + padM);
+      }
+      xs.push(S); ys.push(yEnd + padS);
       if (dUp > 1)  { xs.push(S + dUp); ys.push(yFinish); }
 
       const nK = xs.length;
