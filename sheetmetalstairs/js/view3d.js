@@ -50,8 +50,8 @@
       }
 
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0x161c1e);
-      this.scene.fog = new THREE.FogExp2(0x161c1e, 0.032);
+      this.scene.background = new THREE.Color(0xdbe0e4);
+      this.scene.fog = new THREE.FogExp2(0xdbe0e4, 0.022);
 
       this.camera = new THREE.PerspectiveCamera(38, w / h, 0.005, 90);
       this.camera.position.set(-4.2, 4.1, 4.8);
@@ -68,7 +68,7 @@
         this.renderer.outputEncoding = THREE.sRGBEncoding;
       }
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      this.renderer.toneMappingExposure = 1.00;
+      this.renderer.toneMappingExposure = 1.04;
 
       this.container.innerHTML = '';
       this.container.appendChild(this.renderer.domElement);
@@ -80,15 +80,15 @@
       this.controls.minDistance = 0.06;
       this.controls.maxDistance = 28;
 
-      // Calibrated Neutral-Daylight Studio 3-Point Lighting (6000K — zero warm/brown cast on RAL 9005 black!)
-      this.ambientLight = new THREE.AmbientLight(0xe6ecf2, 0.07);
+      // Bright Daylight Architectural Studio 3-Point Lighting (6000K neutral — bright studio world + true deep RAL colors!)
+      this.ambientLight = new THREE.AmbientLight(0xf2f6fa, 0.16);
       this.scene.add(this.ambientLight);
 
-      this.hemiLight = new THREE.HemisphereLight(0xf6f9fc, 0x1c2024, 0.20);
+      this.hemiLight = new THREE.HemisphereLight(0xffffff, 0xb8c2c8, 0.42);
       this.scene.add(this.hemiLight);
 
-      // Primary Overhead Architectural Softbox Key Light (pure neutral daylight white — casts crisp soft shadows!)
-      this.keyLight = new THREE.DirectionalLight(0xfafcff, 1.32);
+      // Primary Overhead Architectural Daylight Key Light (pure neutral daylight white — casts crisp soft shadows!)
+      this.keyLight = new THREE.DirectionalLight(0xfcfdff, 1.38);
       this.keyLight.position.set(-4.2, 8.2, 5.4);
       this.keyLight.castShadow = true;
       this.keyLight.shadow.mapSize.width = 2048;
@@ -106,18 +106,20 @@
       this.scene.add(this.keyLight);
       this.scene.add(this.keyLight.target);
 
-      // Cool Architectural Skylight Fill (separates dark RAL 9005 faces crisply with zero warm tint!)
-      this.rimLight = new THREE.DirectionalLight(0xd4e6fa, 0.36);
+      // Cool Architectural Skylight Fill (keeps dark undersides readable without losing shadow contrast!)
+      this.rimLight = new THREE.DirectionalLight(0xdcebfa, 0.44);
       this.rimLight.position.set(6.5, 4.8, -5.2);
       this.scene.add(this.rimLight);
 
-      // Crisp Neutral Front Edge Rim (catches rounded R_out=8mm bends & matte powder texture!)
-      this.fillLight = new THREE.DirectionalLight(0xedf4fc, 0.22);
+      // Crisp Neutral Front Fill (highlights rounded R_out=8mm bends & matte fine-structure grain!)
+      this.fillLight = new THREE.DirectionalLight(0xf2f6fa, 0.28);
       this.fillLight.position.set(2.2, 2.4, 6.8);
       this.scene.add(this.fillLight);
 
       this._texCache = null;
       this._envTex = null;
+      this._skyTex = null;
+      this._buildStudioSky();
       this._buildStudioEnvironment();
 
       this.envGroup = new THREE.Group();
@@ -144,9 +146,37 @@
     }
 
     /**
+     * Bright architectural studio cyclorama gradient sky (clean daylight backdrop instead of dark void!).
+     */
+    _buildStudioSky() {
+      if (this._skyTex) { this._skyTex.dispose(); this._skyTex = null; }
+      const isLight = this.theme === 'light';
+      const c = document.createElement('canvas');
+      c.width = 32; c.height = 256;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 0, 256);
+      if (isLight) {
+        g.addColorStop(0.00, '#dfe5ec');
+        g.addColorStop(0.48, '#f0f1ee');
+        g.addColorStop(1.00, '#e6e7e3');
+      } else {
+        g.addColorStop(0.00, '#c2ccd4');
+        g.addColorStop(0.50, '#dce1e5');
+        g.addColorStop(1.00, '#d0d5d9');
+      }
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 32, 256);
+      const tex = new THREE.CanvasTexture(c);
+      if (THREE.SRGBColorSpace && 'colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+      else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+      this._skyTex = tex;
+      this.scene.background = tex;
+    }
+
+    /**
      * Procedural Architectural Softbox Studio HDRI baked once via PMREMGenerator!
-     * High-contrast dark studio surround with focused softboxes so matte RAL colors stay rich
-     * and deep while rounded R8 sheet-metal bends and bare/galvanized steel get crisp reflections.
+     * Bright daylight studio surround with neutral white softboxes so bare/galvanized steel gets
+     * photorealistic reflections while matte RAL colors stay true and rich.
      */
     _buildStudioEnvironment() {
       if (typeof THREE.PMREMGenerator !== 'function') return;
@@ -154,7 +184,7 @@
       const isLight = this.theme === 'light';
       const pmrem = new THREE.PMREMGenerator(this.renderer);
       const envScene = new THREE.Scene();
-      envScene.background = new THREE.Color(isLight ? 0x6e7272 : 0x0c1012);
+      envScene.background = new THREE.Color(isLight ? 0x9aa2a8 : 0x7d868e);
 
       const addPanel = (col, inten, w, h, px, py, pz, rx, ry) => {
         const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(col).multiplyScalar(inten), side: THREE.DoubleSide });
@@ -164,13 +194,13 @@
         envScene.add(mesh);
       };
       // Focused neutral daylight overhead studio softbox (zero yellow/brown cast!)
-      addPanel(0xffffff, isLight ? 1.75 : 2.1, 6.5, 4.5, -1.5, 8.0, 1.5, Math.PI / 2, 0);
+      addPanel(0xffffff, isLight ? 1.80 : 1.70, 7.0, 5.0, -1.5, 8.0, 1.5, Math.PI / 2, 0);
       // Cool left architectural window strip
-      addPanel(0xdcebff, isLight ? 1.15 : 1.35, 6.5, 3.8, -8.5, 3.4, 2.0, 0, Math.PI / 2);
+      addPanel(0xe2efff, isLight ? 1.25 : 1.20, 7.0, 4.0, -8.5, 3.4, 2.0, 0, Math.PI / 2);
       // Neutral right rim light strip (catches bevels & bends cleanly!)
-      addPanel(0xf0f5fa, isLight ? 1.05 : 1.25, 5.5, 3.0, 8.5, 2.8, -2.0, 0, -Math.PI / 2);
-      // Subtle neutral floor bounce
-      addPanel(isLight ? 0x8b8e90 : 0x1a1f22, 0.5, 16, 16, 0, -4.5, 0, -Math.PI / 2, 0);
+      addPanel(0xf4f8fc, isLight ? 1.15 : 1.10, 6.0, 3.4, 8.5, 2.8, -2.0, 0, -Math.PI / 2);
+      // Bright studio floor bounce
+      addPanel(isLight ? 0xb4b8bc : 0x98a0a6, 0.72, 16, 16, 0, -4.5, 0, -Math.PI / 2, 0);
 
       const rt = pmrem.fromScene(envScene, 0.04);
       this._envTex = rt.texture;
@@ -440,14 +470,14 @@
       if (this.shadowPlane) { this.scene.remove(this.shadowPlane); this.shadowPlane.geometry && this.shadowPlane.geometry.dispose(); this.shadowPlane.material && this.shadowPlane.material.dispose(); }
       const isLight = this.theme === 'light';
 
-      // Architectural studio floor disc receiving rich realistic soft cast shadows!
+      // Bright architectural micro-cement studio floor receiving crisp soft cast shadows!
       const tex = this._ensureTextures();
       const floorMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xe0ddd4 : 0x384144,
+        color: isLight ? 0xf0f0ec : 0xdfe3e6,
         map: tex.floorConcrete,
-        roughness: 0.92,
-        metalness: 0.02,
-        envMapIntensity: isLight ? 0.35 : 0.25,
+        roughness: 0.90,
+        metalness: 0.01,
+        envMapIntensity: isLight ? 0.32 : 0.28,
       });
       this.shadowPlane = new THREE.Mesh(new THREE.CircleGeometry(18, 64), floorMat);
       this.shadowPlane.rotation.x = -Math.PI / 2;
@@ -455,12 +485,12 @@
       this.shadowPlane.receiveShadow = true;
       this.scene.add(this.shadowPlane);
 
-      // Subtle architectural reference grid floating 1mm above studio floor
-      this.gridHelper = new THREE.GridHelper(18, 36, isLight ? 0xb0b3ae : 0x3b494c, isLight ? 0xd0cfc7 : 0x2b3639);
+      // Subtle architectural reference grid floating 1mm above bright studio floor
+      this.gridHelper = new THREE.GridHelper(18, 36, isLight ? 0xb4b8ba : 0xa5aeb4, isLight ? 0xd5d8da : 0xc6cdd2);
       this.gridHelper.position.y = -0.0005;
       if (this.gridHelper.material) {
         this.gridHelper.material.transparent = true;
-        this.gridHelper.material.opacity = isLight ? 0.38 : 0.28;
+        this.gridHelper.material.opacity = isLight ? 0.36 : 0.34;
       }
       this.scene.add(this.gridHelper);
     }
@@ -468,12 +498,12 @@
     setTheme(theme) {
       this.theme = theme;
       const isLight = theme === 'light';
-      const bgHex = isLight ? 0xe6e4dc : 0x161c1e;
-      this.scene.background = new THREE.Color(bgHex);
-      this.scene.fog = new THREE.FogExp2(bgHex, isLight ? 0.025 : 0.032);
-      this.ambientLight.intensity = isLight ? 0.14 : 0.07;
-      this.hemiLight.intensity = isLight ? 0.34 : 0.20;
-      this.keyLight.intensity = isLight ? 1.25 : 1.32;
+      const fogHex = isLight ? 0xeeefe9 : 0xdbe0e4;
+      this.scene.fog = new THREE.FogExp2(fogHex, isLight ? 0.020 : 0.022);
+      this.ambientLight.intensity = isLight ? 0.20 : 0.16;
+      this.hemiLight.intensity = isLight ? 0.48 : 0.42;
+      this.keyLight.intensity = isLight ? 1.42 : 1.38;
+      this._buildStudioSky();
       this._buildStudioEnvironment();
       this._buildFloorGrid();
       if (this.lastModel) this.updateModel(this.lastModel, false);
@@ -1577,7 +1607,7 @@
         roughness: baseRough,
         wireframe: this.wireframe,
         side: THREE.DoubleSide,
-        envMapIntensity: (effectiveKind === 'powder' && !isMetallicPowder) ? 0.42 : 1.05,
+        envMapIntensity: (effectiveKind === 'powder' && !isMetallicPowder) ? 0.30 : 0.95,
       };
       if (effectiveKind === 'powder') {
         // Real RAL Fine-Structure Matte Texture (mat fina struktura plastifikacija) via crisp Sobel normalMap + matte roughnessMap!
@@ -1640,17 +1670,17 @@
       const H = m.totalHeight * SCALE;
       const W = m.totalWidth * SCALE;
 
-      // Realistic poured architectural concrete slab (casts & receives soft studio shadows!)
+      // Realistic poured architectural concrete slab (clean bright concrete matching daylight studio!)
       const slabMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xd2d4d0 : 0x565e5e,
+        color: isLight ? 0xd6d8d4 : 0xc2c6c5,
         map: tex.concreteMap,
         bumpMap: tex.concreteMap,
         bumpScale: 0.003,
         roughness: 0.92,
         metalness: 0.02,
-        envMapIntensity: 0.55,
+        envMapIntensity: 0.35,
       });
-      const slabEdgeMat = new THREE.LineBasicMaterial({ color: isLight ? 0x999d99 : 0x768280, transparent: true, opacity: 0.35 });
+      const slabEdgeMat = new THREE.LineBasicMaterial({ color: isLight ? 0x999d99 : 0x828989, transparent: true, opacity: 0.35 });
 
       const addUpperSlab = (cx, cz, sx, sz) => {
         const s = new THREE.Mesh(new THREE.BoxGeometry(sx, slabH, sz), slabMat);
@@ -1664,7 +1694,7 @@
       };
 
       const addDim = (p1, p2, text) => {
-        const lineMat = new THREE.LineBasicMaterial({ color: isLight ? 0x997634 : 0xd6bc86 });
+        const lineMat = new THREE.LineBasicMaterial({ color: isLight ? 0x8f6e30 : 0x7e612a });
         this.dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([p1, p2]), lineMat));
         const sp = this._makeTextSprite(text, isLight ? '#ffffff' : '#131c1a', isLight ? '#a68546' : '#c4a464', isLight ? '#162421' : '#f3d98b');
         sp.position.copy(p1).add(p2).multiplyScalar(0.5);
