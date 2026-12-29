@@ -56,7 +56,7 @@
   const DEFAULT_CONFIG = {
     installMode: 'zidic',     // 'zidic' | 'balkon' | 'stubiste'
     fenceHeight: 950,         // Total post height incl. 5mm baseplate (mm) -> HLIM = 900 mm
-    patternId: 'dxf-1',       // 'dxf-1' (Dezen 1 DXF) | '1'..'11' | custom uploaded DXF
+    patternId: '',            // Loaded from Admin DXF library (empty = solid panel until uploaded)
     mountMode: 'direct',      // 'direct' (Bez distanci) | 'spacers' (Sa distancama Ø30×30)
     maxPanelWidth: 1920,      // SW equation max panel width (mm)
     postSize: 40,             // 40×40 mm square post
@@ -683,9 +683,9 @@
     const catalog = (global.SMF && global.SMF.Patterns)
       ? (global.SMF.Patterns.getAllPatterns ? global.SMF.Patterns.getAllPatterns() : global.SMF.Patterns.CATALOG)
       : [];
-    const pattern = catalog.find(p => String(p.id) === String(cfg.patternId)) || catalog[0] || {
-      id: '1', name: 'Tip 1', loops: [],
-    };
+    const pattern = (cfg.patternId ? catalog.find(p => String(p.id) === String(cfg.patternId)) : null)
+      || catalog[0]
+      || { id: 'puni', name: 'Puni lim (bez dezena)', loops: [] };
 
     // 1. RESOLVE POLYLINE GEOMETRY
     const poly = resolvePolyline(cfg.segments, installMode);
@@ -890,7 +890,9 @@
       const patTag = /^\d+$/.test(String(pattern.id))
         ? `T${pattern.id}`
         : String(pattern.id).toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10);
-      const patHuman = pattern.kind === 'dxf_mm' ? pattern.name : `Tip ${pattern.id} (${pattern.name})`;
+      const patHuman = pattern.id === 'puni'
+        ? pattern.name
+        : (pattern.kind === 'dxf_mm' ? pattern.name : `Tip ${pattern.id} (${pattern.name})`);
       const partId = poly.segments.length === 1
         ? `PANEL-${patTag}`
         : `${seg.id}-${patTag}`;

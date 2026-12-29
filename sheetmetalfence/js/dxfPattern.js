@@ -14,8 +14,8 @@
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'dalmafence_custom_dxf_patterns_v1';
-  const PUBLISHED_KEY = 'dalmafence_published_pattern_ids_v1';
+  const STORAGE_KEY = 'dalmafence_custom_dxf_patterns_v2';
+  const PUBLISHED_KEY = 'dalmafence_published_pattern_ids_v2';
 
   // Exact 50-void uniformly scaled (x1.041667 -> 2041.67 x 1000.0 mm) geometry from user's dezen_1.DXF
   const BUILTIN_DEZEN_1 = {

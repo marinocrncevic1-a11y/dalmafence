@@ -271,43 +271,8 @@
     return loops;
   }
 
-  const CATALOG = [
-    ...(global.SMF && global.SMF.DxfPattern && global.SMF.DxfPattern.BUILTIN_DEZEN_1
-      ? [global.SMF.DxfPattern.BUILTIN_DEZEN_1]
-      : []),
-    { id: '1',  name: 'Linear Stagger',   descHr: 'Razigrani horizontalni prorezi (SW Tip 1)',    loops: buildTip1() },
-    { id: '2',  name: 'Modern Lamele',    descHr: 'Dvoredne čiste horizontalne lamele',           loops: buildTip2() },
-    { id: '3',  name: 'Geo Trokuti',      descHr: 'Arhitektonska dijagonalna geometrija',         loops: buildTip3() },
-    { id: '4',  name: 'Hexagon Saća',     descHr: 'Šesterokutni moderni paneli',                  loops: buildTip4() },
-    { id: '5',  name: 'Valoviti Krugovi', descHr: 'Perforirani ritmični krugovi',                 loops: buildTip5() },
-    { id: '6',  name: 'Koralj Organic',   descHr: 'Organski Voronoi mediteranski uzorak',         loops: buildTip6() },
-    { id: '7',  name: 'Dijamant Romb',    descHr: 'Klasična moderna romb rešetka',                loops: buildTip7() },
-    { id: '8',  name: 'Kvadrat Blok',     descHr: 'Geometrijski L-kvadrati i blokovi',            loops: buildTip8() },
-    { id: '9',  name: 'Kose Pruge',       descHr: 'Dinamične dijagonalne zrake',                  loops: buildTip9() },
-    { id: '10', name: 'Vertikal Ritam',   descHr: 'Vertikalne ritmičke letvice (Barcode)',        loops: buildTip10() },
-    { id: '11', name: 'Maslina List',     descHr: 'Stilizirani mediteranski listovi',             loops: buildTip11() },
-  ];
-
-  // Compute approximate open area % for thumbnail badges
-  function polyArea(pts) {
-    let a = 0;
-    for (let i = 0; i < pts.length; i++) {
-      const [x1, y1] = pts[i], [x2, y2] = pts[(i + 1) % pts.length];
-      a += x1 * y2 - x2 * y1;
-    }
-    return Math.abs(a) * 0.5;
-  }
-  for (const p of CATALOG) {
-    if (p.kind === 'dxf_mm') {
-      let sum = 0;
-      for (const lp of (p.holesMm || [])) sum += polyArea(lp);
-      p.openAreaPct = Math.round(Math.min(82, (sum / Math.max(1, (p.w || 2000) * (p.h || 1000))) * 100));
-    } else {
-      let sum = 0;
-      for (const lp of (p.loops || [])) sum += polyArea(lp);
-      p.openAreaPct = Math.round(Math.min(80, sum * 100));
-    }
-  }
+  // Clean empty built-in catalog — all patterns are managed & uploaded by Admin via .DXF!
+  const CATALOG = [];
 
   // In-memory runtime cache synced from Cloudflare KV (/api/patterns) or localStorage
   let runtimeCustomPatterns = null;
@@ -335,24 +300,19 @@
   }
 
   function isPatternPublished(pat, pubIds) {
+    if (!pat) return false;
     const ids = pubIds !== undefined ? pubIds : getPublishedIds();
-    if (ids === null) {
-      // Default before admin customizes publish list: built-in patterns published, newly uploaded custom DXFs stay Admin-only!
-      return !pat.isCustom;
-    }
+    if (ids === null) return false;
     return ids.includes(String(pat.id));
   }
 
   function getAllPatterns(opts) {
     const includeDrafts = !opts || opts.includeDrafts !== false;
     const custom = getCustomPatterns();
-    // Put newly uploaded custom DXFs first for Admin visibility, or merge cleanly with built-in catalog
     const all = [...custom, ...CATALOG];
     if (includeDrafts) return all;
     const pubIds = getPublishedIds();
-    const visible = all.filter(p => isPatternPublished(p, pubIds));
-    // Safety fallback: never leave Client Mode with 0 patterns
-    return visible.length ? visible : [CATALOG[0]];
+    return all.filter(p => isPatternPublished(p, pubIds));
   }
 
   function renderThumbnailSvg(pattern) {

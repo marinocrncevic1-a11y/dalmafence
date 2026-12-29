@@ -128,8 +128,10 @@
 
   function refreshPatternViewsAfterStoreChange() {
     const visiblePatterns = global.SMF.Patterns.getAllPatterns({ includeDrafts: adminUnlocked });
-    if (!visiblePatterns.some(p => String(p.id) === String(state.patternId))) {
-      state.patternId = String(visiblePatterns[0] ? visiblePatterns[0].id : 'dxf-1');
+    if (!visiblePatterns.length) {
+      state.patternId = '';
+    } else if (!visiblePatterns.some(p => String(p.id) === String(state.patternId))) {
+      state.patternId = String(visiblePatterns[0].id);
     }
     buildPatternGrid();
     renderAdminPatternManager();
@@ -428,6 +430,11 @@
       ? global.SMF.Patterns.getAllPatterns({ includeDrafts: adminUnlocked })
       : global.SMF.Patterns.CATALOG;
 
+    if (!visiblePatterns.length) {
+      grid.innerHTML = `<div class="info-tag" style="grid-column:1/-1;">${adminUnlocked ? 'Biblioteka je prazna — učitaj svoje .DXF dezene u sekciji 8 (Admin).' : 'Trenutno nema objavljenih dezena (prikazan puni lim).'}</div>`;
+      return;
+    }
+
     for (const pat of visiblePatterns) {
       const isPub = global.SMF.Patterns.isPatternPublished(pat);
       const btn = document.createElement('button');
@@ -464,6 +471,10 @@
     listEl.innerHTML = '';
 
     const allPatterns = global.SMF.Patterns.getAllPatterns({ includeDrafts: true });
+    if (!allPatterns.length) {
+      listEl.innerHTML = '<div class="info-tag">Nema učitanih DXF dezena. Klikni "+ Učitaj nove .DXF dezene (Admin)" iznad.</div>';
+      return;
+    }
     for (const pat of allPatterns) {
       const isPub = global.SMF.Patterns.isPatternPublished(pat);
       const row = document.createElement('div');
@@ -520,11 +531,6 @@
         if (chk.checked) {
           if (idx === -1) pubIds.push(idStr);
         } else {
-          if (pubIds.length <= 1 && idx !== -1) {
-            chk.checked = true;
-            showToast('Bar jedan dezen mora ostati objavljen u klijent modu.', true);
-            return;
-          }
           if (idx !== -1) pubIds.splice(idx, 1);
         }
         global.SMF.Patterns.setRuntimeStore(global.SMF.Patterns.getCustomPatterns(), pubIds);
@@ -541,7 +547,7 @@
           const pubIds = ensurePublishedIdsInitialized().filter(id => id !== String(pat.id));
           global.SMF.Patterns.setRuntimeStore(nextCustom, pubIds);
           if (String(state.patternId) === String(pat.id)) {
-            state.patternId = pubIds[0] || 'dxf-1';
+            state.patternId = nextCustom[0] ? String(nextCustom[0].id) : '';
           }
           buildPatternGrid();
           renderAdminPatternManager();
@@ -621,8 +627,10 @@
     $('hudWeight').textContent = `${q.netWeightKg} kg`;
 
     $('swAutoBadge').textContent = `${m.panelCount}× Lim • ${m.postCount}× Stup ${m.postSize}×${m.postSize}${m.wallMountCount ? ` • ${m.wallMountCount}× Na zid` : ''}`;
-    const patTitle = m.patternIsDxf ? m.patternName : `Tip ${m.patternId} — ${m.patternName}`;
-    $('patternActiveInfo').textContent = `${patTitle} (okvir ${m.frameMargin} mm · otvorenost ${pp.openAreaPct}%)`;
+    const patTitle = (m.patternIsDxf || m.patternId === 'puni') ? m.patternName : `Tip ${m.patternId} — ${m.patternName}`;
+    $('patternActiveInfo').textContent = m.patternId === 'puni'
+      ? `${patTitle} (bez laserskih otvora)`
+      : `${patTitle} (okvir ${m.frameMargin} mm · otvorenost ${pp.openAreaPct}%)`;
 
     // Small-border-hole auto-filter live status badge
     if ($('lblMinHoleCm2')) {
