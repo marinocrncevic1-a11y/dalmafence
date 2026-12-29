@@ -970,9 +970,15 @@
       if (obj.bounds.minY < pMinY) pMinY = obj.bounds.minY;
       if (obj.bounds.maxY > pMaxY) pMaxY = obj.bounds.maxY;
     }
-    const rawW = pMaxX - pMinX, rawH = pMaxY - pMinY;
+    let rawW = pMaxX - pMinX, rawH = pMaxY - pMinY;
     if (rawW < 5 || rawH < 5) throw new Error('DXF dezen ima premale dimenzije.');
     const rawCx = (pMinX + pMaxX) * 0.5, rawCy = (pMinY + pMaxY) * 0.5;
+
+    // Auto-detect vertical DXF orientation (height > width) and rotate 90° into horizontal for optimal uniform scaling!
+    const autoRotated = rawH > rawW * 1.05;
+    if (autoRotated) {
+      const tmp = rawW; rawW = rawH; rawH = tmp;
+    }
 
     // UNIFORM (PROPORTIONAL) SCALE so scaledW >= 2000 mm AND scaledH >= 1000 mm!
     const sf = Math.max(2000.0 / rawW, 1000.0 / rawH);
@@ -985,7 +991,10 @@
 
     for (const obj of keptObjs) {
       const shifted = roundCurveLoop(
-        transformCurveLoop(obj.segs, (x, y) => [(x - rawCx) * sf, (y - rawCy) * sf]),
+        transformCurveLoop(obj.segs, (x, y) => {
+          const dx = x - rawCx, dy = y - rawCy;
+          return autoRotated ? [dy * sf, -dx * sf] : [dx * sf, dy * sf];
+        }),
         2
       );
       const flat = flattenCurveLoop(shifted, 6);
@@ -1002,9 +1011,10 @@
     return {
       id: 'custom-' + Date.now().toString(36),
       name: String(patternName || 'Moj DXF').replace(/\.dxf$/i, '').slice(0, 26),
-      descHr: `Vlastiti DXF (${Math.round(rawW)}×${Math.round(rawH)} → ${Math.round(scaledW)}×${Math.round(scaledH)} mm)`,
+      descHr: `Vlastiti DXF${autoRotated ? ' (auto ↻ 90°)' : ''} (${Math.round(rawW)}×${Math.round(rawH)} → ${Math.round(scaledW)}×${Math.round(scaledH)} mm)`,
       kind: 'dxf_mm',
       isCustom: true,
+      autoRotated,
       rawW: +rawW.toFixed(1),
       rawH: +rawH.toFixed(1),
       scaleFactor: +sf.toFixed(4),

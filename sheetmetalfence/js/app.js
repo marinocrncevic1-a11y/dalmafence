@@ -1070,7 +1070,7 @@
         await savePatternsToServer(false);
         showToast(
           added.length === 1
-            ? `DXF "${added[0].name}" spremljen u Admin (${added[0].w}×${added[0].h} mm). Označi "Klijent" kad ga želiš objaviti!`
+            ? `DXF "${added[0].name}"${added[0].autoRotated ? ' (automatski zarotiran u vodoravno ↻)' : ''} spremljen u Admin (${Math.round(added[0].w)}×${Math.round(added[0].h)} mm). Označi "Klijent" kad ga želiš objaviti!`
             : `Spremljeno ${added.length} novih DXF dezena u Admin. Označi koje želiš objaviti klijentima!`
         );
       });
