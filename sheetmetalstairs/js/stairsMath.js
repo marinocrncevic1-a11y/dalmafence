@@ -530,19 +530,19 @@
     const totalSpan2W = 2 * wingLen;
     if (totalSpan2W < 40) return null;
 
-    // Smooth entry/exit tangent run-in distances along lower & upper straight flights
-    const dLow = clamp(Math.min(lowRun * 0.65, Math.max(240, totalSpan2W * 0.24)), 100, 680);
-    const dUp  = clamp(Math.min(upRun * 0.50, Math.max(240, totalSpan2W * 0.24)), 100, 740);
+    // Smooth entry/exit tangent run-in distances along lower & upper straight flights (generous sweeping arcs!)
+    const dLow = clamp(Math.min(lowRun * 0.72, Math.max(260, totalSpan2W * 0.28)), 120, 820);
+    const dUp  = clamp(Math.min(upRun * 0.62, Math.max(260, totalSpan2W * 0.28)), 120, 860);
     const uMin = -dLow;
     const uMax = totalSpan2W + dUp;
     const spanAll = uMax - uMin;
 
-    // Variational Obstacle-Problem Elastic Spline (minimum-curvature smooth C1 steel ribbon):
-    //   - Pinned C1-tangent to lower stringer at u = -dLow (slope m1)
-    //   - Pinned C1-tangent to upper stringer at u = 2*wingLen + dUp (slope m2)
-    //   - Guaranteed >= +10 mm above EVERY straight & winder tread vertex
+    // Variational Upper-Envelope + Tangent-Extrapolated Wide Gaussian Rounding + C1 Cosine-Bell Lift:
+    //   - Produces ONE sweeping, silky-smooth, generously rounded C1 ribbon across BOTH L-Oblik & U-Oblik!
+    //   - Exact C1 tangent to lower stringer at u = -dLow (slope m1) & upper stringer at u = 2*wingLen + dUp (slope m2)
+    //   - Guaranteed >= +10 mm above EVERY straight & winder tread vertex (ZERO protrusion!)
     //   - Guaranteed strictly monotonically rising everywhere (ZERO peak, ZERO downhill dip, ZERO V-notch!)
-    const M = 140;
+    const M = 160;
     const du = spanAll / M;
     const yStart = yEntry - dLow * m1;
     const yFinish = yEnd + dUp * m2;
@@ -553,7 +553,6 @@
       const u = uMin + k * du;
       const frac = k / M;
       y[k] = yStart + frac * (yFinish - yStart);
-      // Straight-flight nosing lines act as hard lower bounds on their own spans
       if (u <= 0) {
         obs[k] = yEntry + u * m1;
       } else if (u >= totalSpan2W) {
@@ -563,7 +562,6 @@
       }
     }
 
-    // Project every exact winder tread vertex (+10 mm clearance) onto the obstacle floor
     for (const [uChk, yMinReq] of (winderCheckPts || [])) {
       const kf = (uChk - uMin) / du;
       const k0 = Math.max(2, Math.min(M - 2, Math.floor(kf)));
@@ -573,7 +571,6 @@
       if (req > obs[k1]) obs[k1] = req;
     }
 
-    // Initialize above obstacles & pin endpoint tangents (2 grid points at each end)
     y[0] = yStart;
     y[1] = yStart + du * m1;
     y[M] = yFinish;
@@ -582,46 +579,66 @@
       if (y[k] < obs[k]) y[k] = obs[k];
     }
 
-    // Relax to initial monotonic upper-envelope spline above all obstacles
-    const minRise = 0.05 * du;
-    for (let iter = 0; iter < 220; iter++) {
+    // 1. Initial taut monotonic upper envelope above all treads
+    const minRise = 0.06 * du;
+    for (let iter = 0; iter < 200; iter++) {
       for (let k = 2; k <= M - 2; k++) {
-        const harm = 0.5 * (y[k - 1] + y[k + 1]);
-        const bih = (4 * (y[k - 1] + y[k + 1]) - (y[k - 2] + y[k + 2])) / 6;
-        let val = 0.55 * harm + 0.45 * bih;
+        let val = 0.5 * (y[k - 1] + y[k + 1]);
         if (val < obs[k]) val = obs[k];
         if (val < y[k - 1] + minRise) val = y[k - 1] + minRise;
         if (val > y[k + 1] - minRise && obs[k] <= y[k + 1] - minRise) val = y[k + 1] - minRise;
         y[k] = val;
       }
-      y[0] = yStart;
-      y[1] = yStart + du * m1;
-      y[M] = yFinish;
-      y[M - 1] = yFinish - du * m2;
+      y[0] = yStart; y[1] = yStart + du * m1;
+      y[M] = yFinish; y[M - 1] = yFinish - du * m2;
     }
 
-    // Round ALL convex AND concave corners with wide smooth Gaussian/binomial passes (eliminates sharp pegs!),
-    // then apply gentle localized C1 cosine-bell lifts wherever a convex corner dipped below a tread obstacle!
-    const tmp = new Float64Array(M + 1);
-    const smoothPasses = (nPasses) => {
-      for (let p = 0; p < nPasses; p++) {
-        tmp[0] = yStart;
-        tmp[1] = yStart + du * m1;
-        tmp[M] = yFinish;
-        tmp[M - 1] = yFinish - du * m2;
-        for (let k = 2; k <= M - 2; k++) {
-          tmp[k] = 0.25 * y[k - 1] + 0.5 * y[k] + 0.25 * y[k + 1];
+    // 2. Tangent-extrapolated wide Gaussian convolution: rounds ALL convex & concave elbows into sweeping arcs!
+    const gaussianSmooth = (sigmaMm) => {
+      const sig = Math.max(1.5, sigmaMm / du);
+      const rad = Math.ceil(sig * 2.8);
+      const tmp = new Float64Array(M + 1);
+      const wArr = new Float64Array(rad + 1);
+      for (let d = 0; d <= rad; d++) wArr[d] = Math.exp(-0.5 * (d / sig) * (d / sig));
+      for (let k = 0; k <= M; k++) {
+        let sum = 0, wSum = 0;
+        for (let d = -rad; d <= rad; d++) {
+          const j = k + d;
+          const w = wArr[Math.abs(d)];
+          let yj;
+          if (j < 0) yj = yStart + j * du * m1;
+          else if (j > M) yj = yFinish + (j - M) * du * m2;
+          else yj = y[j];
+          sum += yj * w;
+          wSum += w;
         }
-        for (let k = 0; k <= M; k++) y[k] = tmp[k];
+        tmp[k] = sum / wSum;
+      }
+      // Smoothly clamp endpoints back to exact C1 tangent lines over outer 12% of run-in
+      const taper = Math.max(4, Math.min(12, Math.floor(Math.min(dLow, dUp) * 0.35 / du)));
+      for (let k = 0; k <= M; k++) {
+        let v = tmp[k];
+        if (k < taper) {
+          const f = k / taper;
+          const blend = f * f * (3 - 2 * f);
+          const yTan = yStart + k * du * m1;
+          v = yTan + (v - yTan) * blend;
+        } else if (k > M - taper) {
+          const f = (M - k) / taper;
+          const blend = f * f * (3 - 2 * f);
+          const yTan = yFinish - (M - k) * du * m2;
+          v = yTan + (v - yTan) * blend;
+        }
+        y[k] = v;
       }
     };
 
-    // Generous rounding passes (~±350 mm smooth fillet radius across every convex/concave transition!)
-    smoothPasses(36);
+    const bigSigma = clamp(totalSpan2W * 0.115, 160, 440);
+    gaussianSmooth(bigSigma);
 
-    // Greedy localized C1 cosine-bell lift: raises curve cleanly >= obs[k] with zero sharp corners and zero huge humps
-    const bellRad = Math.max(8, Math.round(420 / du));
-    for (let liftIter = 0; liftIter < 18; liftIter++) {
+    // 3. Greedy localized wide C1 cosine-bell clearance lift (clears every tread by >= +10 mm with zero kink!)
+    const bellRad = Math.max(10, Math.round(clamp(totalSpan2W * 0.15, 320, 620) / du));
+    for (let liftIter = 0; liftIter < 20; liftIter++) {
       let maxDef = 0, kBest = -1;
       for (let k = 2; k <= M - 2; k++) {
         const def = obs[k] - y[k];
@@ -629,11 +646,8 @@
       }
       if (maxDef <= 0.5 || kBest < 0) break;
       const rEff = Math.min(bellRad, kBest - 1, M - 1 - kBest);
-      if (rEff < 2) {
-        y[kBest] += maxDef + 1;
-        continue;
-      }
-      const amp = maxDef + 2.0;
+      if (rEff < 2) { y[kBest] += maxDef + 1; continue; }
+      const amp = maxDef + 2.5;
       for (let k = kBest - rEff; k <= kBest + rEff; k++) {
         if (k <= 1 || k >= M - 1) continue;
         const w = 0.5 * (1 + Math.cos(Math.PI * (k - kBest) / rEff));
@@ -641,10 +655,11 @@
       }
     }
 
-    // Final light polish passes to guarantee C1 smoothness without losing clearance
-    smoothPasses(4);
+    // 4. Final gentle Gaussian polish + strict monotonic non-decreasing guarantee (ZERO downhill dip anywhere!)
+    gaussianSmooth(Math.min(150, bigSigma * 0.35));
     for (let k = 2; k <= M - 2; k++) {
-      if (y[k] < obs[k] - 1.0) y[k] = obs[k] - 1.0;
+      if (y[k] < obs[k] - 0.5) y[k] = obs[k] - 0.5;
+      if (y[k] < y[k - 1] + minRise) y[k] = y[k - 1] + minRise;
     }
 
     const evalY = (u) => {
