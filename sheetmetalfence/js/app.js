@@ -52,7 +52,8 @@
     try {
       const headers = { Accept: 'application/json' };
       if (adminUnlocked && adminToken) headers.Authorization = `Bearer ${adminToken}`;
-      const res = await fetch(`${getApiBase()}/api/patterns`, {
+      const qs = adminUnlocked ? '?admin=1' : '';
+      const res = await fetch(`${getApiBase()}/api/patterns${qs}`, {
         method: 'GET',
         headers,
         credentials: 'omit',
@@ -93,19 +94,18 @@
     global.SMF.DxfPattern.saveCustomPatterns(custom);
     global.SMF.DxfPattern.savePublishedIds(pubIds);
 
-    if (!adminUnlocked || !adminToken) {
-      setAdminSyncBadge('⚠ Prijavi se kao Admin za objavu na server', 'warn');
+    if (!adminUnlocked) {
+      setAdminSyncBadge('⚠ Otvori Admin za objavu na server', 'warn');
       return false;
     }
 
     setAdminSyncBadge('☁ Spremam na dalmafence.com...', 'muted');
     try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (adminToken) headers.Authorization = `Bearer ${adminToken}`;
       const res = await fetch(`${getApiBase()}/api/patterns`, {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${adminToken}`,
-        },
+        headers,
         body: JSON.stringify({ customPatterns: custom, publishedIds: pubIds }),
         credentials: 'omit',
         cache: 'no-store',
@@ -1230,14 +1230,19 @@
 
     const openAdmin = () => {
       if (adminUnlocked) {
-        const card = $('adminPatternsCard') || $('adminProfitCard');
-        if (card) { card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+        lockAdmin();
         return;
       }
-      $('adminPinError').style.display = 'none';
-      $('inpAdminPin').value = '';
-      $('adminModal').classList.add('open');
-      setTimeout(() => { try { $('inpAdminPin').focus(); } catch (e) {} }, 60);
+      // Passwordless 1-click Admin toggle (PIN currently disabled per owner request)
+      adminUnlocked = true;
+      document.body.classList.add('admin-unlocked');
+      $('btnAdmin').classList.add('admin-active');
+      $('btnAdmin').textContent = '🔓';
+      refreshPatternViewsAfterStoreChange();
+      loadPatternsFromServer();
+      const card = $('adminPatternsCard') || $('adminProfitCard');
+      if (card) { card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      showToast('Admin način otvoren (bez šifre) — dodajte DXF dezene, rotirajte i označite za klijente!');
     };
 
     const lockAdmin = () => {
