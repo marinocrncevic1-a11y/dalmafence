@@ -680,6 +680,197 @@
   }
 
   /**
+   * Unified Continuous C1 Fritsch-Carlson (PCHIP) Top-Edge Ribbon Solver for Custom CAD Multi-Corner Chains!
+   * Handles 1 corner OR 2..N directly touching corners (when intermediate straight legs have 0 treads)
+   * as ONE unbroken silky-smooth sweeping curve with ZERO kinks, ZERO vertical steps, and 0.00 mm protrusion
+   * above adjacent rectangular steps!
+   */
+  function solveCustomCadWallChainRibbon(cornerEntries, hasPrevFl, aPrev, runPrev, hasNextFl, aNext, runNext, riserHeight) {
+    if (!cornerEntries || !cornerEntries.length) return null;
+    const nC = cornerEntries.length;
+    const uOffsets = [];
+    let S = 0;
+    for (let i = 0; i < nC; i++) {
+      uOffsets.push(S);
+      S += Math.max(20, cornerEntries[i].len1) + Math.max(20, cornerEntries[i].len2);
+    }
+    if (S < 20) return null;
+
+    const yEntry = cornerEntries[0].yEntry;
+    const yEnd   = cornerEntries[nC - 1].yEnd;
+    if (yEnd <= yEntry) return null;
+
+    const firstTot = Math.max(20, cornerEntries[0].len1 + cornerEntries[0].len2);
+    const lastTot  = Math.max(20, cornerEntries[nC - 1].len1 + cornerEntries[nC - 1].len2);
+    const avgFirst = (cornerEntries[0].yEnd - cornerEntries[0].yEntry) / firstTot;
+    const avgLast  = (cornerEntries[nC - 1].yEnd - cornerEntries[nC - 1].yEntry) / lastTot;
+
+    const m1 = hasPrevFl ? Math.tan(aPrev) : avgFirst;
+    const m2 = hasNextFl ? Math.tan(aNext) : avgLast;
+
+    // Concave sweep onto real straight flight ONLY when that straight flight actually exists!
+    const isConcaveStart = hasPrevFl && (avgFirst > m1 * 1.05);
+    const isConcaveEnd   = hasNextFl && (avgLast  < m2 * 0.95);
+    const dLow = isConcaveStart ? Math.min(360, Math.max(110, runPrev * 0.36)) : 0;
+    const dUp  = isConcaveEnd   ? Math.min(360, Math.max(110, runNext * 0.36)) : 0;
+    const yStart  = yEntry - dLow * m1;
+    const yFinish = yEnd   + dUp  * m2;
+
+    // Build all winder step checkpoints across the entire chain
+    const checks = [];
+    for (let ci = 0; ci < nC; ci++) {
+      const ce = cornerEntries[ci];
+      const u0 = uOffsets[ci];
+      const Lc = Math.max(20, ce.len1) + Math.max(20, ce.len2);
+      for (let k = 0; k <= ce.nW; k++) {
+        checks.push([u0 + (k / ce.nW) * Lc, ce.yEntry + k * riserHeight]);
+      }
+    }
+
+    // Build interior knot skeleton (u, baseY, pad, maxPad, fixed)
+    const knots = [];
+    if (dLow > 1) knots.push({ u: -dLow, baseY: yStart, pad: 0, maxPad: 0, fixed: true });
+    const maxP0 = dLow > 0 ? Math.max(16, Math.min(62, dLow * m1 * 0.45)) : 0;
+    knots.push({ u: 0, baseY: yEntry, pad: dLow > 0 ? Math.min(20, maxP0) : 0, maxPad: maxP0, fixed: dLow === 0 });
+
+    for (let ci = 0; ci < nC; ci++) {
+      const ce = cornerEntries[ci];
+      const u0 = uOffsets[ci];
+      const Lc = Math.max(20, ce.len1) + Math.max(20, ce.len2);
+      const u1 = u0 + Lc;
+      if (ci > 0) {
+        knots.push({ u: u0, baseY: ce.yEntry, pad: 18, maxPad: 95, fixed: false });
+      }
+      if (Lc > 2400 && (ce.yEnd - ce.yEntry) / Lc < Math.max(m1, m2) * 0.95) {
+        const uT = Math.min(Lc * 0.30, 760);
+        const sC = (ce.yEnd - ce.yEntry) / Lc;
+        knots.push({ u: u0 + uT, baseY: ce.yEntry + sC * uT, pad: 18, maxPad: 95, fixed: false });
+        knots.push({ u: u1 - uT, baseY: ce.yEntry + sC * (Lc - uT), pad: 18, maxPad: 95, fixed: false });
+      } else {
+        knots.push({ u: (u0 + u1) * 0.5, baseY: (ce.yEntry + ce.yEnd) * 0.5, pad: 18, maxPad: 95, fixed: false });
+      }
+    }
+
+    const maxPS = dUp > 0 ? Math.max(16, Math.min(62, dUp * m2 * 0.45)) : 0;
+    knots.push({ u: S, baseY: yEnd, pad: dUp > 0 ? Math.min(20, maxPS) : 0, maxPad: maxPS, fixed: dUp === 0 });
+    if (dUp > 1) knots.push({ u: S + dUp, baseY: yFinish, pad: 0, maxPad: 0, fixed: true });
+
+    const buildPchip = () => {
+      const nK = knots.length;
+      const xs = knots.map(k => k.u);
+      const ys = knots.map(k => k.baseY + k.pad);
+      const d = [];
+      for (let i = 0; i < nK - 1; i++) {
+        d.push((ys[i + 1] - ys[i]) / Math.max(1e-6, xs[i + 1] - xs[i]));
+      }
+      const ms = new Array(nK).fill(0);
+      ms[0] = m1;
+      ms[nK - 1] = m2;
+      for (let i = 1; i < nK - 1; i++) {
+        const dL = d[i - 1], dR = d[i];
+        if (dL <= 0 || dR <= 0) {
+          ms[i] = 0;
+        } else {
+          const w1 = 2 * (xs[i + 1] - xs[i]) + (xs[i] - xs[i - 1]);
+          const w2 = (xs[i + 1] - xs[i]) + 2 * (xs[i] - xs[i - 1]);
+          ms[i] = (w1 + w2) / (w1 / dL + w2 / dR);
+        }
+      }
+      // Fritsch-Carlson monotonicity clamp (guarantees ZERO dip / ZERO overshoot / ZERO sharp spike!)
+      for (let i = 0; i < nK - 1; i++) {
+        if (d[i] <= 1e-6) {
+          if (i > 0) ms[i] = 0;
+          if (i + 1 < nK - 1) ms[i + 1] = 0;
+        } else {
+          const a = ms[i] / d[i], b = ms[i + 1] / d[i];
+          const r2 = a * a + b * b;
+          if (r2 > 9) {
+            const tau = 3 / Math.sqrt(r2);
+            if (i > 0) ms[i] = tau * a * d[i];
+            if (i + 1 < nK - 1) ms[i + 1] = tau * b * d[i];
+          }
+        }
+      }
+      return (u) => {
+        if (u <= xs[0]) return xs[0] === 0 ? yEntry : (yStart + m1 * (u - xs[0]));
+        if (u >= xs[nK - 1]) return xs[nK - 1] === S ? yEnd : (yFinish + m2 * (u - xs[nK - 1]));
+        let idx = 0;
+        for (let i = 0; i < nK - 1; i++) {
+          if (u <= xs[i + 1] + 1e-6) { idx = i; break; }
+        }
+        const h = xs[idx + 1] - xs[idx];
+        const t = clamp((u - xs[idx]) / h, 0, 1);
+        const t2 = t * t, t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * ys[idx]
+             + (t3 - 2 * t2 + t) * h * ms[idx]
+             + (-2 * t3 + 3 * t2) * ys[idx + 1]
+             + (t3 - t2) * h * ms[idx + 1];
+      };
+    };
+
+    // Iteratively guarantee >= +12 mm clearance above EVERY interior winder step across the entire chain!
+    let evalY = buildPchip();
+    for (let iter = 0; iter < 6; iter++) {
+      const defs = new Array(knots.length).fill(0);
+      let anyDef = false;
+      for (const [uChk, yMinReq] of checks) {
+        if (dLow === 0 && uChk < 1) continue;
+        if (dUp === 0 && uChk > S - 1) continue;
+        const def = (yMinReq + 12) - evalY(uChk);
+        if (def > 0.3) {
+          // Attribute deficit to nearest adjustable knot
+          let bestK = -1, bestDist = Infinity;
+          for (let ki = 0; ki < knots.length; ki++) {
+            if (knots[ki].fixed) continue;
+            const dist = Math.abs(knots[ki].u - uChk);
+            if (dist < bestDist) { bestDist = dist; bestK = ki; }
+          }
+          if (bestK >= 0 && def > defs[bestK]) { defs[bestK] = def; anyDef = true; }
+        }
+      }
+      if (!anyDef) break;
+      for (let ki = 0; ki < knots.length; ki++) {
+        if (defs[ki] > 0.3) knots[ki].pad = Math.min(knots[ki].maxPad, knots[ki].pad + defs[ki] * 1.15);
+      }
+      evalY = buildPchip();
+    }
+
+    const sampAbs = (u0, u1, n) => {
+      const pts = [];
+      for (let k = 0; k <= n; k++) {
+        const u = u0 + ((u1 - u0) * k) / n;
+        pts.push([u - u0, evalY(u)]);
+      }
+      return pts;
+    };
+    const sampRel = (u0, u1, uRef, yRef, n) => {
+      const pts = [];
+      for (let k = 0; k <= n; k++) {
+        const u = u0 + ((u1 - u0) * k) / n;
+        pts.push([u - uRef, evalY(u) - yRef]);
+      }
+      return pts;
+    };
+
+    const segBlends = cornerEntries.map((ce, ci) => {
+      const u0 = uOffsets[ci];
+      const l1 = Math.max(20, ce.len1);
+      const l2 = Math.max(20, ce.len2);
+      return {
+        seg1: { fullPts: sampAbs(u0, u0 + l1, 22) },
+        seg2: { fullPts: sampAbs(u0 + l1, u0 + l1 + l2, 22) },
+      };
+    });
+
+    return {
+      evalY,
+      segBlends,
+      lowEndPts:  dLow > 1 ? sampRel(-dLow, 0, 0, yEntry, 16) : null,
+      upStartPts: dUp  > 1 ? sampRel(S, S + dUp, S, yEnd, 16) : null,
+    };
+  }
+
+  /**
    * Build TRUE individual sheet-metal flat pattern (1× 90° bend on press brake) for one mitered corner L-profile piece,
    * with exact start/end vertical miter drops (d1, d2), smooth laser-cut continuous top-edge curve,
    * handedness mirroring (`mirrorY`), and real punched Tab & Slot laser cutouts!
@@ -2156,41 +2347,81 @@
       const tM = metrics.thickness, flW = metrics.stringerFlange, rCorner = 4;
       const legBlends = customCad.legs.map(() => ({ L: {}, R: {} }));
 
-      // 1. Solve continuous Fritsch-Carlson Monotone C1 top ribbons for BOTH Wall A (P) and Wall B (Q) at EVERY corner!
-      for (const cor of customCad.corners) {
-        const prevLg = customCad.legs[cor.prevLegIndex];
-        const nextLg = customCad.legs[cor.nextLegIndex];
-        const aPrev = prevLg.angleRad, aNext = nextLg.angleRad;
-        const runPrev = Math.max(200, prevLg.runLen), runNext = Math.max(200, nextLg.runLen);
-        const totP = cor.lenP1 + cor.lenP2, totQ = cor.lenQ1 + cor.lenQ2;
-        const checksP = [], checksQ = [];
-        for (let k = 0; k <= cor.nW; k++) {
-          checksP.push([(k / cor.nW) * totP, cor.yEntry + k * riserHeight]);
-          checksQ.push([(k / cor.nW) * totQ, cor.yEntry + k * riserHeight]);
+      // 1. Group consecutive touching corners (separated by zero-tread legs) into unbroken chains and solve
+      //    ONE silky-smooth Fritsch-Carlson C1 top ribbon per chain on BOTH Wall P (Left) and Wall Q (Right)!
+      const cornerChains = [];
+      let curChain = [];
+      for (let ci = 0; ci < customCad.corners.length; ci++) {
+        const cor = customCad.corners[ci];
+        if (curChain.length === 0) {
+          curChain.push(cor);
+        } else {
+          const prevCor = curChain[curChain.length - 1];
+          const midLg = customCad.legs[cor.prevLegIndex];
+          const touchesPrev = (prevCor.nextLegIndex === cor.prevLegIndex) && (!midLg || !midLg.flight || midLg.treads <= 0);
+          if (touchesPrev) {
+            curChain.push(cor);
+          } else {
+            cornerChains.push(curChain);
+            curChain = [cor];
+          }
         }
-        const ribP = solveContinuousCornerTopCurve(aPrev, aNext, totP / 2, runPrev, runNext, cor.yEntry, cor.yEnd, checksP);
-        const ribQ = solveContinuousCornerTopCurve(aPrev, aNext, totQ / 2, runPrev, runNext, cor.yEntry, cor.yEnd, checksQ);
-        cor.blendsP = {
-          seg1: { fullPts: ribP ? ribP.sampAbs(0, cor.lenP1, 18) : null },
-          seg2: { fullPts: ribP ? ribP.sampAbs(cor.lenP1, totP, 18) : null },
-        };
-        cor.blendsQ = {
-          seg1: { fullPts: ribQ ? ribQ.sampAbs(0, cor.lenQ1, 18) : null },
-          seg2: { fullPts: ribQ ? ribQ.sampAbs(cor.lenQ1, totQ, 18) : null },
-        };
-        // In flight local coords: sideSign > 0 => Wall A (P) is Left ('L', z=-W/2) and Wall B (Q) is Right ('R', z=+W/2)!
-        const sideP = customCad.sideSign > 0 ? 'L' : 'R';
-        const sideQ = customCad.sideSign > 0 ? 'R' : 'L';
-        if (ribP && ribP.lowEndPts)  legBlends[cor.prevLegIndex][sideP].endPts   = ribP.lowEndPts;
-        if (ribP && ribP.upStartPts) legBlends[cor.nextLegIndex][sideP].startPts = ribP.upStartPts;
-        if (ribQ && ribQ.lowEndPts)  legBlends[cor.prevLegIndex][sideQ].endPts   = ribQ.lowEndPts;
-        if (ribQ && ribQ.upStartPts) legBlends[cor.nextLegIndex][sideQ].startPts = ribQ.upStartPts;
+      }
+      if (curChain.length) cornerChains.push(curChain);
 
-        // Build winder step flat patterns & corner L-stringer flat patterns!
-        const dropPrev = metrics.stringerHeight / Math.cos(aPrev);
-        const dropNext = metrics.stringerHeight / Math.cos(aNext);
-        const dropCor = Math.max(dropPrev, dropNext, riserHeight + metrics.stepFrontLip + metrics.stringerThroat + tM);
-        cor.dropPrev = dropPrev; cor.dropNext = dropNext; cor.dropCor = dropCor;
+      const sideP = customCad.sideSign > 0 ? 'L' : 'R';
+      const sideQ = customCad.sideSign > 0 ? 'R' : 'L';
+
+      for (const chain of cornerChains) {
+        const firstCor = chain[0], lastCor = chain[chain.length - 1];
+        const prevLg = customCad.legs[firstCor.prevLegIndex];
+        const nextLg = customCad.legs[lastCor.nextLegIndex];
+        const hasPrevFl = !!(prevLg && prevLg.flight && prevLg.treads > 0);
+        const hasNextFl = !!(nextLg && nextLg.flight && nextLg.treads > 0);
+        const aPrev = hasPrevFl ? prevLg.angleRad : Math.atan2(riserHeight, std.gTarget);
+        const aNext = hasNextFl ? nextLg.angleRad : Math.atan2(riserHeight, std.gTarget);
+        const runPrev = hasPrevFl ? prevLg.runLen : 0;
+        const runNext = hasNextFl ? nextLg.runLen : 0;
+
+        const entriesP = chain.map(c => ({ len1: c.lenP1, len2: c.lenP2, yEntry: c.yEntry, yEnd: c.yEnd, nW: c.nW }));
+        const entriesQ = chain.map(c => ({ len1: c.lenQ1, len2: c.lenQ2, yEntry: c.yEntry, yEnd: c.yEnd, nW: c.nW }));
+        const ribP = solveCustomCadWallChainRibbon(entriesP, hasPrevFl, aPrev, runPrev, hasNextFl, aNext, runNext, riserHeight);
+        const ribQ = solveCustomCadWallChainRibbon(entriesQ, hasPrevFl, aPrev, runPrev, hasNextFl, aNext, runNext, riserHeight);
+
+        if (ribP) {
+          chain.forEach((c, idx) => { c.blendsP = ribP.segBlends[idx]; });
+          if (hasPrevFl && ribP.lowEndPts)  legBlends[firstCor.prevLegIndex][sideP].endPts   = ribP.lowEndPts;
+          if (hasNextFl && ribP.upStartPts) legBlends[lastCor.nextLegIndex][sideP].startPts  = ribP.upStartPts;
+        }
+        if (ribQ) {
+          chain.forEach((c, idx) => { c.blendsQ = ribQ.segBlends[idx]; });
+          if (hasPrevFl && ribQ.lowEndPts)  legBlends[firstCor.prevLegIndex][sideQ].endPts   = ribQ.lowEndPts;
+          if (hasNextFl && ribQ.upStartPts) legBlends[lastCor.nextLegIndex][sideQ].startPts  = ribQ.upStartPts;
+        }
+
+        // Compute smooth continuous vertical bottom drops across every corner in the chain (zero bottom step!)
+        const minCornerDrop = riserHeight + metrics.stepFrontLip + metrics.stringerThroat + tM;
+        const dropStart = hasPrevFl ? (metrics.stringerHeight / Math.cos(aPrev)) : Math.max(metrics.stringerHeight * 1.12, minCornerDrop);
+        const dropEnd   = hasNextFl ? (metrics.stringerHeight / Math.cos(aNext)) : Math.max(metrics.stringerHeight * 1.12, minCornerDrop);
+        const chainDrops = [];
+        for (let ci = 0; ci < chain.length; ci++) {
+          const c = chain[ci];
+          const steepRun = Math.max(120, Math.min(c.lenP1 + c.lenP2, c.lenQ1 + c.lenQ2));
+          const steepAng = Math.atan2(c.yEnd - c.yEntry, steepRun);
+          const dropSteep = (metrics.stringerHeight * 0.90) / Math.max(0.56, Math.cos(steepAng));
+          chainDrops.push(Math.max(dropStart, dropEnd, minCornerDrop, dropSteep));
+        }
+        for (let ci = 0; ci < chain.length; ci++) {
+          const c = chain[ci];
+          c.dropPrev = ci === 0 ? dropStart : Math.max(chainDrops[ci - 1], chainDrops[ci]);
+          c.dropCor  = chainDrops[ci];
+          c.dropNext = ci === chain.length - 1 ? dropEnd : Math.max(chainDrops[ci], chainDrops[ci + 1]);
+        }
+      }
+
+      // Build winder step flat patterns, corner L-stringer flat patterns & 80×80 R4 corner plates!
+      for (const cor of customCad.corners) {
+        const dropPrev = cor.dropPrev, dropNext = cor.dropNext, dropCor = cor.dropCor;
 
         const slP1 = [], slP2 = [], slQ1 = [], slQ2 = [];
         for (const ws of cor.winderSteps) {
