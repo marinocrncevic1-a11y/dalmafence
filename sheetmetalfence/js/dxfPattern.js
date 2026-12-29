@@ -1,21 +1,29 @@
 /* ============================================================================
- * dxfPattern.js — DALMAFENCE Public DXF Pattern Importer, Uniform Scaler,
- * Center-Aligner, Exact Rectangle Clipper & Smart Border-Hole Auto-Filter
+ * dxfPattern.js — DALMAFENCE CAD-Grade DXF Pattern Importer, Smooth NURBS
+ * B-Spline / Arc / Polyline / Ellipse Evaluator, Uniform Scaler, Center-Aligner,
+ * Exact Multi-Component Concave Rectangle Clipper & Smart Border-Hole Filter
  *
- * Rules enforced on every DXF pattern (built-in Dezen 1 & user-uploaded DXFs):
- *  1. Uniform (proportional) scale so pattern width >= 2000 mm AND height >= 1000 mm
- *     (and if a panel opening is even larger, scales uniformly to cover it).
+ * Supported DXF Entities (ASCII DXF R12 – 2024):
+ *  - SPLINE (exact Cox-de Boor rational & non-rational B-Splines + fit-point fallback)
+ *  - LWPOLYLINE (closed & open, exact arc bulges)
+ *  - POLYLINE + VERTEX + SEQEND (classic R12/Corel/Illustrator curved polylines)
+ *  - ARC, CIRCLE, ELLIPSE, LINE
+ *
+ * Rules enforced on every DXF pattern:
+ *  1. Uniform (proportional) scale so width >= 2000 mm AND height >= 1000 mm
+ *     (scales up uniformly if a panel opening is even larger).
  *  2. Exact midpoint alignment: pattern center (0,0) -> frame window center.
- *  3. Exact Sutherland-Hodgman clip to the 40 mm frame window (cutW x cutH)
- *     and merge with the 40 mm solid frame (zero double lines, zero overhangs).
+ *  3. Exact concave-safe multi-component Boolean clip to the 40 mm frame window
+ *     (zero border bridges, zero double lines, zero overhangs).
  *  4. Smart auto-filter for tiny edge-clipped remnants along the 40 mm border:
- *     automatically removes border-touching chips with area < minBorderAreaCm2
- *     (default 18 cm2) OR min dimension < minBorderDimMm (default 25 mm).
+ *     removes border-touching chips with area < minBorderAreaCm2 (default 18 cm2)
+ *     OR min dimension < minBorderDimMm (default 25 mm).
  * ========================================================================== */
 (function (global) {
   'use strict';
 
   const STORAGE_KEY = 'dalmafence_custom_dxf_patterns_v1';
+  const PUBLISHED_KEY = 'dalmafence_published_pattern_ids_v1';
 
   // Exact 50-void uniformly scaled (x1.041667 -> 2041.67 x 1000.0 mm) geometry from user's dezen_1.DXF
   const BUILTIN_DEZEN_1 = {
@@ -81,6 +89,7 @@
     ],
   };
 
+  /* ==================== BASIC 2D POLYGON UTILITIES ==================== */
   function signedArea(pts) {
     let a = 0;
     for (let i = 0; i < pts.length; i++) {
@@ -113,53 +122,208 @@
     return inside;
   }
 
-  // Exact Sutherland-Hodgman polygon clip against axis-aligned rectangle [x0..x1] x [y0..y1]
-  function clipPolyToRect(pts, x0, y0, x1, y1) {
-    if (!pts || pts.length < 3) return [];
-    const edges = [
-      { inside: (p) => p[0] >= x0, isect: (a, b) => { const t = (x0 - a[0]) / ((b[0] - a[0]) || 1e-12); return [x0, a[1] + t * (b[1] - a[1])]; } },
-      { inside: (p) => p[0] <= x1, isect: (a, b) => { const t = (x1 - a[0]) / ((b[0] - a[0]) || 1e-12); return [x1, a[1] + t * (b[1] - a[1])]; } },
-      { inside: (p) => p[1] >= y0, isect: (a, b) => { const t = (y0 - a[1]) / ((b[1] - a[1]) || 1e-12); return [a[0] + t * (b[0] - a[0]), y0]; } },
-      { inside: (p) => p[1] <= y1, isect: (a, b) => { const t = (y1 - a[1]) / ((b[1] - a[1]) || 1e-12); return [a[0] + t * (b[0] - a[0]), y1]; } },
-    ];
-    let cur = pts;
-    for (const ed of edges) {
-      const out = [];
-      if (!cur.length) return [];
-      let prev = cur[cur.length - 1];
-      let prevIn = ed.inside(prev);
-      for (let i = 0; i < cur.length; i++) {
-        const p = cur[i];
-        const pIn = ed.inside(p);
-        if (pIn) {
-          if (!prevIn) out.push(ed.isect(prev, p));
-          out.push(p);
-        } else if (prevIn) {
-          out.push(ed.isect(prev, p));
+  function dedupPoly(pts, tol = 0.05) {
+    const out = [];
+    for (const p of pts) {
+      const last = out[out.length - 1];
+      if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > tol) {
+        out.push([p[0], p[1]]);
+      }
+    }
+    while (out.length > 1 && Math.hypot(out[0][0] - out[out.length - 1][0], out[0][1] - out[out.length - 1][1]) <= tol) {
+      out.pop();
+    }
+    return out;
+  }
+
+  // Ramer-Douglas-Peucker simplification for open polyline or closed polygon
+  function rdpOpen(pts, eps) {
+    if (pts.length <= 2) return pts.slice();
+    const a = pts[0], b = pts[pts.length - 1];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len2 = dx * dx + dy * dy;
+    let maxD2 = -1, idx = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const px = pts[i][0] - a[0], py = pts[i][1] - a[1];
+      let d2;
+      if (len2 < 1e-12) {
+        d2 = px * px + py * py;
+      } else {
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
+        const ex = px - t * dx, ey = py - t * dy;
+        d2 = ex * ex + ey * ey;
+      }
+      if (d2 > maxD2) { maxD2 = d2; idx = i; }
+    }
+    if (maxD2 > eps * eps) {
+      const left = rdpOpen(pts.slice(0, idx + 1), eps);
+      const right = rdpOpen(pts.slice(idx), eps);
+      return left.slice(0, -1).concat(right);
+    }
+    return [a, b];
+  }
+
+  function simplifyClosedPoly(pts, eps) {
+    const clean = dedupPoly(pts, Math.max(0.02, eps * 0.2));
+    if (clean.length <= 4) return clean;
+    // Split at the two farthest vertices to avoid artificial seam kink
+    let iFar = 0, maxD = -1;
+    const p0 = clean[0];
+    for (let i = 1; i < clean.length; i++) {
+      const d = Math.hypot(clean[i][0] - p0[0], clean[i][1] - p0[1]);
+      if (d > maxD) { maxD = d; iFar = i; }
+    }
+    if (iFar <= 1 || iFar >= clean.length - 1) {
+      const simp = rdpOpen([...clean, clean[0]], eps);
+      simp.pop();
+      return simp.length >= 3 ? simp : clean;
+    }
+    const h1 = rdpOpen(clean.slice(0, iFar + 1), eps);
+    const h2 = rdpOpen([...clean.slice(iFar), clean[0]], eps);
+    const merged = h1.slice(0, -1).concat(h2.slice(0, -1));
+    return merged.length >= 3 ? merged : clean;
+  }
+
+  /* ==================== EXACT CONCAVE MULTI-COMPONENT HALF-PLANE CLIPPER ====================
+   * Splits ANY simple (even deeply concave!) polygon against an axis-aligned half-plane:
+   *   - axis = 0 (X) or 1 (Y)
+   *   - sign = +1 (keep coord >= bound) or -1 (keep coord <= bound)
+   * Unlike Sutherland-Hodgman, when a concave leaf crosses the 4 cm frame edge multiple times,
+   * this emits EVERY separate lobe as its own clean closed polygon with ZERO border bridges!
+   * ========================================================================================== */
+  function clipPolyByHalfPlane(poly, axis, bound, sign) {
+    if (!poly || poly.length < 3) return [];
+    const EPS = 1e-6;
+    const dist = (p) => sign * (p[axis] - bound);
+
+    // Quick accept / reject
+    let allIn = true, anyIn = false;
+    for (const p of poly) {
+      const d = dist(p);
+      if (d < -EPS) allIn = false;
+      if (d > EPS) anyIn = true;
+    }
+    if (!anyIn) return [];
+    if (allIn) return [poly];
+
+    // Ensure CCW orientation so boundary pairing parity is strictly consistent
+    const ccw = signedArea(poly) >= 0 ? poly.slice() : poly.slice().reverse();
+    // Perturb vertices lying EXACTLY on the clip line by tiny epsilon into inside to prevent degenerate tangency
+    const pts = ccw.map(p => {
+      if (Math.abs(dist(p)) <= EPS) {
+        const q = [p[0], p[1]];
+        q[axis] = bound + sign * 1e-4;
+        return q;
+      }
+      return p;
+    });
+
+    const n = pts.length;
+    const insideFlags = pts.map(p => dist(p) > 0);
+    const otherAxis = 1 - axis;
+
+    // Walk polygon and extract every inside chain [enterPt, ...interiorVerts..., exitPt]
+    // Find an outside vertex to start cleanly so no inside chain is split across index 0
+    let startIdx = insideFlags.findIndex(f => !f);
+    if (startIdx === -1) return [ccw];
+
+    const chains = [];
+    const crossings = []; // { coord, chainIdx, isEnter }
+
+    let curChain = null;
+    for (let step = 0; step < n; step++) {
+      const i = (startIdx + step) % n;
+      const j = (i + 1) % n;
+      const a = pts[i], b = pts[j];
+      const inA = insideFlags[i], inB = insideFlags[j];
+
+      if (!inA && inB) {
+        const t = (bound - a[axis]) / ((b[axis] - a[axis]) || 1e-12);
+        const ip = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+        ip[axis] = bound;
+        const cIdx = chains.length;
+        curChain = { pts: [ip, b], enterCoord: ip[otherAxis], exitCoord: 0, enterPt: ip, exitPt: null };
+        chains.push(curChain);
+        crossings.push({ coord: ip[otherAxis], chainIdx: cIdx, isEnter: true });
+      } else if (inA && inB) {
+        if (curChain) curChain.pts.push(b);
+      } else if (inA && !inB) {
+        const t = (bound - a[axis]) / ((b[axis] - a[axis]) || 1e-12);
+        const ip = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+        ip[axis] = bound;
+        if (curChain) {
+          curChain.pts.push(ip);
+          curChain.exitCoord = ip[otherAxis];
+          curChain.exitPt = ip;
+          crossings.push({ coord: ip[otherAxis], chainIdx: chains.length - 1, isEnter: false });
+          curChain = null;
         }
-        prev = p;
-        prevIn = pIn;
-      }
-      cur = out;
-    }
-    // Deduplicate consecutive near-identical vertices
-    const clean = [];
-    for (const p of cur) {
-      const last = clean[clean.length - 1];
-      if (!last || Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.05) {
-        clean.push([+p[0].toFixed(3), +p[1].toFixed(3)]);
       }
     }
-    if (clean.length > 1 && Math.hypot(clean[0][0] - clean[clean.length - 1][0], clean[0][1] - clean[clean.length - 1][1]) <= 0.05) {
-      clean.pop();
+
+    if (!chains.length) return [];
+    if (chains.length === 1) {
+      const clean = dedupPoly(chains[0].pts, 0.05);
+      return clean.length >= 3 && polyArea(clean) > 2.0 ? [clean] : [];
     }
-    return clean.length >= 3 ? clean : [];
+
+    // Sort all 2k crossings along the clip line: consecutive pairs (0,1), (2,3), ... are true inside boundary spans!
+    crossings.sort((u, v) => u.coord - v.coord);
+
+    // Build exit -> next enter adjacency via sorted boundary pairs
+    const exitToNextEnter = new Map();
+    for (let k = 0; k + 1 < crossings.length; k += 2) {
+      const cA = crossings[k], cB = crossings[k + 1];
+      if (!cA.isEnter && cB.isEnter) exitToNextEnter.set(cA.chainIdx, cB.chainIdx);
+      else if (cA.isEnter && !cB.isEnter) exitToNextEnter.set(cB.chainIdx, cA.chainIdx);
+    }
+
+    // Trace every disjoint closed component
+    const visited = new Uint8Array(chains.length);
+    const results = [];
+    for (let i = 0; i < chains.length; i++) {
+      if (visited[i]) continue;
+      const loopPts = [];
+      let cur = i;
+      let guard = 0;
+      while (cur !== undefined && !visited[cur] && guard++ < chains.length + 2) {
+        visited[cur] = 1;
+        for (const p of chains[cur].pts) loopPts.push(p);
+        cur = exitToNextEnter.get(cur);
+      }
+      const clean = dedupPoly(loopPts, 0.05);
+      if (clean.length >= 3 && polyArea(clean) > 2.0) {
+        results.push(clean.map(([x, y]) => [+x.toFixed(3), +y.toFixed(3)]));
+      }
+    }
+    return results;
+  }
+
+  function clipPolyToRectMulti(poly, x0, y0, x1, y1) {
+    let polys = [poly];
+    const planes = [
+      [0, x0, +1],
+      [0, x1, -1],
+      [1, y0, +1],
+      [1, y1, -1],
+    ];
+    for (const [axis, bound, sign] of planes) {
+      const next = [];
+      for (const p of polys) {
+        const res = clipPolyByHalfPlane(p, axis, bound, sign);
+        for (const r of res) next.push(r);
+      }
+      polys = next;
+      if (!polys.length) return [];
+    }
+    return polys;
   }
 
   /**
    * Center-aligns a mm-space DXF pattern on the panel's 40 mm frame window,
    * uniformly scales up if the window exceeds the pattern size, clips every hole
-   * cleanly to the window, and applies the smart small-border-hole auto-filter!
+   * cleanly (splitting concave border-crossing leaves into clean separate pieces!),
+   * and applies the smart small-border-hole auto-filter!
    */
   function clipPatternToWindow(pattern, panelW, panelH, frameMargin, filterOpts) {
     const mx = Math.min(frameMargin, panelW * 0.15);
@@ -186,26 +350,28 @@
       const scaled = extraScale > 1.0001
         ? rawHole.map(([x, y]) => [x * extraScale, y * extraScale])
         : rawHole;
-      const clipped = clipPolyToRect(scaled, -hw, -hh, hw, hh);
-      if (clipped.length < 3) continue;
-      const area = polyArea(clipped);
-      if (area < 15.0) continue; // ignore numerical zero-area sliver
-      totalBeforeFilter++;
+      const pieces = clipPolyToRectMulti(scaled, -hw, -hh, hw, hh);
+      for (const clipped of pieces) {
+        if (clipped.length < 3) continue;
+        const area = polyArea(clipped);
+        if (area < 15.0) continue; // ignore numerical zero-area sliver
+        totalBeforeFilter++;
 
-      // Check if this hole touches the 40 mm frame border (created/clipped by the frame!)
-      const touchesBorder = clipped.some(([x, y]) =>
-        Math.abs(Math.abs(x) - hw) < 0.35 || Math.abs(Math.abs(y) - hh) < 0.35
-      );
-      if (filterEnabled && touchesBorder) {
-        const b = polyBounds(clipped);
-        if (area < minAreaMm2 || Math.min(b.w, b.h) < minDimMm) {
-          removedCount++;
-          continue;
+        // Check if this hole touches the 40 mm frame border (created/clipped by the frame!)
+        const touchesBorder = clipped.some(([x, y]) =>
+          Math.abs(Math.abs(x) - hw) < 0.35 || Math.abs(Math.abs(y) - hh) < 0.35
+        );
+        if (filterEnabled && touchesBorder) {
+          const b = polyBounds(clipped);
+          if (area < minAreaMm2 || Math.min(b.w, b.h) < minDimMm) {
+            removedCount++;
+            continue;
+          }
         }
-      }
 
-      // Shift centered [-hw..+hw, -hh..+hh] into panel-face local [0..panelW, 0..panelH]
-      loopsLocal.push(clipped.map(([x, y]) => [+(faceCx + x).toFixed(2), +(faceCy + y).toFixed(2)]));
+        // Shift centered [-hw..+hw, -hh..+hh] into panel-face local [0..panelW, 0..panelH]
+        loopsLocal.push(clipped.map(([x, y]) => [+(faceCx + x).toFixed(2), +(faceCy + y).toFixed(2)]));
+      }
     }
 
     return {
@@ -217,7 +383,226 @@
     };
   }
 
-  /* ==================== PURE-JS ASCII DXF PARSER & POLYGONIZER ==================== */
+  /* ==================== EXACT NURBS / B-SPLINE EVALUATOR (COX-DE BOOR) ==================== */
+  function evalBSplinePoint(p, knots, ctrl, weights, u) {
+    const n = ctrl.length - 1;
+    // Find knot span k such that knots[k] <= u < knots[k+1]
+    let k = p;
+    if (u >= knots[n + 1] - 1e-10) {
+      k = n;
+      while (k > p && knots[k] >= knots[n + 1] - 1e-10) k--;
+    } else {
+      let lo = p, hi = n + 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (u < knots[mid]) hi = mid;
+        else lo = mid;
+      }
+      k = lo;
+    }
+
+    // Cox-de Boor in homogeneous coordinates [w*x, w*y, w]
+    const d = [];
+    for (let j = 0; j <= p; j++) {
+      const idx = Math.max(0, Math.min(n, k - p + j));
+      const w = (weights && weights[idx] != null) ? weights[idx] : 1.0;
+      d.push([ctrl[idx][0] * w, ctrl[idx][1] * w, w]);
+    }
+    for (let r = 1; r <= p; r++) {
+      for (let j = p; j >= r; j--) {
+        const leftIdx = k - p + j;
+        const rightIdx = k + 1 + j - r;
+        const den = knots[rightIdx] - knots[leftIdx];
+        const alpha = Math.abs(den) > 1e-12 ? (u - knots[leftIdx]) / den : 0;
+        const prev = d[j - 1], cur = d[j];
+        d[j] = [
+          (1 - alpha) * prev[0] + alpha * cur[0],
+          (1 - alpha) * prev[1] + alpha * cur[1],
+          (1 - alpha) * prev[2] + alpha * cur[2],
+        ];
+      }
+    }
+    const res = d[p];
+    const w = Math.abs(res[2]) > 1e-12 ? res[2] : 1.0;
+    return [res[0] / w, res[1] / w];
+  }
+
+  function sampleDxfSpline(fields) {
+    let flags = 0;
+    let degree = 3;
+    const knots = [];
+    const weights = [];
+    const ctrl = [];
+    const fit = [];
+    let curC = null, curF = null;
+
+    for (const [c, v] of fields) {
+      if (c === '70') flags = parseInt(v, 10) || 0;
+      else if (c === '71') degree = Math.max(1, Math.min(7, parseInt(v, 10) || 3));
+      else if (c === '40') knots.push(parseFloat(v));
+      else if (c === '41') weights.push(parseFloat(v));
+      else if (c === '10') { curC = [parseFloat(v), 0]; ctrl.push(curC); curF = null; }
+      else if (c === '20' && curC) curC[1] = parseFloat(v);
+      else if (c === '11') { curF = [parseFloat(v), 0]; fit.push(curF); curC = null; }
+      else if (c === '21' && curF) curF[1] = parseFloat(v);
+    }
+
+    const isClosedFlag = (flags & 1) !== 0;
+
+    // Fallback: fit-point-only spline (Catmull-Rom smooth interpolation)
+    if (ctrl.length < 2 && fit.length >= 2) {
+      const pts = [];
+      const m = fit.length;
+      const closed = isClosedFlag || Math.hypot(fit[0][0] - fit[m - 1][0], fit[0][1] - fit[m - 1][1]) < 0.1;
+      const segCount = closed ? m : m - 1;
+      const getP = (idx) => closed ? fit[(idx + m) % m] : fit[Math.max(0, Math.min(m - 1, idx))];
+      for (let i = 0; i < segCount; i++) {
+        const p0 = getP(i - 1), p1 = getP(i), p2 = getP(i + 1), p3 = getP(i + 2);
+        const steps = 6;
+        for (let s = 0; s < steps; s++) {
+          const t = s / steps, t2 = t * t, t3 = t2 * t;
+          const x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+          const y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+          pts.push([x, y]);
+        }
+      }
+      if (!closed) pts.push(fit[m - 1]);
+      return { pts, closed };
+    }
+
+    if (ctrl.length < 2) return { pts: [], closed: false };
+
+    let cPts = ctrl.slice();
+    let wArr = weights.length === ctrl.length ? weights.slice() : null;
+    const p = Math.min(degree, cPts.length - 1);
+
+    // Handle periodic / closed DXF splines whose knot count = nCtrl + p + 1 OR nCtrl + 2*p + 1
+    let kVec = knots.slice();
+    if (isClosedFlag && kVec.length === cPts.length + 1) {
+      // Unclamped periodic spline: wrap first p control points & extend knots
+      for (let i = 0; i < p; i++) {
+        cPts.push(ctrl[i]);
+        if (wArr) wArr.push(weights[i]);
+      }
+      const period = kVec[kVec.length - 1] - kVec[0];
+      for (let i = 1; i <= p; i++) {
+        kVec.push(kVec[i] + period);
+      }
+    } else if (isClosedFlag && kVec.length === cPts.length + 2 * p + 1) {
+      // SolidWorks / OpenCASCADE periodic spline: knots already include periodic wrap, wrap first p control points
+      for (let i = 0; i < p; i++) {
+        cPts.push(ctrl[i]);
+        if (wArr) wArr.push(weights[i]);
+      }
+    }
+
+    // Validate knot vector length = cPts.length + p + 1; synthesize clamped uniform knots if malformed
+    if (kVec.length !== cPts.length + p + 1) {
+      kVec = [];
+      const n = cPts.length - 1;
+      for (let i = 0; i <= p; i++) kVec.push(0);
+      const interior = n - p;
+      for (let i = 1; i <= interior; i++) kVec.push(i / (interior + 1));
+      for (let i = 0; i <= p; i++) kVec.push(1);
+    }
+
+    const uMin = kVec[p];
+    const uMax = kVec[cPts.length];
+    if (!(uMax > uMin)) return { pts: cPts, closed: isClosedFlag };
+
+    // Collect distinct active knot spans in [uMin, uMax] and evaluate smoothly per span!
+    const spans = [uMin];
+    for (let i = p + 1; i <= cPts.length; i++) {
+      if (kVec[i] > spans[spans.length - 1] + 1e-9 && kVec[i] <= uMax + 1e-9) {
+        spans.push(Math.min(uMax, kVec[i]));
+      }
+    }
+    if (spans.length < 2) spans.push(uMax);
+
+    const stepsPerSpan = Math.max(4, Math.min(10, Math.ceil(64 / spans.length)));
+    const pts = [];
+    for (let s = 0; s < spans.length - 1; s++) {
+      const a = spans[s], b = spans[s + 1];
+      const endK = (s === spans.length - 2) ? stepsPerSpan : stepsPerSpan - 1;
+      for (let k = 0; k <= endK; k++) {
+        const u = a + (b - a) * (k / stepsPerSpan);
+        pts.push(evalBSplinePoint(p, kVec, cPts, wArr, u));
+      }
+    }
+
+    const closed = isClosedFlag || (pts.length >= 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.2);
+    return { pts, closed };
+  }
+
+  /* ==================== BULGE / ARC / ELLIPSE SAMPLERS ==================== */
+  function expandBulgePolyline(verts, closed) {
+    if (!verts || verts.length < 2) return [];
+    const pts = [];
+    const lim = closed ? verts.length : verts.length - 1;
+    for (let k = 0; k < lim; k++) {
+      const a = verts[k], b = verts[(k + 1) % verts.length];
+      if (k === 0) pts.push([a.x, a.y]);
+      const bulge = a.b || 0;
+      if (Math.abs(bulge) < 1e-4) {
+        pts.push([b.x, b.y]);
+        continue;
+      }
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const chord = Math.hypot(dx, dy);
+      if (chord < 1e-5) continue;
+      const theta = 4 * Math.atan(bulge);
+      const halfT = theta * 0.5;
+      const r = Math.abs(chord / (2 * Math.sin(halfT)));
+      const cotHalf = Math.cos(halfT) / Math.sin(halfT);
+      const h = (chord * 0.5) * cotHalf;
+      const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5;
+      const nx = -dy / chord, ny = dx / chord;
+      const cx = mx + nx * h, cy = my + ny * h;
+      const a0 = Math.atan2(a.y - cy, a.x - cx);
+      const steps = Math.max(4, Math.min(28, Math.ceil(Math.abs(theta) / 0.18)));
+      for (let s = 1; s <= steps; s++) {
+        if (s === steps) pts.push([b.x, b.y]);
+        else {
+          const ang = a0 + theta * (s / steps);
+          pts.push([cx + Math.cos(ang) * r, cy + Math.sin(ang) * r]);
+        }
+      }
+    }
+    return pts;
+  }
+
+  function sampleArcChain(cx, cy, r, a0Deg, a1Deg) {
+    let d = a1Deg - a0Deg;
+    while (d <= 0) d += 360;
+    const n = Math.max(6, Math.min(36, Math.ceil(d / 10)));
+    const pts = [];
+    for (let k = 0; k <= n; k++) {
+      const a = (a0Deg + d * (k / n)) * (Math.PI / 180);
+      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+    return pts;
+  }
+
+  function sampleEllipse(cx, cy, mx, my, ratio, p0, p1) {
+    const aLen = Math.hypot(mx, my);
+    if (aLen < 1e-4) return { pts: [], closed: false };
+    const ux = mx / aLen, uy = my / aLen;
+    const vx = -uy, vy = ux;
+    const bLen = aLen * Math.max(0.01, ratio || 1);
+    let dp = p1 - p0;
+    while (dp <= 0) dp += Math.PI * 2;
+    const isFull = dp >= Math.PI * 2 - 1e-3;
+    const steps = Math.max(12, Math.min(48, Math.ceil(dp / 0.16)));
+    const pts = [];
+    for (let k = 0; k <= (isFull ? steps - 1 : steps); k++) {
+      const t = p0 + dp * (k / steps);
+      const cs = Math.cos(t), sn = Math.sin(t);
+      pts.push([cx + ux * (aLen * cs) + vx * (bLen * sn), cy + uy * (aLen * cs) + vy * (bLen * sn)]);
+    }
+    return { pts, closed: isFull };
+  }
+
+  /* ==================== PURE-JS CAD-GRADE ASCII DXF PARSER ==================== */
   function parseDxfPattern(dxfText, patternName) {
     const rawLines = String(dxfText || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
     const pairs = [];
@@ -230,45 +615,13 @@
     while (idx < pairs.length && !(pairs[idx][0] === '2' && pairs[idx][1] === 'ENTITIES')) idx++;
     idx++;
 
-    const segments = [];    // [[x1,y1],[x2,y2]]
-    const directLoops = []; // already-closed polygons (CIRCLE, closed LWPOLYLINE)
+    const directLoops = []; // already-closed contours (preserved intact, never mangled!)
+    const openChains = [];  // ordered point chains (open SPLINE, ARC, open LWPOLYLINE, LINE)
 
-    function sampleArc(cx, cy, r, a0Deg, a1Deg) {
-      let d = a1Deg - a0Deg;
-      while (d <= 0) d += 360;
-      const n = Math.max(6, Math.min(32, Math.ceil(d / 15)));
-      const pts = [];
-      for (let k = 0; k <= n; k++) {
-        const a = (a0Deg + d * (k / n)) * (Math.PI / 180);
-        pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
-      }
-      for (let k = 0; k < pts.length - 1; k++) segments.push([pts[k], pts[k + 1]]);
-    }
-
-    function addBulgeSeg(p1, p2, bulge) {
-      if (!bulge || Math.abs(bulge) < 1e-4) {
-        segments.push([p1, p2]);
-        return;
-      }
-      const dx = p2[0] - p1[0], dy = p2[1] - p1[1];
-      const chord = Math.hypot(dx, dy);
-      if (chord < 1e-4) return;
-      const theta = 4 * Math.atan(bulge);
-      const r = Math.abs(chord / (2 * Math.sin(theta / 2)));
-      const h = (chord / 2) / Math.tan(theta / 2);
-      const mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2;
-      const nx = -dy / chord, ny = dx / chord;
-      const cx = mx + nx * h, cy = my + ny * h;
-      const a0 = Math.atan2(p1[1] - cy, p1[0] - cx);
-      const steps = Math.max(4, Math.min(20, Math.ceil(Math.abs(theta) / 0.25)));
-      let prev = p1;
-      for (let k = 1; k <= steps; k++) {
-        const a = a0 + theta * (k / steps);
-        const cur = k === steps ? p2 : [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-        segments.push([prev, cur]);
-        prev = cur;
-      }
-    }
+    // Classic R12 POLYLINE state machine
+    let inPolyline = false;
+    let polyClosed = false;
+    let polyVerts = [];
 
     while (idx < pairs.length) {
       const [code, val] = pairs[idx];
@@ -283,6 +636,35 @@
         idx++;
       }
 
+      if (etype === 'POLYLINE') {
+        inPolyline = true;
+        polyClosed = false;
+        polyVerts = [];
+        for (const [c, v] of fields) {
+          if (c === '70') polyClosed = (parseInt(v, 10) & 1) === 1;
+        }
+        continue;
+      } else if (etype === 'VERTEX' && inPolyline) {
+        let x = 0, y = 0, b = 0;
+        for (const [c, v] of fields) {
+          if (c === '10') x = parseFloat(v);
+          else if (c === '20') y = parseFloat(v);
+          else if (c === '42') b = parseFloat(v);
+        }
+        polyVerts.push({ x, y, b });
+        continue;
+      } else if (etype === 'SEQEND' && inPolyline) {
+        inPolyline = false;
+        if (polyVerts.length >= 2) {
+          const pts = expandBulgePolyline(polyVerts, polyClosed);
+          const isCl = polyClosed || (pts.length >= 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.25);
+          if (isCl && pts.length >= 3) directLoops.push(dedupPoly(pts, 0.04));
+          else if (pts.length >= 2) openChains.push(pts);
+        }
+        polyVerts = [];
+        continue;
+      }
+
       if (etype === 'LINE') {
         let x1 = 0, y1 = 0, x2 = 0, y2 = 0;
         for (const [c, v] of fields) {
@@ -291,7 +673,7 @@
           else if (c === '11') x2 = parseFloat(v);
           else if (c === '21') y2 = parseFloat(v);
         }
-        if (Math.hypot(x2 - x1, y2 - y1) > 0.05) segments.push([[x1, y1], [x2, y2]]);
+        if (Math.hypot(x2 - x1, y2 - y1) > 0.02) openChains.push([[x1, y1], [x2, y2]]);
       } else if (etype === 'CIRCLE') {
         let cx = 0, cy = 0, r = 0;
         for (const [c, v] of fields) {
@@ -299,9 +681,9 @@
           else if (c === '20') cy = parseFloat(v);
           else if (c === '40') r = parseFloat(v);
         }
-        if (r > 0.5) {
+        if (r > 0.3) {
           const pts = [];
-          const n = 24;
+          const n = 28;
           for (let k = 0; k < n; k++) {
             const a = (k / n) * Math.PI * 2;
             pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
@@ -317,7 +699,24 @@
           else if (c === '50') a0 = parseFloat(v);
           else if (c === '51') a1 = parseFloat(v);
         }
-        if (r > 0.2) sampleArc(cx, cy, r, a0, a1);
+        if (r > 0.1) {
+          const pts = sampleArcChain(cx, cy, r, a0, a1);
+          if (pts.length >= 2) openChains.push(pts);
+        }
+      } else if (etype === 'ELLIPSE') {
+        let cx = 0, cy = 0, mx = 1, my = 0, ratio = 1, p0 = 0, p1 = Math.PI * 2;
+        for (const [c, v] of fields) {
+          if (c === '10') cx = parseFloat(v);
+          else if (c === '20') cy = parseFloat(v);
+          else if (c === '11') mx = parseFloat(v);
+          else if (c === '21') my = parseFloat(v);
+          else if (c === '40') ratio = parseFloat(v);
+          else if (c === '41') p0 = parseFloat(v);
+          else if (c === '42') p1 = parseFloat(v);
+        }
+        const ell = sampleEllipse(cx, cy, mx, my, ratio, p0, p1);
+        if (ell.closed && ell.pts.length >= 3) directLoops.push(dedupPoly(ell.pts, 0.04));
+        else if (ell.pts.length >= 2) openChains.push(ell.pts);
       } else if (etype === 'LWPOLYLINE') {
         let closed = false;
         const verts = [];
@@ -328,36 +727,39 @@
           else if (c === '20' && curV) curV.y = parseFloat(v);
           else if (c === '42' && curV) curV.b = parseFloat(v);
         }
-        const hasBulge = verts.some(v => Math.abs(v.b) > 1e-4);
-        if (closed && !hasBulge && verts.length >= 3) {
-          directLoops.push(verts.map(v => [v.x, v.y]));
-        } else if (verts.length >= 2) {
-          const lim = closed ? verts.length : verts.length - 1;
-          for (let k = 0; k < lim; k++) {
-            const a = verts[k], b = verts[(k + 1) % verts.length];
-            addBulgeSeg([a.x, a.y], [b.x, b.y], a.b);
-          }
+        if (verts.length >= 2) {
+          const pts = expandBulgePolyline(verts, closed);
+          const isCl = closed || (pts.length >= 3 && Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < 0.25);
+          if (isCl && pts.length >= 3) directLoops.push(dedupPoly(pts, 0.04));
+          else if (pts.length >= 2) openChains.push(pts);
         }
       } else if (etype === 'SPLINE') {
-        const ctrl = [];
-        let curP = null;
-        for (const [c, v] of fields) {
-          if (c === '10') { curP = [parseFloat(v), 0]; ctrl.push(curP); }
-          else if (c === '20' && curP) curP[1] = parseFloat(v);
-        }
-        for (let k = 0; k + 1 < ctrl.length; k++) {
-          if (Math.hypot(ctrl[k + 1][0] - ctrl[k][0], ctrl[k + 1][1] - ctrl[k][1]) > 0.05) {
-            segments.push([ctrl[k], ctrl[k + 1]]);
-          }
-        }
+        const sp = sampleDxfSpline(fields);
+        if (sp.closed && sp.pts.length >= 3) directLoops.push(dedupPoly(sp.pts, 0.04));
+        else if (sp.pts.length >= 2) openChains.push(sp.pts);
       }
     }
 
-    // Stitch open LINE/ARC segments into closed loops by endpoint snapping (0.25 mm tol)
-    const stitchedLoops = stitchSegmentsIntoLoops(segments, 0.25);
-    const allPolys = [...directLoops, ...stitchedLoops].filter(lp => lp.length >= 3 && polyArea(lp) > 2.0);
+    // Two-stage clean topology stitching on open chains:
+    //  Stage A: Stitch pure degree-2 open curve chains end-to-end (preserves smooth curves 100%!)
+    //  Stage B: Run planar half-edge face extractor ONLY on remaining degree-3+ shared-edge graphs (e.g. Voronoi)
+    const { closedLoops: chainLoops, remainingChains } = stitchOpenChainsCleanly(openChains);
+    const graphSegs = [];
+    for (const ch of remainingChains) {
+      for (let k = 0; k + 1 < ch.length; k++) {
+        if (Math.hypot(ch[k + 1][0] - ch[k][0], ch[k + 1][1] - ch[k][1]) > 0.05) {
+          graphSegs.push([ch[k], ch[k + 1]]);
+        }
+      }
+    }
+    const graphLoops = graphSegs.length >= 3 ? stitchSegmentsIntoLoops(graphSegs, 0.25) : [];
+
+    const allPolys = [...directLoops, ...chainLoops, ...graphLoops]
+      .map(lp => dedupPoly(lp, 0.04))
+      .filter(lp => lp.length >= 3 && polyArea(lp) > 2.0);
+
     if (!allPolys.length) {
-      throw new Error('U DXF fajlu nisu pronađene zatvorene konture (LINE/LWPOLYLINE/ARC/CIRCLE).');
+      throw new Error('U DXF fajlu nisu pronađene zatvorene konture (LINE/LWPOLYLINE/POLYLINE/ARC/CIRCLE/SPLINE/ELLIPSE).');
     }
 
     // Overall bounding box & midpoint of the entire raw DXF pattern
@@ -373,7 +775,7 @@
     const rawCx = (minX + maxX) * 0.5, rawCy = (minY + maxY) * 0.5;
 
     // Classify outer frame vs cutout holes:
-    // If the largest polygon covers >= 75% of bbox area (or contains >= 2 other polygons), it is the outer sheet boundary -> drop it!
+    // If the largest polygon encloses other polygons (or covers >= 60% of bbox AND contains >= 1 hole), drop it as outer frame!
     allPolys.sort((a, b) => polyArea(b) - polyArea(a));
     const largest = allPolys[0];
     const largestArea = polyArea(largest);
@@ -382,8 +784,7 @@
       if (pointInPoly(allPolys[i][0], largest)) containsCount++;
     }
     let holePolys;
-    if (allPolys.length > 1 && (containsCount >= 1 || largestArea > rawW * rawH * 0.55)) {
-      // Check if outer boundary itself has perimeter indentations (like dezen_1.DXF top/right dents!)
+    if (allPolys.length > 1 && (containsCount >= 2 || (containsCount >= 1 && largestArea > rawW * rawH * 0.55))) {
       const dents = extractPerimeterDents(largest, minX, minY, maxX, maxY);
       holePolys = [...allPolys.slice(1), ...dents];
     } else {
@@ -395,13 +796,19 @@
     const scaledW = +(rawW * sf).toFixed(2);
     const scaledH = +(rawH * sf).toFixed(2);
 
-    const holesMm = holePolys.map(lp =>
-      lp.map(([x, y]) => [+((x - rawCx) * sf).toFixed(2), +((y - rawCy) * sf).toFixed(2)])
-    );
-
-    // Approximate open area % for gallery thumbnail
+    // Center at (0,0), scale uniformly, and simplify with tight 0.35 mm chord tolerance (silky smooth + compact KV payload!)
+    const holesMm = [];
     let sumArea = 0;
-    for (const lp of holesMm) sumArea += polyArea(lp);
+    for (const lp of holePolys) {
+      const scaled = lp.map(([x, y]) => [(x - rawCx) * sf, (y - rawCy) * sf]);
+      const simp = simplifyClosedPoly(scaled, 0.35);
+      if (simp.length >= 3 && polyArea(simp) > 15.0) {
+        const rounded = simp.map(([x, y]) => [+x.toFixed(2), +y.toFixed(2)]);
+        holesMm.push(rounded);
+        sumArea += polyArea(rounded);
+      }
+    }
+
     const openAreaPct = Math.round(Math.min(82, (sumArea / (scaledW * scaledH)) * 100));
 
     return {
@@ -420,6 +827,100 @@
     };
   }
 
+  // Stage A: Chain open curves ONLY at endpoints (degree-2 clean stitching, never fuses interior curve points!)
+  function stitchOpenChainsCleanly(rawChains) {
+    if (!rawChains.length) return { closedLoops: [], remainingChains: [] };
+
+    // Estimate adaptive endpoint tolerance from bounding box
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const ch of rawChains) {
+      for (const [x, y] of ch) {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      }
+    }
+    const diag = Math.hypot(maxX - minX, maxY - minY) || 1000;
+    const tol = Math.max(0.05, Math.min(0.45, diag * 0.00025));
+
+    const nodes = [];
+    const findNode = (pt) => {
+      for (let i = 0; i < nodes.length; i++) {
+        if (Math.hypot(nodes[i][0] - pt[0], nodes[i][1] - pt[1]) <= tol) return i;
+      }
+      nodes.push([pt[0], pt[1]]);
+      return nodes.length - 1;
+    };
+
+    const items = [];
+    const nodeInc = []; // array of chain indices meeting each endpoint node
+    for (let i = 0; i < rawChains.length; i++) {
+      const ch = rawChains[i];
+      if (!ch || ch.length < 2) continue;
+      const nA = findNode(ch[0]);
+      const nB = findNode(ch[ch.length - 1]);
+      while (nodeInc.length < nodes.length) nodeInc.push([]);
+      const id = items.length;
+      items.push({ pts: ch, nA, nB, used: false });
+      nodeInc[nA].push(id);
+      if (nB !== nA) nodeInc[nB].push(id);
+    }
+
+    const closedLoops = [];
+    const remainingChains = [];
+
+    // 1. Self-closed single chains
+    for (const it of items) {
+      if (it.nA === it.nB) {
+        it.used = true;
+        if (it.pts.length >= 3) closedLoops.push(it.pts);
+      }
+    }
+
+    // 2. Trace pure degree-2 closed loops (every curved leaf built from multiple open SPLINEs/ARCs!)
+    for (let i = 0; i < items.length; i++) {
+      const startIt = items[i];
+      if (startIt.used) continue;
+      // Only start clean degree-2 chaining if both endpoints have degree <= 2
+      if (nodeInc[startIt.nA].length !== 2 || nodeInc[startIt.nB].length !== 2) continue;
+
+      const trail = [];
+      let curIt = startIt;
+      let curNode = startIt.nA;
+      let targetNode = startIt.nB;
+      let ok = true;
+      let guard = 0;
+
+      while (guard++ < items.length + 2) {
+        if (curIt.used) { ok = false; break; }
+        trail.push({ it: curIt, forward: curIt.nA === curNode });
+        if (targetNode === startIt.nA) break;
+        const inc = nodeInc[targetNode];
+        if (!inc || inc.length !== 2) { ok = false; break; }
+        const nextIdx = inc[0] === items.indexOf(curIt) ? inc[1] : inc[0];
+        const nextIt = items[nextIdx];
+        if (!nextIt || nextIt.used) { ok = false; break; }
+        curNode = targetNode;
+        targetNode = nextIt.nA === curNode ? nextIt.nB : nextIt.nA;
+        curIt = nextIt;
+      }
+
+      if (ok && targetNode === startIt.nA && trail.length >= 1) {
+        const loopPts = [];
+        for (const step of trail) {
+          step.it.used = true;
+          const pts = step.forward ? step.it.pts : step.it.pts.slice().reverse();
+          for (let k = (loopPts.length ? 1 : 0); k < pts.length; k++) loopPts.push(pts[k]);
+        }
+        if (loopPts.length >= 3) closedLoops.push(loopPts);
+      }
+    }
+
+    for (const it of items) {
+      if (!it.used) remainingChains.push(it.pts);
+    }
+    return { closedLoops, remainingChains };
+  }
+
   // Extract inward perimeter dents when an outer DXF contour has notches along the bounding box edges
   function extractPerimeterDents(outerPoly, minX, minY, maxX, maxY) {
     const tol = Math.max(1.0, Math.min(maxX - minX, maxY - minY) * 0.005);
@@ -429,14 +930,12 @@
 
     const n = outerPoly.length;
     const isB = outerPoly.map(onBox);
-    if (isB.every(Boolean)) return []; // plain rectangle -> no dents
+    if (isB.every(Boolean)) return [];
 
-    // Find runs of consecutive interior vertices bounded by two bbox vertices
     const dents = [];
     const visited = new Uint8Array(n);
     for (let i = 0; i < n; i++) {
       if (isB[i] || visited[i]) continue;
-      // Walk backward to start on box
       let start = i;
       while (!isB[start]) {
         start = (start - 1 + n) % n;
@@ -451,7 +950,6 @@
       }
       chain.push(outerPoly[cur]);
       if (chain.length >= 3) {
-        // Close dent cleanly along the box corner if start & end sit on adjacent box edges
         const p0 = chain[0], p1 = chain[chain.length - 1];
         const sameEdge =
           (Math.abs(p0[0] - minX) < tol && Math.abs(p1[0] - minX) < tol) ||
@@ -459,7 +957,6 @@
           (Math.abs(p0[1] - minY) < tol && Math.abs(p1[1] - minY) < tol) ||
           (Math.abs(p0[1] - maxY) < tol && Math.abs(p1[1] - maxY) < tol);
         if (!sameEdge) {
-          // Insert nearest box corner
           const cx = (Math.abs(p0[0] - minX) < tol || Math.abs(p1[0] - minX) < tol) ? minX : maxX;
           const cy = (Math.abs(p0[1] - minY) < tol || Math.abs(p1[1] - minY) < tol) ? minY : maxY;
           chain.push([cx, cy]);
@@ -470,7 +967,7 @@
     return dents;
   }
 
-  // Planar half-edge cycle extractor (handles both standalone closed loops & shared-edge graphs!)
+  // Stage B: Planar half-edge cycle extractor (for shared-edge Voronoi/mesh graphs like dezen_1.DXF)
   function stitchSegmentsIntoLoops(segments, tol) {
     if (!segments.length) return [];
     const nodes = [];
@@ -482,7 +979,7 @@
       return nodes.length - 1;
     };
 
-    const halfEdges = []; // { from, to, ang, twin, used }
+    const halfEdges = [];
     const adj = [];
     const edgeSet = new Set();
 
@@ -504,12 +1001,10 @@
       adj[b].push(id2);
     }
 
-    // Sort outgoing half-edges CCW around every node
     for (const list of adj) {
       list.sort((i1, i2) => halfEdges[i1].ang - halfEdges[i2].ang);
     }
 
-    // Trace minimal planar faces (next edge = sharpest right turn = previous in CCW outgoing list from twin!)
     const loops = [];
     for (let eIdx = 0; eIdx < halfEdges.length; eIdx++) {
       if (halfEdges[eIdx].used) continue;
@@ -530,7 +1025,6 @@
         if (cur === eIdx) { closed = true; break; }
       }
       if (closed && poly.length >= 3) {
-        // Keep only positive-area (CCW bounded) faces so we don't duplicate the unbounded outer face!
         if (signedArea(poly) > 2.0) loops.push(poly);
       }
     }
@@ -538,8 +1032,6 @@
   }
 
   /* ==================== LOCALSTORAGE CACHE + PUBLISHED STATE ==================== */
-  const PUBLISHED_KEY = 'dalmafence_published_pattern_ids_v1';
-
   function loadCustomPatterns() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -560,7 +1052,7 @@
   function loadPublishedIds() {
     try {
       const raw = localStorage.getItem(PUBLISHED_KEY);
-      if (!raw) return null; // null = default (all built-in patterns published, custom DXFs admin-only)
+      if (!raw) return null;
       const arr = JSON.parse(raw);
       return Array.isArray(arr) ? arr.map(String) : null;
     } catch (_) {
@@ -580,6 +1072,7 @@
     BUILTIN_DEZEN_1,
     parseDxfPattern,
     clipPatternToWindow,
+    clipPolyToRectMulti,
     loadCustomPatterns,
     saveCustomPatterns,
     loadPublishedIds,
