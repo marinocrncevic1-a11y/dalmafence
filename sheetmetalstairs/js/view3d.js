@@ -50,8 +50,8 @@
       }
 
       this.scene = new THREE.Scene();
-      this.scene.background = new THREE.Color(0xebe4d6);
-      this.scene.fog = new THREE.FogExp2(0xebe4d6, 0.020);
+      this.scene.background = new THREE.Color(0xd8d4ca);
+      this.scene.fog = new THREE.FogExp2(0xd8d4ca, 0.016);
 
       this.camera = new THREE.PerspectiveCamera(38, w / h, 0.005, 90);
       this.camera.position.set(-4.2, 4.1, 4.8);
@@ -336,7 +336,7 @@
         wCtx.fillRect(x, y, l, 1.2);
       }
 
-      // 5. Architectural Poured Concrete (for upper floor slab) + Smooth Micro-Cement Studio Floor!
+      // 5. Architectural Poured Concrete (upper AB slab) + Realistic Cement Screed / Estrih Floor (512×512 seamless)!
       const cC = document.createElement('canvas'); cC.width = cC.height = 256;
       const cCtx = cC.getContext('2d');
       cCtx.fillStyle = '#8b908e'; cCtx.fillRect(0, 0, 256, 256);
@@ -351,19 +351,64 @@
         cCtx.fillStyle = rnd() > 0.5 ? 'rgba(38,40,40,0.16)' : 'rgba(235,235,230,0.14)';
         cCtx.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5);
       }
-      const fC = document.createElement('canvas'); fC.width = fC.height = 256;
-      const fCtx = fC.getContext('2d');
-      fCtx.fillStyle = '#d4d6d2'; fCtx.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 110; i++) {
-        const x = rnd() * 256, y = rnd() * 256, r = 18 + rnd() * 48;
-        const gr = fCtx.createRadialGradient(x, y, 2, x, y, r);
-        gr.addColorStop(0, rnd() > 0.5 ? 'rgba(110,114,112,0.055)' : 'rgba(248,248,244,0.055)');
-        gr.addColorStop(1, 'rgba(212,214,210,0)');
-        fCtx.fillStyle = gr; fCtx.fillRect(x - r, y - r, r * 2, r * 2);
+
+      // Authentic Cement Screed / Estrih (512×512 seamless wrap — trowel clouds, sand aggregate, micro-pores & subtle bump!)
+      const E = 512;
+      const fC = document.createElement('canvas'); fC.width = fC.height = E;
+      const fB = document.createElement('canvas'); fB.width = fB.height = E;
+      const fCtx = fC.getContext('2d'), fbCtx = fB.getContext('2d');
+      fCtx.fillStyle = '#8d8e89'; fCtx.fillRect(0, 0, E, E);
+      fbCtx.fillStyle = '#808080'; fbCtx.fillRect(0, 0, E, E);
+      // Seamless wrapped radial helper so 512×512 tiles invisibly with zero seams
+      const drawWrapBlob = (ctx, x, y, r, c0, c1) => {
+        for (let ox = -E; ox <= E; ox += E) {
+          for (let oy = -E; oy <= E; oy += E) {
+            const cx = x + ox, cy = y + oy;
+            if (cx + r < 0 || cx - r > E || cy + r < 0 || cy - r > E) continue;
+            const gr = ctx.createRadialGradient(cx, cy, r * 0.08, cx, cy, r);
+            gr.addColorStop(0, c0);
+            gr.addColorStop(1, c1);
+            ctx.fillStyle = gr;
+            ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+          }
+        }
+      };
+      // Large cement hydration & trowel clouds
+      for (let i = 0; i < 85; i++) {
+        const x = rnd() * E, y = rnd() * E, r = 38 + rnd() * 96;
+        const dark = rnd() > 0.46;
+        drawWrapBlob(fCtx, x, y, r, dark ? 'rgba(92,94,90,0.18)' : 'rgba(176,177,171,0.16)', 'rgba(141,142,137,0)');
+        drawWrapBlob(fbCtx, x, y, r * 0.7, dark ? 'rgba(96,96,96,0.22)' : 'rgba(164,164,164,0.20)', 'rgba(128,128,128,0)');
       }
-      for (let i = 0; i < 420; i++) {
-        fCtx.fillStyle = rnd() > 0.5 ? 'rgba(70,74,72,0.05)' : 'rgba(255,255,255,0.05)';
-        fCtx.fillRect(rnd() * 256, rnd() * 256, 1.5, 1.5);
+      // Subtle troweled swirl arcs (gleter / helikopter tragovi u estrihu)
+      fCtx.lineCap = 'round';
+      for (let i = 0; i < 42; i++) {
+        const x = rnd() * E, y = rnd() * E, r = 24 + rnd() * 58;
+        const a0 = rnd() * Math.PI * 2, a1 = a0 + 0.6 + rnd() * 1.1;
+        fCtx.strokeStyle = rnd() > 0.5 ? 'rgba(102,104,99,0.08)' : 'rgba(182,182,176,0.08)';
+        fCtx.lineWidth = 4 + rnd() * 8;
+        fCtx.beginPath(); fCtx.arc(x, y, r, a0, a1); fCtx.stroke();
+      }
+      // Fine quartz sand aggregate speckles & micro-pores (pravi granulirani estrih!)
+      const fImg = fCtx.getImageData(0, 0, E, E);
+      const fbImg = fbCtx.getImageData(0, 0, E, E);
+      for (let i = 0; i < E * E; i++) {
+        const n = (rnd() - 0.5) * 18 + (rnd() - 0.5) * 10;
+        const k = i * 4;
+        fImg.data[k]     = Math.max(0, Math.min(255, fImg.data[k] + n));
+        fImg.data[k + 1] = Math.max(0, Math.min(255, fImg.data[k + 1] + n));
+        fImg.data[k + 2] = Math.max(0, Math.min(255, fImg.data[k + 2] + n - 1));
+        const bn = (rnd() - 0.5) * 52;
+        const bv = Math.max(0, Math.min(255, fbImg.data[k] + bn));
+        fbImg.data[k] = fbImg.data[k + 1] = fbImg.data[k + 2] = bv;
+      }
+      fCtx.putImageData(fImg, 0, 0);
+      fbCtx.putImageData(fbImg, 0, 0);
+      // Tiny dark cement pores & quartz pebbles
+      for (let i = 0; i < 900; i++) {
+        const x = rnd() * E, y = rnd() * E, s = 0.8 + rnd() * 1.4;
+        fCtx.fillStyle = rnd() > 0.45 ? 'rgba(62,64,60,0.22)' : 'rgba(196,195,188,0.20)';
+        fCtx.fillRect(x, y, s, s);
       }
 
       this._texCache = {
@@ -374,7 +419,8 @@
         galvRough:     prep(gR, 3.2, 3.2, false),
         oakMap:        prep(wC, 2.2, 1.6, true),
         concreteMap:   prep(cC, 2.0, 2.0, true),
-        floorConcrete: prep(fC, 7, 7, true),
+        floorConcrete: prep(fC, 8, 8, true),
+        floorBump:     prep(fB, 8, 8, false),
       };
       return this._texCache;
     }
@@ -469,14 +515,16 @@
       if (this.shadowPlane) { this.scene.remove(this.shadowPlane); this.shadowPlane.geometry && this.shadowPlane.geometry.dispose(); this.shadowPlane.material && this.shadowPlane.material.dispose(); }
       const isLight = this.theme === 'light';
 
-      // Bright warm sunlit architectural micro-cement floor receiving crisp cool-tinted sun shadows!
+      // Authentic Raw Cement Screed ("Estrih") Floor receiving crisp warm-sun / cool-sky cast shadows!
       const tex = this._ensureTextures();
       const floorMat = new THREE.MeshStandardMaterial({
-        color: isLight ? 0xf2ede3 : 0xe8e1d4,
+        color: isLight ? 0xc8c7c0 : 0xb4b3ac,
         map: tex.floorConcrete,
-        roughness: 0.90,
+        bumpMap: tex.floorBump,
+        bumpScale: 0.008,
+        roughness: 0.93,
         metalness: 0.01,
-        envMapIntensity: isLight ? 0.30 : 0.26,
+        envMapIntensity: isLight ? 0.28 : 0.24,
       });
       this.shadowPlane = new THREE.Mesh(new THREE.CircleGeometry(18, 64), floorMat);
       this.shadowPlane.rotation.x = -Math.PI / 2;
@@ -484,12 +532,12 @@
       this.shadowPlane.receiveShadow = true;
       this.scene.add(this.shadowPlane);
 
-      // Subtle architectural reference grid floating 1mm above sunlit studio floor
-      this.gridHelper = new THREE.GridHelper(18, 36, isLight ? 0xbcb5a8 : 0xb3ab9d, isLight ? 0xdad4c8 : 0xd0c9bc);
+      // Subtle architectural control-joint grid floating 1mm above estrih floor
+      this.gridHelper = new THREE.GridHelper(18, 18, isLight ? 0x7e807b : 0x6f716c, isLight ? 0x9b9c96 : 0x898b85);
       this.gridHelper.position.y = -0.0005;
       if (this.gridHelper.material) {
         this.gridHelper.material.transparent = true;
-        this.gridHelper.material.opacity = isLight ? 0.34 : 0.32;
+        this.gridHelper.material.opacity = isLight ? 0.24 : 0.22;
       }
       this.scene.add(this.gridHelper);
     }
@@ -497,8 +545,8 @@
     setTheme(theme) {
       this.theme = theme;
       const isLight = theme === 'light';
-      const fogHex = isLight ? 0xf2ece0 : 0xebe4d6;
-      this.scene.fog = new THREE.FogExp2(fogHex, isLight ? 0.018 : 0.020);
+      const fogHex = isLight ? 0xe4e0d6 : 0xd8d4ca;
+      this.scene.fog = new THREE.FogExp2(fogHex, isLight ? 0.015 : 0.016);
       this.ambientLight.intensity = isLight ? 0.18 : 0.14;
       this.hemiLight.intensity = isLight ? 0.48 : 0.44;
       this.keyLight.intensity = isLight ? 1.56 : 1.52;
