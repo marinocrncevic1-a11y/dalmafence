@@ -13,6 +13,7 @@
     constructor(container, options = {}) {
       this.container = container;
       this.onHoverPart = options.onHoverPart || (() => {});
+      this.onSelectTurnDir = options.onSelectTurnDir || (() => {});
       this.scene = null;
       this.camera = null;
       this.renderer = null;
@@ -20,6 +21,7 @@
       this.stairsGroup = null;
       this.envGroup = null;
       this.dimGroup = null;
+      this.floorCtrlGroup = null;
       this.explodeAmount = 0;
       this.wireframe = false;
       this.showDimensions = true;
@@ -32,6 +34,10 @@
       this.hoverItems = [];
       this.hoverMeshes = [];
       this.hoveredItem = null;
+      this.floorControlMeshes = [];
+      this.hoveredFloorMesh = null;
+      this._floorArrowTexCache = {};
+      this._downPos = null;
       this.raycaster = new THREE.Raycaster();
       this.pointer = new THREE.Vector2(-10, -10);
       this._rafId = null;
@@ -125,9 +131,11 @@
       this.envGroup = new THREE.Group();
       this.stairsGroup = new THREE.Group();
       this.dimGroup = new THREE.Group();
+      this.floorCtrlGroup = new THREE.Group();
       this.scene.add(this.envGroup);
       this.scene.add(this.stairsGroup);
       this.scene.add(this.dimGroup);
+      this.scene.add(this.floorCtrlGroup);
 
       this.matHighlight = new THREE.MeshStandardMaterial({
         color: 0xd8b45f,
@@ -427,20 +435,225 @@
 
     _bindHoverEvents() {
       const dom = this.renderer.domElement;
-      dom.addEventListener('pointermove', (e) => {
-        if (!this.highlightParts || e.buttons !== 0 || this.hoverMeshes.length === 0) return;
+      const updatePointer = (e) => {
         const rect = dom.getBoundingClientRect();
-        if (rect.width < 10 || rect.height < 10) return;
+        if (rect.width < 10 || rect.height < 10) return false;
         this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
         this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        return true;
+      };
+      dom.addEventListener('pointermove', (e) => {
+        if (e.buttons !== 0) return;
+        if (!updatePointer(e)) return;
+        // 1. Check clickable 3D floor turn arrows first!
+        if (this.floorControlMeshes.length > 0) {
+          this.raycaster.setFromCamera(this.pointer, this.camera);
+          const fHits = this.raycaster.intersectObjects(this.floorControlMeshes, false);
+          const hitFloor = fHits.length ? fHits[0].object : null;
+          if (hitFloor !== this.hoveredFloorMesh) {
+            this._setFloorHover(hitFloor);
+          }
+          if (hitFloor) {
+            this._clearHover();
+            dom.style.cursor = 'pointer';
+            return;
+          }
+        }
+        // 2. Otherwise check stair sheet-metal parts hover highlight
+        if (!this.highlightParts || this.hoverMeshes.length === 0) return;
         this._checkHover({ x: e.clientX, y: e.clientY });
       });
-      dom.addEventListener('pointerdown', () => {
+      dom.addEventListener('pointerdown', (e) => {
+        this._downPos = { x: e.clientX, y: e.clientY };
         this._clearHover();
+      });
+      dom.addEventListener('pointerup', (e) => {
+        if (!this._downPos || this.floorControlMeshes.length === 0) { this._downPos = null; return; }
+        const moved = Math.hypot(e.clientX - this._downPos.x, e.clientY - this._downPos.y);
+        this._downPos = null;
+        if (moved > 7) return; // orbit drag, not a click
+        if (!updatePointer(e)) return;
+        this.raycaster.setFromCamera(this.pointer, this.camera);
+        const fHits = this.raycaster.intersectObjects(this.floorControlMeshes, false);
+        if (fHits.length && fHits[0].object && fHits[0].object.userData && fHits[0].object.userData.turnDir) {
+          this.onSelectTurnDir(fHits[0].object.userData.turnDir);
+        }
       });
       dom.addEventListener('pointerleave', () => {
+        this._downPos = null;
+        this._setFloorHover(null);
         this._clearHover();
       });
+    }
+
+    _setFloorHover(mesh) {
+      if (this.hoveredFloorMesh && this.hoveredFloorMesh.userData) {
+        const ud = this.hoveredFloorMesh.userData;
+        this.hoveredFloorMesh.material.map = this._getFloorArrowTexture(ud.shape, ud.turnDir, ud.isActive ? 'active' : 'idle');
+        this.hoveredFloorMesh.material.needsUpdate = true;
+      }
+      this.hoveredFloorMesh = mesh || null;
+      if (this.hoveredFloorMesh && this.hoveredFloorMesh.userData) {
+        const ud = this.hoveredFloorMesh.userData;
+        this.hoveredFloorMesh.material.map = this._getFloorArrowTexture(ud.shape, ud.turnDir, ud.isActive ? 'active' : 'hover');
+        this.hoveredFloorMesh.material.needsUpdate = true;
+      } else if (!this.hoveredItem && this.renderer && this.renderer.domElement) {
+        this.renderer.domElement.style.cursor = '';
+      }
+    }
+
+    _getFloorArrowTexture(shape, dir, mode) {
+      const key = `${shape}_${dir}_${mode}`;
+      if (this._floorArrowTexCache[key]) return this._floorArrowTexCache[key];
+
+      const S = 512;
+      const c = document.createElement('canvas');
+      c.width = c.height = S;
+      const ctx = c.getContext('2d');
+
+      const isActive = mode === 'active';
+      const isHover = mode === 'hover';
+
+      // Architectural rounded floor pad painted cleanly onto the grey estrih floor
+      ctx.fillStyle = isActive
+        ? 'rgba(16, 26, 24, 0.84)'
+        : (isHover ? 'rgba(22, 36, 33, 0.88)' : 'rgba(24, 32, 34, 0.42)');
+      ctx.strokeStyle = isActive
+        ? '#e5c870'
+        : (isHover ? '#f6de8a' : 'rgba(245, 248, 250, 0.72)');
+      ctx.lineWidth = isActive ? 14 : (isHover ? 15 : 9);
+      ctx.beginPath();
+      ctx.roundRect(22, 22, S - 44, S - 44, 58);
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle inner accent ring when active
+      if (isActive) {
+        ctx.strokeStyle = 'rgba(229, 200, 112, 0.30)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(40, 40, S - 80, S - 80, 44);
+        ctx.stroke();
+      }
+
+      // Bold curved architectural directional arrow
+      const col = isActive ? '#f0d684' : (isHover ? '#fff0b8' : '#f4f7f9');
+      ctx.strokeStyle = col;
+      ctx.fillStyle = col;
+      ctx.lineWidth = 34;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const drawArrowHead = (x, y, ang, sz) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(sz, 0);
+        ctx.lineTo(-sz * 0.72, -sz * 0.76);
+        ctx.lineTo(-sz * 0.38, 0);
+        ctx.lineTo(-sz * 0.72, sz * 0.76);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      };
+
+      if (shape === 'l_shaped') {
+        if (dir === 'left') {
+          ctx.beginPath();
+          ctx.moveTo(334, 344);
+          ctx.lineTo(334, 212);
+          ctx.quadraticCurveTo(334, 152, 274, 152);
+          ctx.lineTo(176, 152);
+          ctx.stroke();
+          drawArrowHead(138, 152, Math.PI, 48);
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(178, 344);
+          ctx.lineTo(178, 212);
+          ctx.quadraticCurveTo(178, 152, 238, 152);
+          ctx.lineTo(336, 152);
+          ctx.stroke();
+          drawArrowHead(374, 152, 0, 48);
+        }
+      } else {
+        // U-shaped 180° return arrow
+        if (dir === 'left') {
+          ctx.beginPath();
+          ctx.moveTo(342, 342);
+          ctx.lineTo(342, 210);
+          ctx.arc(256, 210, 86, 0, Math.PI, true);
+          ctx.lineTo(170, 304);
+          ctx.stroke();
+          drawArrowHead(170, 344, Math.PI / 2, 46);
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(170, 342);
+          ctx.lineTo(170, 210);
+          ctx.arc(256, 210, 86, Math.PI, 0, false);
+          ctx.lineTo(342, 304);
+          ctx.stroke();
+          drawArrowHead(342, 344, Math.PI / 2, 46);
+        }
+      }
+
+      // Crisp architectural stencil label at bottom of floor pad
+      const label = shape === 'l_shaped'
+        ? (dir === 'left' ? 'LIJEVO 90°' : 'DESNO 90°')
+        : (dir === 'left' ? 'LIJEVO 180°' : 'DESNO 180°');
+      ctx.fillStyle = isActive ? '#f5dfa0' : (isHover ? '#ffffff' : 'rgba(244, 247, 249, 0.92)');
+      ctx.font = '800 44px Segoe UI, Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, S / 2, 434);
+
+      const tex = new THREE.CanvasTexture(c);
+      if (THREE.SRGBColorSpace && 'colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+      else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+      const maxAniso = Math.min(8, (this.renderer.capabilities && this.renderer.capabilities.getMaxAnisotropy) ? this.renderer.capabilities.getMaxAnisotropy() : 4);
+      tex.anisotropy = maxAniso;
+      this._floorArrowTexCache[key] = tex;
+      return tex;
+    }
+
+    _buildFloorTurnArrows(m, cfg) {
+      this._disposeGroup(this.floorCtrlGroup);
+      this.floorControlMeshes = [];
+      this.hoveredFloorMesh = null;
+      if (m.shape !== 'l_shaped' && m.shape !== 'u_shaped') return;
+
+      const A = m.planLengthA * SCALE;
+      const B = m.planDepthB * SCALE;
+      const activeDir = m.shape === 'l_shaped'
+        ? (cfg.flipLR ? 'left' : 'right')
+        : (cfg.flipLR ? 'right' : 'left');
+
+      // Consistent sunlit estrih floor zone right in front-right of stairs (never hidden under stairs or toolbar!)
+      const padSize = 0.64;
+      const gap = 0.12;
+      const cx = A * 0.28;
+      const cz = B / 2 + 0.50;
+      const yPad = 0.008;
+
+      for (const dir of ['left', 'right']) {
+        const isActive = (dir === activeDir);
+        const tex = this._getFloorArrowTexture(m.shape, dir, isActive ? 'active' : 'idle');
+        const mat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          side: THREE.DoubleSide,
+        });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(padSize, padSize), mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(cx + (dir === 'left' ? -(padSize / 2 + gap / 2) : (padSize / 2 + gap / 2)), yPad, cz);
+        mesh.renderOrder = 5;
+        mesh.userData = { shape: m.shape, turnDir: dir, isActive };
+        this.floorCtrlGroup.add(mesh);
+        this.floorControlMeshes.push(mesh);
+      }
     }
 
     _registerHoverable(rootObj, partInfo) {
@@ -1892,6 +2105,7 @@
       this.stairsGroup.add(root);
       this.envGroup.visible = this.showSlabs;
       this.dimGroup.visible = this.showDimensions;
+      this._buildFloorTurnArrows(m, cfg);
 
       // Tightly fit directional keyLight shadow frustum to the actual stair bounding box for ultra-crisp shadows!
       if (this.keyLight) {

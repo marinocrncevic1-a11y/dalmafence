@@ -401,7 +401,16 @@
 
     if (tab === '3d') {
       if (!view3d) {
-        view3d = new global.SMS.View3D($('viewport3d'), { onHoverPart: handleHoverPart });
+        view3d = new global.SMS.View3D($('viewport3d'), {
+          onHoverPart: handleHoverPart,
+          onSelectTurnDir: (wantDir) => {
+            if (state.shape === 'l_shaped') state.flipLR = (wantDir === 'left');
+            else if (state.shape === 'u_shaped') state.flipLR = (wantDir === 'right');
+            else return;
+            syncInputsFromState();
+            recalculate(false);
+          },
+        });
         view3d.setTheme(theme);
       }
       view3d.resize();
