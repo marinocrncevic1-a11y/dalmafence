@@ -102,7 +102,11 @@
       else if (m.recommendedShape === 'u_shaped') normBadge = '💡 Bolje U-Oblik';
       else if (m.lengthAdvice === 'longer') normBadge = `↑ Duže +${m.lengthDeltaMm}mm`;
       else if (m.lengthAdvice === 'shorter') normBadge = `↓ Kraće −${m.lengthDeltaMm}mm`;
+      const dirTag = m.shape === 'l_shaped'
+        ? (state.flipLR ? 'L-lijevo ↰' : 'L-desno ↱')
+        : (m.shape === 'u_shaped' ? (state.flipLR ? 'U-desno ↷' : 'U-lijevo ↶') : '');
       hud3d.innerHTML = `
+        ${dirTag ? `<span class="gold-text"><strong>${dirTag}</strong></span><span class="hud-sep"></span>` : ''}
         <span><strong>${m.rises}</strong> usp. / <strong>${m.visibleTreads}</strong> gaz.</span>
         <span class="hud-sep"></span>
         <span>R=<strong>${m.riserHeight}</strong> × G=<strong>${m.treadDepth}</strong> mm</span>
@@ -129,9 +133,12 @@
       $('elevOverviewWrap').innerHTML = SVG.renderElevationSvg(currentModel, ovOpts);
     } else {
       planWrap.style.display = 'block';
+      const dirHr = m.shape === 'l_shaped'
+        ? (state.flipLR ? 'Lijevi zaokret ↰' : 'Desni zaokret ↱')
+        : (state.flipLR ? 'Desni zaokret ↷' : 'Lijevi zaokret ↶');
       $('overviewTitle').textContent = m.shape === 'l_shaped'
-        ? 'Pregled geometrije — Tlocrt & Bočni nacrt (L-Oblik 90°)'
-        : 'Pregled geometrije — Tlocrt & Bočni nacrt (U-Oblik 180°)';
+        ? `Pregled geometrije — Tlocrt & Bočni nacrt (L-Oblik 90° · ${dirHr})`
+        : `Pregled geometrije — Tlocrt & Bočni nacrt (U-Oblik 180° · ${dirHr})`;
       planWrap.innerHTML = SVG.renderPlanSvg(currentModel, ovOpts);
       const flIdx = detailFlightIdx < currentModel.flights.length ? detailFlightIdx : 0;
       $('elevOverviewWrap').innerHTML = SVG.renderElevationSvg(currentModel, Object.assign({}, ovOpts, {
@@ -226,7 +233,11 @@
     $('comfortText').className = `mono ${statusCls(m.blondelStatus)}`;
 
     // 4. Results Metric Cards
-    const shapeLabel = m.shape === 'straight' ? 'Ravne' : (m.shape === 'l_shaped' ? 'L-Oblik (90°)' : 'U-Oblik (180°)');
+    const shapeLabel = m.shape === 'straight'
+      ? 'Ravne'
+      : (m.shape === 'l_shaped'
+          ? (state.flipLR ? 'L-Oblik 90° (Lijevo ↰)' : 'L-Oblik 90° (Desno ↱)')
+          : (state.flipLR ? 'U-Oblik 180° (Desno ↷)' : 'U-Oblik 180° (Lijevo ↶)'));
     $('resultsGridHost').innerHTML = `
       <div class="res-cell"><span>Broj uspona / gazišta</span><strong>${m.rises} uspona / ${m.visibleTreads} gaz.</strong></div>
       <div class="res-cell"><span>Visina koraka (R)</span><strong class="${statusCls(m.riserStatus)}">${m.riserHeight} mm</strong></div>
@@ -407,11 +418,38 @@
   }
 
   /* ==================== INPUT BINDINGS ==================== */
+  function getActiveTurnDir() {
+    if (state.shape === 'l_shaped') return state.flipLR ? 'left' : 'right';
+    if (state.shape === 'u_shaped') return state.flipLR ? 'right' : 'left';
+    return 'right';
+  }
+
   function syncInputsFromState() {
     document.querySelectorAll('[data-shape]').forEach(b => b.classList.toggle('active', b.dataset.shape === state.shape));
     document.querySelectorAll('[data-turnstyle]').forEach(b => b.classList.toggle('active', b.dataset.turnstyle === state.turnStyle));
     $('straightDimsBox').style.display = state.shape === 'straight' ? 'flex' : 'none';
     $('luDimsBox').style.display = state.shape === 'straight' ? 'none' : 'flex';
+
+    // Turn Direction (Left / Right) selector right in Section 1 for L-Oblik & U-Oblik
+    if ($('turnDirBox')) {
+      const isLU = state.shape !== 'straight';
+      $('turnDirBox').style.display = isLU ? 'flex' : 'none';
+      if (isLU) {
+        const curDir = getActiveTurnDir();
+        document.querySelectorAll('[data-turndir]').forEach(b => b.classList.toggle('active', b.dataset.turndir === curDir));
+        if (state.shape === 'l_shaped') {
+          if ($('lblTurnLeft')) $('lblTurnLeft').textContent = 'Lijevo (90°)';
+          if ($('lblTurnRight')) $('lblTurnRight').textContent = 'Desno (90°)';
+          if ($('svgTurnLeft')) $('svgTurnLeft').innerHTML = '<path d="M21 20V7H6"/><polyline points="10 3 6 7 10 11"/>';
+          if ($('svgTurnRight')) $('svgTurnRight').innerHTML = '<path d="M7 20V7h15"/><polyline points="18 3 22 7 18 11"/>';
+        } else {
+          if ($('lblTurnLeft')) $('lblTurnLeft').textContent = 'Lijevo (180°)';
+          if ($('lblTurnRight')) $('lblTurnRight').textContent = 'Desno (180°)';
+          if ($('svgTurnLeft')) $('svgTurnLeft').innerHTML = '<path d="M21 20V7a4 4 0 0 0-4-4h-6a4 4 0 0 0-4 4v12"/><polyline points="3 15 7 19 11 15"/>';
+          if ($('svgTurnRight')) $('svgTurnRight').innerHTML = '<path d="M7 20V7a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v12"/><polyline points="17 15 21 19 25 15"/>';
+        }
+      }
+    }
 
     document.querySelectorAll('[data-thickness]').forEach(b => b.classList.toggle('active', Number(b.dataset.thickness) === state.thickness));
     document.querySelectorAll('[data-sheetmat]').forEach(b => b.classList.toggle('active', b.dataset.sheetmat === state.sheetMaterial));
@@ -508,7 +546,10 @@
       fd.append('_template', 'table'); fd.append('_captcha', 'false'); fd.append('_replyto', email);
       fd.append('Broj_Ponude', quoteId); fd.append('Klijent', name); fd.append('Email_Klijenta', email);
       fd.append('Telefon', $('qPhone').value.trim() || '—'); fd.append('Napomena', $('qNotes').value.trim() || '—');
-      fd.append('Oblik_i_Dimenzije', `${m.shape} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
+      const dirTxt = m.shape === 'l_shaped'
+        ? (state.flipLR ? ' [LIJEVO 90°]' : ' [DESNO 90°]')
+        : (m.shape === 'u_shaped' ? (state.flipLR ? ' [DESNO 180°]' : ' [LIJEVO 180°]') : '');
+      fd.append('Oblik_i_Dimenzije', `${m.shape}${dirTxt} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
       fd.append('Lim_Savijanje', `${m.sheetMaterialLabel} | 3 kW ${m.assistGas} | t=${m.thickness}mm, R=${m.bendRadius}mm, K=${m.kFactor}, BA=${m.bendAllowance90}, BD=${m.bendDeduction90}`);
       fd.append('Nesting_CypCut', `${n.formatSummary} (${n.utilizationPct}%) | Masa ${q.netWeightKg} kg neto`);
       fd.append('UKUPNA_CIJENA_PONUDE_EUR', `${q.priceGross} € (nije u sustavu PDV-a)`);
@@ -547,6 +588,14 @@
       detailFlightIdx = 0;
       syncInputsFromState();
       recalculate(true);
+    }));
+
+    document.querySelectorAll('[data-turndir]').forEach(b => b.addEventListener('click', () => {
+      const wantDir = b.dataset.turndir;
+      if (state.shape === 'l_shaped') state.flipLR = (wantDir === 'left');
+      else if (state.shape === 'u_shaped') state.flipLR = (wantDir === 'right');
+      syncInputsFromState();
+      recalculate(false);
     }));
 
     document.querySelectorAll('[data-turnstyle]').forEach(b => b.addEventListener('click', () => {
@@ -664,7 +713,7 @@
 
     // Options & Finish
     $('chkUpperFloor').addEventListener('change', (e) => { state.useUpperFloorAsTopStep = e.target.checked; recalculate(false); });
-    $('chkFlipLR').addEventListener('change', (e) => { state.flipLR = e.target.checked; recalculate(false); });
+    $('chkFlipLR').addEventListener('change', (e) => { state.flipLR = e.target.checked; syncInputsFromState(); recalculate(false); });
     $('chkSplit').addEventListener('change', (e) => { state.enableSplit = e.target.checked; recalculate(false); });
     $('selFinish').addEventListener('change', (e) => { state.finish = e.target.value; syncInputsFromState(); recalculate(false); });
     document.querySelectorAll('.ral-swatch').forEach(b => b.addEventListener('click', () => {

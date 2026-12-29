@@ -1027,6 +1027,21 @@ body.admin-unlocked #btnAdmin { border-color: var(--gold); color: var(--gold-bri
 }
 .admin-pin-error { color: #f08080; font-size: 12px; font-weight: 600; display: none; }
 
+.dir-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 10px;
+}
+.dir-btn svg {
+  width: 20px;
+  height: 17px;
+  flex-shrink: 0;
+  opacity: 0.9;
+}
+.dir-btn.active svg { color: var(--gold-bright); opacity: 1; }
+
 /* Print CSS for Assembly PDF Export */
 @media print {
   .sidebar, .subnav-bar, .toast, .modal-backdrop { display: none !important; }

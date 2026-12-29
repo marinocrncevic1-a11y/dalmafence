@@ -1882,6 +1882,38 @@
 
     parts.push(...buildMountingPlates(metrics, flights[flights.length - 1].angleRad, flights[0].going));
 
+    // When L-Oblik or U-Oblik turn side is mirrored (flipLR), mirror asymmetric 2D flat patterns
+    // along X = flatW / 2 so laser-cut DXF blanks & bend lines match the chosen Left/Right turn 100%!
+    if (cfg.shape !== 'straight' && cfg.flipLR) {
+      const mirrorPrim = (p, w) => {
+        if (p.type === 'LINE') {
+          return { type: 'LINE', x1: w - p.x1, y1: p.y1, x2: w - p.x2, y2: p.y2 };
+        }
+        if (p.type === 'ARC') {
+          return {
+            type: 'ARC',
+            cx: w - p.cx, cy: p.cy, r: p.r,
+            startAngle: Math.PI - p.startAngle,
+            endAngle: Math.PI - p.endAngle,
+            ccw: !p.ccw,
+          };
+        }
+        return p;
+      };
+      for (const p of parts) {
+        if (!p || !p.flatW) continue;
+        if (/^(ZAVOJ_|OBR_)/.test(p.id)) {
+          const w = p.flatW;
+          if (Array.isArray(p.outer)) p.outer = p.outer.map(pr => mirrorPrim(pr, w));
+          if (Array.isArray(p.cutouts)) p.cutouts = p.cutouts.map(loop => loop.map(pr => mirrorPrim(pr, w)));
+          if (Array.isArray(p.holes)) p.holes = p.holes.map(h => Object.assign({}, h, { x: w - h.x }));
+          if (Array.isArray(p.bendLines)) {
+            p.bendLines = p.bendLines.map(b => Object.assign({}, b, { x1: w - b.x1, x2: w - b.x2 }));
+          }
+        }
+      }
+    }
+
     let totalPieces = 0, totalNetWeightKg = 0, totalAreaM2 = 0, totalCutLengthM = 0, totalPierces = 0, totalBends = 0, totalEngraveLengthM = 0;
     for (const p of parts) {
       totalPieces += p.qty;

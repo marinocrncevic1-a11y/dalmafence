@@ -1748,6 +1748,7 @@
         this.dimGroup.add(sp);
       };
 
+      const zFlip = cfg.flipLR ? -1 : 1;
       if (m.shape === 'straight') {
         const fl = model.flights[0];
         const L = fl.run * SCALE;
@@ -1820,8 +1821,8 @@
         }
 
         addUpperSlab(A / 2 + t + 0.65, lz, 1.3, W + 0.7);
-        addDim(new THREE.Vector3(A / 2 + 0.25, 0, lz + W / 2 + 0.35), new THREE.Vector3(A / 2 + 0.25, H, lz + W / 2 + 0.35), `Y = ${m.totalHeight} mm`);
-        addDim(new THREE.Vector3(-A / 2, 0.04, -B / 2 - 0.32), new THREE.Vector3(A / 2, 0.04, -B / 2 - 0.32), `A = ${m.planLengthA} mm`);
+        addDim(new THREE.Vector3(A / 2 + 0.25, 0, (lz + W / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2 + 0.25, H, (lz + W / 2 + 0.35) * zFlip), `Y = ${m.totalHeight} mm`);
+        addDim(new THREE.Vector3(-A / 2, 0.04, (-B / 2 - 0.32) * zFlip), new THREE.Vector3(A / 2, 0.04, (-B / 2 - 0.32) * zFlip), `A = ${m.planLengthA} mm`);
         addDim(new THREE.Vector3(-A / 2 - 0.32, 0.04, -B / 2), new THREE.Vector3(-A / 2 - 0.32, 0.04, B / 2), `B = ${m.planDepthB} mm`);
       } else {
         // U-Shaped (180° return)
@@ -1866,8 +1867,8 @@
         }
 
         addUpperSlab(-A / 2 - t - 0.65, uz, 1.3, W + 0.7);
-        addDim(new THREE.Vector3(A / 2 + 0.3, 0, B / 2 + 0.2), new THREE.Vector3(A / 2 + 0.3, H, B / 2 + 0.2), `Y = ${m.totalHeight} mm`);
-        addDim(new THREE.Vector3(-A / 2, 0.04, B / 2 + 0.35), new THREE.Vector3(A / 2, 0.04, B / 2 + 0.35), `A = ${m.planLengthA} mm`);
+        addDim(new THREE.Vector3(A / 2 + 0.3, 0, (B / 2 + 0.2) * zFlip), new THREE.Vector3(A / 2 + 0.3, H, (B / 2 + 0.2) * zFlip), `Y = ${m.totalHeight} mm`);
+        addDim(new THREE.Vector3(-A / 2, 0.04, (B / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2, 0.04, (B / 2 + 0.35) * zFlip), `A = ${m.planLengthA} mm`);
         addDim(new THREE.Vector3(A / 2 + 0.35, 0.04, -B / 2), new THREE.Vector3(A / 2 + 0.35, 0.04, B / 2), `B = ${m.planDepthB} mm`);
       }
 
