@@ -218,6 +218,7 @@
 
     const resolved = [];
     const gaps = [];
+    const corners = [];
 
     const s0 = {
       index: 0,
@@ -280,9 +281,11 @@
         sx = tip.x + ux * gapMm;
         sz = tip.z + uz * gapMm;
         gaps.push({
+          segIndex: i,
           x0: tip.x, z0: tip.z, y0: tip.y,
           x1: sx, z1: sz, y1: sy,
           gapMm,
+          dirRad: newDir,
           label: `Prolaz ${Math.round(gapMm)} mm`,
           afterSegId: resolved[tip.segIdx].id,
           beforeSegId: sg.id || `L${i + 1}`,
@@ -312,7 +315,7 @@
         endConnSegIdx: -1,
       };
 
-      // Mark previous tip as connected if gap == 0
+      // Mark previous tip as connected if gap == 0 and record floor corner junction!
       if (gapMm <= 0.5) {
         const prevSeg = resolved[tip.segIdx];
         if (tip.whichEnd === 'start') {
@@ -322,6 +325,18 @@
           prevSeg.endConnected = true;
           prevSeg.endConnSegIdx = i;
         }
+        corners.push({
+          segIndex: i,
+          prevSegIndex: tip.segIdx,
+          segId: segObj.id,
+          prevSegId: prevSeg.id,
+          x: sx, z: sz, y: sy,
+          inDirRad: tip.outRad + Math.PI,
+          outDirRad: newDir,
+          angleDeg,
+          turnDir,
+          side,
+        });
       }
 
       resolved.push(segObj);
@@ -353,10 +368,18 @@
       g.z0 -= cz; g.z1 -= cz;
       g.y0 += yShift; g.y1 += yShift;
     }
+    for (const c of corners) {
+      c.x -= cx;
+      c.z -= cz;
+      c.y += yShift;
+    }
 
     return {
       segments: resolved,
       gaps,
+      corners,
+      leftTip: { segIdx: leftTip.segIdx, whichEnd: leftTip.whichEnd, outRad: leftTip.outRad },
+      rightTip: { segIdx: rightTip.segIdx, whichEnd: rightTip.whichEnd, outRad: rightTip.outRad },
       bounds: {
         minX: minX - cx, maxX: maxX - cx,
         minZ: minZ - cz, maxZ: maxZ - cz,
@@ -787,6 +810,8 @@
 
       if (startOpen) {
         const lbl = seg.index === 0 ? `${seg.id} — Lijevi kraj` : `${seg.id} — Početak (kod prolaza)`;
+        const isLeftTip = poly.leftTip && poly.leftTip.segIdx === seg.index && poly.leftTip.whichEnd === 'start';
+        const isRightTip = poly.rightTip && poly.rightTip.segIdx === seg.index && poly.rightTip.whichEnd === 'start';
         openEnds.push({
           segIndex: seg.index,
           segId: seg.id,
@@ -794,12 +819,17 @@
           label: lbl,
           isWall: startWall,
           x: seg.x0, z: seg.z0, y: seg.y0,
+          outDirRad: seg.dirRad + Math.PI,
+          canExtend: !!(isLeftTip || isRightTip),
+          extendSide: isLeftTip ? 'left' : (isRightTip ? 'right' : null),
         });
       }
       if (endOpen) {
         const lbl = seg.index === 0
           ? `${seg.id} — Desni kraj`
           : `${seg.id} — Otvoreni kraj (${seg.side === 'left' ? 'Lijevo' : 'Desno'})`;
+        const isLeftTip = poly.leftTip && poly.leftTip.segIdx === seg.index && poly.leftTip.whichEnd === 'end';
+        const isRightTip = poly.rightTip && poly.rightTip.segIdx === seg.index && poly.rightTip.whichEnd === 'end';
         openEnds.push({
           segIndex: seg.index,
           segId: seg.id,
@@ -807,6 +837,9 @@
           label: lbl,
           isWall: endWall,
           x: seg.x1, z: seg.z1, y: seg.y1,
+          outDirRad: seg.dirRad,
+          canExtend: !!(isLeftTip || isRightTip),
+          extendSide: isLeftTip ? 'left' : (isRightTip ? 'right' : null),
         });
       }
 
@@ -1116,6 +1149,7 @@
       posts,
       wallMounts,
       openEnds,
+      corners: poly.corners || [],
       gaps: poly.gaps,
       bounds: poly.bounds,
       parts: allParts,

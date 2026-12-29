@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Ograda (Zidić · Balkon · Stubište)</title>
-  <link rel="stylesheet" href="styles.css?v=20261229d" />
+  <link rel="stylesheet" href="styles.css?v=20261229e" />
 </head>
 <body>
   <div class="app-shell">
@@ -68,114 +68,121 @@
           </div>
         </section>
 
-        <!-- 2. TLOCRT I LINIJE OGRADE (OSNOVNA HORIZONTALNA + DODAJ LINIJU) -->
+        <!-- 2. 3D MAGNETSKI TLOCRT, KUTOVI & DULJINE (DIREKTNO U 3D PRIKAZU!) -->
         <section class="acc-card">
           <div class="acc-head">
-            <span class="acc-title">2. Tlocrt &amp; Linije (Lijevo/Desno · Kut · Prolaz)</span>
+            <span class="acc-title">2. 3D Zidić, Kutovi &amp; Krajevi (Klik u 3D)</span>
             <span class="acc-chev">▼</span>
           </div>
           <div class="acc-body">
+            <div class="dim3d-hint-bar">
+              <span>🧲</span>
+              <span>Klikni <strong>+</strong> na kraju zidića za smjer ograde ili početak zida, <strong>∡</strong> na podu za kut u kantunu, te <strong>L / H</strong> kote za duljine.</span>
+            </div>
+
             <!-- Live 2D Top-Down Minimap -->
             <div class="plan-minimap-wrap">
               <svg id="planMinimap" viewBox="0 0 340 146" xmlns="http://www.w3.org/2000/svg"></svg>
               <span class="plan-compass">↑ GORE · ← L / D →</span>
             </div>
 
-            <!-- Base Horizontal Line L1 -->
-            <div class="field">
-              <div class="field-row">
-                <label for="inpBaseLength">Linija 1 — Horizontalna duljina (L1)</label>
-                <div class="num-unit"><input id="inpBaseLength" type="number" min="400" max="50000" step="50" value="12345" /><span>mm</span></div>
+            <!-- Quick Segment Summary Chips + Reset -->
+            <div id="segChipsBar" class="seg-chips-bar"></div>
+
+            <!-- Optional Collapsed Manual Drawer (all legacy controls preserved!) -->
+            <div class="acc-card collapsed" style="margin-top:2px; background:var(--bg-sub);">
+              <div class="acc-head" style="padding:7px 9px;">
+                <span class="acc-title" style="font-size:10.5px;">Ručni unos linija, kutova i krajeva</span>
+                <span class="acc-chev">▼</span>
               </div>
-              <input id="rngBaseLength" type="range" min="1000" max="20000" step="50" value="12345" />
-            </div>
-
-            <!-- Slope option for L1 (visible only in Stubište mode) -->
-            <div id="baseSlopeRow" class="field" style="display:none;">
-              <div class="field-row">
-                <label for="inpBaseSlope">Nagib Linije 1 (Stubište °)</label>
-                <div class="num-unit"><input id="inpBaseSlope" type="number" min="-42" max="42" step="1" value="32" /><span>°</span></div>
-              </div>
-            </div>
-
-            <!-- Added Segments List -->
-            <div id="segmentsList" class="seg-list"></div>
-
-            <!-- Add New Line Panel -->
-            <div class="add-line-box">
-              <div class="add-line-title">+ Dodaj novu liniju ograde</div>
-
-              <div class="grid-2">
+              <div class="acc-body">
+                <!-- Base Horizontal Line L1 -->
                 <div class="field">
-                  <label>Strana dodavanja</label>
-                  <div class="pill-group pill-group-2" id="addSideGroup">
-                    <button type="button" class="pill-btn" data-add-side="left">← Lijevo</button>
-                    <button type="button" class="pill-btn active" data-add-side="right">Desno →</button>
+                  <div class="field-row">
+                    <label for="inpBaseLength">Linija 1 — Horizontalna duljina (L1)</label>
+                    <div class="num-unit"><input id="inpBaseLength" type="number" min="400" max="50000" step="50" value="12345" /><span>mm</span></div>
+                  </div>
+                  <input id="rngBaseLength" type="range" min="1000" max="20000" step="50" value="12345" />
+                </div>
+
+                <!-- Slope option for L1 (visible only in Stubište mode) -->
+                <div id="baseSlopeRow" class="field" style="display:none;">
+                  <div class="field-row">
+                    <label for="inpBaseSlope">Nagib Linije 1 (Stubište °)</label>
+                    <div class="num-unit"><input id="inpBaseSlope" type="number" min="-42" max="42" step="1" value="32" /><span>°</span></div>
                   </div>
                 </div>
-                <div class="field">
-                  <label>Smjer linije</label>
-                  <div class="pill-group pill-group-3" id="addDirGroup">
-                    <button type="button" class="pill-btn active" data-add-dir="up">↑ Gore</button>
-                    <button type="button" class="pill-btn" data-add-dir="down">↓ Dolje</button>
-                    <button type="button" class="pill-btn" data-add-dir="straight">→ Ravno</button>
+
+                <!-- Added Segments List -->
+                <div id="segmentsList" class="seg-list"></div>
+
+                <!-- Add New Line Panel -->
+                <div class="add-line-box">
+                  <div class="add-line-title">+ Ručno dodaj liniju</div>
+
+                  <div class="grid-2">
+                    <div class="field">
+                      <label>Strana dodavanja</label>
+                      <div class="pill-group pill-group-2" id="addSideGroup">
+                        <button type="button" class="pill-btn" data-add-side="left">← Lijevo</button>
+                        <button type="button" class="pill-btn active" data-add-side="right">Desno →</button>
+                      </div>
+                    </div>
+                    <div class="field">
+                      <label>Smjer linije</label>
+                      <div class="pill-group pill-group-3" id="addDirGroup">
+                        <button type="button" class="pill-btn active" data-add-dir="up">↑ Gore</button>
+                        <button type="button" class="pill-btn" data-add-dir="down">↓ Dolje</button>
+                        <button type="button" class="pill-btn" data-add-dir="straight">→ Ravno</button>
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              <div class="field">
-                <div class="field-row">
-                  <label for="inpAddAngle">Kut između linija</label>
-                  <div class="num-unit"><input id="inpAddAngle" type="number" min="30" max="180" step="5" value="90" /><span>°</span></div>
-                </div>
-                <div class="pill-group pill-group-3" id="addAnglePresets">
-                  <button type="button" class="pill-btn active" data-add-angle="90">90°</button>
-                  <button type="button" class="pill-btn" data-add-angle="135">135°</button>
-                  <button type="button" class="pill-btn" data-add-angle="180">180° (Ravno)</button>
-                </div>
-              </div>
+                  <div class="field">
+                    <div class="field-row">
+                      <label for="inpAddAngle">Kut između linija</label>
+                      <div class="num-unit"><input id="inpAddAngle" type="number" min="30" max="180" step="5" value="90" /><span>°</span></div>
+                    </div>
+                    <div class="pill-group pill-group-3" id="addAnglePresets">
+                      <button type="button" class="pill-btn active" data-add-angle="90">90°</button>
+                      <button type="button" class="pill-btn" data-add-angle="135">135°</button>
+                      <button type="button" class="pill-btn" data-add-angle="180">180° (Ravno)</button>
+                    </div>
+                  </div>
 
-              <div class="grid-2">
-                <div class="field">
-                  <label for="inpAddLen">Duljina linije</label>
-                  <div class="num-unit"><input id="inpAddLen" type="number" min="400" max="30000" step="50" value="2500" /><span>mm</span></div>
-                </div>
-                <div class="field">
-                  <label for="inpAddGap">Razmak / prolaz</label>
-                  <div class="num-unit"><input id="inpAddGap" type="number" min="0" max="10000" step="50" value="0" /><span>mm</span></div>
-                </div>
-              </div>
+                  <div class="grid-2">
+                    <div class="field">
+                      <label for="inpAddLen">Duljina linije</label>
+                      <div class="num-unit"><input id="inpAddLen" type="number" min="400" max="30000" step="50" value="2500" /><span>mm</span></div>
+                    </div>
+                    <div class="field">
+                      <label for="inpAddGap">Razmak / prolaz</label>
+                      <div class="num-unit"><input id="inpAddGap" type="number" min="0" max="10000" step="50" value="0" /><span>mm</span></div>
+                    </div>
+                  </div>
 
-              <div id="addSlopeRow" class="field" style="display:none;">
-                <div class="field-row">
-                  <label for="inpAddSlope">Nagib nove linije (0° = podest)</label>
-                  <div class="num-unit"><input id="inpAddSlope" type="number" min="-42" max="42" step="1" value="0" /><span>°</span></div>
-                </div>
-              </div>
+                  <div id="addSlopeRow" class="field" style="display:none;">
+                    <div class="field-row">
+                      <label for="inpAddSlope">Nagib nove linije (0° = podest)</label>
+                      <div class="num-unit"><input id="inpAddSlope" type="number" min="-42" max="42" step="1" value="0" /><span>°</span></div>
+                    </div>
+                  </div>
 
-              <button type="button" id="btnAddLine" class="btn-primary">+ Dodaj liniju u tlocrt</button>
+                  <button type="button" id="btnAddLine" class="btn-primary">+ Dodaj liniju u tlocrt</button>
+                </div>
+
+                <!-- Open Ends Wall/Post list -->
+                <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Otvoreni krajevi (Stup / Na zid):</div>
+                <div id="openEndsList" class="open-ends-list"></div>
+              </div>
             </div>
           </div>
         </section>
 
-        <!-- 3. OTVORENI KRAJEVI — ODABIR "NA ZID (BEZ STUPA)" -->
+        <!-- 3. VISINA, DEBLJINA & DEZEN -->
         <section class="acc-card">
           <div class="acc-head">
-            <span class="acc-title">3. Otvoreni krajevi (Stup ili Na zid)</span>
-            <span class="acc-chev">▼</span>
-          </div>
-          <div class="acc-body">
-            <div style="font-size:11.5px; color:var(--text-muted); line-height:1.4;">
-              Za svaki otvoreni kraj ograde odaberi ostaje li <strong>Stup 40×40</strong> ili se panel naslanja direktno <strong>Na zid</strong> (izbjegava se stup).
-            </div>
-            <div id="openEndsList" class="open-ends-list"></div>
-          </div>
-        </section>
-
-        <!-- 4. VISINA, DEBLJINA & DEZEN -->
-        <section class="acc-card">
-          <div class="acc-head">
-            <span class="acc-title">4. Visina, debljina &amp; Dezen</span>
+            <span class="acc-title">3. Visina, debljina &amp; Dezen</span>
             <span class="acc-chev">▼</span>
           </div>
           <div class="acc-body">
@@ -635,14 +642,14 @@
   <!-- Shared Local Three.js Vendor + Fence Configurator Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/dxfPattern.js?v=20261229d"></script>
-  <script src="js/patterns.js?v=20261229d"></script>
-  <script src="js/nesting.js?v=20261229d"></script>
-  <script src="js/fenceMath.js?v=20261229d"></script>
-  <script src="js/dxf.js?v=20261229d"></script>
-  <script src="js/iges.js?v=20261229d"></script>
-  <script src="js/view3d.js?v=20261229d"></script>
-  <script src="js/view2d.js?v=20261229d"></script>
-  <script src="js/app.js?v=20261229d"></script>
+  <script src="js/dxfPattern.js?v=20261229e"></script>
+  <script src="js/patterns.js?v=20261229e"></script>
+  <script src="js/nesting.js?v=20261229e"></script>
+  <script src="js/fenceMath.js?v=20261229e"></script>
+  <script src="js/dxf.js?v=20261229e"></script>
+  <script src="js/iges.js?v=20261229e"></script>
+  <script src="js/view3d.js?v=20261229e"></script>
+  <script src="js/view2d.js?v=20261229e"></script>
+  <script src="js/app.js?v=20261229e"></script>
 </body>
 </html>

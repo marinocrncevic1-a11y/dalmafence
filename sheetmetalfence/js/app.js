@@ -334,6 +334,50 @@
 
     const isStairs = state.installMode === 'stubiste';
 
+    // Render compact clickable segment chips (click any chip -> opens its 3D length editor!)
+    const chipsWrap = $('segChipsBar');
+    if (chipsWrap) {
+      chipsWrap.innerHTML = '';
+      for (let i = 0; i < state.segments.length; i++) {
+        const s = state.segments[i];
+        const chip = document.createElement('div');
+        chip.className = 'seg-chip';
+        const angTag = i > 0 ? ` · ${s.angleDeg}°` : '';
+        const gapTag = (s.gapMm || 0) > 0 ? ` · ↔${(s.gapMm / 1000).toFixed(1)}m` : '';
+        chip.innerHTML = `<span title="Klikni za izmjenu duljine u 3D">${s.id}: ${(s.length / 1000).toFixed(2)}m${angTag}${gapTag}</span>${i > 0 ? '<button type="button" class="seg-chip-x" title="Ukloni">×</button>' : ''}`;
+        chip.querySelector('span').addEventListener('click', () => {
+          setActiveTab('3d');
+          if (view3d && view3d.openOverlay) view3d.openOverlay(`seg_len_${i}`);
+        });
+        const delX = chip.querySelector('.seg-chip-x');
+        if (delX) {
+          delX.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            state.segments.splice(i, 1);
+            state.segments.forEach((sg, idx) => { sg.id = `L${idx + 1}`; });
+            recalculate(false);
+            showToast(`Uklonjena linija ${s.id}`);
+          });
+        }
+        chipsWrap.appendChild(chip);
+      }
+      if (state.segments.length > 1) {
+        const rst = document.createElement('button');
+        rst.type = 'button';
+        rst.className = 'seg-chip-reset';
+        rst.textContent = '↺ Samo L1';
+        rst.addEventListener('click', () => {
+          state.segments = [state.segments[0]];
+          state.segments[0].wallAtStart = false;
+          state.segments[0].wallAtEnd = false;
+          syncInputsFromState();
+          recalculate(true);
+          showToast('Vraćeno na osnovnu liniju L1');
+        });
+        chipsWrap.appendChild(rst);
+      }
+    }
+
     // Render segments L2..LN (L1 is edited in the dedicated top slider above)
     for (let i = 1; i < state.segments.length; i++) {
       const seg = state.segments[i];
@@ -1380,7 +1424,94 @@
     buildPatternGrid();
     renderAdminPatternManager();
     buildFinishControls();
-    view3d = new global.SMF.View3D($('viewport3d'));
+    view3d = new global.SMF.View3D($('viewport3d'), {
+      onEditSegmentLength: (segIndex, lenMm) => {
+        const seg = state.segments[segIndex];
+        if (!seg) return;
+        seg.length = Math.max(400, Math.min(30000, Math.round(lenMm)));
+        if (segIndex === 0) {
+          if ($('inpBaseLength')) $('inpBaseLength').value = seg.length;
+          if ($('rngBaseLength')) $('rngBaseLength').value = Math.max(1000, Math.min(20000, seg.length));
+        }
+        recalculate(false);
+      },
+      onEditSegmentSlope: (segIndex, slopeDeg) => {
+        const seg = state.segments[segIndex];
+        if (!seg) return;
+        seg.slopeDeg = Math.max(-42, Math.min(42, Math.round(slopeDeg)));
+        if (segIndex === 0 && $('inpBaseSlope')) $('inpBaseSlope').value = seg.slopeDeg;
+        recalculate(false);
+      },
+      onDeleteSegment: (segIndex) => {
+        if (segIndex <= 0 || segIndex >= state.segments.length) return;
+        const removedId = state.segments[segIndex].id;
+        state.segments.splice(segIndex, 1);
+        state.segments.forEach((s, idx) => { s.id = `L${idx + 1}`; });
+        recalculate(false);
+        showToast(`Uklonjena linija ${removedId}`);
+      },
+      onEditCornerAngle: (segIndex, angleDeg, turnDir) => {
+        const seg = state.segments[segIndex];
+        if (!seg) return;
+        const a = Math.max(30, Math.min(180, Math.round(angleDeg)));
+        seg.angleDeg = a;
+        if (a >= 180) seg.turnDir = 'straight';
+        else if (turnDir === 'up' || turnDir === 'down') seg.turnDir = turnDir;
+        else if (seg.turnDir === 'straight') seg.turnDir = 'up';
+        recalculate(false);
+      },
+      onEditGap: (segIndex, gapMm) => {
+        const seg = state.segments[segIndex];
+        if (!seg) return;
+        seg.gapMm = Math.max(0, Math.min(6000, Math.round(gapMm)));
+        recalculate(false);
+      },
+      onEditFenceHeight: (hMm) => {
+        const n = Math.max(500, Math.min(2200, Math.round(hMm)));
+        state.fenceHeight = n;
+        if ($('inpHeight')) $('inpHeight').value = n;
+        if ($('rngHeight')) $('rngHeight').value = Math.max(600, Math.min(2000, n));
+        recalculate(false);
+      },
+      onEditWallHeight: (whMm) => {
+        const n = Math.max(200, Math.min(1500, Math.round(whMm)));
+        state.wallHeight = n;
+        if ($('inpWallHeight')) $('inpWallHeight').value = n;
+        recalculate(false);
+      },
+      onMagneticAdd: (payload) => {
+        const len = Math.max(400, Math.min(20000, Math.round(payload.length || 2500)));
+        const gap = Math.max(0, Math.min(6000, Math.round(payload.gapMm || 0)));
+        const ang = payload.turnDir === 'straight' ? 180 : Math.max(30, Math.min(180, Math.round(payload.angleDeg || 90)));
+        // If extending continuously (no gap) from an end that was previously marked "Na zid", clear that wall mount automatically!
+        if (gap <= 0.5 && payload.segIndex != null && state.segments[payload.segIndex]) {
+          if (payload.whichEnd === 'start') state.segments[payload.segIndex].wallAtStart = false;
+          else state.segments[payload.segIndex].wallAtEnd = false;
+        }
+        const nextId = `L${state.segments.length + 1}`;
+        state.segments.push({
+          id: nextId,
+          length: len,
+          side: payload.side === 'left' ? 'left' : 'right',
+          turnDir: ang >= 180 ? 'straight' : (payload.turnDir === 'down' ? 'down' : 'up'),
+          angleDeg: ang,
+          gapMm: gap,
+          slopeDeg: 0,
+          wallAtStart: false,
+          wallAtEnd: false,
+        });
+        recalculate(false);
+        showToast(`🧲 Dodana ${nextId} (${len} mm, ${ang}°${gap > 0 ? `, prolaz ${gap} mm` : ''})`);
+      },
+      onToggleWallEnd: (segIndex, whichEnd, isWall) => {
+        const seg = state.segments[segIndex];
+        if (!seg) return;
+        if (whichEnd === 'start') seg.wallAtStart = !!isWall;
+        else seg.wallAtEnd = !!isWall;
+        recalculate(false);
+        showToast(isWall ? `🧱 ${seg.id}: postavljen ZID (stup uklonjen)` : `▮ ${seg.id}: vraćen stup 40×40`);
+      },
+    });
     view2d = new global.SMF.View2D($('canvas2d'), $('canvasTooltip'));
     bindControls();
     syncInputsFromState();

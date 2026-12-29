@@ -375,8 +375,19 @@
   }
 
   class FenceView3D {
-    constructor(container) {
+    constructor(container, options = {}) {
       this.container = container;
+      this.callbacks = {
+        onEditSegmentLength: options.onEditSegmentLength || (() => {}),
+        onEditSegmentSlope: options.onEditSegmentSlope || (() => {}),
+        onDeleteSegment: options.onDeleteSegment || (() => {}),
+        onEditCornerAngle: options.onEditCornerAngle || (() => {}),
+        onEditGap: options.onEditGap || (() => {}),
+        onEditFenceHeight: options.onEditFenceHeight || (() => {}),
+        onEditWallHeight: options.onEditWallHeight || (() => {}),
+        onMagneticAdd: options.onMagneticAdd || (() => {}),
+        onToggleWallEnd: options.onToggleWallEnd || (() => {}),
+      };
       this.scene = null;
       this.camera = null;
       this.renderer = null;
@@ -384,6 +395,13 @@
       this.envGroup = null;
       this.fenceGroup = null;
       this.dimGroup = null;
+      this.floorArcGroup = null;
+      this.ghostGroup = null;
+      this.dimOverlayEl = null;
+      this._overlayNodes = {};
+      this.activeOverlayKey = null;
+      this._projVec = new THREE.Vector3();
+      this._lastBaseY = 0;
       this.partNodes = [];
       this.explodeAmount = 0;
       this.wireframe = false;
@@ -495,9 +513,23 @@
       this.envGroup = new THREE.Group();
       this.fenceGroup = new THREE.Group();
       this.dimGroup = new THREE.Group();
+      this.floorArcGroup = new THREE.Group();
+      this.ghostGroup = new THREE.Group();
       this.scene.add(this.envGroup);
       this.scene.add(this.fenceGroup);
       this.scene.add(this.dimGroup);
+      this.scene.add(this.floorArcGroup);
+      this.scene.add(this.ghostGroup);
+
+      // Interactive 3D-Projected Overlay Layer (Magnetic + Endpoints, Floor Corner Angles, Inline Length/Height Editors!)
+      this.dimOverlayEl = document.createElement('div');
+      this.dimOverlayEl.className = 'dim3d-layer';
+      this.container.appendChild(this.dimOverlayEl);
+
+      // Clicking empty canvas closes any open 3D popover cleanly
+      this.renderer.domElement.addEventListener('pointerdown', () => {
+        if (this.activeOverlayKey) this._closeActiveOverlay();
+      });
 
       this._applySceneBackdrop();
       this._ro = new ResizeObserver(() => this.resize());
@@ -591,6 +623,9 @@
     setShowDimensions(flag) {
       this.showDimensions = !!flag;
       this.dimGroup.visible = this.showDimensions;
+      if (this.floorArcGroup) this.floorArcGroup.visible = this.showDimensions;
+      if (this.dimOverlayEl) this.dimOverlayEl.style.display = this.showDimensions ? 'block' : 'none';
+      if (!this.showDimensions) this._closeActiveOverlay();
     }
 
     setExplode(pct) {
@@ -1151,13 +1186,6 @@
         grp.position.set(wx, wy, wz);
         grp.rotation.y = -wm.dirRad;
         this.envGroup.add(grp);
-
-        if (this.showDimensions) {
-          const spr = makeLabelSprite('NA ZID (bez stupa)', isDay, true);
-          spr.position.set(wm.x * S - ux * 0.14, baseY + wm.y * S + m.fenceHeight * S + 0.24, wm.z * S - uz * 0.14);
-          spr.scale.set(0.82, 0.19, 1);
-          this.dimGroup.add(spr);
-        }
       }
     }
 
@@ -1327,54 +1355,748 @@
       const m = model.metrics;
       const H = m.fenceHeight * S;
       const isLight = this.sceneLighting === 'daylight' || this.theme === 'light';
-      const lineMat = new THREE.LineBasicMaterial({ color: isLight ? 0x183a34 : 0xd6bc86 });
+      const lineMat = new THREE.LineBasicMaterial({ color: isLight ? 0x183a34 : 0xd6bc86, transparent: true, opacity: 0.72 });
+      const tickMat = new THREE.LineBasicMaterial({ color: isLight ? 0x183a34 : 0xe5c870, transparent: true, opacity: 0.52 });
       const gapMat = new THREE.LineDashedMaterial({ color: 0xe5c870, dashSize: 0.09, gapSize: 0.06 });
 
-      const addDimLine = (p1, p2, labelText, labelOffset, scaleFactor = 1.0) => {
+      const addLine = (p1, p2, mat = lineMat) => {
         const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
-        this.dimGroup.add(new THREE.Line(geo, lineMat));
-        const spr = makeLabelSprite(labelText, isLight, false);
-        const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5).add(labelOffset);
-        spr.position.copy(mid);
-        const sc = Math.max(0.46, Math.min(0.95, (model.bounds.spanX * S) * 0.07)) * scaleFactor;
-        spr.scale.set(sc * 1.55, sc * 0.33, 1);
-        this.dimGroup.add(spr);
+        this.dimGroup.add(new THREE.Line(geo, mat));
       };
 
-      // Per-segment top length dimension
+      // Clean CAD witness + dimension lines per segment (interactive clickable HTML pills sit on midpoints!)
       for (const seg of model.segments) {
-        const p1 = new THREE.Vector3(seg.x0 * S, baseY + seg.y0 * S + H + 0.22, seg.z0 * S);
-        const p2 = new THREE.Vector3(seg.x1 * S, baseY + seg.y1 * S + H + 0.22, seg.z1 * S);
-        const lbl = `${seg.id}: ${Math.round(seg.length)} mm (${seg.panelCount}× ${seg.panelWidth.toFixed(0)})`;
-        addDimLine(p1, p2, lbl, new THREE.Vector3(0, 0.14, 0));
+        const yTop0 = baseY + seg.y0 * S + H;
+        const yTop1 = baseY + seg.y1 * S + H;
+        const p1 = new THREE.Vector3(seg.x0 * S, yTop0 + 0.19, seg.z0 * S);
+        const p2 = new THREE.Vector3(seg.x1 * S, yTop1 + 0.19, seg.z1 * S);
+        addLine(p1, p2, lineMat);
+        addLine(new THREE.Vector3(seg.x0 * S, yTop0 + 0.03, seg.z0 * S), new THREE.Vector3(seg.x0 * S, yTop0 + 0.23, seg.z0 * S), tickMat);
+        addLine(new THREE.Vector3(seg.x1 * S, yTop1 + 0.03, seg.z1 * S), new THREE.Vector3(seg.x1 * S, yTop1 + 0.23, seg.z1 * S), tickMat);
       }
 
-      // Height dimension on rightmost end of L1
+      // Height witness line on rightmost end of L1
       const s0 = model.segments[0];
       const ux = Math.cos(s0.dirRad), uz = Math.sin(s0.dirRad);
       const hx = s0.x1 * S + ux * 0.26, hz = s0.z1 * S + uz * 0.26;
       const hy0 = baseY + s0.y1 * S;
-      addDimLine(
-        new THREE.Vector3(hx, hy0, hz),
-        new THREE.Vector3(hx, hy0 + H, hz),
-        `H = ${Math.round(m.fenceHeight)} mm`,
-        new THREE.Vector3(0.28, 0, 0),
-        0.9
-      );
+      addLine(new THREE.Vector3(hx, hy0, hz), new THREE.Vector3(hx, hy0 + H, hz), lineMat);
+      addLine(new THREE.Vector3(s0.x1 * S + ux * 0.04, hy0, s0.z1 * S + uz * 0.04), new THREE.Vector3(hx + ux * 0.05, hy0, hz + uz * 0.05), tickMat);
+      addLine(new THREE.Vector3(s0.x1 * S + ux * 0.04, hy0 + H, s0.z1 * S + uz * 0.04), new THREE.Vector3(hx + ux * 0.05, hy0 + H, hz + uz * 0.05), tickMat);
 
-      // Passage gap indicators (Razmak između ograda)
+      // Passage gap floor lines (clickable Prolaz pill sits on midpoint!)
       for (const g of model.gaps) {
-        const p1 = new THREE.Vector3(g.x0 * S, baseY + g.y0 * S + 0.05, g.z0 * S);
-        const p2 = new THREE.Vector3(g.x1 * S, baseY + g.y1 * S + 0.05, g.z1 * S);
+        const p1 = new THREE.Vector3(g.x0 * S, 0.025, g.z0 * S);
+        const p2 = new THREE.Vector3(g.x1 * S, 0.025, g.z1 * S);
         const geo = new THREE.BufferGeometry().setFromPoints([p1, p2]);
         const line = new THREE.Line(geo, gapMat);
         line.computeLineDistances();
         this.dimGroup.add(line);
+      }
+    }
 
-        const spr = makeLabelSprite(`PROLAZ ${Math.round(g.gapMm)} mm`, isLight, true);
-        spr.position.copy(new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5)).add(new THREE.Vector3(0, 0.36, 0));
-        spr.scale.set(0.82, 0.19, 1);
-        this.dimGroup.add(spr);
+    /* ==================== FLOOR ANGLE ARCS + MAGNETIC SNAP PADS ==================== */
+    _shortestArcAngles(a0, a1) {
+      let diff = a1 - a0;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      return { start: a0, delta: diff, mid: a0 + diff * 0.5 };
+    }
+
+    _buildFloorArcsAndMagneticPads(model, baseY) {
+      this._clearGroup(this.floorArcGroup);
+      const isDay = this.sceneLighting === 'daylight';
+      const goldHex = isDay ? 0xb38324 : 0xe5c870;
+
+      // 1. Floor CAD Angle Arcs & Sectors in EVERY Corner between two zidići!
+      for (const c of (model.corners || [])) {
+        const segA = model.segments[c.prevSegIndex];
+        const segB = model.segments[c.segIndex];
+        const maxR = Math.min(
+          1.15,
+          Math.max(0.52, Math.min(segA ? segA.length * S : 2, segB ? segB.length * S : 2) * 0.42)
+        );
+        const arc = this._shortestArcAngles(c.inDirRad, c.outDirRad);
+        const cx = c.x * S, cz = c.z * S, cy = 0.024;
+
+        // Translucent golden CAD pie sector on floor
+        const steps = 28;
+        const sectorPos = [];
+        const arcPts = [];
+        for (let k = 0; k <= steps; k++) {
+          const ang = arc.start + (arc.delta * k) / steps;
+          const px = cx + Math.cos(ang) * maxR;
+          const pz = cz + Math.sin(ang) * maxR;
+          arcPts.push(new THREE.Vector3(px, cy + 0.005, pz));
+          if (k < steps) {
+            const ang2 = arc.start + (arc.delta * (k + 1)) / steps;
+            sectorPos.push(
+              cx, cy, cz,
+              px, cy, pz,
+              cx + Math.cos(ang2) * maxR, cy, cz + Math.sin(ang2) * maxR
+            );
+          }
+        }
+
+        const secGeo = new THREE.BufferGeometry();
+        secGeo.setAttribute('position', new THREE.Float32BufferAttribute(sectorPos, 3));
+        const secMat = new THREE.MeshBasicMaterial({
+          color: goldHex,
+          transparent: true,
+          opacity: isDay ? 0.32 : 0.25,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        this.floorArcGroup.add(new THREE.Mesh(secGeo, secMat));
+
+        // Crisp golden arc curve + radial guide rays on floor
+        const arcMat = new THREE.LineBasicMaterial({ color: goldHex, transparent: true, opacity: 0.92 });
+        this.floorArcGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts), arcMat));
+        this.floorArcGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(cx, cy + 0.004, cz),
+          new THREE.Vector3(cx + Math.cos(c.inDirRad) * (maxR + 0.12), cy + 0.004, cz + Math.sin(c.inDirRad) * (maxR + 0.12)),
+        ]), arcMat));
+        this.floorArcGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(cx, cy + 0.004, cz),
+          new THREE.Vector3(cx + Math.cos(c.outDirRad) * (maxR + 0.12), cy + 0.004, cz + Math.sin(c.outDirRad) * (maxR + 0.12)),
+        ]), arcMat));
+
+        // Corner bullseye ring right under corner post
+        const ringGeo = new THREE.RingGeometry(0.08, 0.125, 24);
+        ringGeo.rotateX(-Math.PI / 2);
+        const ringMesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+          color: goldHex, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false,
+        }));
+        ringMesh.position.set(cx, cy + 0.005, cz);
+        this.floorArcGroup.add(ringMesh);
+      }
+
+      // 2. Magnetic Snap Rings at every extendable open end of the zidić / ograda!
+      for (const oe of (model.openEnds || [])) {
+        if (!oe.canExtend) continue;
+        const ux = Math.cos(oe.outDirRad), uz = Math.sin(oe.outDirRad);
+        const px = oe.x * S + ux * 0.16;
+        const pz = oe.z * S + uz * 0.16;
+
+        const snapRing = new THREE.RingGeometry(0.085, 0.135, 28);
+        snapRing.rotateX(-Math.PI / 2);
+        const snapMat = new THREE.MeshBasicMaterial({
+          color: oe.isWall ? 0xf08a8a : goldHex,
+          transparent: true,
+          opacity: 0.52,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const rMesh = new THREE.Mesh(snapRing, snapMat);
+        rMesh.position.set(px, 0.018, pz);
+        this.floorArcGroup.add(rMesh);
+
+        // Glowing magnetic connector dot right on the zidić end face
+        const dotGeo = new THREE.SphereGeometry(0.036, 14, 10);
+        const dotMat = new THREE.MeshBasicMaterial({
+          color: oe.isWall ? 0xf08a8a : 0xf3d67a,
+          transparent: true,
+          opacity: 0.85,
+        });
+        const dot = new THREE.Mesh(dotGeo, dotMat);
+        dot.position.set(oe.x * S + ux * 0.10, Math.max(0.24, baseY * 0.62) + oe.y * S, oe.z * S + uz * 0.10);
+        this.floorArcGroup.add(dot);
+      }
+    }
+
+    /* ==================== LIVE 3D MAGNETIC GHOST PREVIEW ==================== */
+    _clearMagneticGhost() {
+      this._clearGroup(this.ghostGroup);
+    }
+
+    _showMagneticGhost(oe, spec) {
+      this._clearMagneticGhost();
+      if (!this.lastModel || !oe || !spec) return;
+      const m = this.lastModel.metrics;
+      const baseY = this._lastBaseY;
+
+      // Wall ghost preview ("odvojak gdje počinje zid")
+      if (spec.kind === 'wall') {
+        const ux = Math.cos(oe.outDirRad), uz = Math.sin(oe.outDirRad);
+        const pierT = 0.28, pierW = 0.90, pierH = baseY + m.fenceHeight * S + 0.65;
+        const gMat = new THREE.MeshBasicMaterial({
+          color: oe.isWall ? 0x55c48c : 0xf29b7e,
+          transparent: true,
+          opacity: 0.36,
+          depthWrite: false,
+        });
+        const gEdge = new THREE.LineBasicMaterial({ color: oe.isWall ? 0x55c48c : 0xffb399 });
+        const box = new THREE.BoxGeometry(pierT, pierH, pierW);
+        const mesh = new THREE.Mesh(box, gMat);
+        mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(box), gEdge));
+        mesh.position.set(oe.x * S + ux * (pierT * 0.5), oe.y * S + pierH * 0.5, oe.z * S + uz * (pierT * 0.5));
+        mesh.rotation.y = -oe.outDirRad;
+        this.ghostGroup.add(mesh);
+        return;
+      }
+
+      // Segment ghost preview (exact same heading math as fenceMath.resolvePolyline!)
+      const side = oe.extendSide === 'left' ? 'left' : 'right';
+      const turnDir = spec.turnDir || 'up';
+      const angleDeg = turnDir === 'straight' ? 180 : Math.max(30, Math.min(180, Number(spec.angleDeg) || 90));
+      const deflectRad = (180 - angleDeg) * DEG2RAD;
+      let newDir;
+      if (turnDir === 'straight' || angleDeg >= 179.9) {
+        newDir = oe.outDirRad;
+      } else if (side === 'right') {
+        newDir = turnDir === 'up' ? (oe.outDirRad - deflectRad) : (oe.outDirRad + deflectRad);
+      } else {
+        newDir = turnDir === 'up' ? (oe.outDirRad + deflectRad) : (oe.outDirRad - deflectRad);
+      }
+
+      const ux = Math.cos(newDir), uz = Math.sin(newDir);
+      const gapM = (Number(spec.gapMm) || 0) * S;
+      const lenM = Math.max(0.4, (Number(spec.length) || 2500) * S);
+      const sx = oe.x * S + ux * gapM;
+      const sz = oe.z * S + uz * gapM;
+      const mx = sx + ux * (lenM * 0.5);
+      const mz = sz + uz * (lenM * 0.5);
+      const H = m.fenceHeight * S;
+
+      const ghostFenceMat = new THREE.MeshBasicMaterial({
+        color: 0xe5c870,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ghostWallMat = new THREE.MeshBasicMaterial({
+        color: 0x55c48c,
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false,
+      });
+      const wireGold = new THREE.LineBasicMaterial({ color: 0xf3d67a, transparent: true, opacity: 0.9 });
+      const wireGreen = new THREE.LineBasicMaterial({ color: 0x55c48c, transparent: true, opacity: 0.85 });
+
+      // Ghost zidić (or base slab)
+      if (m.installMode === 'zidic') {
+        const wH = (m.wallHeight + m.copingHeight) * S;
+        const wT = m.wallThickness * S;
+        const wGeo = new THREE.BoxGeometry(lenM, wH, wT);
+        const wMesh = new THREE.Mesh(wGeo, ghostWallMat);
+        wMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(wGeo), wireGreen));
+        wMesh.position.set(mx, wH * 0.5, mz);
+        wMesh.rotation.y = -newDir;
+        this.ghostGroup.add(wMesh);
+      }
+
+      // Ghost fence cassette
+      const fGeo = new THREE.BoxGeometry(lenM, H - m.bottomClearance * S, m.flangeDepth * S);
+      const fMesh = new THREE.Mesh(fGeo, ghostFenceMat);
+      fMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(fGeo), wireGold));
+      fMesh.position.set(mx, baseY + oe.y * S + m.bottomClearance * S + (H - m.bottomClearance * S) * 0.5, mz);
+      fMesh.rotation.y = -newDir;
+      this.ghostGroup.add(fMesh);
+
+      // Ghost floor guide line (including gap if any!)
+      const linePts = [
+        new THREE.Vector3(oe.x * S, 0.03, oe.z * S),
+        new THREE.Vector3(sx + ux * lenM, 0.03, sz + uz * lenM),
+      ];
+      this.ghostGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(linePts), wireGold));
+    }
+
+    /* ==================== INTERACTIVE 3D OVERLAY SYSTEM (KAO SA SKALAMA!) ==================== */
+    _closeActiveOverlay() {
+      if (this.activeOverlayKey && this._overlayNodes[this.activeOverlayKey]) {
+        this._overlayNodes[this.activeOverlayKey].wrap.classList.remove('editing');
+      }
+      this.activeOverlayKey = null;
+      this._clearMagneticGhost();
+    }
+
+    openOverlay(key) {
+      if (this.activeOverlayKey && this.activeOverlayKey !== key) {
+        this._closeActiveOverlay();
+      }
+      const node = this._overlayNodes[key];
+      if (!node) return;
+      this.activeOverlayKey = key;
+      node.wrap.classList.add('editing');
+      this._updateOverlayPositions();
+      const inp = node.wrap.querySelector('input[type="number"]');
+      if (inp) {
+        setTimeout(() => { try { inp.focus(); inp.select(); } catch (_) {} }, 20);
+      }
+    }
+
+    _makeStopWrap(key, extraClass = '') {
+      const wrap = document.createElement('div');
+      wrap.className = `dim3d-node ${extraClass}`.trim();
+      wrap.dataset.overlayKey = key;
+      const stopAll = (ev) => ev.stopPropagation();
+      wrap.addEventListener('pointerdown', stopAll);
+      wrap.addEventListener('pointermove', stopAll);
+      wrap.addEventListener('pointerup', stopAll);
+      wrap.addEventListener('wheel', stopAll, { passive: true });
+      return wrap;
+    }
+
+    _syncInteractiveOverlays(model, baseY) {
+      if (!this.dimOverlayEl) return;
+      const m = model.metrics;
+      const H = m.fenceHeight * S;
+      const activeKeys = new Set();
+
+      const ensureDimNode = (spec) => {
+        activeKeys.add(spec.key);
+        let node = this._overlayNodes[spec.key];
+        if (!node || node.kind !== 'dim') {
+          if (node && node.wrap && node.wrap.parentNode) node.wrap.parentNode.removeChild(node.wrap);
+          const wrap = this._makeStopWrap(spec.key);
+
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = `dim3d-pill ${spec.pillClass || ''}`.trim();
+
+          const pop = document.createElement('div');
+          pop.className = 'dim3d-pop';
+          pop.innerHTML = `
+            <div class="dim3d-pop-head">
+              <span class="dim3d-pop-title"></span>
+              <button type="button" class="dim3d-pop-close" title="Zatvori">✕</button>
+            </div>
+            <div class="dim3d-pop-row">
+              <button type="button" class="dim3d-step" data-delta="-100">−100</button>
+              <div class="dim3d-inp-wrap">
+                <input type="number" class="dim3d-inp" />
+                <span class="dim3d-unit">mm</span>
+              </div>
+              <button type="button" class="dim3d-step" data-delta="100">+100</button>
+            </div>
+            <input type="range" class="dim3d-rng" />
+            <div class="dim3d-extra"></div>
+          `;
+
+          const titleEl = pop.querySelector('.dim3d-pop-title');
+          const closeBtn = pop.querySelector('.dim3d-pop-close');
+          const inpEl = pop.querySelector('.dim3d-inp');
+          const unitEl = pop.querySelector('.dim3d-unit');
+          const rngEl = pop.querySelector('.dim3d-rng');
+          const extraEl = pop.querySelector('.dim3d-extra');
+          const stepBtns = pop.querySelectorAll('.dim3d-step');
+
+          pill.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (this.activeOverlayKey === spec.key) this._closeActiveOverlay();
+            else this.openOverlay(spec.key);
+          });
+          closeBtn.addEventListener('click', (ev) => { ev.stopPropagation(); this._closeActiveOverlay(); });
+
+          const emitVal = (rawVal, syncInp, syncRng) => {
+            const cur = this._overlayNodes[spec.key];
+            if (!cur) return;
+            const v = Math.round(Number(rawVal));
+            if (!Number.isFinite(v)) return;
+            const clamped = Math.max(cur.spec.min, Math.min(cur.spec.max, v));
+            if (syncInp) inpEl.value = clamped;
+            if (syncRng) rngEl.value = clamped;
+            cur.spec.onChange(clamped);
+          };
+
+          rngEl.addEventListener('input', () => emitVal(rngEl.value, true, false));
+          inpEl.addEventListener('input', () => {
+            const raw = Number(inpEl.value);
+            const cur = this._overlayNodes[spec.key];
+            if (!cur || !Number.isFinite(raw)) return;
+            if (raw >= cur.spec.min && raw <= cur.spec.max) emitVal(raw, false, true);
+          });
+          inpEl.addEventListener('change', () => emitVal(inpEl.value, true, true));
+          inpEl.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter') { emitVal(inpEl.value, true, true); this._closeActiveOverlay(); }
+            else if (ev.key === 'Escape') { this._closeActiveOverlay(); }
+          });
+          stepBtns.forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const cur = this._overlayNodes[spec.key];
+              if (!cur) return;
+              const baseDelta = Number(btn.dataset.delta);
+              const amt = ev.shiftKey ? (baseDelta > 0 ? cur.spec.step : -cur.spec.step) : baseDelta;
+              emitVal((Number(inpEl.value) || cur.spec.value) + amt, true, true);
+            });
+          });
+
+          wrap.appendChild(pill);
+          wrap.appendChild(pop);
+          this.dimOverlayEl.appendChild(wrap);
+          node = { kind: 'dim', wrap, pill, pop, titleEl, inpEl, unitEl, rngEl, extraEl, stepBtns, spec, pos3d: spec.pos3d.clone() };
+          this._overlayNodes[spec.key] = node;
+        }
+
+        node.spec = spec;
+        node.pos3d.copy(spec.pos3d);
+        node.pill.title = `${spec.title} — klikni za izmjenu direktno u 3D prikazu`;
+        node.pill.innerHTML = spec.pillHtml;
+        node.titleEl.textContent = spec.title;
+        node.unitEl.textContent = spec.unit || 'mm';
+        node.inpEl.min = spec.min; node.inpEl.max = spec.max; node.inpEl.step = spec.step;
+        node.rngEl.min = spec.min; node.rngEl.max = spec.max; node.rngEl.step = spec.step;
+        const deltaBig = spec.bigStep || 100;
+        node.stepBtns[0].dataset.delta = -deltaBig;
+        node.stepBtns[0].textContent = `−${deltaBig}`;
+        node.stepBtns[1].dataset.delta = deltaBig;
+        node.stepBtns[1].textContent = `+${deltaBig}`;
+        if (document.activeElement !== node.inpEl) node.inpEl.value = Math.round(spec.value);
+        if (document.activeElement !== node.rngEl) node.rngEl.value = Math.max(spec.min, Math.min(spec.max, Math.round(spec.value)));
+
+        // Optional extra actions (presets, angle flip, slope, delete segment!)
+        if (spec.renderExtra) spec.renderExtra(node.extraEl, node);
+        else node.extraEl.innerHTML = '';
+      };
+
+      // 1. Per-segment Length Pills (L1, L2, ...)
+      for (const seg of model.segments) {
+        const mx = ((seg.x0 + seg.x1) / 2) * S;
+        const mz = ((seg.z0 + seg.z1) / 2) * S;
+        const my = baseY + ((seg.y0 + seg.y1) / 2) * S + H + 0.25;
+        ensureDimNode({
+          key: `seg_len_${seg.index}`,
+          title: `${seg.id} — Duljina zidića / ograde`,
+          value: seg.length,
+          min: 400, max: 30000, step: 50, bigStep: 200,
+          unit: 'mm',
+          pos3d: new THREE.Vector3(mx, my, mz),
+          pillHtml: `<span>${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">${seg.panelCount}×${Math.round(seg.panelWidth)}</small><i class="dim3d-pen">✎</i>`,
+          onChange: (v) => this.callbacks.onEditSegmentLength(seg.index, v),
+          renderExtra: (el) => {
+            let html = '';
+            if (m.installMode === 'stubiste') {
+              html += `<div class="dim3d-extra-row"><label>Nagib (°)</label><input type="number" class="dim3d-mini-inp" data-slope="1" min="-42" max="42" step="1" value="${Math.round(seg.slopeDeg || 0)}"/></div>`;
+            }
+            if (seg.index > 0) {
+              html += `<button type="button" class="dim3d-del-btn" data-del="1">🗑 Ukloni ${seg.id}</button>`;
+            }
+            el.innerHTML = html;
+            const sl = el.querySelector('[data-slope]');
+            if (sl) sl.addEventListener('change', () => this.callbacks.onEditSegmentSlope(seg.index, Number(sl.value) || 0));
+            const del = el.querySelector('[data-del]');
+            if (del) del.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              this._closeActiveOverlay();
+              this.callbacks.onDeleteSegment(seg.index);
+            });
+          },
+        });
+      }
+
+      // 2. Fence Height Pill (H)
+      const s0 = model.segments[0];
+      if (s0) {
+        const ux = Math.cos(s0.dirRad), uz = Math.sin(s0.dirRad);
+        ensureDimNode({
+          key: 'fence_h',
+          title: 'Visina ograde / stupa (H)',
+          value: m.fenceHeight,
+          min: 500, max: 2200, step: 10, bigStep: 50,
+          unit: 'mm',
+          pos3d: new THREE.Vector3(s0.x1 * S + ux * 0.34, baseY + s0.y1 * S + H * 0.56, s0.z1 * S + uz * 0.34),
+          pillHtml: `<span>H = <strong>${Math.round(m.fenceHeight)}</strong> mm</span><i class="dim3d-pen">✎</i>`,
+          onChange: (v) => this.callbacks.onEditFenceHeight(v),
+        });
+
+        // 3. Zidić Height Pill (only in zidic mode!)
+        if (m.installMode === 'zidic') {
+          const nx = -uz, nz = ux;
+          ensureDimNode({
+            key: 'wall_h',
+            title: 'Visina betonskog zidića',
+            value: m.wallHeight,
+            min: 200, max: 1500, step: 20, bigStep: 50,
+            unit: 'mm',
+            pos3d: new THREE.Vector3(((s0.x0 + s0.x1) / 2) * S + nx * 0.20, (m.wallHeight * S) * 0.52, ((s0.z0 + s0.z1) / 2) * S + nz * 0.20),
+            pillClass: 'dim3d-pill-wall',
+            pillHtml: `<span>Zidić = <strong>${Math.round(m.wallHeight)}</strong> mm</span><i class="dim3d-pen">✎</i>`,
+            onChange: (v) => this.callbacks.onEditWallHeight(v),
+          });
+        }
+      }
+
+      // 4. FLOOR CORNER ANGLE PILLS (na podu u kantunu između dva zidića!)
+      for (const c of (model.corners || [])) {
+        const segA = model.segments[c.prevSegIndex];
+        const segB = model.segments[c.segIndex];
+        const maxR = Math.min(1.15, Math.max(0.52, Math.min(segA ? segA.length * S : 2, segB ? segB.length * S : 2) * 0.42));
+        const arc = this._shortestArcAngles(c.inDirRad, c.outDirRad);
+        const rMid = maxR * 0.72;
+        const bx = c.x * S + Math.cos(arc.mid) * rMid;
+        const bz = c.z * S + Math.sin(arc.mid) * rMid;
+        ensureDimNode({
+          key: `corner_${c.segIndex}`,
+          title: `Kut u kantunu (${c.prevSegId} ↔ ${c.segId})`,
+          value: c.angleDeg,
+          min: 30, max: 180, step: 5, bigStep: 15,
+          unit: '°',
+          pos3d: new THREE.Vector3(bx, 0.06, bz),
+          pillClass: 'dim3d-pill-angle',
+          pillHtml: `<span>∡ <strong>${Math.round(c.angleDeg)}°</strong></span><i class="dim3d-pen">✎</i>`,
+          onChange: (v) => this.callbacks.onEditCornerAngle(c.segIndex, v, c.turnDir),
+          renderExtra: (el) => {
+            const presets = [45, 60, 90, 120, 135, 180];
+            el.innerHTML = `
+              <div class="dim3d-presets">
+                ${presets.map(a => `<button type="button" class="dim3d-preset-btn${Math.round(c.angleDeg) === a ? ' active' : ''}" data-ang="${a}">${a}°</button>`).join('')}
+              </div>
+              <button type="button" class="dim3d-flip-btn" data-flip="1">⇄ Okreni stranu kuta (${c.turnDir === 'up' ? 'Dolje' : 'Gore'})</button>
+            `;
+            el.querySelectorAll('[data-ang]').forEach(b => {
+              b.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                const a = Number(b.dataset.ang);
+                this.callbacks.onEditCornerAngle(c.segIndex, a, a >= 180 ? 'straight' : (c.turnDir === 'straight' ? 'up' : c.turnDir));
+              });
+            });
+            const flipBtn = el.querySelector('[data-flip]');
+            if (flipBtn) {
+              flipBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                const nextDir = c.turnDir === 'up' ? 'down' : 'up';
+                const nextAng = c.angleDeg >= 180 ? 90 : c.angleDeg;
+                this.callbacks.onEditCornerAngle(c.segIndex, nextAng, nextDir);
+              });
+            }
+          },
+        });
+      }
+
+      // 5. FLOOR PASSAGE GAP PILLS (Prolaz / razmak na podu!)
+      for (const g of (model.gaps || [])) {
+        if (g.segIndex == null) continue;
+        ensureDimNode({
+          key: `gap_${g.segIndex}`,
+          title: `Prolaz / razmak (${g.afterSegId} ↔ ${g.beforeSegId})`,
+          value: g.gapMm,
+          min: 0, max: 6000, step: 50, bigStep: 100,
+          unit: 'mm',
+          pos3d: new THREE.Vector3(((g.x0 + g.x1) / 2) * S, 0.08, ((g.z0 + g.z1) / 2) * S),
+          pillClass: 'dim3d-pill-gap',
+          pillHtml: `<span>↔ Prolaz <strong>${Math.round(g.gapMm)}</strong> mm</span><i class="dim3d-pen">✎</i>`,
+          onChange: (v) => this.callbacks.onEditGap(g.segIndex, v),
+        });
+      }
+
+      // 6. MAGNETIC ENDPOINT HANDLES (+ na svakom kraju zidića za dodavanje ograde ili zida!)
+      for (const oe of (model.openEnds || [])) {
+        const key = `mag_${oe.segIndex}_${oe.whichEnd}`;
+        activeKeys.add(key);
+        const ux = Math.cos(oe.outDirRad), uz = Math.sin(oe.outDirRad);
+        const pos3d = new THREE.Vector3(
+          oe.x * S + ux * (oe.isWall ? 0.22 : 0.28),
+          Math.max(0.28, baseY * 0.72) + oe.y * S,
+          oe.z * S + uz * (oe.isWall ? 0.22 : 0.28)
+        );
+
+        let node = this._overlayNodes[key];
+        if (!node || node.kind !== 'mag') {
+          if (node && node.wrap && node.wrap.parentNode) node.wrap.parentNode.removeChild(node.wrap);
+          const wrap = this._makeStopWrap(key, 'dim3d-mag-node');
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'mag-plus-btn';
+
+          const pop = document.createElement('div');
+          pop.className = 'dim3d-pop mag-pop';
+          wrap.appendChild(btn);
+          wrap.appendChild(pop);
+          this.dimOverlayEl.appendChild(wrap);
+
+          node = { kind: 'mag', wrap, btn, pop, oe, pos3d: pos3d.clone(), pickAngle: 90, pickLen: 2500 };
+          this._overlayNodes[key] = node;
+
+          btn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            const cur = this._overlayNodes[key];
+            if (!cur) return;
+            if (!cur.oe.canExtend) {
+              // Interior open end (next to gap): direct 1-click Wall / Post toggle
+              this.callbacks.onToggleWallEnd(cur.oe.segIndex, cur.oe.whichEnd, !cur.oe.isWall);
+              return;
+            }
+            if (this.activeOverlayKey === key) this._closeActiveOverlay();
+            else this.openOverlay(key);
+          });
+        }
+
+        node.oe = oe;
+        node.pos3d.copy(pos3d);
+
+        if (oe.canExtend) {
+          node.btn.className = 'mag-plus-btn' + (oe.isWall ? ' is-wall' : '');
+          node.btn.title = `${oe.label} — klikni za magnetsko dodavanje zidića/ograde ili početak zida`;
+          node.btn.innerHTML = oe.isWall
+            ? `<span class="mag-wall-tag">🧱 ZID</span><span class="mag-plus-ic">+</span>`
+            : `<span class="mag-plus-ic">+</span>`;
+
+          // Render Magnetic Add Popover content (only rebuild when not actively typing inside its length input)
+          const activeInp = node.pop.querySelector('.mag-len-inp');
+          if (!activeInp || document.activeElement !== activeInp) {
+            const defLen = node.pickLen || (m.installMode === 'balkon' ? 1800 : 2500);
+            const pickAng = node.pickAngle || 90;
+            node.pop.innerHTML = `
+              <div class="dim3d-pop-head">
+                <span>🧲 ${oe.label}</span>
+                <button type="button" class="dim3d-pop-close" title="Zatvori">✕</button>
+              </div>
+              <div class="mag-sec-lbl">Nastavi zidić i ogradu u smjeru:</div>
+              <div class="mag-dir-grid">
+                <button type="button" class="mag-dir-btn" data-mag-dir="up">↰ Gore<span>${pickAng}°</span></button>
+                <button type="button" class="mag-dir-btn" data-mag-dir="straight">→ Ravno<span>180°</span></button>
+                <button type="button" class="mag-dir-btn" data-mag-dir="down">↱ Dolje<span>${pickAng}°</span></button>
+              </div>
+              <div class="mag-quick-row">
+                <div class="mag-ang-pills">
+                  ${[60, 90, 120, 135].map(a => `<button type="button" class="mag-ang-btn${pickAng === a ? ' active' : ''}" data-mag-ang="${a}">${a}°</button>`).join('')}
+                </div>
+                <div class="dim3d-inp-wrap mag-len-wrap">
+                  <input type="number" class="dim3d-inp mag-len-inp" min="400" max="20000" step="100" value="${defLen}" />
+                  <span>mm</span>
+                </div>
+              </div>
+              <button type="button" class="mag-action-btn" data-mag-gap="1200">↔ Dodaj s prolazom (1200 mm)</button>
+              <button type="button" class="mag-wall-btn${oe.isWall ? ' active' : ''}" data-mag-wall="1">
+                ${oe.isWall ? '✓ Ovdje je ZID — vrati Stup 40×40' : '🧱 Ovdje počinje ZID (hvata se bez stupa)'}
+              </button>
+            `;
+
+            const closeB = node.pop.querySelector('.dim3d-pop-close');
+            closeB.addEventListener('click', (ev) => { ev.stopPropagation(); this._closeActiveOverlay(); });
+
+            const lenInp = node.pop.querySelector('.mag-len-inp');
+            lenInp.addEventListener('input', () => {
+              const v = Math.max(400, Math.min(20000, Number(lenInp.value) || 2500));
+              node.pickLen = v;
+            });
+
+            node.pop.querySelectorAll('[data-mag-ang]').forEach(ab => {
+              ab.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                node.pickAngle = Number(ab.dataset.magAng) || 90;
+                node.pop.querySelectorAll('[data-mag-ang]').forEach(x => x.classList.toggle('active', x === ab));
+                node.pop.querySelectorAll('[data-mag-dir="up"] span, [data-mag-dir="down"] span').forEach(sp => {
+                  sp.textContent = `${node.pickAngle}°`;
+                });
+              });
+            });
+
+            node.pop.querySelectorAll('[data-mag-dir]').forEach(db => {
+              const dir = db.dataset.magDir;
+              db.addEventListener('mouseenter', () => {
+                this._showMagneticGhost(node.oe, {
+                  kind: 'seg',
+                  turnDir: dir,
+                  angleDeg: dir === 'straight' ? 180 : node.pickAngle,
+                  length: node.pickLen || 2500,
+                  gapMm: 0,
+                });
+              });
+              db.addEventListener('mouseleave', () => this._clearMagneticGhost());
+              db.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                this._closeActiveOverlay();
+                this.callbacks.onMagneticAdd({
+                  side: node.oe.extendSide,
+                  segIndex: node.oe.segIndex,
+                  whichEnd: node.oe.whichEnd,
+                  turnDir: dir,
+                  angleDeg: dir === 'straight' ? 180 : node.pickAngle,
+                  length: node.pickLen || 2500,
+                  gapMm: 0,
+                });
+              });
+            });
+
+            const gapBtn = node.pop.querySelector('[data-mag-gap]');
+            gapBtn.addEventListener('mouseenter', () => {
+              this._showMagneticGhost(node.oe, {
+                kind: 'seg',
+                turnDir: 'straight',
+                angleDeg: 180,
+                length: node.pickLen || 2500,
+                gapMm: 1200,
+              });
+            });
+            gapBtn.addEventListener('mouseleave', () => this._clearMagneticGhost());
+            gapBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              this._closeActiveOverlay();
+              this.callbacks.onMagneticAdd({
+                side: node.oe.extendSide,
+                segIndex: node.oe.segIndex,
+                whichEnd: node.oe.whichEnd,
+                turnDir: 'straight',
+                angleDeg: 180,
+                length: node.pickLen || 2500,
+                gapMm: 1200,
+              });
+            });
+
+            const wallBtn = node.pop.querySelector('[data-mag-wall]');
+            wallBtn.addEventListener('mouseenter', () => this._showMagneticGhost(node.oe, { kind: 'wall' }));
+            wallBtn.addEventListener('mouseleave', () => this._clearMagneticGhost());
+            wallBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              this._closeActiveOverlay();
+              this.callbacks.onToggleWallEnd(node.oe.segIndex, node.oe.whichEnd, !node.oe.isWall);
+            });
+          }
+        } else {
+          // Interior open end (facing a passage gap): direct compact Wall/Post pill
+          node.btn.className = 'mag-mini-wall-btn' + (oe.isWall ? ' is-wall' : '');
+          node.btn.title = `${oe.label} — klikni za prebacivanje Stup / Na zid`;
+          node.btn.innerHTML = oe.isWall ? '🧱 ZID' : '▮ Stup';
+          node.pop.innerHTML = '';
+        }
+      }
+
+      // Remove stale overlays from deleted segments/corners
+      for (const k of Object.keys(this._overlayNodes)) {
+        if (!activeKeys.has(k)) {
+          if (this.activeOverlayKey === k) {
+            this.activeOverlayKey = null;
+            this._clearMagneticGhost();
+          }
+          if (this._overlayNodes[k].wrap && this._overlayNodes[k].wrap.parentNode) {
+            this._overlayNodes[k].wrap.parentNode.removeChild(this._overlayNodes[k].wrap);
+          }
+          delete this._overlayNodes[k];
+        }
+      }
+      this._updateOverlayPositions();
+    }
+
+    _updateOverlayPositions() {
+      if (!this.dimOverlayEl || !this.camera || !this.renderer) return;
+      if (!this.showDimensions) {
+        this.dimOverlayEl.style.display = 'none';
+        return;
+      }
+      this.dimOverlayEl.style.display = 'block';
+      const w = this.container.clientWidth || 800;
+      const h = this.container.clientHeight || 600;
+      for (const k of Object.keys(this._overlayNodes)) {
+        const node = this._overlayNodes[k];
+        const v = this._projVec.copy(node.pos3d).project(this.camera);
+        if (v.z > 1 || v.z < -1) {
+          node.wrap.style.display = 'none';
+          continue;
+        }
+        node.wrap.style.display = 'block';
+        let sx = (v.x * 0.5 + 0.5) * w;
+        let sy = (-v.y * 0.5 + 0.5) * h;
+        const isEditing = this.activeOverlayKey === k;
+        const padX = isEditing ? 142 : 52;
+        const padTop = isEditing ? 185 : 54;
+        const padBot = isEditing ? 115 : 108;
+        sx = Math.max(padX, Math.min(w - padX, sx));
+        sy = Math.max(padTop, Math.min(h - padBot, sy));
+        node.wrap.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
       }
     }
 
@@ -1426,6 +2148,7 @@
 
       // 1. ARCHITECTURAL ENVIRONMENT (Zidić / Balkon / Stubište)
       const baseY = this._buildEnvironment(model);
+      this._lastBaseY = baseY;
 
       // 2. WALL PIERS AT "NA ZID" OPEN ENDPOINTS
       this._buildWallMountPiers(model, baseY, hardwareMat);
@@ -1477,12 +2200,16 @@
       this.keyLight.shadow.camera.far = sunDist * 3.8;
       this.keyLight.shadow.camera.updateProjectionMatrix();
 
-      // 5. DIMENSIONS & PASSAGE GAPS
+      // 5. DIMENSIONS, FLOOR CORNER ARCS, MAGNETIC PADS & INTERACTIVE 3D OVERLAYS
       this._buildDimensionsAndGaps(model, baseY);
+      this._buildFloorArcsAndMagneticPads(model, baseY);
+      this._clearMagneticGhost();
       this.dimGroup.visible = this.showDimensions;
+      if (this.floorArcGroup) this.floorArcGroup.visible = this.showDimensions;
 
       if (this.explodeAmount > 0) this.setExplode(this.explodeAmount * 100);
       if (resetCamera) this.setCameraPreset('iso');
+      this._syncInteractiveOverlays(model, baseY);
     }
 
     setCameraPreset(preset) {
@@ -1543,6 +2270,7 @@
       this._rafId = requestAnimationFrame(() => this._animate());
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
+      this._updateOverlayPositions();
     }
   }
 
