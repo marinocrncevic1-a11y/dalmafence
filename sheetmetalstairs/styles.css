@@ -1298,6 +1298,97 @@ body.admin-unlocked #btnAdmin { border-color: var(--gold); color: var(--gold-bri
 }
 .cad-sidebar-tip strong { color: var(--gold-bright); }
 
+/* Per-Line Vanjska / Unutarnja Switcher (Sidebar + 3D Badge Popover) */
+.cad-seg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.cad-seg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: var(--bg-sub);
+  border: 1px solid var(--border);
+}
+.cad-seg-lbl {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+.cad-seg-lbl small {
+  color: var(--text-soft);
+  font-weight: 500;
+  margin-left: 3px;
+}
+.cad-seg-pills {
+  display: inline-flex;
+  gap: 4px;
+}
+.cad-seg-btn {
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.cad-seg-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.cad-seg-btn.active {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+.dim3d-tag {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 5px;
+  letter-spacing: 0.2px;
+}
+.dim3d-tag.is-outer {
+  background: rgba(229, 200, 112, 0.18);
+  color: #f3d67a;
+}
+.dim3d-tag.is-inner {
+  background: rgba(94, 234, 212, 0.18);
+  color: #5eead4;
+}
+.dim3d-role-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.dim3d-role-btn {
+  padding: 5px 7px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-sub);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.dim3d-role-btn:hover { border-color: var(--border-strong); color: var(--text); }
+.dim3d-role-btn.active {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
+
 /* Print CSS for Assembly PDF Export */
 @media print {
   .sidebar, .subnav-bar, .toast, .modal-backdrop { display: none !important; }

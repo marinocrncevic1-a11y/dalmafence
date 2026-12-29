@@ -50,7 +50,8 @@
     shape: 'straight',            // 'straight' | 'l_shaped' | 'u_shaped' | 'custom_cad'
     turnStyle: 'winders',         // 'winders' (Trokut skale) | 'platform' (Ravni podest)
     flipLR: false,
-    cadWallSide: 'left',          // 'left' | 'right' (stairs offset inward from drawn outer wall line!)
+    cadWallSide: 'left',          // 'left' | 'right' (default side for newly drawn wall lines)
+    cadSegSides: [],              // Per-segment side override ['left' | 'right', ...] so EVERY line can independently be Vanjska or Unutarnja!
     cadWallPts: [[-2100, 0], [2100, 0]],
     useUpperFloorAsTopStep: true, // Upper floor = last step => treads = rises - 1, G = X / (N - 1)
     topSlabThickness: 220,        // Top concrete slab thickness (mm)
@@ -1462,71 +1463,123 @@
       };
       totalVisibleTreads = nLow + nUp + (isWinders ? turnRises : 0);
     } else if (cfg.shape === 'custom_cad') {
-      // HYBRID 3D CAD POLYLINE STAIR SOLVER (User draws outer wall lines P0->P1->...->Pn directly on the floor!)
+      // HYBRID 3D CAD POLYLINE STAIR SOLVER (Per-segment Vanjska / Unutarnja line offset!)
       // Supports ANY number of legs, left/right 90° turns (I, L, U, Z, S, 3-turn C) AND custom angles (45°/135°)!
       const W = cfg.totalWidth;
-      const sideSign = cfg.cadWallSide === 'left' ? -1 : 1; // +1 = right of travel, -1 = left of travel
       const isWinders = cfg.turnStyle === 'winders';
 
-      // 1. Clean consecutive duplicate points (< 80 mm)
+      // 1. Clean consecutive duplicate points (< 80 mm) -> user's exact drawn reference polyline drawnPts
       const rawPts = (cfg.cadWallPts || []).map(p => [Number(p[0]) || 0, Number(p[1]) || 0]);
-      const P = [];
+      const drawnPts = [];
       for (const pt of rawPts) {
-        if (P.length === 0 || Math.hypot(pt[0] - P[P.length - 1][0], pt[1] - P[P.length - 1][1]) >= 80) {
-          P.push([round(pt[0], 1), round(pt[1], 1)]);
+        if (drawnPts.length === 0 || Math.hypot(pt[0] - drawnPts[drawnPts.length - 1][0], pt[1] - drawnPts[drawnPts.length - 1][1]) >= 80) {
+          drawnPts.push([round(pt[0], 1), round(pt[1], 1)]);
         }
       }
-      if (P.length < 2) {
-        P.length = 0;
-        P.push([-1600, 0], [1600, 0]);
+      if (drawnPts.length < 2) {
+        drawnPts.length = 0;
+        drawnPts.push([-2100, 0], [2100, 0]);
       }
 
-      const nSeg = P.length - 1;
-      const segDirs = [], segNorms = [], segLens = [];
+      const nSeg = drawnPts.length - 1;
+      const segDirs = [], segNorms = [], drawnLens = [];
       for (let i = 0; i < nSeg; i++) {
-        const dx = P[i + 1][0] - P[i][0], dz = P[i + 1][1] - P[i][1];
+        const dx = drawnPts[i + 1][0] - drawnPts[i][0], dz = drawnPts[i + 1][1] - drawnPts[i][1];
         const L = Math.max(100, Math.hypot(dx, dz));
         const tx = dx / L, tz = dz / L;
-        // Right-hand perpendicular in XZ plane: if T=(0,-1) walking -Z, right is (+1,0) = (-tz, tx)!
-        const nx = sideSign > 0 ? -tz : tz;
-        const nz = sideSign > 0 ? tx : -tx;
+        // Fixed Right-of-travel unit normal N_R = (-tz, tx) in XZ plane!
         segDirs.push([tx, tz]);
-        segNorms.push([nx, nz]);
-        segLens.push(L);
+        segNorms.push([-tz, tx]);
+        drawnLens.push(L);
       }
 
-      // 2. Compute exact opposite wall miter polyline Q[0..nSeg] at perpendicular width W
-      const Q = new Array(nSeg + 1);
-      Q[0] = [P[0][0] + W * segNorms[0][0], P[0][1] + W * segNorms[0][1]];
-      Q[nSeg] = [P[nSeg][0] + W * segNorms[nSeg - 1][0], P[nSeg][1] + W * segNorms[nSeg - 1][1]];
+      // Compute turn direction at every interior vertex k = 1..nSeg-1 so each segment knows which side makes it Vanjska vs Unutarnja
+      const turnSigns = [];
+      for (let k = 1; k < nSeg; k++) {
+        const T0 = segDirs[k - 1], T1 = segDirs[k];
+        const cosA = clamp(T0[0] * T1[0] + T0[1] * T1[1], -0.985, 0.9999);
+        const turnRad = Math.acos(cosA);
+        const cross = T0[0] * T1[1] - T0[1] * T1[0];
+        turnSigns.push((turnRad >= 0.08 && Math.abs(cross) >= 1e-4) ? Math.sign(cross) : 0);
+      }
+
+      const segSides = [], outerSides = [], isOuterLines = [], inwardNorms = [];
+      const baseL = [], baseR = [];
+      for (let i = 0; i < nSeg; i++) {
+        const rawSide = (Array.isArray(cfg.cadSegSides) && (cfg.cadSegSides[i] === 'left' || cfg.cadSegSides[i] === 'right'))
+          ? cfg.cadSegSides[i]
+          : (cfg.cadWallSide === 'left' ? 'left' : 'right');
+        segSides.push(rawSide);
+        let oSide = 'left';
+        if (i < nSeg - 1 && turnSigns[i] !== 0) oSide = turnSigns[i] > 0 ? 'right' : 'left';
+        else if (i > 0 && turnSigns[i - 1] !== 0) oSide = turnSigns[i - 1] > 0 ? 'right' : 'left';
+        outerSides.push(oSide);
+        isOuterLines.push(rawSide === oSide);
+        const NR = segNorms[i];
+        inwardNorms.push(rawSide === 'right' ? [NR[0], NR[1]] : [-NR[0], -NR[1]]);
+        // Corridor edges: V_L (left-of-travel edge) & V_R (right-of-travel edge, always +W*N_R from V_L!)
+        if (rawSide === 'right') {
+          baseL.push([drawnPts[i][0], drawnPts[i][1]]);
+          baseR.push([drawnPts[i][0] + W * NR[0], drawnPts[i][1] + W * NR[1]]);
+        } else {
+          baseL.push([drawnPts[i][0] - W * NR[0], drawnPts[i][1] - W * NR[1]]);
+          baseR.push([drawnPts[i][0], drawnPts[i][1]]);
+        }
+      }
+
+      // 2. Intersect corridor edges to obtain continuous Left-of-travel (P = V_L) and Right-of-travel (Q = V_R) miter polylines!
+      const intersect2D = (aPt, aDir, bPt, bDir, fallbackPt) => {
+        const denom = aDir[0] * bDir[1] - aDir[1] * bDir[0];
+        if (Math.abs(denom) < 1e-4) return fallbackPt;
+        const rx = bPt[0] - aPt[0], rz = bPt[1] - aPt[1];
+        const t = (rx * bDir[1] - rz * bDir[0]) / denom;
+        const px = aPt[0] + t * aDir[0], pz = aPt[1] + t * aDir[1];
+        if (!Number.isFinite(px) || !Number.isFinite(pz)) return fallbackPt;
+        return [round(px, 2), round(pz, 2)];
+      };
+
+      const P = new Array(nSeg + 1); // V_L (Left-of-travel wall, inward normal = +N_R => sideSign = +1!)
+      const Q = new Array(nSeg + 1); // V_R (Right-of-travel wall, inward normal = -N_R)
+      const sideSign = 1;
+      P[0] = [baseL[0][0], baseL[0][1]];
+      Q[0] = [baseR[0][0], baseR[0][1]];
+      P[nSeg] = [baseL[nSeg - 1][0] + drawnLens[nSeg - 1] * segDirs[nSeg - 1][0], baseL[nSeg - 1][1] + drawnLens[nSeg - 1] * segDirs[nSeg - 1][1]];
+      Q[nSeg] = [baseR[nSeg - 1][0] + drawnLens[nSeg - 1] * segDirs[nSeg - 1][0], baseR[nSeg - 1][1] + drawnLens[nSeg - 1] * segDirs[nSeg - 1][1]];
+
       const cornerMeta = []; // one per interior vertex k = 1..nSeg-1
       for (let k = 1; k < nSeg; k++) {
         const T0 = segDirs[k - 1], T1 = segDirs[k];
-        const N0 = segNorms[k - 1], N1 = segNorms[k];
+        const N0 = segNorms[k - 1];
         const cosA = clamp(T0[0] * T1[0] + T0[1] * T1[1], -0.985, 0.9999);
         const turnRad = Math.acos(cosA);
         const denom = T0[0] * T1[1] - T0[1] * T1[0];
+        const endL0 = [baseL[k - 1][0] + drawnLens[k - 1] * T0[0], baseL[k - 1][1] + drawnLens[k - 1] * T0[1]];
+        const endR0 = [baseR[k - 1][0] + drawnLens[k - 1] * T0[0], baseR[k - 1][1] + drawnLens[k - 1] * T0[1]];
         if (turnRad < 0.08 || Math.abs(denom) < 1e-4) {
-          Q[k] = [P[k][0] + W * N1[0], P[k][1] + W * N1[1]];
+          P[k] = [(endL0[0] + baseL[k][0]) / 2, (endL0[1] + baseL[k][1]) / 2];
+          Q[k] = [(endR0[0] + baseR[k][0]) / 2, (endR0[1] + baseR[k][1]) / 2];
           cornerMeta.push({ k, active: false, turnRad: 0, pIsOuter: true, miterDist: 0, nW: 0, innerExt: 0, outerExt: 0 });
           continue;
         }
-        const rx = W * (N1[0] - N0[0]), rz = W * (N1[1] - N0[1]);
-        const sMiterRaw = (rx * T1[1] - rz * T1[0]) / denom;
-        const miterDist = clamp(Math.abs(sMiterRaw), 0, W * 1.9);
-        const sClamped = Math.sign(sMiterRaw) * miterDist;
-        Q[k] = [
-          P[k][0] + W * N0[0] + sClamped * T0[0],
-          P[k][1] + W * N0[1] + sClamped * T0[1],
-        ];
-        // pIsOuter: true if drawn wall P[k] bends AROUND the outside of the turn (toward inward normal N0)
+        P[k] = intersect2D(baseL[k - 1], T0, baseL[k], T1, endL0);
+        Q[k] = intersect2D(baseR[k - 1], T0, baseR[k], T1, endR0);
+        // pIsOuter: true if V_L (left-of-travel wall) bends around the OUTSIDE of the turn (right turn => T1 · N_R > 0)
         const pIsOuter = (T1[0] * N0[0] + T1[1] * N0[1]) > 0;
+        const miterDist = clamp(W * Math.tan(turnRad / 2), 0, W * 1.9);
         const turnDeg = turnRad * RAD2DEG;
         const nW = isWinders ? (turnDeg < 62 ? 3 : 5) : 1;
         const dInBase = isWinders ? 110 : 0;
         const innerExt = isWinders ? (nW * 0.5) * dInBase : Math.max(0, turnDeg < 75 ? 90 : 0);
         const outerExt = miterDist + innerExt;
         cornerMeta.push({ k, active: true, turnRad, turnDeg: round(turnDeg, 1), pIsOuter, miterDist, nW, dIn: dInBase, innerExt, outerExt });
+      }
+
+      // Exact corridor lengths along V_L between consecutive miter corners (handles mixed Vanjska/Unutarnja transitions automatically!)
+      const segLens = [];
+      for (let i = 0; i < nSeg; i++) {
+        const T = segDirs[i];
+        const lCor = (P[i + 1][0] - P[i][0]) * T[0] + (P[i + 1][1] - P[i][1]) * T[1];
+        segLens.push(Math.max(80, lCor));
       }
 
       // 3. Ensure every straight segment has non-negative remaining run WITHOUT EVER folding inner miter (outerExt >= miterDist ALWAYS!)
@@ -1600,7 +1653,10 @@
         const cE = [(pE[0] + qE[0]) / 2, (pE[1] + qE[1]) / 2];
         legs.push({
           index: i, pStart: pS, pEnd: pE, qStart: qS, qEnd: qE, cStart: cS, cEnd: cE,
-          dir: T, norm: N, wallLen: segLens[i], runLen: round(runLen, 1),
+          dir: T, norm: N, inwardNorm: inwardNorms[i],
+          wallLen: segLens[i], drawnLen: drawnLens[i],
+          segSide: segSides[i], outerSide: outerSides[i], isOuterLine: isOuterLines[i],
+          runLen: round(runLen, 1),
           treads: 0, startY: 0, endY: 0, riseTotal: 0, going: 0, angleRad: 0, angleDeg: 0,
         });
       }
@@ -1801,13 +1857,15 @@
 
       // Compute overall XZ footprint bounds for 2D plan & 3D camera framing
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-      for (const pt of P.concat(Q)) {
+      for (const pt of drawnPts.concat(P, Q)) {
         if (pt[0] < minX) minX = pt[0]; if (pt[0] > maxX) maxX = pt[0];
         if (pt[1] < minZ) minZ = pt[1]; if (pt[1] > maxZ) maxZ = pt[1];
       }
       customCad = {
+        drawnPts,
         wallPts: P,
         oppPts: Q,
+        segSides,
         sideSign,
         legs,
         corners: cadCorners,

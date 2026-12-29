@@ -226,10 +226,14 @@
 
       let body = '';
 
-      // 1. Subtle dashed inward offset edge Q0..Qn
+      // 1. Subtle dashed corridor boundary edges V_L & V_R
+      if (cad.wallPts && cad.wallPts.length >= 2) {
+        const lStr = cad.wallPts.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
+        body += `<polyline points="${lStr}" fill="none" stroke="rgba(150,175,170,0.42)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+      }
       if (cad.oppPts && cad.oppPts.length >= 2) {
         const qStr = cad.oppPts.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
-        body += `<polyline points="${qStr}" fill="none" stroke="rgba(150,175,170,0.45)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
+        body += `<polyline points="${qStr}" fill="none" stroke="rgba(150,175,170,0.42)" stroke-width="1.2" stroke-dasharray="4 3"/>`;
       }
 
       // 2. Straight legs: individual treads rotated along lg.dir with step numbers
@@ -279,29 +283,34 @@
         }
       }
 
-      // 4. Bold drawn outer wall polyline P0..Pn + vertex pins + L1/L2/L3 length labels
-      if (cad.wallPts && cad.wallPts.length >= 2) {
-        const wStr = cad.wallPts.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
+      // 4. Bold user-drawn reference polyline P1..Pn + vertex pins + L1/L2/L3 (Vanj./Unut.) labels
+      const refPts = cad.drawnPts || cad.wallPts;
+      if (refPts && refPts.length >= 2) {
+        const wStr = refPts.map(p => `${px(p[0]).toFixed(1)},${py(p[1]).toFixed(1)}`).join(' ');
         body += `<polyline points="${wStr}" fill="none" stroke="#e5c870" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
 
-        for (let i = 0; i < cad.wallPts.length - 1; i++) {
-          const a = cad.wallPts[i], bPt = cad.wallPts[i + 1];
+        for (let i = 0; i < refPts.length - 1; i++) {
+          const a = refPts[i], bPt = refPts[i + 1];
           const segLen = Math.round(Math.hypot(bPt[0] - a[0], bPt[1] - a[1]));
           const lg = cad.legs && cad.legs[i];
-          const outNx = lg ? -lg.norm[0] : 0;
-          const outNz = lg ? -lg.norm[1] : -1;
+          const inN = (lg && lg.inwardNorm) || (lg && lg.norm) || [0, 1];
+          const outNx = -inN[0], outNz = -inN[1];
           const midX = px((a[0] + bPt[0]) / 2) + outNx * 16;
           const midY = py((a[1] + bPt[1]) / 2) + outNz * 16;
+          const roleTxt = lg ? (lg.isOuterLine ? 'Vanj.' : 'Unut.') : '';
+          const lbl = roleTxt ? `L${i + 1}=${segLen} ${roleTxt}` : `L${i + 1}=${segLen}`;
+          const bw = Math.max(68, lbl.length * 6.2 + 12);
           body += `
-            <rect x="${(midX - 34).toFixed(1)}" y="${(midY - 8.5).toFixed(1)}" width="68" height="17" rx="4" fill="rgba(15,24,22,0.88)" stroke="rgba(229,200,112,0.55)" stroke-width="1"/>
-            <text x="${midX.toFixed(1)}" y="${(midY + 3).toFixed(1)}" fill="#f3e7c6" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">L${i + 1}=${segLen}</text>
+            <rect x="${(midX - bw / 2).toFixed(1)}" y="${(midY - 8.5).toFixed(1)}" width="${bw.toFixed(1)}" height="17" rx="4" fill="rgba(15,24,22,0.90)" stroke="rgba(229,200,112,0.58)" stroke-width="1"/>
+            <text x="${midX.toFixed(1)}" y="${(midY + 3).toFixed(1)}" fill="#f3e7c6" font-size="9.2" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">${lbl}</text>
           `;
         }
 
-        cad.wallPts.forEach((p, idx) => {
+        refPts.forEach((p, idx) => {
+          const fillCol = idx === 0 ? '#34d399' : '#e5c870';
           body += `
-            <circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="4.2" fill="#e5c870" stroke="#0f1715" stroke-width="1.4"/>
-            <text x="${(px(p[0]) + 7).toFixed(1)}" y="${(py(p[1]) - 6).toFixed(1)}" fill="#e5c870" font-size="9" font-weight="700" font-family="JetBrains Mono, monospace">P${idx + 1}</text>
+            <circle cx="${px(p[0]).toFixed(1)}" cy="${py(p[1]).toFixed(1)}" r="4.2" fill="${fillCol}" stroke="#0f1715" stroke-width="1.4"/>
+            <text x="${(px(p[0]) + 7).toFixed(1)}" y="${(py(p[1]) - 6).toFixed(1)}" fill="${fillCol}" font-size="9" font-weight="700" font-family="JetBrains Mono, monospace">P${idx + 1}</text>
           `;
         });
       }

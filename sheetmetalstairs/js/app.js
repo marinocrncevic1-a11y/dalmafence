@@ -233,6 +233,29 @@
       wireAdviceButtons('cpAdv');
     }
 
+    // Per-Line Vanjska / Unutarnja Switcher List in Sidebar (for Custom CAD mode)
+    const segHost = $('cadSegListHost');
+    if (segHost) {
+      if (m.shape === 'custom_cad' && currentModel.customCad && currentModel.customCad.legs) {
+        segHost.innerHTML = currentModel.customCad.legs.map((lg, idx) => `
+          <div class="cad-seg-row">
+            <span class="cad-seg-lbl">L${idx + 1} <small>${Math.round(lg.drawnLen || lg.wallLen)} mm</small></span>
+            <div class="cad-seg-pills">
+              <button type="button" class="cad-seg-btn${lg.isOuterLine ? ' active' : ''}" data-cadseg-idx="${idx}" data-cadseg-role="outer">Vanjska</button>
+              <button type="button" class="cad-seg-btn${!lg.isOuterLine ? ' active' : ''}" data-cadseg-idx="${idx}" data-cadseg-role="inner">Unutarnja</button>
+            </div>
+          </div>
+        `).join('');
+        segHost.querySelectorAll('[data-cadseg-idx]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            handleEditDimension(`cadRole_${btn.dataset.cadsegIdx}`, btn.dataset.cadsegRole);
+          });
+        });
+      } else {
+        segHost.innerHTML = '';
+      }
+    }
+
     const fsBar = $('flightSwitchBar');
     if (currentModel.flights.length > 1) {
       fsBar.style.display = 'flex';
@@ -417,13 +440,39 @@
   function handleSelectTurnDir(wantDir) {
     if (state.shape === 'l_shaped') state.flipLR = (wantDir === 'left');
     else if (state.shape === 'u_shaped') state.flipLR = (wantDir === 'right');
-    else if (state.shape === 'custom_cad') state.cadWallSide = (wantDir === 'left' ? 'left' : 'right');
-    else return;
+    else if (state.shape === 'custom_cad') {
+      const side = (wantDir === 'left' ? 'left' : 'right');
+      state.cadWallSide = side;
+      const nSeg = Math.max(0, (state.cadWallPts || []).length - 1);
+      state.cadSegSides = new Array(nSeg).fill(side);
+    } else return;
     syncInputsFromState();
     recalculate(false);
   }
 
   function handleEditDimension(key, val) {
+    if (typeof key === 'string' && key.startsWith('cadRole_')) {
+      const segIdx = Number(key.slice(8));
+      const cad = currentModel && currentModel.customCad;
+      const nSeg = Math.max(0, (state.cadWallPts || []).length - 1);
+      if (Number.isInteger(segIdx) && segIdx >= 0 && segIdx < nSeg && cad && cad.legs && cad.legs[segIdx]) {
+        const lg = cad.legs[segIdx];
+        const oSide = lg.outerSide || 'left';
+        const wantSide = (val === 'outer') ? oSide : (oSide === 'left' ? 'right' : 'left');
+        const nextSides = new Array(nSeg);
+        for (let i = 0; i < nSeg; i++) {
+          nextSides[i] = (Array.isArray(state.cadSegSides) && (state.cadSegSides[i] === 'left' || state.cadSegSides[i] === 'right'))
+            ? state.cadSegSides[i]
+            : ((cad.legs[i] && cad.legs[i].segSide) || state.cadWallSide);
+        }
+        nextSides[segIdx] = wantSide;
+        state.cadSegSides = nextSides;
+        if (nSeg === 1) state.cadWallSide = wantSide;
+        syncInputsFromState();
+        recalculate(false);
+      }
+      return;
+    }
     const v = Math.round(Number(val));
     if (!Number.isFinite(v)) return;
     if (typeof key === 'string' && key.startsWith('cadSeg_')) {
@@ -455,7 +504,18 @@
 
   function handleCadPtsChange(pts, finished) {
     if (!Array.isArray(pts) || pts.length < 2) return;
+    const prevLen = Array.isArray(state.cadWallPts) ? state.cadWallPts.length : 0;
     state.cadWallPts = pts.map(p => [Math.round(p[0]), Math.round(p[1])]);
+    const nSeg = state.cadWallPts.length - 1;
+    if (!Array.isArray(state.cadSegSides)) state.cadSegSides = [];
+    if (pts.length !== prevLen) {
+      // Preserve existing per-segment sides, fill any newly drawn segment with current default side
+      const nextSides = [];
+      for (let i = 0; i < nSeg; i++) {
+        nextSides.push((state.cadSegSides[i] === 'left' || state.cadSegSides[i] === 'right') ? state.cadSegSides[i] : state.cadWallSide);
+      }
+      state.cadSegSides = nextSides;
+    }
     if (state.shape !== 'custom_cad') state.shape = 'custom_cad';
     syncInputsFromState();
     recalculate(!!finished);
@@ -703,6 +763,7 @@
       if (!preset) return;
       state.shape = 'custom_cad';
       state.cadWallSide = preset.wallSide || 'right';
+      state.cadSegSides = [];
       state.cadWallPts = preset.pts.map(p => [p[0], p[1]]);
       if (view3d && view3d.cadDrawMode) view3d.setCadDrawMode(false, false);
       detailFlightIdx = 0;
@@ -712,15 +773,25 @@
     }));
 
     document.querySelectorAll('[data-cadside]').forEach(b => b.addEventListener('click', () => {
-      state.cadWallSide = b.dataset.cadside === 'left' ? 'left' : 'right';
+      const side = b.dataset.cadside === 'left' ? 'left' : 'right';
+      state.cadWallSide = side;
+      const nSeg = Math.max(0, (state.cadWallPts || []).length - 1);
+      state.cadSegSides = new Array(nSeg).fill(side);
       syncInputsFromState();
       recalculate(false);
     }));
 
     const reverseCadDirection = () => {
       if (!Array.isArray(state.cadWallPts) || state.cadWallPts.length < 2) return;
+      const nSeg = state.cadWallPts.length - 1;
+      const curSides = [];
+      for (let i = 0; i < nSeg; i++) {
+        curSides.push((Array.isArray(state.cadSegSides) && (state.cadSegSides[i] === 'left' || state.cadSegSides[i] === 'right'))
+          ? state.cadSegSides[i] : state.cadWallSide);
+      }
       state.cadWallPts = state.cadWallPts.slice().reverse().map(p => [p[0], p[1]]);
       state.cadWallSide = state.cadWallSide === 'left' ? 'right' : 'left';
+      state.cadSegSides = curSides.reverse().map(s => (s === 'left' ? 'right' : 'left'));
       if (view3d && view3d.cadDrawMode) view3d.setCadDrawMode(false, false);
       syncInputsFromState();
       recalculate(false);

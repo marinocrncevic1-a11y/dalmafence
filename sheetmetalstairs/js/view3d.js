@@ -890,11 +890,12 @@
     _buildCadFloorOverlay(cad) {
       this._disposeGroup(this.cadSketchGroup);
       this.cadHandleMeshes = [];
-      if (!cad || !cad.wallPts || cad.wallPts.length < 2) return;
+      const refPts = (cad && cad.drawnPts && cad.drawnPts.length >= 2) ? cad.drawnPts : (cad && cad.wallPts);
+      if (!refPts || refPts.length < 2) return;
 
       const yLine = 0.014;
-      // Crisp drawn outer wall polyline on the grey estrih floor!
-      const v3 = cad.wallPts.map(p => new THREE.Vector3(p[0] * SCALE, yLine, p[1] * SCALE));
+      // Crisp drawn reference wall polyline on the grey estrih floor!
+      const v3 = refPts.map(p => new THREE.Vector3(p[0] * SCALE, yLine, p[1] * SCALE));
       const wallLineMat = new THREE.LineBasicMaterial({ color: 0xe5c870 });
       this.cadSketchGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(v3), wallLineMat));
 
@@ -906,7 +907,7 @@
       const startPinMat = new THREE.MeshBasicMaterial({ color: 0x34d399 });
       const pinMat = new THREE.MeshBasicMaterial({ color: 0xf0d27a });
 
-      cad.wallPts.forEach((pt, idx) => {
+      refPts.forEach((pt, idx) => {
         const x = pt[0] * SCALE, z = pt[1] * SCALE;
         const ring = new THREE.Mesh(ringGeo, ringMat);
         ring.position.set(x, yLine - 0.002, z);
@@ -1080,19 +1081,22 @@
       this.floorControlMeshes = [];
       this.hoveredFloorMesh = null;
 
-      // In Custom CAD mode (when not actively sketching), place a clickable 3D floor pad right on the opposite side of the drawn wall line!
+      // In Custom CAD mode (when not actively sketching), place a clickable 3D floor pad right on the opposite side of segment 1!
       if (m.shape === 'custom_cad' && this.lastModel && this.lastModel.customCad && !this.cadDrawMode) {
         const cad = this.lastModel.customCad;
+        const refPts = cad.drawnPts || cad.wallPts;
         const lg0 = cad.legs && cad.legs[0];
-        if (!lg0 || !cad.wallPts || cad.wallPts.length < 2) return;
-        const a = cad.wallPts[0], b = cad.wallPts[1];
+        if (!lg0 || !refPts || refPts.length < 2) return;
+        const a = refPts[0], b = refPts[1];
         const mx = (a[0] + b[0]) * 0.5 * SCALE;
         const mz = (a[1] + b[1]) * 0.5 * SCALE;
-        // Place pad cleanly on the EMPTY side of the drawn line (-lg0.norm) so user clicks the empty side to flip stairs over!
+        const inN = lg0.inwardNorm || lg0.norm;
+        // Place pad cleanly on the EMPTY side of drawn line 1 (-inN) so user clicks the empty side to flip stairs over!
         const offM = 0.62;
-        const px = mx - lg0.norm[0] * offM;
-        const pz = mz - lg0.norm[1] * offM;
-        const targetSide = cfg.cadWallSide === 'left' ? 'right' : 'left';
+        const px = mx - inN[0] * offM;
+        const pz = mz - inN[1] * offM;
+        const curSide = lg0.segSide || cfg.cadWallSide;
+        const targetSide = curSide === 'left' ? 'right' : 'left';
         const tex = this._getFloorArrowTexture('custom_cad', targetSide, 'idle');
         const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.94, depthWrite: false });
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), mat);
@@ -1398,16 +1402,42 @@
             });
           });
 
+          const roleRow = document.createElement('div');
+          roleRow.className = 'dim3d-role-row';
+          roleRow.style.display = 'none';
+          roleRow.innerHTML = `
+            <button type="button" class="dim3d-role-btn" data-role="outer">Vanjska</button>
+            <button type="button" class="dim3d-role-btn" data-role="inner">Unutarnja</button>
+          `;
+          roleRow.querySelectorAll('.dim3d-role-btn').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              const cur = this._dimNodes[sp.key];
+              if (!cur || typeof cur.spec.segIdx !== 'number') return;
+              this.onEditDimension(`cadRole_${cur.spec.segIdx}`, btn.dataset.role);
+            });
+          });
+          pop.appendChild(roleRow);
+
           wrap.appendChild(pill);
           wrap.appendChild(pop);
           this.dimOverlayEl.appendChild(wrap);
-          node = { wrap, pill, pop, titleEl, inpEl, rngEl, spec: sp, pos3d: sp.pos3d.clone() };
+          node = { wrap, pill, pop, titleEl, inpEl, rngEl, roleRow, spec: sp, pos3d: sp.pos3d.clone() };
           this._dimNodes[sp.key] = node;
         }
 
         node.spec = sp;
         node.pos3d.copy(sp.pos3d);
-        node.pill.innerHTML = `<span>${sp.prefix} = <strong>${Math.round(sp.value)}</strong> mm</span><i class="dim3d-pen">✎</i>`;
+        const roleTag = sp.cadRole ? `<em class="dim3d-tag ${sp.cadRole === 'outer' ? 'is-outer' : 'is-inner'}">${sp.cadRole === 'outer' ? 'Vanj.' : 'Unut.'}</em>` : '';
+        node.pill.innerHTML = `<span>${sp.prefix} = <strong>${Math.round(sp.value)}</strong> mm</span>${roleTag}<i class="dim3d-pen">✎</i>`;
+        if (node.roleRow) {
+          if (sp.cadRole) {
+            node.roleRow.style.display = 'grid';
+            node.roleRow.querySelectorAll('.dim3d-role-btn').forEach(b => b.classList.toggle('active', b.dataset.role === sp.cadRole));
+          } else {
+            node.roleRow.style.display = 'none';
+          }
+        }
         node.titleEl.textContent = sp.title;
         node.inpEl.min = sp.min; node.inpEl.max = sp.max; node.inpEl.step = sp.step;
         node.rngEl.min = sp.min; node.rngEl.max = sp.max; node.rngEl.step = sp.step;
@@ -2924,14 +2954,24 @@
           new THREE.Vector3(firstLg.qStart[0] * SCALE + firstLg.dir[0] * wOff, 0.04, firstLg.qStart[1] * SCALE + firstLg.dir[1] * wOff),
           { key: 'totalWidth', prefix: 'W', title: 'Širina skala (W)', value: m.totalWidth, min: 650, max: 1500, step: 10 }
         );
+        const refPts = cad.drawnPts || cad.wallPts;
         cad.legs.forEach((lg, idx) => {
-          const pA = cad.wallPts[idx], pB = cad.wallPts[idx + 1];
-          const outOff = -0.28; // slightly outside the drawn wall line so it's super easy to click!
-          const ox = lg.norm[0] * outOff, oz = lg.norm[1] * outOff;
+          const pA = refPts[idx], pB = refPts[idx + 1];
+          const inN = lg.inwardNorm || lg.norm;
+          const outOff = -0.28; // slightly outside the drawn reference line so it's super easy to click!
+          const ox = inN[0] * outOff, oz = inN[1] * outOff;
           addDim(
             new THREE.Vector3(pA[0] * SCALE + ox, 0.04, pA[1] * SCALE + oz),
             new THREE.Vector3(pB[0] * SCALE + ox, 0.04, pB[1] * SCALE + oz),
-            { key: `cadSeg_${idx}`, prefix: `L${idx + 1}`, title: `Duljina zida L${idx + 1}`, value: Math.round(lg.wallLen), min: 600, max: 8000, step: 50 }
+            {
+              key: `cadSeg_${idx}`,
+              prefix: `L${idx + 1}`,
+              title: `Linija L${idx + 1} (${lg.isOuterLine ? 'Vanjska' : 'Unutarnja'})`,
+              value: Math.round(lg.drawnLen || lg.wallLen),
+              min: 600, max: 8000, step: 50,
+              cadRole: lg.isOuterLine ? 'outer' : 'inner',
+              segIdx: idx,
+            }
           );
         });
       }
