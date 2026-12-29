@@ -38,10 +38,11 @@
   };
 
   const CAD_PRESETS = {
-    z_shape:  { labelHr: 'Z-oblik (2× 90°)',   wallSide: 'right', pts: [[-1100, 1500], [-1100, -200], [900, -200], [900, -1800]] },
-    l_90:     { labelHr: 'L-90° (zid)',         wallSide: 'right', pts: [[-1400, 1100], [-1400, -1100], [1800, -1100]] },
-    u_180:    { labelHr: 'U-180° (zid)',        wallSide: 'left',  pts: [[-1500, 1100], [1500, 1100], [1500, -1100], [-1500, -1100]] },
-    angle_45: { labelHr: '2× 45° zaokret',      wallSide: 'right', pts: [[-1600, 1100], [-1600, -200], [-300, -1500], [1500, -1500]] },
+    single_line: { labelHr: '1 linija (ravna)', wallSide: 'left',  pts: [[-2100, 0], [2100, 0]] },
+    l_90:        { labelHr: 'L-90° (zid)',       wallSide: 'right', pts: [[-1400, 1100], [-1400, -1100], [1800, -1100]] },
+    u_180:       { labelHr: 'U-180° (zid)',      wallSide: 'left',  pts: [[-1500, 1100], [1500, 1100], [1500, -1100], [-1500, -1100]] },
+    z_shape:     { labelHr: 'Z-oblik (2× 90°)',  wallSide: 'right', pts: [[-1100, 1500], [-1100, -200], [900, -200], [900, -1800]] },
+    angle_45:    { labelHr: '2× 45° zaokret',    wallSide: 'right', pts: [[-1600, 1100], [-1600, -200], [-300, -1500], [1500, -1500]] },
   };
 
   const DEFAULT_CONFIG = {
@@ -49,8 +50,8 @@
     shape: 'straight',            // 'straight' | 'l_shaped' | 'u_shaped' | 'custom_cad'
     turnStyle: 'winders',         // 'winders' (Trokut skale) | 'platform' (Ravni podest)
     flipLR: false,
-    cadWallSide: 'right',         // 'right' | 'left' (stairs offset inward from drawn outer wall line!)
-    cadWallPts: [[-1100, 1500], [-1100, -200], [900, -200], [900, -1800]],
+    cadWallSide: 'left',          // 'left' | 'right' (stairs offset inward from drawn outer wall line!)
+    cadWallPts: [[-2100, 0], [2100, 0]],
     useUpperFloorAsTopStep: true, // Upper floor = last step => treads = rises - 1, G = X / (N - 1)
     topSlabThickness: 220,        // Top concrete slab thickness (mm)
 

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261229u" />
+  <link rel="stylesheet" href="styles.css?v=20261229v" />
 </head>
 <body>
 
@@ -94,17 +94,36 @@
           </div>
 
           <!-- Hybrid CAD Line-Drawing Controls (shown when shape === 'custom_cad') -->
-          <div id="cadSidebarBox" class="field" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); gap:8px;">
-            <label>Brzi CAD predlošci (vanjski rub uz zid) <span class="help-dot" title="Crtate vanjski rub zida (P1 → P2 → P3...), a skale se automatski generiraju prema unutra širine W sa svim savijenim limovima i DXF-om!">?</span></label>
+          <div id="cadSidebarBox" class="field" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid var(--border); gap:9px;">
+            <label>Strana skala u odnosu na nacrtanu liniju <span class="help-dot" title="Jednim klikom prebacite skale na lijevu ili desnu stranu nacrtane zidne linije (ili kliknite ⇄ pločicu direktno na 3D podu!).">?</span></label>
             <div class="pill-row cols-2">
-              <button type="button" class="pill-btn" data-cadpreset="z_shape">Z-oblik (2× 90°)</button>
+              <button type="button" class="pill-btn dir-btn active" data-cadside="left">
+                <svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="21" y1="3" x2="21" y2="21" stroke="#e5c870" stroke-width="2.6"/>
+                  <rect x="6" y="5" width="12" height="14" rx="1.5" fill="rgba(229,200,112,0.22)"/>
+                  <line x1="6" y1="9.5" x2="18" y2="9.5"/><line x1="6" y1="14.5" x2="18" y2="14.5"/>
+                </svg>
+                <span>Lijevo od linije</span>
+              </button>
+              <button type="button" class="pill-btn dir-btn" data-cadside="right">
+                <svg viewBox="0 0 28 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="7" y1="3" x2="7" y2="21" stroke="#e5c870" stroke-width="2.6"/>
+                  <rect x="10" y="5" width="12" height="14" rx="1.5" fill="rgba(229,200,112,0.22)"/>
+                  <line x1="10" y1="9.5" x2="22" y2="9.5"/><line x1="10" y1="14.5" x2="22" y2="14.5"/>
+                </svg>
+                <span>Desno od linije</span>
+              </button>
+            </div>
+            <label style="margin-top:2px;">Brzi CAD predlošci (vanjski rub uz zid)</label>
+            <div class="pill-row cols-2">
+              <button type="button" class="pill-btn" data-cadpreset="single_line">1 linija (ravna)</button>
               <button type="button" class="pill-btn" data-cadpreset="l_90">L-90° (zid)</button>
               <button type="button" class="pill-btn" data-cadpreset="u_180">U-180° (zid)</button>
-              <button type="button" class="pill-btn" data-cadpreset="angle_45">2× 45° zaokret</button>
+              <button type="button" class="pill-btn" data-cadpreset="z_shape">Z-oblik (2× 90°)</button>
+              <button type="button" class="pill-btn" data-cadpreset="angle_45" style="grid-column:span 2;">2× 45° zaokret</button>
             </div>
-            <button type="button" id="btnCadFlipSide2" class="btn-secondary" style="width:100%;">⇄ Strana zida: Desno od linije</button>
             <div class="cad-sidebar-tip">
-              <strong>CAD na 3D podu:</strong> Klikni <strong>✎ Crtaj</strong> gore na 3D prikazu, klikaj po estrihu (ili upiši mm + <strong>Enter</strong>), povuci žute točke na podu ili klikni kote <strong>L1 / L2 / L3</strong>!
+              <strong>CAD na 3D podu:</strong> Klikni <strong>✎ Crtaj</strong> gore na 3D prikazu da nastaviš crtanje (ili <strong>🗑 Nova skica</strong> od nule), povuci žute točke na podu ili klikni <strong>⇄</strong> pločicu na podu za prebacivanje strane!
             </div>
           </div>
         </div>
@@ -537,7 +556,8 @@
           <button type="button" class="cad-btn" data-cadsnap="snap45" title="45° snap (za 45°/135° zaokrete)">∠ 45°</button>
           <button type="button" class="cad-btn" data-cadsnap="free" title="Slobodan kut">∿ Slob.</button>
           <span class="tb-sep"></span>
-          <button type="button" id="btnCadFlipSide" class="cad-btn" title="Prebaci skale na drugu stranu nacrtane zidne linije">⇄ Strana</button>
+          <button type="button" class="cad-btn active" data-cadside="left" title="Postavi skale na lijevu stranu nacrtane linije">◧ Lijevo</button>
+          <button type="button" class="cad-btn" data-cadside="right" title="Postavi skale na desnu stranu nacrtane linije">Desno ◨</button>
           <div class="cad-len-wrap" title="Dodaj segment točne duljine u mm">
             <input id="inpCadSegLen" class="cad-len-inp" type="number" value="2000" min="300" max="8000" step="50" />
             <button type="button" id="btnCadAddLen" class="cad-btn">+ mm</button>
@@ -800,12 +820,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261229u"></script>
-  <script src="js/stairsMath.js?v=20261229u"></script>
-  <script src="js/svgDrawings.js?v=20261229u"></script>
-  <script src="js/dxf.js?v=20261229u"></script>
-  <script src="js/view3d.js?v=20261229u"></script>
-  <script src="js/view2d.js?v=20261229u"></script>
-  <script src="js/app.js?v=20261229u"></script>
+  <script src="js/nesting.js?v=20261229v"></script>
+  <script src="js/stairsMath.js?v=20261229v"></script>
+  <script src="js/svgDrawings.js?v=20261229v"></script>
+  <script src="js/dxf.js?v=20261229v"></script>
+  <script src="js/view3d.js?v=20261229v"></script>
+  <script src="js/view2d.js?v=20261229v"></script>
+  <script src="js/app.js?v=20261229v"></script>
 </body>
 </html>

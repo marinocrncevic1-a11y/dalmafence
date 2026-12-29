@@ -680,6 +680,9 @@
       this.cadTypedLen = '';
       if (this.cadDrawMode) {
         this._clearHover();
+        this._disposeGroup(this.floorCtrlGroup);
+        this.floorControlMeshes = [];
+        this.hoveredFloorMesh = null;
         if (clearExisting) {
           this.cadDraftPts = [];
         } else if (this.lastModel && this.lastModel.cfg && Array.isArray(this.lastModel.cfg.cadWallPts)) {
@@ -694,6 +697,7 @@
         this._disposeGroup(this.cadPreviewGroup);
         this._hideCadCursorBadge();
         if (this.renderer && this.renderer.domElement) this.renderer.domElement.style.cursor = '';
+        if (this.lastModel) this._buildFloorTurnArrows(this.lastModel.metrics, this.lastModel.cfg);
       }
       this.onCadDrawModeChange(this.cadDrawMode);
     }
@@ -928,7 +932,30 @@
         ctx.restore();
       };
 
-      if (shape === 'l_shaped') {
+      if (shape === 'custom_cad') {
+        // Double-sided CAD wall flip icon: dashed gold wall line in center + bold arrow pointing to the other side!
+        ctx.save();
+        ctx.strokeStyle = '#e5c870';
+        ctx.lineWidth = 10;
+        ctx.setLineDash([22, 14]);
+        ctx.beginPath();
+        ctx.moveTo(256, 86);
+        ctx.lineTo(256, 354);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.strokeStyle = isHover ? '#ffffff' : '#f5dfa0';
+        ctx.fillStyle = isHover ? '#ffffff' : '#f5dfa0';
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        // Arrow across the wall line
+        ctx.beginPath();
+        ctx.moveTo(148, 220);
+        ctx.lineTo(364, 220);
+        ctx.stroke();
+        drawArrowHead(112, 220, Math.PI, 42);
+        drawArrowHead(400, 220, 0, 42);
+      } else if (shape === 'l_shaped') {
         if (dir === 'left') {
           ctx.beginPath();
           ctx.moveTo(334, 344);
@@ -968,9 +995,11 @@
       }
 
       // Crisp architectural stencil label at bottom of floor pad
-      const label = shape === 'l_shaped'
-        ? (dir === 'left' ? 'LIJEVO 90°' : 'DESNO 90°')
-        : (dir === 'left' ? 'LIJEVO 180°' : 'DESNO 180°');
+      const label = shape === 'custom_cad'
+        ? (dir === 'left' ? '⇄ NA LIJEVO' : '⇄ NA DESNO')
+        : (shape === 'l_shaped'
+            ? (dir === 'left' ? 'LIJEVO 90°' : 'DESNO 90°')
+            : (dir === 'left' ? 'LIJEVO 180°' : 'DESNO 180°'));
       ctx.fillStyle = isActive ? '#f5dfa0' : (isHover ? '#ffffff' : 'rgba(244, 247, 249, 0.92)');
       ctx.font = '800 44px Segoe UI, Inter, sans-serif';
       ctx.textAlign = 'center';
@@ -990,6 +1019,31 @@
       this._disposeGroup(this.floorCtrlGroup);
       this.floorControlMeshes = [];
       this.hoveredFloorMesh = null;
+
+      // In Custom CAD mode (when not actively sketching), place a clickable 3D floor pad right on the opposite side of the drawn wall line!
+      if (m.shape === 'custom_cad' && this.lastModel && this.lastModel.customCad && !this.cadDrawMode) {
+        const cad = this.lastModel.customCad;
+        const lg0 = cad.legs && cad.legs[0];
+        if (!lg0 || !cad.wallPts || cad.wallPts.length < 2) return;
+        const a = cad.wallPts[0], b = cad.wallPts[1];
+        const mx = (a[0] + b[0]) * 0.5 * SCALE;
+        const mz = (a[1] + b[1]) * 0.5 * SCALE;
+        // Place pad cleanly on the EMPTY side of the drawn line (-lg0.norm) so user clicks the empty side to flip stairs over!
+        const offM = 0.62;
+        const px = mx - lg0.norm[0] * offM;
+        const pz = mz - lg0.norm[1] * offM;
+        const targetSide = cfg.cadWallSide === 'left' ? 'right' : 'left';
+        const tex = this._getFloorArrowTexture('custom_cad', targetSide, 'idle');
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.94, depthWrite: false });
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), mat);
+        mesh.rotation.x = -Math.PI / 2;
+        mesh.position.set(px, 0.009, pz);
+        mesh.userData = { shape: 'custom_cad', turnDir: targetSide, isActive: false };
+        this.floorCtrlGroup.add(mesh);
+        this.floorControlMeshes.push(mesh);
+        return;
+      }
+
       if (m.shape !== 'l_shaped' && m.shape !== 'u_shaped') return;
 
       const A = m.planLengthA * SCALE;

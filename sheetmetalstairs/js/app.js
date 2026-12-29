@@ -417,6 +417,7 @@
   function handleSelectTurnDir(wantDir) {
     if (state.shape === 'l_shaped') state.flipLR = (wantDir === 'left');
     else if (state.shape === 'u_shaped') state.flipLR = (wantDir === 'right');
+    else if (state.shape === 'custom_cad') state.cadWallSide = (wantDir === 'left' ? 'left' : 'right');
     else return;
     syncInputsFromState();
     recalculate(false);
@@ -518,11 +519,7 @@
     const isCad = state.shape === 'custom_cad';
     if ($('cadSidebarBox')) $('cadSidebarBox').style.display = isCad ? 'flex' : 'none';
     if ($('cadToolbar')) $('cadToolbar').style.display = isCad ? 'flex' : 'none';
-    if ($('btnCadFlipSide2')) {
-      $('btnCadFlipSide2').textContent = state.cadWallSide === 'left'
-        ? '⇄ Strana zida: Lijevo od linije'
-        : '⇄ Strana zida: Desno od linije';
-    }
+    document.querySelectorAll('[data-cadside]').forEach(b => b.classList.toggle('active', b.dataset.cadside === state.cadWallSide));
     if (!isCad && view3d && view3d.cadDrawMode) {
       view3d.setCadDrawMode(false, false);
     }
@@ -714,13 +711,11 @@
       showToast(`Učitan CAD predložak: ${preset.labelHr}`);
     }));
 
-    const toggleCadWallSide = () => {
-      state.cadWallSide = state.cadWallSide === 'left' ? 'right' : 'left';
+    document.querySelectorAll('[data-cadside]').forEach(b => b.addEventListener('click', () => {
+      state.cadWallSide = b.dataset.cadside === 'left' ? 'left' : 'right';
       syncInputsFromState();
       recalculate(false);
-    };
-    if ($('btnCadFlipSide')) $('btnCadFlipSide').addEventListener('click', toggleCadWallSide);
-    if ($('btnCadFlipSide2')) $('btnCadFlipSide2').addEventListener('click', toggleCadWallSide);
+    }));
 
     if ($('btnCadDraw')) $('btnCadDraw').addEventListener('click', () => {
       if (!view3d) return;
