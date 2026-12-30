@@ -1173,6 +1173,13 @@
         if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isGreen ? 'studio' : 'daylight');
       });
     }
+    if ($('btnHolidayMode')) {
+      $('btnHolidayMode').addEventListener('click', (e) => {
+        const on = e.currentTarget.classList.toggle('active');
+        if (view3d && view3d.setHolidayMode) view3d.setHolidayMode(on);
+        showToast(on ? '❄ Advent blagdanski ambijent uključen (automatski 24.12.–07.01.)' : '🌿 Standardni travnjak s tratinčicama');
+      });
+    }
     $('btnWireframe').addEventListener('click', (e) => {
       const act = e.currentTarget.classList.toggle('active');
       if (view3d) view3d.setWireframe(act);
@@ -1543,6 +1550,9 @@
       },
     });
     view2d = new global.SMF.View2D($('canvas2d'), $('canvasTooltip'));
+    if ($('btnHolidayMode') && view3d && view3d.isHolidayMode) {
+      $('btnHolidayMode').classList.toggle('active', view3d.isHolidayMode());
+    }
     bindControls();
     syncInputsFromState();
     recalculate(true);

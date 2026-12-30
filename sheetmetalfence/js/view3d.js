@@ -35,6 +35,13 @@
     };
   }
 
+  function isHolidaySeason(d) {
+    const dt = d || new Date();
+    const m = dt.getMonth() + 1;
+    const day = dt.getDate();
+    return (m === 12 && day >= 24) || (m === 1 && day <= 7);
+  }
+
   function lawnHash2(ix, iz) {
     let px = (ix * 123.34) % 1; if (px < 0) px += 1;
     let pz = (iz * 456.21) % 1; if (pz < 0) pz += 1;
@@ -302,6 +309,84 @@
     contactAoTex.wrapS = THREE.ClampToEdgeWrapping;
     contactAoTex.wrapT = THREE.ClampToEdgeWrapping;
 
+    // 3b. Holiday Winter Snow Ground (100% seamless toroidally-wrapped crystalline snow + frost sparkle!)
+    const makeSnowGround = (baseHex, driftA, driftB, seed) => makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(seed);
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, N, N);
+      const drawWrap = (x0, y0, dx, dy, style, lw) => {
+        ctx.strokeStyle = style;
+        ctx.lineWidth = lw;
+        for (let ox = -1; ox <= 1; ox++) {
+          const sx = x0 + ox * N;
+          if (sx + Math.max(0, dx) < -3 || sx + Math.min(0, dx) > N + 3) continue;
+          for (let oy = -1; oy <= 1; oy++) {
+            const sy = y0 + oy * N;
+            if (sy + Math.max(0, dy) < -3 || sy + Math.min(0, dy) > N + 3) continue;
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + dx, sy + dy); ctx.stroke();
+          }
+        }
+      };
+      // Subtle wind-swept snow ripples & powdery micro-texture
+      for (let i = 0; i < 4200; i++) {
+        const x = rnd() * N, y = rnd() * N, len = 4 + rnd() * 14;
+        const a = -0.25 + (rnd() - 0.5) * 0.45;
+        drawWrap(x, y, Math.cos(a) * len, Math.sin(a) * len, rnd() > 0.5 ? driftA : driftB, 1.0 + rnd() * 1.6);
+      }
+      const img = ctx.getImageData(0, 0, N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const n = (rnd() - 0.5) * 14;
+        const sp = rnd() > 0.994 ? 26 : 0; // crisp crystalline ice sparkle
+        d[i]     = Math.max(0, Math.min(255, d[i] + n * 0.9 + sp));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n * 0.95 + sp));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n + sp));
+      }
+      ctx.putImageData(img, 0, 0);
+    }, true, 36);
+
+    const snowDayColor = makeSnowGround('#dde7f0', 'rgba(255,255,255,0.34)', 'rgba(182,202,222,0.26)', 311);
+    const snowStudioColor = makeSnowGround('#7f9aa6', 'rgba(176,204,218,0.28)', 'rgba(72,102,116,0.28)', 312);
+    const snowBump = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(313);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, N, N);
+      const img = ctx.getImageData(0, 0, N, N);
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.floor(108 + rnd() * 44);
+        d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+    }, false, 36);
+
+    // Soft circular snowflake sprite + warm golden fairy-light glow halo sprite
+    const snowFlakeTex = makeCanvasTex(64, (ctx, N) => {
+      ctx.clearRect(0, 0, N, N);
+      const g = ctx.createRadialGradient(N / 2, N / 2, 1, N / 2, N / 2, N * 0.48);
+      g.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+      g.addColorStop(0.45, 'rgba(240,248,255,0.78)');
+      g.addColorStop(1.0, 'rgba(220,238,255,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, N, N);
+    }, false, 1);
+    snowFlakeTex.wrapS = THREE.ClampToEdgeWrapping;
+    snowFlakeTex.wrapT = THREE.ClampToEdgeWrapping;
+
+    const lightGlowTex = makeCanvasTex(64, (ctx, N) => {
+      ctx.clearRect(0, 0, N, N);
+      const g = ctx.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N * 0.5);
+      g.addColorStop(0.0, 'rgba(255,248,214,1.0)');
+      g.addColorStop(0.28, 'rgba(255,204,96,0.75)');
+      g.addColorStop(0.62, 'rgba(255,164,48,0.22)');
+      g.addColorStop(1.0, 'rgba(255,140,20,0.0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, N, N);
+    }, true, 1);
+    lightGlowTex.wrapS = THREE.ClampToEdgeWrapping;
+    lightGlowTex.wrapT = THREE.ClampToEdgeWrapping;
+
     // 4. Outdoor Balcony Porcelain Tile (60x60 cm)
     const makePaver = (baseHex, jointRgba, seed) => makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(seed);
@@ -397,6 +482,7 @@
       plasterColor, plasterBump,
       stoneColor, stoneBump,
       groundDayColor, groundStudioColor, groundBump, contactAoTex,
+      snowDayColor, snowStudioColor, snowBump, snowFlakeTex, lightGlowTex,
       balconyTileColor,
       powderBump,
       cortenColor, cortenBump,
@@ -404,13 +490,27 @@
     };
   }
 
-  function makeSkyDomeMaterial(isDaylight) {
+  function makeSkyDomeMaterial(isDaylight, isHoliday) {
     const c = document.createElement('canvas');
     c.width = 16;
     c.height = 512;
     const ctx = c.getContext('2d');
     const g = ctx.createLinearGradient(0, 0, 0, 512);
-    if (isDaylight) {
+    if (isHoliday) {
+      if (isDaylight) {
+        g.addColorStop(0.00, '#6a97c4'); // Crisp Alpine winter zenith
+        g.addColorStop(0.30, '#b5cfe6'); // Soft snowy winter sky
+        g.addColorStop(0.48, '#e3edf4'); // Bright snowy horizon mist
+        g.addColorStop(0.52, '#d9e4ec'); // Snow horizon blend
+        g.addColorStop(1.00, '#c2d2de'); // Lower winter bounce
+      } else {
+        g.addColorStop(0.00, '#07111a'); // Deep cozy Advent night zenith
+        g.addColorStop(0.30, '#0f222e'); // Winter twilight spruce-blue
+        g.addColorStop(0.48, '#1d3944'); // Frosted twilight horizon
+        g.addColorStop(0.53, '#172f38'); // Snow night blend
+        g.addColorStop(1.00, '#0b1820'); // Deep winter base
+      }
+    } else if (isDaylight) {
       g.addColorStop(0.00, '#5a94ce'); // Crisp Mediterranean azure zenith
       g.addColorStop(0.28, '#9bc2e4'); // Soft sunlit mid sky
       g.addColorStop(0.47, '#dce7ee'); // Warm atmospheric horizon haze
@@ -512,6 +612,7 @@
       this.showDimensions = true;
       this.theme = 'dark';
       this.sceneLighting = 'studio'; // 'studio' (Dalmafence dark forest green render) | 'daylight' (bright sun)
+      this.holidayMode = isHolidaySeason(); // Automatic Advent / Holiday theme Dec 24 – Jan 7 (toggleable!)
       this.texCache = null;
       this.envRT = null;
       this.skyDome = null;
@@ -521,6 +622,7 @@
       this._grassTuftGeo = null;
       this.daisyMesh = null;
       this._daisyGeo = null;
+      this.holidayGroup = null;
       this._windUniform = { value: 0 };
       this._windStartMs = performance.now();
       this.lastModel = null;
@@ -627,9 +729,11 @@
       this.floorArcGroup = new THREE.Group();
       this.ghostGroup = new THREE.Group();
       this.grassGroup = new THREE.Group();
+      this.holidayGroup = new THREE.Group();
       this.scene.add(this.grassGroup);
       this.scene.add(this.envGroup);
       this.scene.add(this.fenceGroup);
+      this.scene.add(this.holidayGroup);
       this.scene.add(this.dimGroup);
       this.scene.add(this.floorArcGroup);
       this.scene.add(this.ghostGroup);
@@ -652,6 +756,7 @@
 
     _applySceneBackdrop() {
       const isDay = this.sceneLighting === 'daylight';
+      const isHol = !!this.holidayMode;
       if (this.skyDome) {
         this.scene.remove(this.skyDome);
         this.skyDome.geometry.dispose();
@@ -664,24 +769,31 @@
         this.groundMesh.material.dispose();
       }
 
-      this.scene.background = new THREE.Color(isDay ? 0xd8e5ec : 0x0d1d1a);
-      this.scene.fog = new THREE.Fog(isDay ? 0xd5e1e4 : 0x122722, isDay ? 22 : 18, isDay ? 70 : 62);
+      if (isHol) {
+        this.scene.background = new THREE.Color(isDay ? 0xdde8f2 : 0x0f202a);
+        this.scene.fog = new THREE.Fog(isDay ? 0xdde8f0 : 0x162c36, isDay ? 20 : 16, isDay ? 66 : 56);
+      } else {
+        this.scene.background = new THREE.Color(isDay ? 0xd8e5ec : 0x0d1d1a);
+        this.scene.fog = new THREE.Fog(isDay ? 0xd5e1e4 : 0x122722, isDay ? 22 : 18, isDay ? 70 : 62);
+      }
 
       // Sky gradient dome
       this.skyDome = new THREE.Mesh(
         new THREE.SphereGeometry(85, 32, 20),
-        makeSkyDomeMaterial(isDay)
+        makeSkyDomeMaterial(isDay, isHol)
       );
       this.scene.add(this.skyDome);
 
-      // Textured grass lawn ground plane with world-space organic meadow patches + synchronized wind sheen!
+      // Textured lawn / winter snow ground plane with aperiodic 4-octave world-space fBM + wind sheen!
       const gMat = new THREE.MeshStandardMaterial({
-        map: isDay ? this.texCache.groundDayColor : this.texCache.groundStudioColor,
-        bumpMap: this.texCache.groundBump,
-        bumpScale: 0.018,
-        roughness: isDay ? 0.93 : 0.90,
+        map: isHol
+          ? (isDay ? this.texCache.snowDayColor : this.texCache.snowStudioColor)
+          : (isDay ? this.texCache.groundDayColor : this.texCache.groundStudioColor),
+        bumpMap: isHol ? this.texCache.snowBump : this.texCache.groundBump,
+        bumpScale: isHol ? 0.014 : 0.018,
+        roughness: isHol ? (isDay ? 0.78 : 0.80) : (isDay ? 0.93 : 0.90),
         metalness: 0.0,
-        envMapIntensity: isDay ? 0.22 : 0.24,
+        envMapIntensity: isHol ? (isDay ? 0.34 : 0.32) : (isDay ? 0.22 : 0.24),
       });
       const windUniform = this._windUniform;
       gMat.onBeforeCompile = (shader) => {
@@ -692,6 +804,22 @@
             '#include <begin_vertex>',
             '#include <begin_vertex>\nvLawnWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;'
           );
+        const tintCode = isHol
+          ? `// Soft wind-blown snow drifts + faint winter grass peeking in thin patches (ZERO tiles!)
+            float lpPatch = smoothstep(0.22, 0.78, lawnFbm(vLawnWorldPos.xz * 0.16));
+            float lpMicro = lawnNoise(vLawnWorldPos.xz * 1.45) - 0.5;
+            vec3 lpTint = mix(vec3(0.84, 0.91, 0.96), vec3(1.06, 1.07, 1.08), clamp(lpPatch + lpMicro * 0.12, 0.0, 1.0));
+            // Subtle crystalline snow sparkle in winter sunlight
+            float spk = pow(max(0.0, lawnNoise(vLawnWorldPos.xz * 18.0 + vec2(uWindTime * 0.08, 0.0))), 16.0);
+            diffuseColor.rgb = diffuseColor.rgb * lpTint + vec3(0.18, 0.21, 0.24) * spk;`
+          : `// 100% aperiodic rotated 4-octave world-space fBM meadow clouds (ZERO squares / ZERO tile grid!)
+            float lpPatch = smoothstep(0.24, 0.78, lawnFbm(vLawnWorldPos.xz * 0.16));
+            float lpMicro = lawnNoise(vLawnWorldPos.xz * 1.45) - 0.5;
+            vec3 lpTint = mix(vec3(0.82, 0.88, 0.76), vec3(1.15, 1.12, 0.93), clamp(lpPatch + lpMicro * 0.12, 0.0, 1.0));
+            float lpWind = sin(uWindTime * 0.88 - vLawnWorldPos.x * 0.34 - vLawnWorldPos.z * 0.22 + lpPatch * 2.2) * 0.5 + 0.5;
+            float lpWind2 = sin(uWindTime * 1.48 - vLawnWorldPos.x * 0.68 + vLawnWorldPos.z * 0.42) * 0.5 + 0.5;
+            float lpSheen = 0.96 + 0.08 * (lpWind * 0.68 + lpWind2 * 0.32);
+            diffuseColor.rgb *= lpTint * lpSheen;`;
         shader.fragmentShader = shader.fragmentShader
           .replace(
             '#include <common>',
@@ -725,20 +853,11 @@
               return v;
             }`
           )
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-            // 100% aperiodic rotated 4-octave world-space fBM meadow clouds (ZERO squares / ZERO tile grid!)
-            float lpPatch = smoothstep(0.24, 0.78, lawnFbm(vLawnWorldPos.xz * 0.16));
-            float lpMicro = lawnNoise(vLawnWorldPos.xz * 1.45) - 0.5;
-            vec3 lpTint = mix(vec3(0.82, 0.88, 0.76), vec3(1.15, 1.12, 0.93), clamp(lpPatch + lpMicro * 0.12, 0.0, 1.0));
-            float lpWind = sin(uWindTime * 0.88 - vLawnWorldPos.x * 0.34 - vLawnWorldPos.z * 0.22 + lpPatch * 2.2) * 0.5 + 0.5;
-            float lpWind2 = sin(uWindTime * 1.48 - vLawnWorldPos.x * 0.68 + vLawnWorldPos.z * 0.42) * 0.5 + 0.5;
-            float lpSheen = 0.96 + 0.08 * (lpWind * 0.68 + lpWind2 * 0.32);
-            diffuseColor.rgb *= lpTint * lpSheen;`
-          );
+          .replace('#include <color_fragment>', `#include <color_fragment>\n${tintCode}`);
       };
-      gMat.customProgramCacheKey = () => isDay ? 'dalmafence_lawn_ground_day_v3' : 'dalmafence_lawn_ground_studio_v3';
+      gMat.customProgramCacheKey = () => isHol
+        ? (isDay ? 'dalmafence_snow_ground_day_v1' : 'dalmafence_snow_ground_studio_v1')
+        : (isDay ? 'dalmafence_lawn_ground_day_v3' : 'dalmafence_lawn_ground_studio_v3');
 
       this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), gMat);
       this.groundMesh.rotation.x = -Math.PI / 2;
@@ -747,7 +866,27 @@
       this.scene.add(this.groundMesh);
 
       // Tune sunlight & fill balance so BOTH matte RAL colors stay rich/saturated AND cast shadows are deep & crisp!
-      if (isDay) {
+      if (isHol) {
+        if (isDay) {
+          this.hemiLight.color.setHex(0xdcecff);
+          this.hemiLight.groundColor.setHex(0xb8c9d8);
+          this.hemiLight.intensity = 0.56;
+          this.keyLight.color.setHex(0xfff5e8);
+          this.keyLight.intensity = 1.52;
+          this.rimLight.color.setHex(0xa8cef0);
+          this.rimLight.intensity = 0.36;
+          this.renderer.toneMappingExposure = 0.94;
+        } else {
+          this.hemiLight.color.setHex(0x9ec4de);
+          this.hemiLight.groundColor.setHex(0x1f3642);
+          this.hemiLight.intensity = 0.44;
+          this.keyLight.color.setHex(0xdfefff);
+          this.keyLight.intensity = 1.48;
+          this.rimLight.color.setHex(0x78b0d4);
+          this.rimLight.intensity = 0.48;
+          this.renderer.toneMappingExposure = 1.00;
+        }
+      } else if (isDay) {
         this.hemiLight.color.setHex(0xcde2f8);
         this.hemiLight.groundColor.setHex(0xa89f8e);
         this.hemiLight.intensity = 0.48;
@@ -772,6 +911,16 @@
 
     setSceneLighting(mode) {
       this.sceneLighting = mode === 'studio' ? 'studio' : 'daylight';
+      this._applySceneBackdrop();
+      if (this.lastModel) this.updateModel(this.lastModel, false);
+    }
+
+    isHolidayMode() {
+      return !!this.holidayMode;
+    }
+
+    setHolidayMode(flag) {
+      this.holidayMode = !!flag;
       this._applySceneBackdrop();
       if (this.lastModel) this.updateModel(this.lastModel, false);
     }
@@ -1032,6 +1181,7 @@
       if (!model || !model.bounds) return;
 
       const isDay = this.sceneLighting === 'daylight';
+      const isHol = !!this.holidayMode;
       const b = model.bounds;
       const m = model.metrics;
       const segs = model.segments || [];
@@ -1097,7 +1247,7 @@
       };
 
       const rnd = seededRng(8841);
-      const targetCount = 26000; // 26,000 dense 9-blade rosettes = 234,000 fine swaying grass blades in 1 draw call!
+      const targetCount = isHol ? 12500 : 26000; // Winter: frosted grass peeking through snow | Regular: 234,000 lush blades!
       const matrices = [];
       const colors = [];
       const dummy = new THREE.Object3D();
@@ -1117,7 +1267,15 @@
         const micro = (rnd() - 0.5) * 0.045;
         const warmDry = rnd() < 0.06 ? -0.04 : 0.0; // occasional sun-kissed warm straw/olive tuft
 
-        if (isDay) {
+        if (isHol) {
+          // Winter frosted olive-pine grass peeking naturally through fallen snow!
+          const snowMix = patch * 0.55 + rnd() * 0.35;
+          if (isDay) {
+            col.setHSL(0.28 + micro * 0.3, Math.max(0.06, 0.26 - snowMix * 0.18), 0.38 + snowMix * 0.44);
+          } else {
+            col.setHSL(0.46 + micro * 0.3, Math.max(0.08, 0.24 - snowMix * 0.14), 0.24 + snowMix * 0.36);
+          }
+        } else if (isDay) {
           // Exact natural Mediterranean lawn palette matched 1:1 with groundDayColor (#4d6734)
           const h = 0.245 + (patch - 0.5) * 0.032 + micro * 0.4 + warmDry;
           const s = 0.34 + patch * 0.08 + micro * 0.5;
@@ -1234,14 +1392,21 @@
           )
           .replace(
             '#include <color_fragment>',
-            `#include <color_fragment>
-            // Subtle sunlit translucency & traveling breeze sheen along blade tips
-            float gSheen = 0.94 + 0.14 * vGrassH * (0.45 + 0.55 * vGrassGust);
-            diffuseColor.rgb *= gSheen;
-            diffuseColor.rgb += vec3(0.028, 0.036, 0.008) * vGrassH * vGrassH * vGrassGust;`
+            isHol
+              ? `#include <color_fragment>
+              // Frosted snow-dusted tips on winter grass blades peeking through snow
+              vec3 snowTip = ${isDay ? 'vec3(0.92, 0.96, 1.0)' : 'vec3(0.68, 0.78, 0.84)'};
+              diffuseColor.rgb = mix(diffuseColor.rgb, snowTip, smoothstep(0.35, 0.95, vGrassH) * 0.72);`
+              : `#include <color_fragment>
+              // Subtle sunlit translucency & traveling breeze sheen along blade tips
+              float gSheen = 0.94 + 0.14 * vGrassH * (0.45 + 0.55 * vGrassGust);
+              diffuseColor.rgb *= gSheen;
+              diffuseColor.rgb += vec3(0.028, 0.036, 0.008) * vGrassH * vGrassH * vGrassGust;`
           );
       };
-      mat.customProgramCacheKey = () => isDay ? 'dalmafence_velvet_grass_day_v3' : 'dalmafence_velvet_grass_studio_v3';
+      mat.customProgramCacheKey = () => isHol
+        ? (isDay ? 'dalmafence_frost_grass_day_v1' : 'dalmafence_frost_grass_studio_v1')
+        : (isDay ? 'dalmafence_velvet_grass_day_v3' : 'dalmafence_velvet_grass_studio_v3');
 
       const mesh = new THREE.InstancedMesh(geo, mat, matrices.length);
       mesh.receiveShadow = true;
@@ -1256,6 +1421,9 @@
 
       this.grassMesh = mesh;
       this.grassGroup.add(mesh);
+
+      // Skip summer daisies during Holiday winter snow season!
+      if (isHol) return;
 
       // 2. Wild Mediterranean Lawn Daisies (Tratinčice) in natural organic meadow clusters, swaying in sync with grass!
       const daisyRnd = seededRng(5419);
@@ -1376,6 +1544,539 @@
 
         this.daisyMesh = dMesh;
         this.grassGroup.add(dMesh);
+      }
+    }
+
+    /* ==================== ADVENT / HOLIDAY WINTER SCENE (AUTO 24.12. – 07.01.) ====================
+     *  1. Soft snow cushions resting on stone coping & walls
+     *  2. 2,600 gently falling 3D snowflakes (GPU-animated 60fps wind-drifted ShaderMaterial)
+     *  3. Decorated fence: lush frosted pine garland swags + twinkling golden fairy lights + crimson/gold baubles & bows
+     *  4. Scenic 2.55 m snow-dusted decorated Christmas Tree (Bor) with spiral lights, baubles, 3D golden star & warm glow!
+     * ============================================================================================== */
+    _rebuildHolidayDecor(model, baseY) {
+      if (!this.holidayGroup) return;
+      this._clearGroup(this.holidayGroup);
+      if (!this.holidayMode || !model || !model.bounds) return;
+
+      const isDay = this.sceneLighting === 'daylight';
+      const b = model.bounds;
+      const m = model.metrics;
+      const segs = model.segments || [];
+      const rnd = seededRng(2412);
+      const centerX = ((b.minX + b.maxX) * 0.5) * S;
+      const centerZ = ((b.minZ + b.maxZ) * 0.5) * S;
+      const spanX = Math.max(4.5, b.spanX * S);
+      const spanZ = Math.max(3.5, b.spanZ * S);
+
+      const snowMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0xf2f7fc : 0xc0d4e0,
+        roughness: 0.72,
+        metalness: 0.02,
+        envMapIntensity: isDay ? 0.38 : 0.32,
+      });
+
+      // 1. SOFT SNOW CUSHIONS ON STONE COPING & WALLS
+      if (m.installMode === 'zidic' || segs.some(s => s.kind === 'wall')) {
+        const wallH = (m.wallHeight || 500) * S;
+        const capH = (m.copingHeight || 30) * S;
+        const wallSegTotalH = baseY + m.fenceHeight * S;
+        for (const s of segs) {
+          const isWall = s.kind === 'wall';
+          if (!isWall && m.installMode !== 'zidic') continue;
+          const len = s.length * S;
+          const cw = (s.copingWidth != null ? s.copingWidth : (m.wallThickness + 2 * m.copingOverhang)) * S;
+          const ux = Math.cos(s.dirRad), uz = Math.sin(s.dirRad);
+          const mx = ((s.x0 + s.x1) * 0.5) * S;
+          const mz = ((s.z0 + s.z1) * 0.5) * S;
+          const topY = isWall ? (s.y0 * S + wallSegTotalH) : (wallH + capH);
+          const snowThick = isWall ? 0.032 : 0.022;
+          // Gently rounded snow pillow along coping top
+          const sGeo = new THREE.BoxGeometry(Math.max(0.12, len - 0.02), snowThick, Math.max(0.08, cw - 0.02), Math.max(6, Math.round(len * 4)), 1, 3);
+          const posAttr = sGeo.attributes.position;
+          for (let i = 0; i < posAttr.count; i++) {
+            const py = posAttr.getY(i);
+            if (py > 0) {
+              const px = posAttr.getX(i), pz = posAttr.getZ(i);
+              const edgeZ = Math.abs(pz) / Math.max(0.01, (cw - 0.02) * 0.5);
+              const undul = Math.sin(px * 3.8 + s.x0 * 0.01) * 0.005 + Math.cos(px * 7.2) * 0.0025;
+              posAttr.setY(i, py * (1.0 - edgeZ * edgeZ * 0.65) + undul);
+            }
+          }
+          sGeo.computeVertexNormals();
+          const sMesh = new THREE.Mesh(sGeo, snowMat);
+          sMesh.position.set(mx, topY + snowThick * 0.42, mz);
+          sMesh.rotation.y = -s.dirRad;
+          sMesh.receiveShadow = true;
+          this.holidayGroup.add(sMesh);
+        }
+      }
+
+      // 2. GENTLY FALLING 3D SNOWFLAKES (2,600 GPU-ANIMATED PARTICLES)
+      const flakeCount = 2600;
+      const boxW = Math.min(34, spanX + 14);
+      const boxD = Math.min(30, spanZ + 14);
+      const boxH = 10.5;
+      const flakePos = new Float32Array(flakeCount * 3);
+      const flakeParams = new Float32Array(flakeCount * 3); // x: fallSpeed, y: size, z: phase
+      for (let i = 0; i < flakeCount; i++) {
+        flakePos[i * 3]     = (rnd() - 0.5) * boxW;
+        flakePos[i * 3 + 1] = rnd() * boxH;
+        flakePos[i * 3 + 2] = (rnd() - 0.5) * boxD;
+        flakeParams[i * 3]     = 0.42 + rnd() * 0.48; // gentle 0.42..0.90 m/s fall speed
+        flakeParams[i * 3 + 1] = 16.0 + rnd() * 24.0; // delicate flake size
+        flakeParams[i * 3 + 2] = rnd() * Math.PI * 2;
+      }
+      const snowGeo = new THREE.BufferGeometry();
+      snowGeo.setAttribute('position', new THREE.BufferAttribute(flakePos, 3));
+      snowGeo.setAttribute('aParam', new THREE.BufferAttribute(flakeParams, 3));
+      const snowPMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uWindTime: this._windUniform,
+          uMap: { value: this.texCache.snowFlakeTex },
+          uOrigin: { value: new THREE.Vector3(centerX, 0.0, centerZ) },
+          uBoxSize: { value: new THREE.Vector3(boxW, boxH, boxD) },
+          uColor: { value: new THREE.Color(isDay ? 0xffffff : 0xe4f3ff) },
+          uOpacity: { value: isDay ? 0.82 : 0.86 },
+        },
+        vertexShader: `
+          attribute vec3 aParam;
+          uniform float uWindTime;
+          uniform vec3 uOrigin;
+          uniform vec3 uBoxSize;
+          varying float vAlpha;
+          void main() {
+            float speed = aParam.x;
+            float sz = aParam.y;
+            float phase = aParam.z;
+            vec3 p = position;
+            // Endless seamless vertical fall + gentle winter breeze sway
+            p.y = mod(p.y - uWindTime * speed, uBoxSize.y);
+            p.x = mod(p.x + uWindTime * 0.32 + sin(uWindTime * 0.75 + phase) * 0.45 + uBoxSize.x * 0.5, uBoxSize.x) - uBoxSize.x * 0.5;
+            p.z = mod(p.z + uWindTime * 0.14 + cos(uWindTime * 0.62 + phase * 1.3) * 0.38 + uBoxSize.z * 0.5, uBoxSize.z) - uBoxSize.z * 0.5;
+            vec3 worldPos = uOrigin + p;
+            vec4 mvPosition = modelViewMatrix * vec4(worldPos, 1.0);
+            gl_Position = projectionMatrix * mvPosition;
+            float dist = max(1.2, -mvPosition.z);
+            gl_PointSize = clamp(sz / dist, 1.5, 9.5);
+            // Soft fade-in at top and fade-out right above ground
+            float topFade = smoothstep(uBoxSize.y, uBoxSize.y - 1.2, p.y);
+            float botFade = smoothstep(0.0, 0.35, p.y);
+            vAlpha = topFade * botFade;
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uMap;
+          uniform vec3 uColor;
+          uniform float uOpacity;
+          varying float vAlpha;
+          void main() {
+            vec4 tex = texture2D(uMap, gl_PointCoord);
+            float a = tex.a * uOpacity * vAlpha;
+            if (a < 0.02) discard;
+            gl_FragColor = vec4(uColor, a);
+          }
+        `,
+        transparent: true,
+        depthWrite: false,
+      });
+      const snowPoints = new THREE.Points(snowGeo, snowPMat);
+      snowPoints.frustumCulled = false;
+      this.holidayGroup.add(snowPoints);
+
+      // Shared festive materials & instanced collectors for Fence Garland + Christmas Tree
+      const pineSprigMatrices = [];
+      const pineSprigColors = [];
+      const fairyLightPositions = [];
+      const fairyLightPhases = [];
+      const baubleRedMatrices = [];
+      const baubleGoldMatrices = [];
+      const dummy = new THREE.Object3D();
+      const tmpCol = new THREE.Color();
+
+      // 3. DECORATED FENCE: LUSH PINE GARLAND SWAGS + TWINKLING FAIRY LIGHTS + BAUBLES & RED BOWS!
+      const bowMat = new THREE.MeshStandardMaterial({ color: 0xb4151e, roughness: 0.42, metalness: 0.08 });
+      const bowCenterGeo = new THREE.SphereGeometry(0.015, 8, 6);
+      const bowLoopGeo = new THREE.TorusGeometry(0.022, 0.0075, 6, 12);
+      const bowTailGeo = new THREE.BoxGeometry(0.013, 0.055, 0.004);
+      const addRedBow = (px, py, pz, rotY, frontNx, frontNz) => {
+        const g = new THREE.Group();
+        g.position.set(px + frontNx * 0.028, py - 0.012, pz + frontNz * 0.028);
+        g.rotation.y = rotY;
+        const c = new THREE.Mesh(bowCenterGeo, bowMat);
+        g.add(c);
+        for (const s of [-1, 1]) {
+          const lp = new THREE.Mesh(bowLoopGeo, bowMat);
+          lp.position.set(s * 0.022, 0.004, 0);
+          lp.rotation.z = s * 0.25;
+          lp.scale.set(1.15, 0.82, 0.7);
+          g.add(lp);
+          const tl = new THREE.Mesh(bowTailGeo, bowMat);
+          tl.position.set(s * 0.014, -0.032, 0.002);
+          tl.rotation.z = -s * 0.22;
+          g.add(tl);
+        }
+        this.holidayGroup.add(g);
+      };
+
+      const topH = (m.bottomClearance + m.fenceHeight - m.bottomClearance) * S; // fenceHeight * S
+      for (const seg of segs) {
+        if (seg.kind === 'wall' || !seg.panels || !seg.panels.length) continue;
+        const ux = Math.cos(seg.dirRad), uz = Math.sin(seg.dirRad);
+        const nx = -uz, nz = ux; // outward front normal of panel
+
+        for (let pi = 0; pi < seg.panels.length; pi++) {
+          const pan = seg.panels[pi];
+          const halfW = (pan.width * 0.5) * S;
+          const riseSlope = Math.tan((seg.slopeDeg || 0) * DEG2RAD);
+          const railY = baseY + pan.cyBase * S + topH + 0.006;
+
+          // Drape lush evergreen pine garland swag across the top edge of this panel
+          const sprigsPerPanel = Math.max(18, Math.round((pan.width * S) * 18));
+          const sag = Math.min(0.085, (pan.width * S) * 0.045);
+          for (let k = 0; k <= sprigsPerPanel; k++) {
+            const t = k / sprigsPerPanel;
+            const along = (t - 0.5) * (pan.width * S - 0.03);
+            const drop = 4 * t * (1 - t) * sag;
+            const px = pan.cx * S + ux * along + nx * 0.024;
+            const pz = pan.cz * S + uz * along + nz * 0.024;
+            const py = railY + along * riseSlope - drop;
+
+            // 2 slightly offset pine sprigs per step for fluffy natural garland volume
+            for (let bIdx = 0; bIdx < 2; bIdx++) {
+              dummy.position.set(
+                px + (rnd() - 0.5) * 0.022,
+                py + (rnd() - 0.5) * 0.020,
+                pz + (rnd() - 0.5) * 0.022
+              );
+              dummy.rotation.set(rnd() * Math.PI, rnd() * Math.PI, rnd() * Math.PI);
+              const sc = 0.78 + rnd() * 0.42;
+              dummy.scale.set(sc, sc * 0.85, sc);
+              dummy.updateMatrix();
+              pineSprigMatrices.push(dummy.matrix.clone());
+
+              // Rich evergreen spruce with occasional snow-frosted sprigs!
+              const frosted = rnd() < 0.28;
+              if (frosted) tmpCol.setHSL(0.36, 0.14, isDay ? 0.76 : 0.56);
+              else tmpCol.setHSL(0.35 + (rnd() - 0.5) * 0.05, 0.48, (isDay ? 0.18 : 0.15) + rnd() * 0.08);
+              pineSprigColors.push(tmpCol.clone());
+            }
+          }
+
+          // Twinkling golden fairy lights strung along the swag (12 bulbs per panel!)
+          const lightsPerPanel = Math.max(8, Math.round((pan.width * S) * 7.5));
+          for (let li = 1; li < lightsPerPanel; li++) {
+            const t = li / lightsPerPanel;
+            const along = (t - 0.5) * (pan.width * S - 0.06);
+            const drop = 4 * t * (1 - t) * (sag + 0.014);
+            const sideSign = (li % 2 === 0) ? 1 : -1;
+            const lx = pan.cx * S + ux * along + nx * (0.036 + sideSign * 0.008);
+            const lz = pan.cz * S + uz * along + nz * (0.036 + sideSign * 0.008);
+            const ly = railY + along * riseSlope - drop;
+            fairyLightPositions.push(lx, ly, lz);
+            fairyLightPhases.push(rnd() * Math.PI * 2);
+          }
+
+          // Festive crimson & gold baubles + red velvet bow at swag endpoints (post tops!)
+          const endOffsets = pi === 0 ? [-halfW, halfW] : [halfW];
+          for (const eo of endOffsets) {
+            const bx = pan.cx * S + ux * eo;
+            const bz = pan.cz * S + uz * eo;
+            const by = railY + eo * riseSlope;
+            addRedBow(bx, by, bz, -seg.dirRad, nx, nz);
+
+            // Pair of glossy baubles tucked right beside the bow
+            dummy.position.set(bx + nx * 0.038 - ux * 0.022, by - 0.026, bz + nz * 0.038 - uz * 0.022);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(0.019, 0.019, 0.019);
+            dummy.updateMatrix();
+            baubleRedMatrices.push(dummy.matrix.clone());
+
+            dummy.position.set(bx + nx * 0.036 + ux * 0.022, by - 0.032, bz + nz * 0.036 + uz * 0.022);
+            dummy.scale.set(0.016, 0.016, 0.016);
+            dummy.updateMatrix();
+            baubleGoldMatrices.push(dummy.matrix.clone());
+          }
+        }
+      }
+
+      // 4. DECORATED 3D CHRISTMAS TREE (OKIĆENI BOR, ~2.55 m) IN SCENIC COLLISION-FREE SPOT!
+      const isSpotClear = (tx, tz, minClear) => {
+        const minSq = minClear * minClear;
+        for (const s of segs) {
+          const ax = s.x0 * S, az = s.z0 * S, bx = s.x1 * S, bz = s.z1 * S;
+          const dx = bx - ax, dz = bz - az;
+          const l2 = dx * dx + dz * dz;
+          const t = l2 < 1e-6 ? 0 : Math.max(0, Math.min(1, ((tx - ax) * dx + (tz - az) * dz) / l2));
+          const qx = ax + t * dx, qz = az + t * dz;
+          if ((tx - qx) * (tx - qx) + (tz - qz) * (tz - qz) < minSq) return false;
+        }
+        return true;
+      };
+
+      const candidates = [
+        [centerX + Math.min(2.8, spanX * 0.30), b.minZ * S - 1.85],
+        [centerX - Math.min(2.6, spanX * 0.30), b.minZ * S - 1.85],
+        [b.maxX * S + 1.45, b.minZ * S - 1.55],
+        [b.minX * S - 1.45, b.minZ * S - 1.55],
+        [b.maxX * S + 1.85, centerZ + 1.45],
+        [centerX, b.minZ * S - 2.45],
+      ];
+      let treeX = candidates[0][0], treeZ = candidates[0][1];
+      for (const [cx, cz] of candidates) {
+        if (isSpotClear(cx, cz, 1.45)) { treeX = cx; treeZ = cz; break; }
+      }
+
+      const treeGroup = new THREE.Group();
+      treeGroup.position.set(treeX, 0, treeZ);
+      this.holidayGroup.add(treeGroup);
+
+      // Soft snowy mound around the tree base
+      const moundGeo = new THREE.CylinderGeometry(0.42, 0.92, 0.14, 18);
+      const mound = new THREE.Mesh(moundGeo, snowMat);
+      mound.position.y = 0.05;
+      mound.receiveShadow = true;
+      treeGroup.add(mound);
+
+      // Dark textured bark trunk
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.94, metalness: 0.0 });
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.095, 2.38, 10), trunkMat);
+      trunk.position.y = 1.19;
+      trunk.castShadow = true;
+      treeGroup.add(trunk);
+
+      // 8 Lush Layered Ruffled Snow-Frosted Spruce Branch Tiers (real drooping boughs, NOT a smooth cone!)
+      const boughDarkMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x1e4a2b : 0x143822, roughness: 0.88, metalness: 0.0 });
+      const boughSnowMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xedf4fa : 0xb8cfdc, roughness: 0.76, metalness: 0.02 });
+      const tierCount = 8;
+      const treeH = 2.48;
+
+      for (let ti = 0; ti < tierCount; ti++) {
+        const frac = ti / (tierCount - 1); // 0 = bottom, 1 = crown
+        const tierY = 0.34 + frac * (treeH - 0.50);
+        const tierR = (0.94 * (1.0 - frac * 0.84)) + 0.06;
+        const boughs = Math.max(6, Math.round(13 - frac * 6));
+
+        // Inner foliage core cone per tier so tree has rich shadow depth with zero see-through gaps
+        const coreGeo = new THREE.ConeGeometry(tierR * 0.74, 0.44 * (1.0 - frac * 0.32), 9);
+        const coreMesh = new THREE.Mesh(coreGeo, boughDarkMat);
+        coreMesh.position.y = tierY + 0.12;
+        coreMesh.rotation.y = ti * 0.55;
+        coreMesh.castShadow = true;
+        coreMesh.receiveShadow = true;
+        treeGroup.add(coreMesh);
+
+        for (let bi = 0; bi < boughs; bi++) {
+          const ang = (bi / boughs) * Math.PI * 2 + ti * 0.42 + (rnd() - 0.5) * 0.22;
+          const bLen = tierR * (0.88 + rnd() * 0.24);
+          const bRad = bLen * (0.28 + rnd() * 0.08);
+          const droop = 0.26 + (1.0 - frac) * 0.18 + (rnd() - 0.5) * 0.08;
+
+          const bGroup = new THREE.Group();
+          bGroup.position.set(0, tierY + (rnd() - 0.5) * 0.05, 0);
+          bGroup.rotation.y = ang;
+
+          // Tapered spruce bough frond extending outward & gently drooping
+          const bGeo = new THREE.ConeGeometry(bRad, bLen, 5);
+          bGeo.rotateZ(-Math.PI / 2 - droop);
+          const bMesh = new THREE.Mesh(bGeo, boughDarkMat);
+          bMesh.position.set(bLen * 0.52, -Math.sin(droop) * bLen * 0.36, 0);
+          bMesh.scale.set(1.0, 0.58, 1.18);
+          bMesh.castShadow = true;
+          bMesh.receiveShadow = true;
+          bGroup.add(bMesh);
+
+          // Snow dusting resting on upper side of each spruce bough!
+          const snGeo = new THREE.ConeGeometry(bRad * 0.74, bLen * 0.84, 5);
+          snGeo.rotateZ(-Math.PI / 2 - droop);
+          const snMesh = new THREE.Mesh(snGeo, boughSnowMat);
+          snMesh.position.set(bLen * 0.56, -Math.sin(droop) * bLen * 0.36 + bRad * 0.34, 0);
+          snMesh.scale.set(1.0, 0.32, 0.92);
+          snMesh.receiveShadow = true;
+          bGroup.add(snMesh);
+
+          treeGroup.add(bGroup);
+
+          // Hang glossy Christmas baubles from outer branch tips (~44 baubles total)
+          if (ti < tierCount - 1 && (bi + ti) % 2 === 0) {
+            const tipDist = bLen * 0.86;
+            const bx = treeX + Math.cos(ang) * tipDist;
+            const bz = treeZ - Math.sin(ang) * tipDist;
+            const by = tierY - Math.sin(droop) * tipDist * 0.72 - 0.032;
+            dummy.position.set(bx, by, bz);
+            dummy.rotation.set(0, 0, 0);
+            const rB = 0.032 + rnd() * 0.012;
+            dummy.scale.set(rB, rB, rB);
+            dummy.updateMatrix();
+            if ((bi + ti * 3) % 3 === 0) baubleGoldMatrices.push(dummy.matrix.clone());
+            else baubleRedMatrices.push(dummy.matrix.clone());
+          }
+        }
+      }
+
+      // Helical Warm-Golden Fairy Lights wrapping smoothly around the Christmas Tree (~96 lights!)
+      const treeLightCount = 96;
+      const turns = 6.5;
+      for (let i = 0; i < treeLightCount; i++) {
+        const u = i / (treeLightCount - 1);
+        const y = 0.36 + u * (treeH - 0.44);
+        const r = (0.94 * (1.0 - u * 0.88)) + 0.08;
+        const a = u * turns * Math.PI * 2;
+        fairyLightPositions.push(
+          treeX + Math.cos(a) * r,
+          y + Math.sin(a * 3) * 0.025,
+          treeZ + Math.sin(a) * r
+        );
+        fairyLightPhases.push(rnd() * Math.PI * 2);
+      }
+
+      // 3D Glowing 5-Pointed Golden Christmas Star Topper (Zvijezda) + Warm Golden Glow Halo!
+      const starShape = new THREE.Shape();
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + Math.PI / 2;
+        const r = (k % 2 === 0) ? 0.14 : 0.056;
+        if (k === 0) starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      starShape.closePath();
+      const starGeo = new THREE.ExtrudeGeometry(starShape, { depth: 0.028, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.009, bevelSegments: 2 });
+      starGeo.center();
+      const starMat = new THREE.MeshStandardMaterial({
+        color: 0xffdf7a,
+        emissive: 0xffb830,
+        emissiveIntensity: isDay ? 0.85 : 1.55,
+        metalness: 0.72,
+        roughness: 0.22,
+      });
+      const starMesh = new THREE.Mesh(starGeo, starMat);
+      starMesh.position.set(0, treeH + 0.14, 0);
+      treeGroup.add(starMesh);
+
+      const starHaloMat = new THREE.SpriteMaterial({
+        map: this.texCache.lightGlowTex,
+        color: 0xffe49e,
+        transparent: true,
+        opacity: isDay ? 0.65 : 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const starHalo = new THREE.Sprite(starHaloMat);
+      starHalo.position.set(0, treeH + 0.14, 0);
+      starHalo.scale.set(0.68, 0.68, 1);
+      treeGroup.add(starHalo);
+
+      // Cozy warm Advent point light right beside the Christmas Tree illuminating the snow & nearby fence!
+      const treeGlow = new THREE.PointLight(0xffc366, isDay ? 0.85 : 2.1, 8.5, 1.8);
+      treeGlow.position.set(0, 1.35, 0.45);
+      treeGroup.add(treeGlow);
+
+      // 5. INSTANCED PINE GARLAND SPRIGS (1 draw call for all fence swags!)
+      if (pineSprigMatrices.length > 0 && THREE.InstancedMesh) {
+        // Crossed feathery star-sprig geometry (3 intersecting needle fans)
+        const spPos = [], spNrm = [], spIdx = [];
+        let vc = 0;
+        for (let f = 0; f < 3; f++) {
+          const a = (f / 3) * Math.PI;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const rx = 0.036, ry = 0.028;
+          spPos.push(
+            -ca * rx, -ry * 0.45, -sa * rx,
+             ca * rx, -ry * 0.45,  sa * rx,
+             ca * rx * 0.55, ry,   sa * rx * 0.55,
+            -ca * rx * 0.55, ry,  -sa * rx * 0.55
+          );
+          for (let q = 0; q < 4; q++) spNrm.push(0, 1, 0);
+          spIdx.push(vc, vc + 1, vc + 2, vc, vc + 2, vc + 3);
+          vc += 4;
+        }
+        const sprigGeo = new THREE.BufferGeometry();
+        sprigGeo.setAttribute('position', new THREE.Float32BufferAttribute(spPos, 3));
+        sprigGeo.setAttribute('normal', new THREE.Float32BufferAttribute(spNrm, 3));
+        sprigGeo.setIndex(spIdx);
+        const sprigMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.88,
+          metalness: 0.0,
+          side: THREE.DoubleSide,
+        });
+        const sprigMesh = new THREE.InstancedMesh(sprigGeo, sprigMat, pineSprigMatrices.length);
+        for (let i = 0; i < pineSprigMatrices.length; i++) {
+          sprigMesh.setMatrixAt(i, pineSprigMatrices[i]);
+          sprigMesh.setColorAt(i, pineSprigColors[i]);
+        }
+        sprigMesh.instanceMatrix.needsUpdate = true;
+        if (sprigMesh.instanceColor) sprigMesh.instanceColor.needsUpdate = true;
+        this.holidayGroup.add(sprigMesh);
+      }
+
+      // 6. INSTANCED METALLIC CRIMSON & GOLD BAUBLES (2 draw calls total!)
+      const baubleGeo = new THREE.SphereGeometry(1, 12, 10);
+      if (baubleRedMatrices.length > 0 && THREE.InstancedMesh) {
+        const redMat = new THREE.MeshStandardMaterial({
+          color: 0xc81a24,
+          metalness: 0.68,
+          roughness: 0.22,
+          envMapIntensity: 1.25,
+        });
+        const redMesh = new THREE.InstancedMesh(baubleGeo, redMat, baubleRedMatrices.length);
+        for (let i = 0; i < baubleRedMatrices.length; i++) redMesh.setMatrixAt(i, baubleRedMatrices[i]);
+        redMesh.instanceMatrix.needsUpdate = true;
+        this.holidayGroup.add(redMesh);
+      }
+      if (baubleGoldMatrices.length > 0 && THREE.InstancedMesh) {
+        const goldMat = new THREE.MeshStandardMaterial({
+          color: 0xe6be63,
+          metalness: 0.80,
+          roughness: 0.20,
+          envMapIntensity: 1.35,
+        });
+        const goldMesh = new THREE.InstancedMesh(baubleGeo.clone(), goldMat, baubleGoldMatrices.length);
+        for (let i = 0; i < baubleGoldMatrices.length; i++) goldMesh.setMatrixAt(i, baubleGoldMatrices[i]);
+        goldMesh.instanceMatrix.needsUpdate = true;
+        this.holidayGroup.add(goldMesh);
+      }
+
+      // 7. TWINKLING WARM GOLDEN FAIRY LIGHTS (GPU-animated additive halo sprites across Fence + Tree!)
+      if (fairyLightPositions.length > 0) {
+        const flGeo = new THREE.BufferGeometry();
+        flGeo.setAttribute('position', new THREE.Float32BufferAttribute(fairyLightPositions, 3));
+        flGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(fairyLightPhases, 1));
+        const flMat = new THREE.ShaderMaterial({
+          uniforms: {
+            uWindTime: this._windUniform,
+            uMap: { value: this.texCache.lightGlowTex },
+            uBoost: { value: isDay ? 0.78 : 1.15 },
+          },
+          vertexShader: `
+            attribute float aPhase;
+            uniform float uWindTime;
+            varying float vTwinkle;
+            void main() {
+              float tw = 0.72 + 0.28 * sin(uWindTime * 2.4 + aPhase) * cos(uWindTime * 1.1 + aPhase * 1.7);
+              vTwinkle = tw;
+              vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mvPos;
+              float dist = max(0.8, -mvPos.z);
+              gl_PointSize = clamp((74.0 * tw) / dist, 4.5, 26.0);
+            }
+          `,
+          fragmentShader: `
+            uniform sampler2D uMap;
+            uniform float uBoost;
+            varying float vTwinkle;
+            void main() {
+              vec4 tex = texture2D(uMap, gl_PointCoord);
+              float a = tex.a * vTwinkle * uBoost;
+              if (a < 0.02) discard;
+              gl_FragColor = vec4(tex.rgb * (1.05 + 0.25 * vTwinkle), a);
+            }
+          `,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const flPts = new THREE.Points(flGeo, flMat);
+        flPts.frustumCulled = false;
+        this.holidayGroup.add(flPts);
       }
     }
 
@@ -3216,10 +3917,11 @@
       this.keyLight.shadow.camera.far = sunDist * 3.8;
       this.keyLight.shadow.camera.updateProjectionMatrix();
 
-      // 5. DIMENSIONS, FLOOR CORNER ARCS, MAGNETIC PADS, WIND-SWAYING GRASS & INTERACTIVE 3D OVERLAYS
+      // 5. DIMENSIONS, FLOOR CORNER ARCS, MAGNETIC PADS, WIND-SWAYING GRASS, HOLIDAY DECOR & INTERACTIVE 3D OVERLAYS
       this._buildDimensionsAndGaps(model, baseY);
       this._buildFloorArcsAndMagneticPads(model, baseY);
       this._rebuildGrassField(model);
+      this._rebuildHolidayDecor(model, baseY);
       this._clearMagneticGhost();
       this.dimGroup.visible = this.showDimensions;
       if (this.floorArcGroup) this.floorArcGroup.visible = this.showDimensions;
