@@ -2274,7 +2274,7 @@
         const eyeSpecMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
         const whiskerMat = new THREE.LineBasicMaterial({ color: 0xe8dfd5, transparent: true, opacity: 0.72 });
 
-        const bsc = sc * 1.05; // Realistic dwarf/wild rabbit scale relative to basket
+        const bsc = sc * 1.40; // Clearly visible realistic rabbit scale right beside the Easter basket!
         const bunnyRoot = new THREE.Group();
         const bunnyBody = new THREE.Group();
         bunnyBody.position.y = 26 * bsc;
@@ -2423,23 +2423,23 @@
         const frontL = makeFrontLeg(1);
         const frontR = makeFrontLeg(-1);
 
-        // Closed smooth strolling loop across the tabletop (always clear of Easter basket at anchorX, anchorZ!)
-        const rx = Math.max(140, L * 0.34);
+        // Closed smooth strolling loop across the tabletop (starts right beside basket, clear of left sidebar!)
+        const rx = Math.max(140, L * 0.30);
         const rz = Math.max(110, W * 0.30);
         const worldWaypoints = [
-          new THREE.Vector3(-rx * 0.92, 0,  rz * 0.58),
-          new THREE.Vector3(-rx * 0.20, 0,  rz * 0.80),
-          new THREE.Vector3( rx * 0.56, 0,  rz * 0.72),
-          new THREE.Vector3( rx * 0.14, 0, -rz * 0.05),
-          new THREE.Vector3(-rx * 0.18, 0, -rz * 0.78),
-          new THREE.Vector3(-rx * 0.94, 0, -rz * 0.55),
+          new THREE.Vector3( rx * 0.42, 0,  rz * 0.68),
+          new THREE.Vector3( rx * 0.08, 0,  rz * 0.78),
+          new THREE.Vector3(-rx * 0.58, 0,  rz * 0.55),
+          new THREE.Vector3(-rx * 0.62, 0, -rz * 0.48),
+          new THREE.Vector3(-rx * 0.05, 0, -rz * 0.72),
+          new THREE.Vector3( rx * 0.10, 0,  rz * 0.02),
         ];
         // Convert waypoints into propGroup-local XZ so bunny moves cleanly with Exploded View too!
         const localWaypoints = worldWaypoints.map(p => new THREE.Vector3(p.x - anchorX, 0, p.z - anchorZ));
         const bunnyCurve = new THREE.CatmullRomCurve3(localWaypoints, true, 'catmullrom', 0.5);
         const curveLen = Math.max(300, bunnyCurve.getLength());
 
-        const initU = 0.14;
+        const initU = 0.02; // Starts right in front-center-right near the Easter basket (visible even with Admin sidebar open!)
         const initPt = bunnyCurve.getPointAt(initU);
         const initTan = bunnyCurve.getTangentAt(initU);
         bunnyRoot.position.set(initPt.x, 0, initPt.z);
