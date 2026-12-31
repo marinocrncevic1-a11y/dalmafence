@@ -3597,6 +3597,8 @@
 
       // 6. MAGNETIC ENDPOINT HANDLES (+ na svakom kraju zidića za dodavanje ograde ili zida!)
       for (const oe of (model.openEnds || [])) {
+        // Interior gap-facing end of a masonry Wall or bare Zidić has no fence post to toggle!
+        if (!oe.canExtend && (oe.segKind === 'wall' || oe.segKind === 'parapet')) continue;
         const key = `mag_${oe.segIndex}_${oe.whichEnd}`;
         activeKeys.add(key);
         const ux = Math.cos(oe.outDirRad), uz = Math.sin(oe.outDirRad);

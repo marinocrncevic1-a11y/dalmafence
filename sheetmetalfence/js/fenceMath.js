@@ -1299,7 +1299,8 @@
     const weldPostCost = round(totalPostCount * (Number(cc.weldPerPost) || 11.0), 2);
     const hardwareCost = round(totalPostCount * 1.2 + (navojne13Qty + navojne10Qty) * 1.1 + (sidreniPodQty + zidnaSidraQty) * 1.4 + (maticeQty + sajbeQty + kapiceQty) * 0.25 + distanceQty * 1.6, 2);
     const finishCost = round(totalSurfaceM2 * finishObj.eurPerM2, 2);
-    const setupCost = round((Number(cc.setupBase) || 45) + Math.max(0, segResults.length - 1) * 10, 2);
+    const fenceSegCount = segResults.filter(s => s.kind === 'fence').length;
+    const setupCost = round((Number(cc.setupBase) || 45) + Math.max(0, fenceSegCount - 1) * 10, 2);
     const nonLaserCost = round(sheetSteelCost + postTubeCost + bendCost + weldPostCost + hardwareCost + finishCost + setupCost, 2);
 
     // 2. Client offer price baseline (preserved identically to the Euro — Nije u sustavu PDV-a, 25% kept in profit)
