@@ -883,6 +883,7 @@
       this.easterGroup = null;
       this.skyPropGroup = null;
       this._skyBirds = [];
+      this._santaAnim = null;
       this._bunnyAnim = null;
       this._windUniform = { value: 0 };
       this._windStartMs = performance.now();
@@ -2167,6 +2168,7 @@
     _rebuildHolidayDecor(model, baseY) {
       if (!this.holidayGroup) return;
       this._clearGroup(this.holidayGroup);
+      this._santaAnim = null;
       if (!this.holidayMode || !model || !model.bounds) return;
 
       const isDay = this.sceneLighting === 'daylight';
@@ -2689,6 +2691,337 @@
         const flPts = new THREE.Points(flGeo, flMat);
         flPts.frustumCulled = false;
         this.holidayGroup.add(flPts);
+      }
+
+      // 8. FLYING SANTA CLAUS & 4 GALLOPING REINDEER SLEIGH ACROSS THE STARRY ADVENT SKY!
+      const santaRoot = new THREE.Group();
+      santaRoot.scale.setScalar(1.08);
+      this.holidayGroup.add(santaRoot);
+
+      const sRedMat = new THREE.MeshStandardMaterial({ color: 0xc91a22, roughness: 0.36, metalness: 0.14, emissive: 0x350608, fog: false });
+      const sGoldMat = new THREE.MeshStandardMaterial({ color: 0xf0c964, roughness: 0.24, metalness: 0.78, emissive: 0x3a2a08, fog: false });
+      const sWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f2, roughness: 0.85, emissive: 0x22262c, fog: false });
+      const sSkinMat = new THREE.MeshStandardMaterial({ color: 0xf2c2a2, roughness: 0.65, emissive: 0x24140c, fog: false });
+      const sDarkMat = new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.55, fog: false });
+      const sSackMat = new THREE.MeshStandardMaterial({ color: 0x8a5e36, roughness: 0.90, emissive: 0x1e1208, fog: false });
+      const sDeerMat = new THREE.MeshStandardMaterial({ color: 0x7b4f30, roughness: 0.84, emissive: 0x1c1008, fog: false });
+      const sDeerBellyMat = new THREE.MeshStandardMaterial({ color: 0xd9c7ad, roughness: 0.88, emissive: 0x1e1a14, fog: false });
+      const sAntlerMat = new THREE.MeshStandardMaterial({ color: 0xc8b292, roughness: 0.78, emissive: 0x1a150e, fog: false });
+      const sGreenGiftMat = new THREE.MeshStandardMaterial({ color: 0x248244, roughness: 0.45, emissive: 0x0a2212, fog: false });
+
+      // A. ORNATE CRIMSON & GOLD SLEIGH (at z = -1.6..0.0 in local santaRoot; +Z = forward flight!)
+      const sleighGrp = new THREE.Group();
+      sleighGrp.position.set(0, 0, -1.25);
+      santaRoot.add(sleighGrp);
+
+      // Curved golden metal runners (left & right skis sweeping gracefully up in front!)
+      for (const sgn of [-1, 1]) {
+        const runCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(sgn * 0.42, -0.34, -0.82),
+          new THREE.Vector3(sgn * 0.42, -0.34,  0.55),
+          new THREE.Vector3(sgn * 0.42, -0.18,  0.96),
+          new THREE.Vector3(sgn * 0.42,  0.08,  1.06),
+          new THREE.Vector3(sgn * 0.42,  0.14,  0.92),
+        ]);
+        const rMesh = new THREE.Mesh(new THREE.TubeGeometry(runCurve, 18, 0.028, 6, false), sGoldMat);
+        sleighGrp.add(rMesh);
+        // Struts connecting runners to sleigh hull
+        for (const sz of [-0.45, 0.35]) {
+          const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), sGoldMat);
+          strut.position.set(sgn * 0.40, -0.20, sz);
+          sleighGrp.add(strut);
+        }
+      }
+
+      // Sculpted crimson sleigh body + curled gold trim + high curved backrest
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.42, 1.38), sRedMat);
+      hull.position.set(0, 0.08, -0.05);
+      sleighGrp.add(hull);
+      const backRest = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.48, 0.14), sRedMat);
+      backRest.position.set(0, 0.44, -0.68);
+      backRest.rotation.x = -0.22;
+      sleighGrp.add(backRest);
+      const frontDash = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.36, 0.12), sRedMat);
+      frontDash.position.set(0, 0.32, 0.62);
+      frontDash.rotation.x = 0.26;
+      sleighGrp.add(frontDash);
+      // Golden top trim rails along sides
+      for (const sgn of [-1, 1]) {
+        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 1.44), sGoldMat);
+        trim.position.set(sgn * 0.44, 0.30, -0.04);
+        sleighGrp.add(trim);
+      }
+
+      // Overflowing Gift Sack + colorful wrapped presents in back of sleigh!
+      const sack = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), sSackMat);
+      sack.scale.set(1.05, 1.15, 0.95);
+      sack.position.set(0, 0.52, -0.34);
+      sleighGrp.add(sack);
+      const gift1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.24), sGreenGiftMat);
+      gift1.position.set(-0.22, 0.48, -0.08);
+      gift1.rotation.y = 0.35;
+      sleighGrp.add(gift1);
+      const gift2 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.26, 0.20), sGoldMat);
+      gift2.position.set(0.22, 0.50, -0.10);
+      gift2.rotation.y = -0.4;
+      sleighGrp.add(gift2);
+
+      // B. SANTA CLAUS (DJED BOŽIĆNJAK) SEATED IN THE SLEIGH!
+      const santaGrp = new THREE.Group();
+      santaGrp.position.set(0, 0.28, 0.18);
+      sleighGrp.add(santaGrp);
+      // Red fur-trimmed torso + black belt with golden buckle
+      const sTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, 0.48, 12), sRedMat);
+      sTorso.position.y = 0.24;
+      santaGrp.add(sTorso);
+      const sBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.08, 12), sDarkMat);
+      sBelt.position.y = 0.16;
+      santaGrp.add(sBelt);
+      const sBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.05), sGoldMat);
+      sBuckle.position.set(0, 0.16, 0.24);
+      santaGrp.add(sBuckle);
+      const sCollar = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.05, 8, 14), sWhiteMat);
+      sCollar.rotation.x = Math.PI / 2;
+      sCollar.position.y = 0.47;
+      santaGrp.add(sCollar);
+      // Head, rosy cheeks, fluffy white beard & iconic Santa hat!
+      const sHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), sSkinMat);
+      sHead.position.set(0, 0.60, 0.02);
+      santaGrp.add(sHead);
+      const sBeard = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.26, 10), sWhiteMat);
+      sBeard.rotation.x = Math.PI;
+      sBeard.position.set(0, 0.46, 0.11);
+      santaGrp.add(sBeard);
+      const sHatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.042, 8, 14), sWhiteMat);
+      sHatBrim.rotation.x = Math.PI / 2;
+      sHatBrim.position.set(0, 0.70, 0.01);
+      santaGrp.add(sHatBrim);
+      const sHatCone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 10), sRedMat);
+      sHatCone.position.set(0, 0.85, -0.04);
+      sHatCone.rotation.x = -0.34;
+      santaGrp.add(sHatCone);
+      const sPom = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), sWhiteMat);
+      sPom.position.set(0, 0.99, -0.14);
+      santaGrp.add(sPom);
+      // Santa's arms raised holding the golden reins!
+      for (const sgn of [-1, 1]) {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 8), sRedMat);
+        arm.position.set(sgn * 0.24, 0.36, 0.18);
+        arm.rotation.x = Math.PI / 2 - 0.25;
+        arm.rotation.z = sgn * 0.18;
+        santaGrp.add(arm);
+        const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), sWhiteMat);
+        mitten.position.set(sgn * 0.22, 0.40, 0.36);
+        santaGrp.add(mitten);
+      }
+      // Subtle warm golden lantern glow on the front of the sleigh!
+      const sleighLantern = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.texCache.lightGlowTex,
+        color: 0xffd77a,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }));
+      sleighLantern.position.set(0, 0.36, 0.72);
+      sleighLantern.scale.set(0.95, 0.95, 1);
+      sleighGrp.add(sleighLantern);
+
+      // C. 4 ARTICULATED GALLOPING 3D REINDEER (2 pairs in front of sleigh, lead Rudolph with GLOWING RED NOSE!)
+      const reindeerList = [];
+      const deerSpecs = [
+        { x: -0.44, z: 0.85, phase: 0.0,  isRudolph: false },
+        { x:  0.44, z: 0.92, phase: 0.9,  isRudolph: false },
+        { x: -0.40, z: 2.35, phase: 1.8,  isRudolph: false },
+        { x:  0.40, z: 2.48, phase: 2.7,  isRudolph: true  }, // Rudolph leading the sleigh!
+      ];
+
+      const reinPts = [];
+      for (const ds of deerSpecs) {
+        const dg = new THREE.Group();
+        dg.position.set(ds.x, 0.05, ds.z);
+        santaRoot.add(dg);
+
+        // Sleek reindeer body + lighter chest/belly + short white tail
+        const dBody = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.16, 0.74, 10), sDeerMat);
+        dBody.rotation.x = Math.PI / 2;
+        dg.add(dBody);
+        const dChest = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 8), sDeerBellyMat);
+        dChest.position.set(0, -0.02, 0.32);
+        dg.add(dChest);
+        const dRump = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 8), sDeerMat);
+        dRump.position.set(0, 0.0, -0.34);
+        dg.add(dRump);
+        const dTail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), sWhiteMat);
+        dTail.rotation.x = -Math.PI * 0.65;
+        dTail.position.set(0, 0.06, -0.46);
+        dg.add(dTail);
+
+        // Festive red-and-gold harness collar around neck!
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.028, 6, 12), sRedMat);
+        collar.position.set(0, 0.08, 0.32);
+        collar.rotation.x = 0.45;
+        dg.add(collar);
+
+        // Proud upright neck + sculpted reindeer head + snout + branching antlers!
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.115, 0.42, 8), sDeerMat);
+        neck.position.set(0, 0.24, 0.42);
+        neck.rotation.x = 0.42;
+        dg.add(neck);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.28), sDeerMat);
+        head.position.set(0, 0.42, 0.58);
+        head.rotation.x = 0.14;
+        dg.add(head);
+
+        // Branching reindeer antlers (left & right!)
+        for (const sgn of [-1, 1]) {
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.36, 5), sAntlerMat);
+          beam.position.set(sgn * 0.10, 0.62, 0.50);
+          beam.rotation.z = sgn * -0.48;
+          beam.rotation.x = -0.22;
+          dg.add(beam);
+          const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.16, 5), sAntlerMat);
+          tine.position.set(sgn * 0.15, 0.68, 0.58);
+          tine.rotation.x = 0.65;
+          tine.rotation.z = sgn * -0.25;
+          dg.add(tine);
+        }
+
+        // Rudolph's iconic GLOWING RED NOSE!
+        if (ds.isRudolph) {
+          const rNose = new THREE.Mesh(
+            new THREE.SphereGeometry(0.042, 10, 8),
+            new THREE.MeshBasicMaterial({ color: 0xff2222, fog: false, toneMapped: false })
+          );
+          rNose.position.set(0, 0.40, 0.74);
+          dg.add(rNose);
+          const rGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: this.texCache.lightGlowTex,
+            color: 0xff2a2a,
+            transparent: true,
+            opacity: 0.95,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            fog: false,
+            toneMapped: false,
+          }));
+          rGlow.position.set(0, 0.40, 0.75);
+          rGlow.scale.set(0.65, 0.65, 1);
+          dg.add(rGlow);
+        }
+
+        // 4 Articulated Galloping Legs (front pair & hind pair)
+        const fLegs = [], hLegs = [];
+        for (const sgn of [-1, 1]) {
+          const fPiv = new THREE.Group();
+          fPiv.position.set(sgn * 0.10, -0.06, 0.28);
+          const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.020, 0.44, 6), sDeerMat);
+          fl.position.y = -0.22;
+          fPiv.add(fl);
+          dg.add(fPiv);
+          fLegs.push(fPiv);
+
+          const hPiv = new THREE.Group();
+          hPiv.position.set(sgn * 0.11, -0.05, -0.28);
+          const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.022, 0.46, 6), sDeerMat);
+          hl.position.y = -0.23;
+          hPiv.add(hl);
+          dg.add(hPiv);
+          hLegs.push(hPiv);
+        }
+
+        reindeerList.push({ grp: dg, fLegs, hLegs, baseY: 0.05, phase: ds.phase });
+        // Golden harness rein line from deer collar back to Santa's hands!
+        reinPts.push(
+          new THREE.Vector3(ds.x, 0.13, ds.z + 0.30),
+          new THREE.Vector3(ds.x < 0 ? -0.22 : 0.22, 0.68, -0.72)
+        );
+      }
+      const reinMat = new THREE.LineBasicMaterial({ color: 0xf2cf72, transparent: true, opacity: 0.85, fog: false });
+      santaRoot.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(reinPts), reinMat));
+
+      // D. SHIMMERING GOLDEN STARDUST TRAIL BEHIND THE SLEIGH (26 sparkling magic star sprites!)
+      const trailSprites = [];
+      for (let i = 0; i < 26; i++) {
+        const frac = i / 25;
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: this.texCache.lightGlowTex,
+          color: i % 3 === 0 ? 0xfff3c4 : 0xffcb5c,
+          transparent: true,
+          opacity: (1.0 - frac) * 0.88,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          toneMapped: false,
+        }));
+        const sz = (0.34 + (1.0 - frac) * 0.42);
+        sp.scale.set(sz, sz, 1);
+        const bx = (rnd() - 0.5) * (0.45 + frac * 1.1);
+        const by = -0.15 + (rnd() - 0.5) * (0.35 + frac * 0.7);
+        const bz = -2.2 - frac * 5.2;
+        sp.position.set(bx, by, bz);
+        santaRoot.add(sp);
+        trailSprites.push({ sp, bx, by, bz, ph: rnd() * Math.PI * 2, baseOp: (1.0 - frac) * 0.88 });
+      }
+
+      this._santaAnim = {
+        root: santaRoot,
+        reindeer: reindeerList,
+        trail: trailSprites,
+        cx: centerX,
+        cz: b.minZ * S - 10.5,
+        rx: Math.max(13.0, spanX * 0.85 + 6.5),
+        rz: 7.5,
+        baseY: 6.4,
+      };
+      this._updateSantaSleigh(0);
+    }
+
+    _updateSantaSleigh(tSec) {
+      const sa = this._santaAnim;
+      if (!sa || !this.holidayMode) return;
+
+      // Graceful sweeping sky flight right across the starry sky, Moon & Christmas tree!
+      const speed = 0.22;
+      const startPhase = 1.68; // starts right in view sweeping across the sky above the fence & Moon!
+      const a = startPhase + tSec * speed;
+      const aNext = a + 0.04;
+
+      const px = sa.cx + Math.cos(a) * sa.rx;
+      const pz = sa.cz + Math.sin(a) * sa.rz;
+      const py = sa.baseY + Math.sin(a * 2.0) * 1.35 + Math.sin(tSec * 1.8) * 0.16;
+
+      const nx = sa.cx + Math.cos(aNext) * sa.rx;
+      const nz = sa.cz + Math.sin(aNext) * sa.rz;
+      const ny = sa.baseY + Math.sin(aNext * 2.0) * 1.35 + Math.sin((tSec + 0.18) * 1.8) * 0.16;
+
+      const heading = Math.atan2(nx - px, nz - pz);
+      const horizD = Math.max(0.01, Math.hypot(nx - px, nz - pz));
+      const pitch = -Math.atan2(ny - py, horizD) * 0.65;
+
+      sa.root.position.set(px, py, pz);
+      sa.root.rotation.set(pitch, heading, -0.14); // graceful slight bank into the flying curve!
+
+      // Animate all 4 reindeer galloping briskly through the winter air!
+      for (const d of sa.reindeer) {
+        const g = tSec * 7.8 + d.phase;
+        d.grp.position.y = d.baseY + Math.sin(g) * 0.10;
+        d.grp.rotation.x = Math.cos(g) * 0.14;
+        const fSwing = Math.sin(g) * 0.72;
+        const hSwing = Math.sin(g + Math.PI * 0.85) * 0.74;
+        d.fLegs[0].rotation.x = fSwing;
+        d.fLegs[1].rotation.x = fSwing * 0.88 + 0.12;
+        d.hLegs[0].rotation.x = hSwing;
+        d.hLegs[1].rotation.x = hSwing * 0.88 - 0.12;
+      }
+
+      // Shimmering golden magic stardust trail fluttering behind the sleigh!
+      for (const tr of sa.trail) {
+        const tw = 0.55 + 0.45 * Math.sin(tSec * 6.0 + tr.ph);
+        tr.sp.position.y = tr.by + Math.sin(tSec * 3.5 + tr.ph) * 0.14;
+        tr.sp.material.opacity = tr.baseOp * tw;
       }
     }
 
@@ -5321,6 +5654,9 @@
       }
       if (this._bunnyAnim && this.easterMode) {
         this._updateEasterBunny(tSec);
+      }
+      if (this._santaAnim && this.holidayMode) {
+        this._updateSantaSleigh(tSec);
       }
       this._updateSkyProps(tSec);
       this.controls.update();
