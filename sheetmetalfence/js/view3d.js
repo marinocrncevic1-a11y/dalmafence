@@ -689,101 +689,303 @@
     return tex;
   }
 
-  function makeSkyDomeMaterial(isDaylight, isHoliday) {
-    const isStarryNight = !isDaylight;
-    const c = document.createElement('canvas');
-    c.width = isStarryNight ? 2048 : 32;
-    c.height = isStarryNight ? 1024 : 512;
-    const W = c.width, H = c.height;
-    const ctx = c.getContext('2d');
-    const g = ctx.createLinearGradient(0, 0, 0, H);
+  /**
+   * Infinite-Resolution GPU Astrophotography & Atmospheric Sky Shader:
+   *  - NIGHT (`☾ Noć`): Domain-warped 6-octave filamentary Milky Way (warm Sagittarius core +
+   *    sapphire spiral arms + intricate dark Great Rift dust lanes + faint H-alpha nebula wisps)
+   *    + 3-layer razor-sharp procedural starfield + atmospheric horizon extinction & airglow!
+   *  - DAY (`☀ Dan`): Physical Rayleigh sky-blue gradient + Mie golden solar glow & crisp Sun disc
+   *    + volumetric 6-octave self-shadowed drifting cumulus clouds (zero cartoon spheres, zero blur)!
+   *  - ADVENT DAY (`❄ Advent` + `☀ Dan`): Crisp winter Alpine snowy sky.
+   */
+  function makeSkyDomeMaterial(isDaylight, isHoliday, windUniform) {
+    const uTime = windUniform || { value: 0 };
+    const isDayVal = isDaylight ? 1.0 : 0.0;
+    const isHolVal = isHoliday ? 1.0 : 0.0;
 
-    if (isHoliday && isDaylight) {
-      g.addColorStop(0.00, '#6a97c4');
-      g.addColorStop(0.30, '#b5cfe6');
-      g.addColorStop(0.48, '#e3edf4');
-      g.addColorStop(0.52, '#d9e4ec');
-      g.addColorStop(1.00, '#c2d2de');
-    } else if (isDaylight) {
-      // Pure, crisp, vibrant sky-blue ("nebesko plavo" — zero blurry canvas blobs; real crisp 3D clouds & Sun sit in skyPropGroup!)
-      g.addColorStop(0.00, '#105ec2'); // Deep cobalt zenith
-      g.addColorStop(0.24, '#2787e6'); // Vivid sky blue (nebesko plavo)
-      g.addColorStop(0.42, '#62b6f8'); // Radiant clear azure
-      g.addColorStop(0.495, '#b6dffb'); // Clean bright sunlit horizon
-      g.addColorStop(0.525, '#82ad62'); // Distant sunlit meadow
-      g.addColorStop(1.00, '#4c7039'); // Lower hemisphere
-    } else if (isHoliday) {
-      g.addColorStop(0.00, '#020611');
-      g.addColorStop(0.26, '#061326');
-      g.addColorStop(0.44, '#0d2234');
-      g.addColorStop(0.50, '#142e3e');
-      g.addColorStop(0.55, '#0f232e');
-      g.addColorStop(1.00, '#07121a');
-    } else {
-      // Deep clear cosmic night sky
-      g.addColorStop(0.00, '#01040d'); // Deep cosmos zenith
-      g.addColorStop(0.26, '#040e1f'); // Rich midnight indigo
-      g.addColorStop(0.43, '#091b27'); // Deep night blue-teal
-      g.addColorStop(0.495, '#102725'); // Subtle dark forest horizon
-      g.addColorStop(0.54, '#0c1f1c');
-      g.addColorStop(1.00, '#050f0d');
-    }
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uWindTime: uTime,
+        uIsDay: { value: isDayVal },
+        uIsHol: { value: isHolVal },
+        uSunDir: { value: new THREE.Vector3(-0.48, 0.30, -0.82).normalize() },
+      },
+      vertexShader: `
+        varying vec3 vWorldDir;
+        void main() {
+          vWorldDir = normalize(position);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        uniform float uWindTime;
+        uniform float uIsDay;
+        uniform float uIsHol;
+        uniform vec3 uSunDir;
+        varying vec3 vWorldDir;
 
-    // Paint luminous diagonal Milky Way cosmic dust clouds directly across the camera view (elevation +6°..+30°!)
-    if (isStarryNight) {
-      const rnd = seededRng(8421);
-      // Sweeps visibly right across the sky behind the fence: left-low (u=0.64, elev +7°) -> center (u=0.77, elev +17°) -> right-high (u=0.92, elev +29°)!
-      const mwYAtX = (x) => {
-        const u = x / W;
-        return H * (0.405 - 0.105 * Math.sin((u - 0.74) * Math.PI * 2.0));
-      };
+        float hash12(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+        float hash13(vec3 p3) {
+          p3 = fract(p3 * 0.1031);
+          p3 += dot(p3, p3.zyx + 31.32);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+        vec3 hash33(vec3 p3) {
+          p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+          p3 += dot(p3, p3.yxz + 33.33);
+          return fract((p3.xxy + p3.yxx) * p3.zyx);
+        }
 
-      // Rich layered Milky Way nebula glow (luminous silver-blue outer band + warm golden-ivory galactic core!)
-      for (let i = 0; i < 480; i++) {
-        const u = rnd();
-        const x = u * W;
-        const bandY = mwYAtX(x);
-        const spread = (rnd() + rnd() - 1.0) * 64;
-        const y = bandY + spread;
-        if (y > H * 0.488 || y < 24) continue;
-        const du = ((u - 0.77 + 1.5) % 1) - 0.5;
-        const coreBoost = 0.60 + 1.15 * Math.exp(-du * du * 14.0);
-        const r = 18 + rnd() * 48;
-        const warm = Math.abs(spread) < 22 && rnd() < 0.52;
-        const alpha = Math.min(0.28, (0.11 + rnd() * 0.13) * coreBoost * Math.max(0.18, 1.0 - Math.abs(spread) / 72));
-        const drawNeb = (ox) => {
-          const ng = ctx.createRadialGradient(x + ox, y, 1, x + ox, y, r);
-          ng.addColorStop(0.0, warm ? `rgba(248,232,204,${alpha.toFixed(3)})` : `rgba(182,216,255,${alpha.toFixed(3)})`);
-          ng.addColorStop(0.5, `rgba(126,170,236,${(alpha * 0.55).toFixed(3)})`);
-          ng.addColorStop(1.0, 'rgba(10,24,48,0.0)');
-          ctx.fillStyle = ng;
-          ctx.beginPath(); ctx.ellipse(x + ox, y, r * 1.65, r * 0.54, -0.36, 0, Math.PI * 2); ctx.fill();
-        };
-        drawNeb(0);
-        if (x - r * 1.7 < 0) drawNeb(W);
-        if (x + r * 1.7 > W) drawNeb(-W);
-      }
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash12(i);
+          float b = hash12(i + vec2(1.0, 0.0));
+          float c = hash12(i + vec2(0.0, 1.0));
+          float d = hash12(i + vec2(1.0, 1.0));
+          return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+        }
 
-      // Authentic dark Great Rift interstellar dust lane splitting the luminous Milky Way core!
-      for (let i = 0; i < 130; i++) {
-        const x = rnd() * W;
-        const y = mwYAtX(x) + (rnd() - 0.5) * 14;
-        if (y > H * 0.47 || y < 30) continue;
-        const r = 9 + rnd() * 20;
-        const dg = ctx.createRadialGradient(x, y, 1, x, y, r);
-        dg.addColorStop(0.0, 'rgba(2,6,16,0.56)');
-        dg.addColorStop(1.0, 'rgba(2,6,16,0.0)');
-        ctx.fillStyle = dg;
-        ctx.beginPath(); ctx.ellipse(x, y, r * 1.75, r * 0.36, -0.36, 0, Math.PI * 2); ctx.fill();
-      }
-    }
+        float noise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float n000 = hash13(i);
+          float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+          float nx00 = mix(n000, n100, f.x);
+          float nx10 = mix(n010, n110, f.x);
+          float nx01 = mix(n001, n101, f.x);
+          float nx11 = mix(n011, n111, f.x);
+          return mix(mix(nx00, nx10, f.y), mix(nx01, nx11, f.y), f.z);
+        }
 
-    const tex = new THREE.CanvasTexture(c);
-    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-    else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
-    return new THREE.MeshBasicMaterial({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false });
+        float fbm2(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
+          for (int i = 0; i < 6; i++) {
+            v += a * noise2(p);
+            p = rot * p * 2.04 + vec2(19.3, 37.1);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        float fbm3(vec3 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 5; i++) {
+            v += a * noise3(p);
+            p = p * 2.07 + vec3(13.7, 29.1, 41.3);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        // Razor-sharp multi-scale procedural starfield on 3D unit sphere (infinite resolution!)
+        vec3 starLayer(vec3 dir, float scale, float density, float timeVal) {
+          vec3 p = dir * scale;
+          vec3 cell = floor(p);
+          vec3 f = fract(p) - 0.5;
+          vec3 rnd = hash33(cell);
+          if (rnd.x > density) return vec3(0.0);
+          vec3 offset = (rnd - 0.5) * 0.62;
+          float dist = length(f - offset);
+          float starSize = mix(0.028, 0.082, pow(rnd.y, 3.0));
+          float core = smoothstep(starSize, 0.0, dist);
+          float glow = exp(-dist * dist * 95.0) * 0.45 * pow(rnd.y, 2.0);
+          float twinkle = 0.72 + 0.28 * sin(timeVal * (1.8 + rnd.z * 3.5) + rnd.x * 62.8);
+          // Realistic stellar spectral color (blue-white O/B -> pure white A/F -> warm gold G/K)
+          vec3 tint = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.90, 0.74), rnd.z);
+          return tint * (core * 1.45 + glow) * twinkle * (0.45 + 0.85 * pow(rnd.y, 1.8));
+        }
+
+        // Volumetric self-shadowed cumulus cloud density field
+        float cloudField(vec2 uv) {
+          // Domain warp for realistic turbulent billowing cumulus cauliflower shapes!
+          float w1 = fbm2(uv * 0.85 + vec2(3.1, 7.4));
+          float w2 = fbm2(uv * 1.70 + vec2(w1 * 0.85, -w1 * 0.65));
+          float base = fbm2(uv * 0.62 + vec2(w2 * 0.55, w1 * 0.40));
+          float detail = fbm2(uv * 2.45 - vec2(w1 * 0.4, w2 * 0.4)) * 0.22;
+          float d = base + detail - 0.56;
+          return smoothstep(0.0, 0.34, d);
+        }
+
+        void main() {
+          vec3 dir = normalize(vWorldDir);
+          float elev = dir.y;
+
+          // ==================== DAYTIME SKY (RAYLEIGH BLUE + VOLUMETRIC CUMULUS CLOUDS + BLAZING SUN) ====================
+          if (uIsDay > 0.5) {
+            if (uIsHol > 0.5) {
+              // Crisp Alpine winter snow sky
+              vec3 wZen = vec3(0.38, 0.56, 0.76);
+              vec3 wMid = vec3(0.69, 0.80, 0.90);
+              vec3 wHor = vec3(0.89, 0.93, 0.96);
+              vec3 col = mix(wHor, wMid, smoothstep(0.0, 0.28, max(0.0, elev)));
+              col = mix(col, wZen, smoothstep(0.22, 0.82, max(0.0, elev)));
+              if (elev < 0.0) col = mix(wHor, vec3(0.75, 0.81, 0.87), smoothstep(0.0, -0.35, elev));
+              gl_FragColor = vec4(col, 1.0);
+              return;
+            }
+
+            // 1. Physical Rayleigh Mediterranean sky-blue gradient ("nebesko plavo"!)
+            float h = clamp(elev, 0.0, 1.0);
+            vec3 zenithCol  = vec3(0.075, 0.34, 0.76); // Deep cobalt zenith
+            vec3 midSkyCol  = vec3(0.19, 0.56, 0.92);  // Pure radiant sky blue
+            vec3 horizCol   = vec3(0.68, 0.86, 0.99);  // Crisp bright horizon
+            vec3 sky = mix(horizCol, midSkyCol, pow(h, 0.42));
+            sky = mix(sky, zenithCol, smoothstep(0.28, 0.90, h));
+
+            // 2. Mie solar scattering glow + blazing crisp golden Sun disc!
+            float sunDot = max(0.0, dot(dir, uSunDir));
+            float mieWide = pow(sunDot, 5.0) * 0.22;
+            float mieTight = pow(sunDot, 42.0) * 0.48;
+            float sunCorona = pow(sunDot, 320.0) * 1.15;
+            float sunDisc = smoothstep(0.99905, 0.99955, sunDot) * 2.2;
+            sky += vec3(1.0, 0.92, 0.72) * (mieWide + mieTight);
+            sky += vec3(1.0, 0.97, 0.86) * (sunCorona + sunDisc);
+
+            // 3. Photorealistic 6-octave self-shadowed billowing cumulus clouds!
+            if (elev > 0.015) {
+              // Curved atmospheric cloud ceiling projection
+              vec2 cUv = dir.xz / (elev + 0.165);
+              vec2 drift = vec2(uWindTime * 0.0085, uWindTime * 0.0032);
+              vec2 p = cUv * 0.62 + drift;
+
+              float dens = cloudField(p);
+              if (dens > 0.004) {
+                // Sample density slightly toward the Sun for TRUE Beer-Lambert self-shadowing & bright silver linings!
+                vec2 sunStep = normalize(uSunDir.xz + vec2(0.0001)) * 0.14;
+                float densSun1 = cloudField(p + sunStep);
+                float densSun2 = cloudField(p + sunStep * 2.4);
+                float shadow = clamp((densSun1 * 0.6 + densSun2 * 0.4), 0.0, 1.0);
+                float lit = clamp(1.0 - shadow * 0.72 + (1.0 - dens) * 0.22, 0.0, 1.0);
+
+                // Cloud colors: bright sunlit snow-white tops + realistic cool blue-grey volumetric cloud bellies!
+                vec3 cShadow = vec3(0.56, 0.68, 0.83);
+                vec3 cMid    = vec3(0.88, 0.93, 0.98);
+                vec3 cBright = vec3(1.00, 0.995, 0.975);
+                vec3 cloudCol = mix(cShadow, cMid, smoothstep(0.10, 0.62, lit));
+                cloudCol = mix(cloudCol, cBright, smoothstep(0.45, 0.92, lit));
+                // Warm golden silver-lining rim near the Sun!
+                cloudCol += vec3(1.0, 0.93, 0.74) * pow(sunDot, 10.0) * (1.0 - dens * 0.6) * 0.48;
+
+                // Soft distance perspective fade cleanly toward the far horizon
+                float horFade = smoothstep(0.02, 0.16, elev);
+                float cloudAlpha = clamp(dens * 1.15 * horFade, 0.0, 0.98);
+                sky = mix(sky, cloudCol, cloudAlpha);
+              }
+            }
+
+            // Below horizon bounce (hidden by terrain, clean blend at horizon seam)
+            if (elev < 0.0) {
+              sky = mix(horizCol, vec3(0.32, 0.46, 0.24), smoothstep(0.0, -0.18, elev));
+            }
+
+            gl_FragColor = vec4(sky, 1.0);
+            return;
+          }
+
+          // ==================== PHOTOREALISTIC ASTROPHOTOGRAPHY NIGHT SKY ====================
+          // 1. Deep dark-sky night cosmos gradient + subtle realistic natural horizon airglow
+          float hN = clamp(elev, 0.0, 1.0);
+          vec3 nZen  = vec3(0.008, 0.014, 0.032);
+          vec3 nMid  = vec3(0.018, 0.036, 0.068);
+          vec3 nHor  = uIsHol > 0.5 ? vec3(0.075, 0.145, 0.195) : vec3(0.048, 0.098, 0.095);
+          vec3 night = mix(nHor, nMid, pow(hN, 0.45));
+          night = mix(night, nZen, smoothstep(0.24, 0.85, hN));
+
+          if (elev > -0.02) {
+            // Atmospheric extinction near the horizon (stars & Milky Way naturally fade into horizon airglow)
+            float atm = smoothstep(0.0, 0.14, elev);
+
+            // 2. TRUE GALACTIC COORDINATE FRAME (sweeps dramatically diagonally across Izometrija & Sprijeda view!)
+            // Galactic North Pole tilted so plane rises from left-horizon across center toward upper-right!
+            vec3 galUp  = normalize(vec3(-0.42, 0.74, 0.52));
+            vec3 galFwd = normalize(cross(galUp, vec3(0.0, 1.0, 0.0)));
+            vec3 galRgt = cross(galFwd, galUp);
+            vec3 gDir = vec3(dot(dir, galRgt), dot(dir, galUp), dot(dir, galFwd));
+
+            float lat = gDir.y; // Galactic latitude (-1..+1, 0 = exact Milky Way equator!)
+            float lon = atan(gDir.x, gDir.z); // Galactic longitude
+
+            // Focus the rich Sagittarius Galactic Core right behind the fence in default view!
+            vec3 coreDir = normalize(vec3(-0.46, 0.24, -0.85));
+            float coreAlign = pow(max(0.0, dot(dir, coreDir)), 2.2);
+
+            // 3. 6-OCTAVE DOMAIN-WARPED INTERSTELLAR STAR CLOUDS + INTRICATE DARK GREAT RIFT DUST LANES!
+            vec3 mwCoord = gDir * 3.8;
+            vec3 warp1 = vec3(
+              fbm3(mwCoord + vec3(1.2, 4.5, 2.1)),
+              fbm3(mwCoord + vec3(6.8, 1.9, 5.4)),
+              fbm3(mwCoord + vec3(3.3, 7.2, 8.6))
+            );
+            float starCloud = fbm3(mwCoord * 1.45 + warp1 * 1.15);
+            float fineWisp  = fbm3(mwCoord * 4.20 - warp1 * 0.85);
+
+            // Wide soft outer halo + tighter luminous inner band
+            float bandOuter = exp(-lat * lat * 15.0);
+            float bandInner = exp(-lat * lat * 52.0);
+            float bulge     = exp(-lat * lat * 22.0) * coreAlign;
+
+            // High-contrast dark interstellar dust filaments (The Great Rift splitting the bright core!)
+            float riftNoise = fbm3(gDir * 6.8 + warp1 * 1.55);
+            float riftRidge = 1.0 - abs(riftNoise * 2.0 - 1.0);
+            float darkRift  = smoothstep(0.46, 0.86, riftRidge) * exp(-lat * lat * 68.0);
+            float darkBlot  = smoothstep(0.54, 0.82, fbm3(gDir * 11.5 + warp1 * 0.9)) * bandInner;
+            float dustMask  = clamp(1.0 - darkRift * 0.86 - darkBlot * 0.55, 0.12, 1.0);
+
+            // Authentic astrophotography Milky Way colors:
+            //  - Warm cream-amber Sagittarius core star clouds
+            //  - Cool silvery-sapphire outer spiral arms
+            //  - Ultra-subtle dusty rose H-alpha emission nebula pockets
+            vec3 armCol  = vec3(0.36, 0.52, 0.78);
+            vec3 coreCol = vec3(0.92, 0.74, 0.54);
+            vec3 hAlpha  = vec3(0.76, 0.34, 0.48);
+            float nebPocket = smoothstep(0.68, 0.84, fineWisp) * bandInner * (0.35 + 0.65 * coreAlign);
+
+            float cloudIntensity = (bandOuter * 0.34 + bandInner * 0.72 + bulge * 0.95) * (0.45 + 0.95 * starCloud) * (0.72 + 0.55 * fineWisp);
+            vec3 mwColor = mix(armCol, coreCol, clamp(bulge * 1.25 + coreAlign * 0.55, 0.0, 1.0));
+            mwColor = mix(mwColor, hAlpha, nebPocket * 0.38);
+
+            // Add unresolved shimmering micro-star grain inside the Milky Way clouds!
+            float microGrain = pow(hash13(floor(dir * 520.0)), 6.0) * (bandInner + bulge) * dustMask;
+            night += (mwColor * cloudIntensity * dustMask * 0.52 + vec3(0.85, 0.90, 1.0) * microGrain * 0.45) * atm;
+
+            // 4. 3-LAYER RAZOR-SHARP PROCEDURAL STARS (thousands of crisp pinpoint stars + dense Milky Way star dust!)
+            vec3 stars = vec3(0.0);
+            stars += starLayer(dir, 145.0, 0.065, uWindTime) * 1.25; // Hero bright constellation stars
+            stars += starLayer(dir, 260.0, 0.115, uWindTime) * 0.80; // Mid-magnitude crisp stars
+            // Dense glittering Milky Way star cluster layer (blocked realistically by the dark Great Rift dust!)
+            float mwStarBoost = (0.14 + (bandInner * 0.85 + bulge * 0.95) * dustMask);
+            stars += starLayer(dir, 420.0, 0.24, uWindTime) * mwStarBoost * 0.95;
+
+            night += stars * atm;
+          } else {
+            night = mix(nHor, vec3(0.02, 0.04, 0.04), smoothstep(0.0, -0.20, elev));
+          }
+
+          gl_FragColor = vec4(night, 1.0);
+        }
+      `,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
   }
 
   function makeLabelSprite(text, isLight, accentBg) {
@@ -1044,10 +1246,10 @@
         this.scene.fog = new THREE.Fog(isDay ? 0xc2e2f8 : 0x112621, isDay ? 72 : 52, isDay ? 148 : 122);
       }
 
-      // Sky gradient dome
+      // Sky gradient dome (infinite-resolution GPU astrophotography & atmospheric shader!)
       this.skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(125, 40, 24),
-        makeSkyDomeMaterial(isDay, isHol)
+        new THREE.SphereGeometry(125, 48, 32),
+        makeSkyDomeMaterial(isDay, isHol, this._windUniform)
       );
       this.scene.add(this.skyDome);
 
@@ -1182,8 +1384,8 @@
 
     /**
      * Dynamic 3D Sky Props:
-     *  - NIGHT (`☾ Noć`): Detailed cratered 3D Moon with silvery lunar halo + 900 GPU-twinkling stars!
-     *  - DAY   (`☀ Dan`): 9 sculpted articulated soaring & flapping birds gliding across the blue sky & clouds!
+     *  - NIGHT (`☾ Noć`): Detailed cratered 3D Moon with silvery lunar halo (stars & Milky Way live in infinite-res GPU Sky Shader!)
+     *  - DAY   (`☀ Dan`): 9 sculpted articulated soaring & flapping birds gliding in front of the volumetric GPU cumulus clouds & Sun!
      */
     _rebuildSkyProps(isDay, isHol) {
       if (!this.skyPropGroup) return;
@@ -1192,226 +1394,38 @@
       this._cloudGroup = null;
 
       if (!isDay) {
-        // 1. REALISTIC TEXTURED 3D FULL MOON WITH SILVERY ATMOSPHERIC HALO (clearly visible in upper sky!)
-        const moonPos = new THREE.Vector3(-18, 28, -94); // sits right above fence in Izometrija & Sprijeda!
+        // REALISTIC TEXTURED 3D FULL MOON WITH SILVERY ATMOSPHERIC HALO (positioned cleanly upper-right beside Milky Way!)
+        const moonPos = new THREE.Vector3(-12, 29, -95);
         const moonTex = makeMoonTexture();
-        const moonGeo = new THREE.SphereGeometry(4.2, 28, 22);
-        const moonMat = new THREE.MeshBasicMaterial({ map: moonTex, color: 0xf6f4ea, fog: false });
+        const moonGeo = new THREE.SphereGeometry(3.8, 32, 24);
+        const moonMat = new THREE.MeshBasicMaterial({ map: moonTex, color: 0xf4f1e6, fog: false, toneMapped: false });
         const moonMesh = new THREE.Mesh(moonGeo, moonMat);
         moonMesh.position.copy(moonPos);
         moonMesh.rotation.y = 0.65;
         this.skyPropGroup.add(moonMesh);
 
-        // Soft silver-blue moonlight halo glow behind the Moon
+        // Soft silver-blue atmospheric moonlight glow behind the Moon
         const haloMat = new THREE.SpriteMaterial({
           map: this.texCache.snowFlakeTex,
-          color: 0xd4e6ff,
+          color: 0xc8deff,
           transparent: true,
-          opacity: 0.42,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          fog: false,
-        });
-        const moonHalo = new THREE.Sprite(haloMat);
-        moonHalo.position.copy(moonPos);
-        moonHalo.scale.set(22, 22, 1);
-        this.skyPropGroup.add(moonHalo);
-
-        // 2. 2,800 RAZOR-SHARP GPU-TWINKLING 3D STARS (concentrated richly along the diagonal Milky Way river + constellations!)
-        const rnd = seededRng(9091);
-        const nStars = 2800;
-        const sPos = new Float32Array(nStars * 3);
-        const sCol = new Float32Array(nStars * 3);
-        const sParam = new Float32Array(nStars * 3); // x: size, y: phase, z: speed
-        const starRGB = [
-          [1.00, 1.00, 1.00], // pure white
-          [0.82, 0.90, 1.00], // hot blue-white
-          [1.00, 0.94, 0.82], // warm cream-gold
-          [0.76, 0.86, 1.00], // sapphire star
-          [1.00, 0.86, 0.68], // amber giant
-        ];
-        for (let i = 0; i < nStars; i++) {
-          const inMilkyWay = i < 1750;
-          const u = rnd();
-          const phi = u * Math.PI * 2;
-          // Exact match to Milky Way diagonal band on SkyDome!
-          const mwElev = (0.5 - (0.405 - 0.105 * Math.sin((u - 0.74) * Math.PI * 2.0))) * Math.PI;
-          const elev = inMilkyWay
-            ? Math.max(0.04, Math.min(Math.PI * 0.48, mwElev + (rnd() + rnd() + rnd() - 1.5) * 0.13))
-            : (0.04 + Math.pow(rnd(), 0.85) * (Math.PI * 0.44));
-          const r = 114;
-          sPos[i * 3]     = -Math.cos(phi) * Math.cos(elev) * r;
-          sPos[i * 3 + 1] =  Math.sin(elev) * r;
-          sPos[i * 3 + 2] =  Math.sin(phi) * Math.cos(elev) * r;
-
-          const rgb = starRGB[Math.floor(rnd() * starRGB.length)];
-          sCol[i * 3] = rgb[0]; sCol[i * 3 + 1] = rgb[1]; sCol[i * 3 + 2] = rgb[2];
-
-          const bright = Math.pow(rnd(), inMilkyWay ? 3.2 : 2.6);
-          sParam[i * 3]     = 1.85 + bright * 3.85; // crisp glittering stars (1.8..5.7 px, razor-sharp!)
-          sParam[i * 3 + 1] = rnd() * Math.PI * 2;
-          sParam[i * 3 + 2] = 1.2 + rnd() * 2.8;
-        }
-        const sGeo = new THREE.BufferGeometry();
-        sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
-        sGeo.setAttribute('aColor', new THREE.BufferAttribute(sCol, 3));
-        sGeo.setAttribute('aStar', new THREE.BufferAttribute(sParam, 3));
-        const sMat = new THREE.ShaderMaterial({
-          uniforms: {
-            uWindTime: this._windUniform,
-            uPR: { value: Math.min(window.devicePixelRatio || 1, 2) },
-          },
-          vertexShader: `
-            attribute vec3 aStar;
-            attribute vec3 aColor;
-            uniform float uWindTime;
-            uniform float uPR;
-            varying float vAlpha;
-            varying vec3 vColor;
-            void main() {
-              float tw = 0.62 + 0.38 * sin(uWindTime * aStar.z + aStar.y);
-              vAlpha = tw;
-              vColor = aColor;
-              vec4 mv = modelViewMatrix * vec4(position, 1.0);
-              gl_Position = projectionMatrix * mv;
-              gl_PointSize = clamp(aStar.x * uPR * (0.85 + 0.25 * tw), 1.6, 7.0);
-            }
-          `,
-          fragmentShader: `
-            varying float vAlpha;
-            varying vec3 vColor;
-            void main() {
-              float d = length(gl_PointCoord - vec2(0.5));
-              if (d > 0.5) discard;
-              float core = smoothstep(0.5, 0.14, d);
-              gl_FragColor = vec4(vColor * 1.15, core * vAlpha);
-            }
-          `,
-          transparent: true,
+          opacity: 0.36,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           fog: false,
           toneMapped: false,
         });
-        const starsPts = new THREE.Points(sGeo, sMat);
-        starsPts.frustumCulled = false;
-        this.skyPropGroup.add(starsPts);
+        const moonHalo = new THREE.Sprite(haloMat);
+        moonHalo.position.copy(moonPos);
+        moonHalo.scale.set(20, 20, 1);
+        this.skyPropGroup.add(moonHalo);
         return;
       }
 
-      // DAYLIGHT (`☀ Dan`, non-holiday): CRISP 3D GOLDEN SUN + BIG SCULPTED BILLOWING 3D CUMULUS CLOUDS + 9 SOARING BIRDS!
+      // DAYLIGHT (`☀ Dan`, non-holiday): 9 SCULPTED ARTICULATED SOARING & FLAPPING BIRDS ("Ptice")!
+      // (Rayleigh blue sky, blazing Mie Sun & volumetric self-shadowed 6-octave cumulus clouds render in GPU Sky Shader!)
       if (isHol) return;
       const rnd = seededRng(5120);
-
-      // 1. BLAZING RADIANT GOLDEN 3D SUN + WARM CORONA HALO (toneMapped:false so it truly glows blazing white-gold!)
-      const sunPos = new THREE.Vector3(-42, 30, -84);
-      const sunOrb = new THREE.Mesh(
-        new THREE.SphereGeometry(2.6, 20, 16),
-        new THREE.MeshBasicMaterial({ color: 0xfffef4, fog: false, toneMapped: false })
-      );
-      sunOrb.position.copy(sunPos);
-      this.skyPropGroup.add(sunOrb);
-
-      const sunCoreSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.texCache.lightGlowTex,
-        color: 0xfff7d6,
-        transparent: true,
-        opacity: 1.0,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-        toneMapped: false,
-      }));
-      sunCoreSprite.position.copy(sunPos);
-      sunCoreSprite.scale.set(14, 14, 1);
-      this.skyPropGroup.add(sunCoreSprite);
-
-      const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.texCache.lightGlowTex,
-        color: 0xffdf85,
-        transparent: true,
-        opacity: 0.82,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-        fog: false,
-        toneMapped: false,
-      }));
-      sunHalo.position.copy(sunPos);
-      sunHalo.scale.set(34, 34, 1);
-      this.skyPropGroup.add(sunHalo);
-
-      // 2. BIG SCULPTED 3D BILLOWING CUMULUS CLOUDS ("lijepi krupni oblaci" — crisp snow-white cauliflower tops + cool sky-shaded undersides!)
-      const cloudMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.96,
-        metalness: 0.0,
-        fog: false,
-      });
-      cloudMat.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vCloudNrm;')
-          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvCloudNrm = normalize(mat3(modelMatrix) * objectNormal);');
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying vec3 vCloudNrm;')
-          .replace(
-            '#include <dithering_fragment>',
-            `// Crisp sunlit snow-white cumulus crown + realistic cool sky-blue flat underside!
-            float up = clamp(vCloudNrm.y * 0.5 + 0.5, 0.0, 1.0);
-            float sunSide = clamp(dot(normalize(vCloudNrm), normalize(vec3(-0.45, 0.72, 0.52))) * 0.5 + 0.5, 0.0, 1.0);
-            vec3 cBottom = vec3(0.66, 0.77, 0.90);
-            vec3 cMid    = vec3(0.92, 0.96, 0.99);
-            vec3 cTop    = vec3(1.00, 1.00, 0.99);
-            vec3 col = mix(cBottom, cMid, smoothstep(0.15, 0.62, up));
-            col = mix(col, cTop, smoothstep(0.45, 0.92, sunSide));
-            gl_FragColor = vec4(col, 1.0);
-            #include <dithering_fragment>`
-          );
-      };
-      cloudMat.customProgramCacheKey = () => 'dalmafence_cumulus_3d_v1';
-
-      const cloudPuffGeo = new THREE.SphereGeometry(1, 14, 12);
-      const cloudGroup = new THREE.Group();
-      this.skyPropGroup.add(cloudGroup);
-      this._cloudGroup = cloudGroup;
-
-      const addBigCloud = (cx, cy, cz, scale, yaw) => {
-        const cg = new THREE.Group();
-        cg.position.set(cx, cy, cz);
-        cg.rotation.y = yaw;
-        const nLobes = 11 + Math.floor(rnd() * 6);
-        for (let i = 0; i < nLobes; i++) {
-          const t = (i / (nLobes - 1)) - 0.5; // -0.5..+0.5 across cloud width
-          const arch = Math.cos(t * Math.PI);
-          const m = new THREE.Mesh(cloudPuffGeo, cloudMat);
-          const rx = (2.2 + arch * 2.6 + rnd() * 1.1) * scale;
-          const ry = (1.5 + arch * 2.1 + rnd() * 0.9) * scale;
-          const rz = (1.8 + arch * 1.8 + rnd() * 0.9) * scale;
-          m.scale.set(rx, ry, rz);
-          m.position.set(
-            t * 15.5 * scale + (rnd() - 0.5) * 2.2 * scale,
-            arch * (1.8 + rnd() * 1.8) * scale - 0.4 * scale,
-            (rnd() - 0.5) * 3.8 * scale
-          );
-          cg.add(m);
-        }
-        cloudGroup.add(cg);
-      };
-
-      // Picturesque big Mediterranean cumulus clouds framed right across the sunny sky above the fence & all around 360°!
-      const cloudLayouts = [
-        [-22, 18.5, -62, 1.15,  0.15],
-        [ 14, 21.0, -68, 1.32, -0.18],
-        [ 42, 16.5, -58, 1.18, -0.35],
-        [-52, 22.0, -52, 1.25,  0.42],
-        [ -4, 25.5, -78, 1.05,  0.05],
-        [ 66, 20.0, -14, 1.22, -1.20],
-        [-68, 19.5, -10, 1.18,  1.25],
-        [ 28, 22.5,  58, 1.20,  2.85],
-        [-30, 20.0,  62, 1.28, -2.75],
-      ];
-      for (const [cx, cy, cz, sc, yw] of cloudLayouts) addBigCloud(cx, cy, cz, sc, yw);
-
-      // 3. 9 SCULPTED ARTICULATED SOARING & FLAPPING BIRDS ("Ptice")!
       const birdBodyMat = new THREE.MeshBasicMaterial({ color: 0xf6f8fa, fog: false });
       const birdWingMat = new THREE.MeshBasicMaterial({ color: 0xe6edf4, side: THREE.DoubleSide, fog: false });
       const birdTipMat = new THREE.MeshBasicMaterial({ color: 0x263240, side: THREE.DoubleSide, fog: false });
