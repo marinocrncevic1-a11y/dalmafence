@@ -2475,7 +2475,7 @@
       const labels = {
         christmas: '🎄 Božić (snijeg + mali bor)',
         newyear: '🎆 Nova godina (prskalice + vatromet)',
-        easter: '🐣 Uskrs (košara s jajima)',
+        easter: '🐰 Uskrs (košara s jajima + zeko)',
         none: 'Standardno (bez blagdanskog ukrasa)',
       };
       const statusEl = $('adminSeasonalStatus');

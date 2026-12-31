@@ -265,6 +265,35 @@
     return tex;
   }
 
+  function makeRabbitFurTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    // Warm natural cottontail agouti base coat
+    ctx.fillStyle = '#b49272';
+    ctx.fillRect(0, 0, 128, 128);
+    // Fine multi-tone soft fur strokes (light cream, warm fawn, soft umber)
+    const strokes = ['#cbb094', '#9c7958', '#d9c3aa', '#8a684a', '#bfa082'];
+    for (let i = 0; i < 650; i++) {
+      ctx.strokeStyle = strokes[i % strokes.length];
+      ctx.globalAlpha = 0.35;
+      ctx.lineWidth = 1.2;
+      const x = (i * 47) % 128;
+      const y = (i * 83) % 128;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + ((i % 3) - 1) * 1.5, y + 6 + (i % 4));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    return tex;
+  }
+
   class View3D {
     constructor(containerEl, options) {
       this.container = containerEl;
@@ -2209,7 +2238,244 @@
           propGroup.add(fg);
         }
 
-        this._seasonalState = { type: 'easter', time: 0 };
+        // Realistic 3D Cottontail Easter Bunny (Zeko) hopping & sniffing around the table!
+        const furTex = makeRabbitFurTexture();
+        const furMat = new THREE.MeshStandardMaterial({
+          map: furTex,
+          color: 0xd8c4ae,
+          metalness: 0.02,
+          roughness: 0.90,
+        });
+        const creamFurMat = new THREE.MeshStandardMaterial({
+          color: 0xf0e4d4,
+          metalness: 0.02,
+          roughness: 0.92,
+        });
+        const whiteTailMat = new THREE.MeshStandardMaterial({
+          color: 0xfaf7f2,
+          metalness: 0.02,
+          roughness: 0.94,
+        });
+        const pinkInnerMat = new THREE.MeshStandardMaterial({
+          color: 0xe7a7b3,
+          metalness: 0.04,
+          roughness: 0.72,
+        });
+        const noseMat = new THREE.MeshStandardMaterial({
+          color: 0xd98494,
+          metalness: 0.08,
+          roughness: 0.45,
+        });
+        const eyeMat = new THREE.MeshStandardMaterial({
+          color: 0x16110e,
+          metalness: 0.25,
+          roughness: 0.08,
+        });
+        const eyeSpecMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const whiskerMat = new THREE.LineBasicMaterial({ color: 0xe8dfd5, transparent: true, opacity: 0.72 });
+
+        const bsc = sc * 1.05; // Realistic dwarf/wild rabbit scale relative to basket
+        const bunnyRoot = new THREE.Group();
+        const bunnyBody = new THREE.Group();
+        bunnyBody.position.y = 26 * bsc;
+        bunnyRoot.add(bunnyBody);
+
+        // Rounded muscular haunches / rump + tapered chest + cream underbelly
+        const rump = new THREE.Mesh(new THREE.SphereGeometry(28 * bsc, 18, 14), furMat);
+        rump.scale.set(0.94, 0.90, 1.18);
+        rump.position.set(0, 2 * bsc, -12 * bsc);
+        bunnyBody.add(rump);
+
+        const chest = new THREE.Mesh(new THREE.SphereGeometry(22 * bsc, 16, 12), furMat);
+        chest.scale.set(0.86, 0.92, 1.12);
+        chest.position.set(0, 6 * bsc, 15 * bsc);
+        bunnyBody.add(chest);
+
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(19 * bsc, 14, 10), creamFurMat);
+        belly.scale.set(0.88, 0.65, 1.48);
+        belly.position.set(0, -6 * bsc, 4 * bsc);
+        bunnyBody.add(belly);
+
+        const chestBib = new THREE.Mesh(new THREE.SphereGeometry(13 * bsc, 12, 10), creamFurMat);
+        chestBib.scale.set(0.95, 1.0, 0.85);
+        chestBib.position.set(0, 2 * bsc, 27 * bsc);
+        bunnyBody.add(chestBib);
+
+        // Fluffy white cottontail (clustered soft puffs)
+        const tailGroup = new THREE.Group();
+        tailGroup.position.set(0, 7 * bsc, -43 * bsc);
+        const tailMain = new THREE.Mesh(new THREE.SphereGeometry(11.5 * bsc, 12, 10), whiteTailMat);
+        tailGroup.add(tailMain);
+        for (const [tx, ty, tz, tr] of [[-5, 3, -3, 7], [5, 3, -3, 7], [0, -4, -4, 6.5], [0, 6, -1, 6.5]]) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(tr * bsc, 10, 8), whiteTailMat);
+          puff.position.set(tx * bsc, ty * bsc, tz * bsc);
+          tailGroup.add(puff);
+        }
+        bunnyBody.add(tailGroup);
+
+        // Articulated Head, Cheek Puffs, Twitching Nose, Glossy Eyes, Whiskers & Long Ears
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 17 * bsc, 29 * bsc);
+        bunnyBody.add(headGroup);
+
+        const skull = new THREE.Mesh(new THREE.SphereGeometry(18.5 * bsc, 16, 14), furMat);
+        skull.scale.set(0.92, 0.90, 1.12);
+        skull.position.set(0, 8 * bsc, 5 * bsc);
+        headGroup.add(skull);
+
+        const muzzle = new THREE.Mesh(new THREE.SphereGeometry(10.5 * bsc, 12, 10), creamFurMat);
+        muzzle.scale.set(1.05, 0.82, 1.08);
+        muzzle.position.set(0, 3 * bsc, 19 * bsc);
+        headGroup.add(muzzle);
+
+        for (const s of [-1, 1]) {
+          const cheek = new THREE.Mesh(new THREE.SphereGeometry(9.5 * bsc, 12, 10), furMat);
+          cheek.scale.set(0.95, 0.85, 0.95);
+          cheek.position.set(s * 9.5 * bsc, 3.5 * bsc, 12 * bsc);
+          headGroup.add(cheek);
+
+          // Glossy dark eye + bright white specular catchlight
+          const eye = new THREE.Mesh(new THREE.SphereGeometry(3.6 * bsc, 10, 10), eyeMat);
+          eye.position.set(s * 12.2 * bsc, 11.5 * bsc, 14.5 * bsc);
+          headGroup.add(eye);
+          const catchlight = new THREE.Mesh(new THREE.SphereGeometry(1.15 * bsc, 6, 6), eyeSpecMat);
+          catchlight.position.set(s * 13.8 * bsc, 12.8 * bsc, 17.2 * bsc);
+          headGroup.add(catchlight);
+        }
+
+        const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(3.4 * bsc, 10, 8), noseMat);
+        noseMesh.scale.set(1.18, 0.82, 0.85);
+        noseMesh.position.set(0, 5.2 * bsc, 28.5 * bsc);
+        headGroup.add(noseMesh);
+
+        // Fine rabbit whiskers (3 per side)
+        const wPts = [];
+        for (const s of [-1, 1]) {
+          for (const dy of [-2, 0, 2]) {
+            wPts.push(
+              new THREE.Vector3(s * 6 * bsc, (3.2 + dy * 0.6) * bsc, 24.5 * bsc),
+              new THREE.Vector3(s * 24 * bsc, (2.4 + dy * 2.2) * bsc, (23.5 - Math.abs(dy)) * bsc)
+            );
+          }
+        }
+        headGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wPts), whiskerMat));
+
+        // Long Expressive Rabbit Ears (outer fur + soft pink inner shell)
+        const makeEar = (side) => {
+          const earPivot = new THREE.Group();
+          earPivot.position.set(side * 7.8 * bsc, 20 * bsc, 1 * bsc);
+          earPivot.rotation.set(-0.34, side * 0.14, side * -0.22);
+
+          const outerEar = new THREE.Mesh(new THREE.SphereGeometry(22 * bsc, 14, 12), furMat);
+          outerEar.scale.set(0.32, 1.0, 0.18);
+          outerEar.position.y = 20 * bsc;
+          earPivot.add(outerEar);
+
+          const innerEar = new THREE.Mesh(new THREE.SphereGeometry(18.5 * bsc, 12, 10), pinkInnerMat);
+          innerEar.scale.set(0.22, 0.88, 0.09);
+          innerEar.position.set(0, 19.5 * bsc, 2.2 * bsc);
+          earPivot.add(innerEar);
+
+          headGroup.add(earPivot);
+          return earPivot;
+        };
+        const earL = makeEar(1);
+        const earR = makeEar(-1);
+
+        // Articulated Hind Legs (strong rabbit haunches + long flat hind feet resting at y=0)
+        const makeHindLeg = (side) => {
+          const hip = new THREE.Group();
+          hip.position.set(side * 19 * bsc, -2 * bsc, -14 * bsc);
+
+          const thigh = new THREE.Mesh(new THREE.SphereGeometry(16 * bsc, 14, 12), furMat);
+          thigh.scale.set(0.68, 0.92, 1.18);
+          thigh.position.set(0, -4 * bsc, 2 * bsc);
+          hip.add(thigh);
+
+          const foot = new THREE.Mesh(new THREE.SphereGeometry(11 * bsc, 12, 10), creamFurMat);
+          foot.scale.set(0.64, 0.42, 1.95);
+          foot.position.set(0, -19.5 * bsc, 12 * bsc);
+          hip.add(foot);
+
+          bunnyBody.add(hip);
+          return hip;
+        };
+        const hindL = makeHindLeg(1);
+        const hindR = makeHindLeg(-1);
+
+        // Articulated Front Legs & Paws (resting flush at y=0)
+        const makeFrontLeg = (side) => {
+          const sh = new THREE.Group();
+          sh.position.set(side * 11.5 * bsc, -3 * bsc, 21 * bsc);
+
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(4.8 * bsc, 4.2 * bsc, 19 * bsc, 10), furMat);
+          arm.position.set(0, -9.5 * bsc, 0);
+          sh.add(arm);
+
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(5.6 * bsc, 10, 8), creamFurMat);
+          paw.scale.set(0.95, 0.58, 1.35);
+          paw.position.set(0, -19.5 * bsc, 3 * bsc);
+          sh.add(paw);
+
+          bunnyBody.add(sh);
+          return sh;
+        };
+        const frontL = makeFrontLeg(1);
+        const frontR = makeFrontLeg(-1);
+
+        // Closed smooth strolling loop across the tabletop (always clear of Easter basket at anchorX, anchorZ!)
+        const rx = Math.max(140, L * 0.34);
+        const rz = Math.max(110, W * 0.30);
+        const worldWaypoints = [
+          new THREE.Vector3(-rx * 0.92, 0,  rz * 0.58),
+          new THREE.Vector3(-rx * 0.20, 0,  rz * 0.80),
+          new THREE.Vector3( rx * 0.56, 0,  rz * 0.72),
+          new THREE.Vector3( rx * 0.14, 0, -rz * 0.05),
+          new THREE.Vector3(-rx * 0.18, 0, -rz * 0.78),
+          new THREE.Vector3(-rx * 0.94, 0, -rz * 0.55),
+        ];
+        // Convert waypoints into propGroup-local XZ so bunny moves cleanly with Exploded View too!
+        const localWaypoints = worldWaypoints.map(p => new THREE.Vector3(p.x - anchorX, 0, p.z - anchorZ));
+        const bunnyCurve = new THREE.CatmullRomCurve3(localWaypoints, true, 'catmullrom', 0.5);
+        const curveLen = Math.max(300, bunnyCurve.getLength());
+
+        const initU = 0.14;
+        const initPt = bunnyCurve.getPointAt(initU);
+        const initTan = bunnyCurve.getTangentAt(initU);
+        bunnyRoot.position.set(initPt.x, 0, initPt.z);
+        bunnyRoot.rotation.y = Math.atan2(initTan.x, initTan.z);
+        propGroup.add(bunnyRoot);
+
+        this._seasonalState = {
+          type: 'easter',
+          time: 0,
+          bunny: {
+            root: bunnyRoot,
+            body: bunnyBody,
+            head: headGroup,
+            nose: noseMesh,
+            tail: tailGroup,
+            earL,
+            earR,
+            hindL,
+            hindR,
+            frontL,
+            frontR,
+            curve: bunnyCurve,
+            curveLen,
+            bsc,
+            u: initU,
+            heading: Math.atan2(initTan.x, initTan.z),
+            phase: 'hop', // 'hop' | 'pause'
+            phaseTime: 0.18,
+            hopDur: 0.56,
+            hopStepU: Math.min(0.14, (135 * bsc) / curveLen),
+            hopsLeft: 3,
+            pauseDur: 1.8,
+            hopStartU: initU,
+            lookDir: 1,
+          },
+        };
       }
     }
 
@@ -2382,6 +2648,78 @@
           }
           st.fwGeo.attributes.position.needsUpdate = true;
           st.fwGeo.attributes.color.needsUpdate = true;
+        }
+      } else if (st.type === 'easter' && st.bunny) {
+        const b = st.bunny;
+        const bsc = b.bsc;
+        b.phaseTime += dt;
+
+        if (b.phase === 'hop') {
+          const p = Math.min(1, b.phaseTime / b.hopDur);
+          // Smooth forward progress peaking mid-air + crisp parabolic hop arc
+          const moveEase = p < 0.5 ? (2 * p * p) : (1 - Math.pow(-2 * p + 2, 2) / 2);
+          const curU = (b.hopStartU + b.hopStepU * moveEase) % 1;
+          const pt = b.curve.getPointAt(curU);
+          const tan = b.curve.getTangentAt(curU);
+          const targetHeading = Math.atan2(tan.x, tan.z);
+          let dAng = targetHeading - b.heading;
+          while (dAng > Math.PI) dAng -= Math.PI * 2;
+          while (dAng < -Math.PI) dAng += Math.PI * 2;
+          b.heading += dAng * Math.min(1, dt * 10);
+
+          const jumpArc = Math.sin(Math.PI * p);
+          b.root.position.set(pt.x, jumpArc * 38 * bsc, pt.z);
+          b.root.rotation.y = b.heading;
+
+          // Natural rabbit hop biomechanics: pitch up on launch, level at apex, tuck & reach on landing
+          b.body.position.y = (26 + jumpArc * 4) * bsc;
+          b.body.rotation.x = -Math.sin(Math.PI * 2 * p) * 0.24;
+          b.hindL.rotation.x = Math.sin(Math.PI * p) * 0.78;
+          b.hindR.rotation.x = Math.sin(Math.PI * p) * 0.78;
+          b.frontL.rotation.x = -Math.sin(Math.PI * p) * 0.68;
+          b.frontR.rotation.x = -Math.sin(Math.PI * p) * 0.68;
+          b.head.rotation.set(Math.sin(Math.PI * 2 * p) * 0.14, 0, 0);
+          b.earL.rotation.x = -0.34 - jumpArc * 0.32;
+          b.earR.rotation.x = -0.34 - jumpArc * 0.32;
+          b.tail.rotation.x = -jumpArc * 0.25;
+
+          if (p >= 1) {
+            b.u = (b.hopStartU + b.hopStepU) % 1;
+            b.hopStartU = b.u;
+            b.hopsLeft--;
+            b.phaseTime = 0;
+            if (b.hopsLeft <= 0) {
+              b.phase = 'pause';
+              b.pauseDur = 1.35 + Math.random() * 1.15;
+              b.lookDir = Math.random() < 0.5 ? 1 : -1;
+            }
+          }
+        } else {
+          // Curious sitting/sniffing pause: gentle breathing, head glance, rapid nose wiggle & ear perk!
+          const t = b.phaseTime;
+          const settle = Math.min(1, t / 0.25);
+          b.root.position.y = 0;
+          b.body.position.y = (26 + Math.sin(st.time * 3.8) * 0.8) * bsc;
+          b.body.rotation.x = -0.06 * settle; // Slight alert seated posture
+          b.hindL.rotation.x = 0;
+          b.hindR.rotation.x = 0;
+          b.frontL.rotation.x = 0;
+          b.frontR.rotation.x = 0;
+
+          const glance = Math.sin(Math.min(1, t / b.pauseDur) * Math.PI) * Math.sin(t * 2.4) * 0.34 * b.lookDir;
+          b.head.rotation.set(-0.08 * settle + Math.sin(t * 7.5) * 0.04, glance, glance * 0.22);
+          // Rapid cute bunny nose twitch!
+          b.nose.position.y = (5.2 + Math.sin(st.time * 18) * 0.65) * bsc;
+          b.earL.rotation.x = -0.22 + Math.sin(t * 3.2) * 0.08;
+          b.earR.rotation.x = -0.26 - Math.sin(t * 2.7) * 0.10;
+          b.tail.rotation.x = Math.sin(st.time * 5) * 0.06;
+
+          if (b.phaseTime >= b.pauseDur) {
+            b.phase = 'hop';
+            b.phaseTime = 0;
+            b.hopStartU = b.u;
+            b.hopsLeft = 2 + Math.floor(Math.random() * 3); // 2 to 4 hops per stroll burst
+          }
         }
       }
     }
