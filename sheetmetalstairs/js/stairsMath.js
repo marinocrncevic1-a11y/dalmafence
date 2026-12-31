@@ -1254,9 +1254,11 @@
       x1: 0, y1: yb, x2: bodyW, y2: yb, angle: 90, dir: 'DN', r: m.bendRadius, label: `90° R${m.bendRadius}`,
     }));
 
-    // ALWAYS 2+2 = 4 Laser-cut Tab & Slot holes (+0.20 mm/side) on vertical riser's LEFT & RIGHT walls (NEVER 1 per wall!)
-    const topTabL = Math.min(28, Math.max(18, (tubeD - 4 * t - 22) * 0.40));
-    const topTabXOff = Math.max(topTabL * 0.5 + 7, (tubeD - 4 * t) * 0.25);
+    // ALWAYS 2+2 = 4 LONG Laser-cut Tab & Slot holes (+0.20 mm/side) on vertical riser's LEFT & RIGHT walls (NEVER 1 per wall!)
+    const topUsable = Math.max(44, tubeD - 4 * t - 20);
+    const topGap = Math.max(12, Math.min(18, tubeD * 0.11));
+    const topTabL = round(Math.min(68, Math.max(26, (topUsable - topGap) * 0.5)), 1);
+    const topTabXOff = round((topTabL + topGap) * 0.5, 2);
     const slotW = round(t + 2 * m.tabClearance, 2); // along X (width of tube wall)
     const slotL = round(topTabL + 2 * m.tabClearance, 2); // along Y (step depth)
     const halfZW = Math.max(20, (tubeW - t) * 0.5);
@@ -1303,9 +1305,11 @@
     const outer = polygonToPrimitives([
       { x: 0, y: 0, r: 0 }, { x: len, y: 0, r: 0 }, { x: len, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 },
     ]);
-    // ALWAYS 2 transverse slots on Front wall (-X) + 2 on Rear wall (+X) = 4 slots per vertical riser (NEVER 1 per wall!)
-    const botTabW = Math.min(30, Math.max(18, (tw - 4 * t - 26) * 0.42));
-    const botTabZOff = Math.max(botTabW * 0.5 + 7, (tw - 4 * t) * 0.25);
+    // ALWAYS 2+2 = 4 LONG transverse slots per vertical riser (Front & Rear walls, NEVER 1 per wall!)
+    const botUsable = Math.max(44, tw - 4 * t - 20);
+    const botGap = Math.max(12, Math.min(18, tw * 0.11));
+    const botTabW = round(Math.min(68, Math.max(26, (botUsable - botGap) * 0.5)), 1);
+    const botTabZOff = round((botTabW + botGap) * 0.5, 2);
     const slotW = round(botTabW + 2 * m.tabClearance, 2);
     const slotH = round(t * 1.15 + 2 * m.tabClearance, 2);
     const cutouts = [];

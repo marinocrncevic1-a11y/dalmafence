@@ -1719,9 +1719,11 @@
       const th = (m.tubeH || 140) * SCALE;
       const tubeD = Math.min(th, Math.max(0.08, plateD - 0.024));
       const cl = m.tabClearance * SCALE;
-      // ALWAYS 2 slots per side (±Z) = 4 slots per tread across EVERY tube size (NEVER 1 per wall!)
-      const tabL = Math.min(0.028, Math.max(0.018, (tubeD - 4 * t - 0.022) * 0.40));
-      const topTabXOff = Math.max(tabL * 0.5 + 0.007, (tubeD - 4 * t) * 0.25);
+      // ALWAYS 2+2 = 4 LONG punched laser slots per tread across EVERY tube size (e.g. 2×44 mm on 140×140!)
+      const topUsable = Math.max(0.044, tubeD - 4 * t - 0.020);
+      const topGap = Math.max(0.012, Math.min(0.018, tubeD * 0.11));
+      const tabL = Math.min(0.068, Math.max(0.026, (topUsable - topGap) * 0.5));
+      const topTabXOff = (tabL + topGap) * 0.5;
       const slotL = tabL + 2 * cl; // along X
       const slotW = t + 2 * cl;    // along Z (vertical riser's ±Z wall thickness!)
       const halfZW = Math.max(0.02, (tw - t) * 0.5);
@@ -1946,10 +1948,12 @@
       spineMesh.castShadow = true; spineMesh.receiveShadow = true;
       spineGrp.add(spineMesh);
 
-      // ALWAYS 2+2 = 4 transverse laser-cut Tab & Slot pockets on the TOP FACE of the central spine per riser (NEVER 1 per wall!)
-      const botTabW = Math.min(0.030, Math.max(0.018, (tw - 4 * t - 0.026) * 0.42));
-      const botTabZOff = Math.max(botTabW * 0.5 + 0.007, (tw - 4 * t) * 0.25);
-      const botSlotW = botTabW + 2 * cl;          // across Z (each of the 2 slots per wall!)
+      // ALWAYS 2+2 = 4 LONG transverse laser-cut Tab & Slot pockets on the TOP FACE of the central spine per riser!
+      const botUsable = Math.max(0.044, tw - 4 * t - 0.020);
+      const botGap = Math.max(0.012, Math.min(0.018, tw * 0.11));
+      const botTabW = Math.min(0.068, Math.max(0.026, (botUsable - botGap) * 0.5));
+      const botTabZOff = (botTabW + botGap) * 0.5;
+      const botSlotW = botTabW + 2 * cl;          // across Z (each of the 2 long slots per wall!)
       const botSlotS = (t / cosA) + 2 * cl;       // along sloped spine top face!
       const slotDarkMat = new THREE.MeshStandardMaterial({ color: 0x090b0d, roughness: 0.95, metalness: 0.1 });
 
@@ -2005,9 +2009,11 @@
       // 2. SAME-SIZE HOLLOW VERTICAL RISER TUBES:
       //    • Step 1 (`CIJEV_STUP1`): straight down to floor plate `PL_DONJA` (clean butt weld to spine — NO Tab & Slot on rear wall!).
       //    • Steps 2..N (`CIJEV_STUP`): mitered onto central spine with 2+2 bottom Tabs (±X) into spine transverse slots!
-      //    • ALL steps 1..N: 2+2 SHORTER chamfered top Tabs (`topTabD = 0.5*t`, generous 45° chamfer) on ±Z walls into U-tread!
-      const topTabL = Math.min(0.028, Math.max(0.018, (tubeD - 4 * t - 0.022) * 0.40));
-      const topTabXOff = Math.max(topTabL * 0.5 + 0.007, (tubeD - 4 * t) * 0.25);
+      //    • ALL steps 1..N: 2+2 LONG & shorter-height chamfered top Tabs (`topTabD = 0.5*t`, generous 45° chamfer) on ±Z walls!
+      const topUsable = Math.max(0.044, tubeD - 4 * t - 0.020);
+      const topGap = Math.max(0.012, Math.min(0.018, tubeD * 0.11));
+      const topTabL = Math.min(0.068, Math.max(0.026, (topUsable - topGap) * 0.5));
+      const topTabXOff = (topTabL + topGap) * 0.5;
       const topTabD = (m.tubeTopTabDepth != null ? m.tubeTopTabDepth : m.thickness * 0.50) * SCALE;
       const topTabCh = (m.tubeTopTabChamfer != null ? m.tubeTopTabChamfer : Math.min(topTabD * 0.78 / SCALE, m.thickness * 0.38)) * SCALE;
       const topTabGeo = this._makeChamferedTabGeo(topTabL, topTabD, t, topTabCh);
@@ -2211,10 +2217,14 @@
       // 2. Winder Risers (same size tw × th × t) + Full-Contour Winder U-Treads with ALWAYS 2+2 Dual Tab & Slot!
       if (isWinders && winderSteps && winderSteps.length) {
         const riserTubeD = Math.min(th, 0.14);
-        const botTabW = Math.min(0.030, Math.max(0.018, (tw - 4 * t - 0.026) * 0.42));
-        const botTabZOff = Math.max(botTabW * 0.5 + 0.007, (tw - 4 * t) * 0.25);
-        const topTabL = Math.min(0.028, Math.max(0.018, (riserTubeD - 4 * t - 0.022) * 0.40));
-        const topTabXOff = Math.max(topTabL * 0.5 + 0.007, (riserTubeD - 4 * t) * 0.25);
+        const botUsable = Math.max(0.044, tw - 4 * t - 0.020);
+        const botGap = Math.max(0.012, Math.min(0.018, tw * 0.11));
+        const botTabW = Math.min(0.068, Math.max(0.026, (botUsable - botGap) * 0.5));
+        const botTabZOff = (botTabW + botGap) * 0.5;
+        const topUsable = Math.max(0.044, riserTubeD - 4 * t - 0.020);
+        const topGap = Math.max(0.012, Math.min(0.018, riserTubeD * 0.11));
+        const topTabL = Math.min(0.068, Math.max(0.026, (topUsable - topGap) * 0.5));
+        const topTabXOff = (topTabL + topGap) * 0.5;
         const topTabD = (m.tubeTopTabDepth != null ? m.tubeTopTabDepth : m.thickness * 0.50) * SCALE;
         const topTabCh = (m.tubeTopTabChamfer != null ? m.tubeTopTabChamfer : Math.min(topTabD * 0.78 / SCALE, m.thickness * 0.38)) * SCALE;
         const topTabGeo = this._makeChamferedTabGeo(topTabL, topTabD, t, topTabCh);
