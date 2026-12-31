@@ -1176,6 +1176,7 @@
         const isNight = e.currentTarget.classList.toggle('active');
         e.currentTarget.textContent = isNight ? '☾ Noć' : '☀ Dan';
         if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isNight ? 'studio' : 'daylight');
+        if (typeof window.__smfSyncSeasonBtns === 'function') window.__smfSyncSeasonBtns();
       });
     }
     const syncSeasonBtns = () => {
@@ -1196,6 +1197,9 @@
         const info = global.SMF.View3D.getAutoScheduleInfo();
         if ($('admAutoEasterDates')) {
           $('admAutoEasterDates').textContent = `${info.easterWindowStr} (Uskrs ${info.easterStr})`;
+        }
+        if ($('admAutoSunTimes')) {
+          $('admAutoSunTimes').textContent = `${info.tz} · ☀ ${info.sunWindow}`;
         }
         if ($('admAutoSeasonStatus')) {
           const evLabels = {

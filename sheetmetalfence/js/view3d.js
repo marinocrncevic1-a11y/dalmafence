@@ -90,36 +90,107 @@
     return 'normal';
   }
 
-  function isDaytimeNow(d) {
+  // Real IANA Timezone -> approximate [latDeg, lonDeg] for exact worldwide astronomical sunrise/sunset!
+  const TZ_COORDS = {
+    // Hrvatska, Balkan & srednja Europa
+    'Europe/Zagreb': [45.0, 16.0], 'Europe/Belgrade': [44.8, 20.5], 'Europe/Sarajevo': [43.9, 18.4],
+    'Europe/Ljubljana': [46.1, 14.5], 'Europe/Podgorica': [42.4, 19.3], 'Europe/Skopje': [42.0, 21.4],
+    'Europe/Vienna': [48.2, 16.4], 'Europe/Berlin': [52.5, 13.4], 'Europe/Zurich': [47.4, 8.5],
+    'Europe/Rome': [41.9, 12.5], 'Europe/Paris': [48.9, 2.3], 'Europe/Madrid': [40.4, -3.7],
+    'Europe/Lisbon': [38.7, -9.1], 'Europe/London': [51.5, -0.1], 'Europe/Dublin': [53.3, -6.3],
+    'Europe/Amsterdam': [52.4, 4.9], 'Europe/Brussels': [50.8, 4.4], 'Europe/Prague': [50.1, 14.4],
+    'Europe/Budapest': [47.5, 19.0], 'Europe/Warsaw': [52.2, 21.0], 'Europe/Bratislava': [48.1, 17.1],
+    'Europe/Athens': [38.0, 23.7], 'Europe/Bucharest': [44.4, 26.1], 'Europe/Sofia': [42.7, 23.3],
+    'Europe/Stockholm': [59.3, 18.1], 'Europe/Oslo': [59.9, 10.8], 'Europe/Copenhagen': [55.7, 12.6],
+    'Europe/Helsinki': [60.2, 24.9], 'Europe/Istanbul': [41.0, 29.0], 'Europe/Kyiv': [50.5, 30.5],
+    'Europe/Moscow': [55.8, 37.6], 'Atlantic/Reykjavik': [64.1, -21.9],
+    // Sjeverna & Južna Amerika
+    'America/New_York': [40.7, -74.0], 'America/Chicago': [41.9, -87.6], 'America/Denver': [39.7, -105.0],
+    'America/Los_Angeles': [34.1, -118.2], 'America/Phoenix': [33.4, -112.1], 'America/Anchorage': [61.2, -149.9],
+    'America/Toronto': [43.7, -79.4], 'America/Vancouver': [49.3, -123.1], 'America/Montreal': [45.5, -73.6],
+    'America/Mexico_City': [19.4, -99.1], 'America/Sao_Paulo': [-23.6, -46.6],
+    'America/Argentina/Buenos_Aires': [-34.6, -58.4], 'America/Santiago': [-33.4, -70.7],
+    'America/Bogota': [4.7, -74.1], 'America/Lima': [-12.0, -77.0], 'Pacific/Honolulu': [21.3, -157.8],
+    // Australija, Novi Zeland, Azija & Afrika
+    'Australia/Sydney': [-33.9, 151.2], 'Australia/Melbourne': [-37.8, 145.0],
+    'Australia/Brisbane': [-27.5, 153.0], 'Australia/Perth': [-31.9, 115.9],
+    'Australia/Adelaide': [-34.9, 138.6], 'Pacific/Auckland': [-36.8, 174.8],
+    'Asia/Tokyo': [35.7, 139.7], 'Asia/Seoul': [37.6, 127.0], 'Asia/Shanghai': [31.2, 121.5],
+    'Asia/Hong_Kong': [22.3, 114.2], 'Asia/Singapore': [1.3, 103.8], 'Asia/Bangkok': [13.8, 100.5],
+    'Asia/Dubai': [25.2, 55.3], 'Asia/Riyadh': [24.7, 46.7], 'Asia/Kolkata': [22.6, 88.4],
+    'Asia/Jerusalem': [31.8, 35.2], 'Africa/Cairo': [30.0, 31.2], 'Africa/Johannesburg': [-26.2, 28.0],
+    'Africa/Lagos': [6.5, 3.4], 'Africa/Casablanca': [33.6, -7.6], 'Africa/Nairobi': [-1.3, 36.8],
+  };
+
+  function getVisitorTimezoneCoords(dt) {
+    let tz = '';
+    try {
+      tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch (_) { tz = ''; }
+    if (tz && TZ_COORDS[tz]) {
+      return { tz, lat: TZ_COORDS[tz][0], lon: TZ_COORDS[tz][1] };
+    }
+    // Smart fallback using browser UTC offset & IANA region prefix
+    const tzOffsetHr = -dt.getTimezoneOffset() / 60;
+    const lon = Math.max(-180, Math.min(180, tzOffsetHr * 15));
+    let lat = 43.5;
+    if (/^(Australia|Antarctica|Pacific\/Auckland|Pacific\/Fiji)/i.test(tz)) lat = -33.5;
+    else if (/^Africa\//i.test(tz)) lat = 5.0;
+    else if (/^Asia\//i.test(tz)) lat = 30.0;
+    else if (/^America\/(Argentina|Sao_Paulo|Santiago|Montevideo|Asuncion|Lima|La_Paz)/i.test(tz)) lat = -28.0;
+    else if (/^America\//i.test(tz)) lat = 39.0;
+    return { tz: tz || `UTC${tzOffsetHr >= 0 ? '+' : ''}${tzOffsetHr}`, lat, lon };
+  }
+
+  function formatHm(hrFloat) {
+    if (hrFloat == null || !isFinite(hrFloat)) return '--:--';
+    const norm = ((hrFloat % 24) + 24) % 24;
+    let h = Math.floor(norm);
+    let m = Math.round((norm - h) * 60);
+    if (m >= 60) { m = 0; h = (h + 1) % 24; }
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  }
+
+  function computeLocalSolarInfo(d) {
     const dt = d || new Date();
-    // Stvarni mjesečni izlazak i zalazak sunca za Dalmaciju / Hrvatsku (CET/CEST)
-    const sunByMonth = [
-      [7.45, 16.85], // Siječanj
-      [6.95, 17.55], // Veljača
-      [6.15, 18.15], // Ožujak
-      [6.15, 19.75], // Travanj
-      [5.50, 20.35], // Svibanj
-      [5.20, 20.75], // Lipanj
-      [5.45, 20.60], // Srpanj
-      [5.95, 20.00], // Kolovoz
-      [6.55, 19.05], // Rujan
-      [7.15, 18.10], // Listopad
-      [6.85, 16.55], // Studeni
-      [7.35, 16.35], // Prosinac
-    ];
-    const [rise, set] = sunByMonth[dt.getMonth()] || [6.5, 19.0];
-    const hr = dt.getHours() + dt.getMinutes() / 60;
-    return hr >= rise && hr < set;
+    const { tz, lat, lon } = getVisitorTimezoneCoords(dt);
+    const y = dt.getFullYear();
+    // Day of year in visitor's local timezone (1..366)
+    const dayOfYear = Math.floor((Date.UTC(y, dt.getMonth(), dt.getDate()) - Date.UTC(y, 0, 0)) / 86400000);
+    const B = (2 * Math.PI / 365) * (dayOfYear - 81);
+    const decl = 0.4091 * Math.sin(B); // Solar declination (rad)
+    const eotMin = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B); // Equation of time (min)
+    const latRad = lat * DEG2RAD;
+    const cosW = (-0.01454 - Math.sin(latRad) * Math.sin(decl)) / (Math.cos(latRad) * Math.cos(decl));
+    const tzOffsetHr = -dt.getTimezoneOffset() / 60;
+    const solarNoonHr = 12 + tzOffsetHr - (lon / 15) - (eotMin / 60);
+    const curHr = dt.getHours() + dt.getMinutes() / 60;
+
+    if (cosW > 1) {
+      return { tz, isDay: false, riseHr: null, setHr: null, riseStr: 'Polarna noć', setStr: '' };
+    }
+    if (cosW < -1) {
+      return { tz, isDay: true, riseHr: 0, setHr: 24, riseStr: 'Polarni dan', setStr: '' };
+    }
+    const halfDayHr = (Math.acos(cosW) * 180 / Math.PI) / 15;
+    const riseHr = solarNoonHr - halfDayHr;
+    const setHr = solarNoonHr + halfDayHr;
+    const isDay = curHr >= riseHr && curHr < setHr;
+    return { tz, isDay, riseHr, setHr, riseStr: formatHm(riseHr), setStr: formatHm(setHr) };
+  }
+
+  function isDaytimeNow(d) {
+    return computeLocalSolarInfo(d).isDay;
   }
 
   function computeAutoEnvironment(d) {
     const dt = d || new Date();
+    const solar = computeLocalSolarInfo(dt);
     const season = detectAutoSeason(dt);
-    const fireworks = isNewYearSeason(dt);
-    // Novogodišnji vatromet (31.12.–02.01.) uvijek pali zvjezdanu noć da vatromet i lampice zasjaju;
-    // za sve ostale dane (normalni dan, Advent, St. Patrick, Uskrs) prati stvarni izlazak/zalazak sunca!
-    const lighting = fireworks ? 'studio' : (isDaytimeNow(dt) ? 'daylight' : 'studio');
-    return { season, fireworks, lighting };
+    const lighting = solar.isDay ? 'daylight' : 'studio';
+    // Novogodišnji vatromet (31.12.–02.01.) pali se ISKLJUČIVO PO NOĆI — po danu nema vatrometa!
+    const fireworks = isNewYearSeason(dt) && !solar.isDay;
+    return { season, fireworks, lighting, solar };
   }
 
   function formatHrDate(dt) {
@@ -135,11 +206,14 @@
     const eStart = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 7);
     const eEnd = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + 7);
     const env = computeAutoEnvironment(dt);
+    const sunWindow = env.solar.setStr ? `${env.solar.riseStr} – ${env.solar.setStr}` : env.solar.riseStr;
     return {
       year: yr,
       todayStr: `${formatHrDate(dt)}${yr}.`,
       easterStr: `${formatHrDate(easter)}${yr}.`,
       easterWindowStr: `${formatHrDate(eStart)} – ${formatHrDate(eEnd)}`,
+      tz: env.solar.tz,
+      sunWindow,
       env,
     };
   }
@@ -1604,6 +1678,12 @@
     setSceneLighting(mode) {
       this._lightingManual = true;
       this.sceneLighting = mode === 'studio' ? 'studio' : 'daylight';
+      // Po danu nema vatrometa; na Novu godinu u auto modu prebacivanjem u Noć vatromet se pali!
+      if (this.sceneLighting === 'daylight' && this.fireworksMode) {
+        this.fireworksMode = false;
+      } else if (this.sceneLighting === 'studio' && this.autoMode && isNewYearSeason()) {
+        this.fireworksMode = true;
+      }
       this._applySceneBackdrop();
       if (this.lastModel) this.updateModel(this.lastModel, false);
     }
@@ -1616,9 +1696,10 @@
       if (!this.autoMode && !forceApply) return false;
       const autoEnv = computeAutoEnvironment();
       const targetLighting = this._lightingManual ? this.sceneLighting : autoEnv.lighting;
+      const targetFireworks = isNewYearSeason() && targetLighting === 'studio';
       const changed = forceApply
         || this.seasonMode !== autoEnv.season
-        || this.fireworksMode !== autoEnv.fireworks
+        || this.fireworksMode !== targetFireworks
         || this.sceneLighting !== targetLighting;
       if (!changed) return false;
 
@@ -1626,7 +1707,7 @@
       this.holidayMode = autoEnv.season === 'advent';
       this.easterMode = autoEnv.season === 'easter';
       this.stPatricksMode = autoEnv.season === 'stpatricks';
-      this.fireworksMode = autoEnv.fireworks;
+      this.fireworksMode = targetFireworks;
       this.sceneLighting = targetLighting;
       this._applySceneBackdrop();
       if (this.lastModel) this.updateModel(this.lastModel, false);
