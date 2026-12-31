@@ -2418,7 +2418,9 @@
       if (minGoing < std.gMin) reasons.push(`G=${round(minGoing,1)} < min ${std.gMin}`);
       if (maxGoing > std.gMax) reasons.push(`G=${round(maxGoing,1)} > max ${std.gMax}`);
       if (!reasons.length && (blondel < std.bMin || blondel > std.bMax)) reasons.push(`2R+G=${blondel} izvan ${std.bMin}–${std.bMax}`);
-      complianceTitleHr = `⚠ Izvan granica — Zlatna sredina (${reasons.join(', ')})`;
+      complianceTitleHr = reasons.length
+        ? `⚠ Izvan granica — Zlatna sredina (${reasons.join(', ')})`
+        : `⚠ Prilagođeno prostoru — Zlatna sredina (2R+G=${blondel} mm)`;
       complianceDetailHr = [lengthHintHr, shapeAdviceHr].filter(Boolean).join(' ');
     }
 

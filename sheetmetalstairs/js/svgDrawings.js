@@ -496,10 +496,10 @@
     const fl = model.flights[flightIdx] || model.flights[model.flights.length - 1];
     const W = 680, H = 260;
 
-    // Draw 2 consecutive folded sheet metal steps sitting inside the L-profile stringer!
+    // Draw 2 consecutive folded sheet metal steps sitting on the L-profile or central spine tube!
     const g = fl.going, r = fl.riserHeight, nos = m.treadNosing || 0, plateD = fl.treadPlateDepth;
-    const scale = Math.min(195 / Math.max(g, plateD), 110 / r);
-    const ox = 120, oy = 188;
+    const scale = Math.min(162 / Math.max(g, plateD), 100 / r);
+    const ox = 86, oy = 186;
 
     const sx = (x) => ox + x * scale;
     const sy = (y) => oy - y * scale;
