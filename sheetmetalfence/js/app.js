@@ -1182,6 +1182,11 @@
       const sm = (view3d && view3d.getSeasonMode) ? view3d.getSeasonMode() : 'normal';
       if ($('btnHolidayMode')) $('btnHolidayMode').classList.toggle('active', sm === 'advent');
       if ($('btnEasterMode')) $('btnEasterMode').classList.toggle('active', sm === 'easter');
+      if ($('btnRenderScene') && view3d) {
+        const isGreen = view3d.sceneLighting === 'studio';
+        $('btnRenderScene').classList.toggle('active', isGreen);
+        $('btnRenderScene').textContent = isGreen ? '☾ Zeleni' : '☀ Dan';
+      }
     };
     if ($('btnHolidayMode')) {
       $('btnHolidayMode').addEventListener('click', () => {
@@ -1577,6 +1582,11 @@
     }
     if ($('btnEasterMode') && view3d && view3d.isEasterMode) {
       $('btnEasterMode').classList.toggle('active', view3d.isEasterMode());
+    }
+    if ($('btnRenderScene') && view3d) {
+      const isGreen = view3d.sceneLighting === 'studio';
+      $('btnRenderScene').classList.toggle('active', isGreen);
+      $('btnRenderScene').textContent = isGreen ? '☾ Zeleni' : '☀ Dan';
     }
     bindControls();
     syncInputsFromState();

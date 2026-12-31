@@ -282,7 +282,7 @@
         d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.75));
       }
       ctx.putImageData(img, 0, 0);
-    }, true, 46);
+    }, true, 70);
 
     const groundDayColor = makeGrassTurf({
       base: '#4d6734',
@@ -324,7 +324,7 @@
           }
         }
       }
-    }, false, 46);
+    }, false, 70);
 
     // Soft ground contact ambient-occlusion skirt under concrete zidić & walls (grounds concrete into grass!)
     const contactAoTex = makeCanvasTex(256, (ctx, N) => {
@@ -376,7 +376,7 @@
         d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n + sp));
       }
       ctx.putImageData(img, 0, 0);
-    }, true, 36);
+    }, true, 56);
 
     const snowDayColor = makeSnowGround('#dde7f0', 'rgba(255,255,255,0.34)', 'rgba(182,202,222,0.26)', 311);
     const snowStudioColor = makeSnowGround('#7f9aa6', 'rgba(176,204,218,0.28)', 'rgba(72,102,116,0.28)', 312);
@@ -392,7 +392,7 @@
         d[i + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);
-    }, false, 36);
+    }, false, 56);
 
     // Soft circular snowflake sprite + warm golden fairy-light glow halo sprite
     const snowFlakeTex = makeCanvasTex(64, (ctx, N) => {
@@ -651,8 +651,9 @@
   }
 
   function makeSkyDomeMaterial(isDaylight, isHoliday) {
+    const isSunnyClear = isDaylight && !isHoliday;
     const c = document.createElement('canvas');
-    c.width = 16;
+    c.width = isSunnyClear ? 1024 : 16;
     c.height = 512;
     const ctx = c.getContext('2d');
     const g = ctx.createLinearGradient(0, 0, 0, 512);
@@ -671,21 +672,61 @@
         g.addColorStop(1.00, '#0b1820'); // Deep winter base
       }
     } else if (isDaylight) {
-      g.addColorStop(0.00, '#5a94ce'); // Crisp Mediterranean azure zenith
-      g.addColorStop(0.28, '#9bc2e4'); // Soft sunlit mid sky
-      g.addColorStop(0.47, '#dce7ee'); // Warm atmospheric horizon haze
-      g.addColorStop(0.505, '#cad6c8'); // Distant misty meadow horizon band
-      g.addColorStop(0.56, '#9cb08c'); // Lower grass bounce
-      g.addColorStop(1.00, '#6e8260'); // Lower hemisphere
+      // Crystal-clear sunny Dalmatian spring/summer blue sky (ZERO grey fog!)
+      g.addColorStop(0.00, '#1e6ec7'); // Deep radiant Adriatic azure zenith
+      g.addColorStop(0.24, '#4c9ee6'); // Vivid sunny blue sky
+      g.addColorStop(0.44, '#9dd0f6'); // Bright clear lower sky
+      g.addColorStop(0.50, '#cbe6fa'); // Crisp sunlit horizon
+      g.addColorStop(0.53, '#8fb86e'); // Distant sunlit green meadow line
+      g.addColorStop(1.00, '#5a7e44'); // Lower green hemisphere
     } else {
       g.addColorStop(0.00, '#071311'); // Deep Dalmafence emerald zenith
       g.addColorStop(0.32, '#0d221e'); // Forest mid sky
-      g.addColorStop(0.48, '#17342d'); // Soft dark-green horizon glow
+      g.addColorStop(0.48, '#17342d'); // Crisp dark-green horizon
       g.addColorStop(0.53, '#132a23'); // Horizon blend
       g.addColorStop(1.00, '#0a1714'); // Deep forest base
     }
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 16, 512);
+    ctx.fillRect(0, 0, c.width, 512);
+
+    // Paint warm golden Mediterranean sun + soft fluffy white spring clouds on sunny clear sky!
+    if (isSunnyClear) {
+      const rnd = seededRng(2026);
+      // Warm glowing sun disc & golden corona high in the sky
+      const sx = 240, sy = 128;
+      const sunGrad = ctx.createRadialGradient(sx, sy, 6, sx, sy, 145);
+      sunGrad.addColorStop(0.00, 'rgba(255,253,236,1.0)');
+      sunGrad.addColorStop(0.14, 'rgba(255,244,196,0.85)');
+      sunGrad.addColorStop(0.42, 'rgba(255,232,165,0.26)');
+      sunGrad.addColorStop(1.00, 'rgba(255,230,160,0.0)');
+      ctx.fillStyle = sunGrad;
+      ctx.beginPath(); ctx.arc(sx, sy, 145, 0, Math.PI * 2); ctx.fill();
+
+      // Soft sunlit fluffy white spring cumulus clouds drifting gently across the blue sky
+      for (let ci = 0; ci < 18; ci++) {
+        const cx = rnd() * c.width;
+        const cy = 105 + rnd() * 112; // upper/mid sky well above horizon
+        const puffs = 5 + Math.floor(rnd() * 5);
+        for (let p = 0; p < puffs; p++) {
+          const px = cx + (p - puffs * 0.5) * (16 + rnd() * 14);
+          const py = cy + (rnd() - 0.5) * 18;
+          const rx = 24 + rnd() * 34;
+          const ry = 10 + rnd() * 14;
+          const drawPuff = (ox) => {
+            const cg = ctx.createRadialGradient(px + ox, py - ry * 0.15, 2, px + ox, py, rx);
+            cg.addColorStop(0.0, 'rgba(255,255,255,0.62)');
+            cg.addColorStop(0.55, 'rgba(246,251,255,0.34)');
+            cg.addColorStop(1.0, 'rgba(235,246,255,0.0)');
+            ctx.fillStyle = cg;
+            ctx.beginPath(); ctx.ellipse(px + ox, py, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+          };
+          drawPuff(0);
+          if (px - rx < 0) drawPuff(c.width);
+          if (px + rx > c.width) drawPuff(-c.width);
+        }
+      }
+    }
+
     const tex = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
     else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
@@ -771,10 +812,11 @@
       this.wireframe = false;
       this.showDimensions = true;
       this.theme = 'dark';
-      this.sceneLighting = 'studio'; // 'studio' (Dalmafence dark forest green render) | 'daylight' (bright sun)
       this.seasonMode = detectAutoSeason(); // 'normal' | 'advent' (24.12–07.01) | 'easter' (Uskrs ±7 dana)
       this.holidayMode = this.seasonMode === 'advent';
       this.easterMode = this.seasonMode === 'easter';
+      // Sunny clear daylight for Normal & Easter spring; cozy winter evening for Advent!
+      this.sceneLighting = this.seasonMode === 'advent' ? 'studio' : 'daylight';
       this.texCache = null;
       this.envRT = null;
       this.skyDome = null;
@@ -937,15 +979,16 @@
 
       if (isHol) {
         this.scene.background = new THREE.Color(isDay ? 0xdde8f2 : 0x0f202a);
-        this.scene.fog = new THREE.Fog(isDay ? 0xdde8f0 : 0x162c36, isDay ? 20 : 16, isDay ? 66 : 56);
+        this.scene.fog = new THREE.Fog(isDay ? 0xdde8f0 : 0x162c36, isDay ? 24 : 20, isDay ? 78 : 66);
       } else {
-        this.scene.background = new THREE.Color(isDay ? 0xd8e5ec : 0x0d1d1a);
-        this.scene.fog = new THREE.Fog(isDay ? 0xd5e1e4 : 0x122722, isDay ? 22 : 18, isDay ? 70 : 62);
+        // Clear sunny sky (NO thick fog!) — ultra-distant subtle horizon blend only beyond 72 m!
+        this.scene.background = new THREE.Color(isDay ? 0x9dd0f6 : 0x0d1d1a);
+        this.scene.fog = new THREE.Fog(isDay ? 0xc2e2f8 : 0x112621, isDay ? 72 : 52, isDay ? 148 : 122);
       }
 
       // Sky gradient dome
       this.skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(85, 32, 20),
+        new THREE.SphereGeometry(125, 36, 22),
         makeSkyDomeMaterial(isDay, isHol)
       );
       this.scene.add(this.skyDome);
@@ -1025,7 +1068,7 @@
         ? (isDay ? 'dalmafence_snow_ground_day_v1' : 'dalmafence_snow_ground_studio_v1')
         : (isDay ? 'dalmafence_lawn_ground_day_v3' : 'dalmafence_lawn_ground_studio_v3');
 
-      this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(110, 110), gMat);
+      this.groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(170, 170), gMat);
       this.groundMesh.rotation.x = -Math.PI / 2;
       this.groundMesh.position.y = 0;
       this.groundMesh.receiveShadow = true;
@@ -1053,14 +1096,15 @@
           this.renderer.toneMappingExposure = 1.00;
         }
       } else if (isDay) {
-        this.hemiLight.color.setHex(0xcde2f8);
-        this.hemiLight.groundColor.setHex(0xa89f8e);
-        this.hemiLight.intensity = 0.48;
-        this.keyLight.color.setHex(0xfff4df);
-        this.keyLight.intensity = 1.72;
-        this.rimLight.color.setHex(0x9ec5ea);
-        this.rimLight.intensity = 0.34;
-        this.renderer.toneMappingExposure = 0.96;
+        // Warm, radiant, crystal-clear spring/summer Mediterranean sunlight!
+        this.hemiLight.color.setHex(0xb6ddff);
+        this.hemiLight.groundColor.setHex(0x8fa86b);
+        this.hemiLight.intensity = 0.56;
+        this.keyLight.color.setHex(0xfff3d4);
+        this.keyLight.intensity = 1.98;
+        this.rimLight.color.setHex(0x8ec8ff);
+        this.rimLight.intensity = 0.36;
+        this.renderer.toneMappingExposure = 1.02;
       } else {
         this.hemiLight.color.setHex(0xa6cfc6);
         this.hemiLight.groundColor.setHex(0x18302b);
@@ -1098,6 +1142,8 @@
       this.seasonMode = m;
       this.holidayMode = m === 'advent';
       this.easterMode = m === 'easter';
+      // Sunny clear day for Normal & Easter spring; cozy winter evening for Advent!
+      this.sceneLighting = m === 'advent' ? 'studio' : 'daylight';
       this._applySceneBackdrop();
       if (this.lastModel) this.updateModel(this.lastModel, false);
     }
