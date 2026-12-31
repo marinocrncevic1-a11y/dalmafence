@@ -1252,10 +1252,6 @@
         showToast(next === 'easter' ? '🐣 Uskrs pregled (automatski Uskrs ±7 dana)' : '🌿 Standardni travnjak s tratinčicama');
       });
     }
-    $('btnWireframe').addEventListener('click', (e) => {
-      const act = e.currentTarget.classList.toggle('active');
-      if (view3d) view3d.setWireframe(act);
-    });
 
     // Theme
     $('btnTheme').addEventListener('click', () => {
