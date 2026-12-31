@@ -464,7 +464,7 @@
       this.scene.add(this.gridHelper);
       if (this.model) {
         this._rebuildDimensions();
-        if (this._seasonalState && this._seasonalState.type === 'christmas') {
+        if (this._seasonalState && (this._seasonalState.type === 'christmas' || this._seasonalState.type === 'newyear')) {
           this._rebuildSeasonal();
         }
       }
@@ -1979,6 +1979,97 @@
         const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
         propGroup.add(sparkPoints);
 
+        // Background 3D Fireworks Show in the sky behind & around the welding table!
+        const diag = Math.hypot(L, W, H);
+        const fwPalettes = [
+          { main: [1.00, 0.84, 0.20], core: [1.00, 0.98, 0.86] }, // Royal Gold & White
+          { main: [1.00, 0.25, 0.40], core: [1.00, 0.84, 0.35] }, // Ruby Crimson & Gold
+          { main: [0.22, 0.78, 1.00], core: [0.92, 0.97, 1.00] }, // Electric Cyan & Silver
+          { main: [0.24, 0.88, 0.56], core: [1.00, 0.94, 0.52] }, // Emerald & Champagne
+          { main: [0.80, 0.48, 1.00], core: [1.00, 0.58, 0.82] }, // Violet & Magenta
+          { main: [1.00, 0.55, 0.18], core: [1.00, 0.92, 0.38] }, // Warm Amber & Gold
+        ];
+        // 6 shells: 4 framed directly in the default Iso background sky (-X, -Z) + 2 flanking for 360° orbit!
+        const shellAngles = [
+          Math.PI * 1.16, // Back-left sky (hero Iso view)
+          Math.PI * 1.32, // Dead-center background sky (hero Iso view)
+          Math.PI * 1.48, // Back-right sky (hero Iso view)
+          Math.PI * 0.98, // Far-left sky
+          Math.PI * 1.66, // Far-right sky
+          Math.PI * 0.25, // Opposite side (visible when orbiting behind table)
+        ];
+        const nShells = shellAngles.length;
+        const ptsPerShell = 76; // 68 burst stars + 8 rocket ascent trail sparks
+        const burstPtsPerShell = 68;
+        const trailPtsPerShell = ptsPerShell - burstPtsPerShell;
+        const fwTotalPts = nShells * ptsPerShell;
+        const fwPos = new Float32Array(fwTotalPts * 3);
+        const fwCol = new Float32Array(fwTotalPts * 3);
+
+        const spawnShell = (sh, slotIdx, initialAge) => {
+          const baseAng = shellAngles[slotIdx];
+          const ang = baseAng + (Math.random() - 0.5) * 0.22;
+          const distR = diag * (1.08 + Math.random() * 0.42);
+          sh.bx = Math.cos(ang) * distR;
+          sh.bz = Math.sin(ang) * distR;
+          sh.launchY = Math.max(0, baseY - 120);
+          sh.burstY = topY + diag * (0.18 + Math.random() * 0.28);
+          sh.launchDur = 0.42 + Math.random() * 0.18;
+          sh.burstDur = 1.65 + Math.random() * 0.65;
+          sh.pauseDur = 0.30 + Math.random() * 0.55;
+          sh.age = initialAge != null ? initialAge : 0;
+          sh.pal = fwPalettes[(slotIdx + Math.floor(Math.random() * fwPalettes.length)) % fwPalettes.length];
+          const baseSpeed = diag * (0.20 + Math.random() * 0.08);
+          for (let j = 0; j < burstPtsPerShell; j++) {
+            // Golden-spiral-like jittered spherical burst + inner secondary ring
+            const isCore = j < 18;
+            const u = Math.random();
+            const v = Math.random();
+            const theta = 2 * Math.PI * u;
+            const phi = Math.acos(2 * v - 1);
+            const spd = baseSpeed * (isCore ? (0.42 + Math.random() * 0.18) : (0.82 + Math.random() * 0.28));
+            const p = sh.burst[j];
+            p.vx = Math.sin(phi) * Math.cos(theta) * spd;
+            p.vy = Math.cos(phi) * spd;
+            p.vz = Math.sin(phi) * Math.sin(theta) * spd;
+            p.isCore = isCore;
+            p.twinkle = Math.random() * Math.PI * 2;
+          }
+        };
+
+        const fwShells = [];
+        // Stagger initial ages so 3 fireworks are ALREADY mid-bloom in the sky right on page load!
+        const initAges = [0.78, 1.18, 0.24, 1.55, 0.96, 1.35];
+        for (let sIdx = 0; sIdx < nShells; sIdx++) {
+          const burst = [];
+          for (let j = 0; j < burstPtsPerShell; j++) {
+            burst.push({ vx: 0, vy: 0, vz: 0, isCore: false, twinkle: 0 });
+          }
+          const sh = {
+            bx: 0, bz: 0, launchY: 0, burstY: 0,
+            launchDur: 0.5, burstDur: 1.8, pauseDur: 0.4,
+            age: 0, pal: fwPalettes[sIdx % fwPalettes.length], burst,
+          };
+          spawnShell(sh, sIdx, initAges[sIdx]);
+          fwShells.push(sh);
+        }
+
+        const fwGeo = new THREE.BufferGeometry();
+        fwGeo.setAttribute('position', new THREE.BufferAttribute(fwPos, 3));
+        fwGeo.setAttribute('color', new THREE.BufferAttribute(fwCol, 3));
+        const fwMat = new THREE.PointsMaterial({
+          size: Math.max(46, Math.min(115, diag * 0.036)),
+          map: makeRadialParticleTexture('spark'),
+          vertexColors: true,
+          transparent: true,
+          opacity: this.isDark ? 0.95 : 0.88,
+          blending: this.isDark ? THREE.AdditiveBlending : THREE.NormalBlending,
+          depthWrite: false,
+        });
+        const fwPoints = new THREE.Points(fwGeo, fwMat);
+        fwPoints.frustumCulled = false;
+        this.seasonalGroup.add(fwPoints);
+
         this._seasonalState = {
           type: 'newyear',
           sparkGeo,
@@ -1988,8 +2079,17 @@
           sparkLight,
           gravity: 540 * sc,
           sc,
+          fwGeo,
+          fwShells,
+          ptsPerShell,
+          burstPtsPerShell,
+          trailPtsPerShell,
+          fwGravity: diag * 0.085,
+          spawnShell,
           time: 0,
         };
+        // Populate initial frame of background fireworks immediately so even frame 0 shows crisp bursts
+        this._updateSeasonalAnimation(0.016);
       }
 
       // ----------------------------------------------------------------------
@@ -2196,6 +2296,92 @@
           const pulse = 0.88 + 0.28 * Math.sin(st.time * 29 + i * 2.1);
           g.core.scale.setScalar(pulse);
           g.halo.scale.setScalar(0.85 + 0.40 * Math.cos(st.time * 21 + i * 1.7));
+        }
+
+        // Update 3D Background Fireworks Show
+        if (st.fwGeo && st.fwShells) {
+          const fPos = st.fwGeo.attributes.position.array;
+          const fCol = st.fwGeo.attributes.color.array;
+          const pps = st.ptsPerShell;
+          const bps = st.burstPtsPerShell;
+          const tps = st.trailPtsPerShell;
+          const fwGrav = st.fwGravity;
+
+          for (let sIdx = 0; sIdx < st.fwShells.length; sIdx++) {
+            const sh = st.fwShells[sIdx];
+            sh.age += dt;
+            const totalCycle = sh.launchDur + sh.burstDur + sh.pauseDur;
+            if (sh.age >= totalCycle) {
+              st.spawnShell(sh, sIdx, 0);
+            }
+            const baseIdx = sIdx * pps;
+
+            if (sh.age < sh.launchDur) {
+              // Phase 1: Ascending sparkling rocket trail
+              const u = sh.age / sh.launchDur;
+              const easeY = 1 - (1 - u) * (1 - u);
+              const curY = sh.launchY + (sh.burstY - sh.launchY) * easeY;
+              for (let j = 0; j < tps; j++) {
+                const idx = (baseIdx + j) * 3;
+                const lag = j / tps;
+                const ty = curY - lag * 160;
+                const fade = Math.max(0, 1 - lag);
+                fPos[idx]     = sh.bx + Math.sin(st.time * 25 + j) * 4;
+                fPos[idx + 1] = ty;
+                fPos[idx + 2] = sh.bz + Math.cos(st.time * 25 + j) * 4;
+                fCol[idx]     = fade;
+                fCol[idx + 1] = fade * 0.88;
+                fCol[idx + 2] = fade * 0.55;
+              }
+              // Park burst particles off-stage while rocket is climbing
+              for (let j = 0; j < bps; j++) {
+                const idx = (baseIdx + tps + j) * 3;
+                fPos[idx] = 0; fPos[idx + 1] = -99999; fPos[idx + 2] = 0;
+                fCol[idx] = 0; fCol[idx + 1] = 0; fCol[idx + 2] = 0;
+              }
+            } else if (sh.age < sh.launchDur + sh.burstDur) {
+              // Phase 2: Spherical chrysanthemum explosion with air drag + gravity + twinkle!
+              const bt = sh.age - sh.launchDur;
+              const u = Math.min(1, bt / sh.burstDur);
+              // Analytical exponential drag displacement: (1 - e^(-k*t)) / k
+              const dragK = 1.65;
+              const disp = (1 - Math.exp(-dragK * bt)) / dragK;
+              const dropY = 0.5 * fwGrav * bt * bt;
+              const baseFade = Math.max(0, 1 - Math.pow(u, 1.85));
+
+              // Hide rocket trail during explosion
+              for (let j = 0; j < tps; j++) {
+                const idx = (baseIdx + j) * 3;
+                fPos[idx] = 0; fPos[idx + 1] = -99999; fPos[idx + 2] = 0;
+                fCol[idx] = 0; fCol[idx + 1] = 0; fCol[idx + 2] = 0;
+              }
+              for (let j = 0; j < bps; j++) {
+                const p = sh.burst[j];
+                const idx = (baseIdx + tps + j) * 3;
+                fPos[idx]     = sh.bx + p.vx * disp;
+                fPos[idx + 1] = sh.burstY + p.vy * disp - dropY;
+                fPos[idx + 2] = sh.bz + p.vz * disp;
+
+                const rgb = p.isCore ? sh.pal.core : sh.pal.main;
+                // Crisp initial white-hot flash -> vivid palette color -> gentle end-of-life sparkle twinkle
+                const flash = Math.max(0, 1 - bt * 5.5);
+                const tw = u > 0.55 ? (0.65 + 0.35 * Math.sin(st.time * 26 + p.twinkle)) : 1;
+                const intensity = baseFade * tw;
+                fCol[idx]     = Math.min(1, (rgb[0] * (1 - flash) + flash) * intensity);
+                fCol[idx + 1] = Math.min(1, (rgb[1] * (1 - flash) + flash) * intensity);
+                fCol[idx + 2] = Math.min(1, (rgb[2] * (1 - flash) + flash) * intensity);
+              }
+            } else {
+              // Brief pause between shells
+              for (let j = 0; j < pps; j++) {
+                const idx = (baseIdx + j) * 3;
+                fPos[idx] = 0; fPos[idx + 1] = -99999; fPos[idx + 2] = 0;
+                fCol[idx] = 0; fCol[idx + 1] = 0; fCol[idx + 2] = 0;
+              }
+            }
+          }
+          st.fwGeo.attributes.position.needsUpdate = true;
+          st.fwGeo.attributes.color.needsUpdate = true;
         }
       }
     }

@@ -2474,7 +2474,7 @@
       const info = view3d.getSeasonalInfo();
       const labels = {
         christmas: '🎄 Božić (snijeg + mali bor)',
-        newyear: '🎆 Nova godina (prskalice na stolu)',
+        newyear: '🎆 Nova godina (prskalice + vatromet)',
         easter: '🐣 Uskrs (košara s jajima)',
         none: 'Standardno (bez blagdanskog ukrasa)',
       };
