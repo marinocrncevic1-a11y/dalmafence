@@ -1181,6 +1181,7 @@
     const syncSeasonBtns = () => {
       const sm = (view3d && view3d.getSeasonMode) ? view3d.getSeasonMode() : 'normal';
       if ($('btnHolidayMode')) $('btnHolidayMode').classList.toggle('active', sm === 'advent');
+      if ($('btnStPatricksMode')) $('btnStPatricksMode').classList.toggle('active', sm === 'stpatricks');
       if ($('btnEasterMode')) $('btnEasterMode').classList.toggle('active', sm === 'easter');
       if ($('btnFireworksMode') && view3d && view3d.isFireworksMode) {
         $('btnFireworksMode').classList.toggle('active', view3d.isFireworksMode());
@@ -1205,6 +1206,14 @@
         if (view3d && view3d.setFireworksMode) view3d.setFireworksMode(on);
         syncSeasonBtns();
         showToast(on ? '🎆 Novogodišnji vatromet uključen! (automatski 31.12.–02.01.)' : 'Vatromet isključen');
+      });
+    }
+    if ($('btnStPatricksMode')) {
+      $('btnStPatricksMode').addEventListener('click', () => {
+        const next = (view3d && view3d.isStPatricksMode && view3d.isStPatricksMode()) ? 'normal' : 'stpatricks';
+        if (view3d && view3d.setSeasonMode) view3d.setSeasonMode(next);
+        syncSeasonBtns();
+        showToast(next === 'stpatricks' ? '☘ St. Patrick\'s Day ambijent — duga, kotlić sa zlatnicima i djeteline (14.03.–18.03.)' : '🌿 Standardni travnjak s tratinčicama');
       });
     }
     if ($('btnEasterMode')) {
@@ -1593,6 +1602,9 @@
     }
     if ($('btnFireworksMode') && view3d && view3d.isFireworksMode) {
       $('btnFireworksMode').classList.toggle('active', view3d.isFireworksMode());
+    }
+    if ($('btnStPatricksMode') && view3d && view3d.isStPatricksMode) {
+      $('btnStPatricksMode').classList.toggle('active', view3d.isStPatricksMode());
     }
     if ($('btnEasterMode') && view3d && view3d.isEasterMode) {
       $('btnEasterMode').classList.toggle('active', view3d.isEasterMode());

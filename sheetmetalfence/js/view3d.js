@@ -76,8 +76,16 @@
     return diffDays >= -7 && diffDays <= 7; // Od Cvjetnice (Uskrs - 7 dana) do 7 dana poslije Uskrsa!
   }
 
+  function isStPatricksSeason(d) {
+    const dt = d || new Date();
+    const m = dt.getMonth() + 1;
+    const day = dt.getDate();
+    return m === 3 && day >= 14 && day <= 18; // St. Patrick's Day: 14.03. – 18.03.!
+  }
+
   function detectAutoSeason(d) {
     if (isHolidaySeason(d)) return 'advent';
+    if (isStPatricksSeason(d)) return 'stpatricks';
     if (isEasterSeason(d)) return 'easter';
     return 'normal';
   }
@@ -1074,11 +1082,12 @@
       this.wireframe = false;
       this.showDimensions = true;
       this.theme = 'dark';
-      this.seasonMode = detectAutoSeason(); // 'normal' | 'advent' (24.12–07.01) | 'easter' (Uskrs ±7 dana)
+      this.seasonMode = detectAutoSeason(); // 'normal' | 'advent' (24.12–07.01) | 'stpatricks' (14.03–18.03) | 'easter' (Uskrs ±7d)
       this.holidayMode = this.seasonMode === 'advent';
       this.easterMode = this.seasonMode === 'easter';
+      this.stPatricksMode = this.seasonMode === 'stpatricks';
       this.fireworksMode = isNewYearSeason(); // Auto New Year's Eve / New Year fireworks (31.12.–02.01.)!
-      // Sunny clear day for Normal & Easter spring; starry night for Advent or Fireworks!
+      // Sunny clear day for Normal, St. Patrick's & Easter; starry night for Advent or Fireworks!
       this.sceneLighting = (this.seasonMode === 'advent' || this.fireworksMode) ? 'studio' : 'daylight';
       this.texCache = null;
       this.envRT = null;
@@ -1091,6 +1100,7 @@
       this._daisyGeo = null;
       this.holidayGroup = null;
       this.easterGroup = null;
+      this.stPatricksGroup = null;
       this.fireworksGroup = null;
       this._fireworksAnim = null;
       this.skyPropGroup = null;
@@ -1205,6 +1215,7 @@
       this.grassGroup = new THREE.Group();
       this.holidayGroup = new THREE.Group();
       this.easterGroup = new THREE.Group();
+      this.stPatricksGroup = new THREE.Group();
       this.fireworksGroup = new THREE.Group();
       this.skyPropGroup = new THREE.Group();
       this.scene.add(this.skyPropGroup);
@@ -1213,6 +1224,7 @@
       this.scene.add(this.fenceGroup);
       this.scene.add(this.holidayGroup);
       this.scene.add(this.easterGroup);
+      this.scene.add(this.stPatricksGroup);
       this.scene.add(this.fireworksGroup);
       this.scene.add(this.dimGroup);
       this.scene.add(this.floorArcGroup);
@@ -1540,6 +1552,10 @@
       return this.seasonMode === 'easter';
     }
 
+    isStPatricksMode() {
+      return this.seasonMode === 'stpatricks';
+    }
+
     isFireworksMode() {
       return !!this.fireworksMode;
     }
@@ -1559,11 +1575,16 @@
     }
 
     setSeasonMode(mode) {
-      const m = (mode === 'advent' || mode === 'easter') ? mode : 'normal';
+      const m = (mode === 'advent' || mode === 'easter' || mode === 'stpatricks') ? mode : 'normal';
       this.seasonMode = m;
       this.holidayMode = m === 'advent';
       this.easterMode = m === 'easter';
-      // Sunny clear day for Normal & Easter spring; cozy winter evening for Advent!
+      this.stPatricksMode = m === 'stpatricks';
+      // When previewing daytime spring/normal themes, pause New Year's fireworks cleanly unless manually re-toggled
+      if (m !== 'advent' && this.fireworksMode) {
+        this.fireworksMode = false;
+      }
+      // Sunny clear day for Normal, St. Patrick's & Easter; starry winter night for Advent!
       this.sceneLighting = m === 'advent' ? 'studio' : 'daylight';
       this._applySceneBackdrop();
       if (this.lastModel) this.updateModel(this.lastModel, false);
@@ -3938,6 +3959,461 @@
       }
     }
 
+    /* ==================== ST. PATRICK'S DAY IRISH EMERALD SCENE (AUTO 14.03. – 18.03.) ====================
+     *  1. Sweeping 7-Band Physical Prism Double Rainbow arching across the sunny blue sky right down into the meadow!
+     *  2. Overflowing Black Cast-Iron Pot of Gold (Kotlić pun zlatnika) + scattered glinting gold coins & rising magic sparkles
+     *  3. Classic Emerald Green Leprechaun Top Hat with golden buckle & lucky shamrock perched beside the pot
+     *  4. 480 Wind-Swaying 3D Irish Shamrocks (3-leaf & lucky 4-leaf clovers) across the emerald lawn (1 GPU draw call!)
+     * ====================================================================================================== */
+    _rebuildStPatricksDecor(model) {
+      if (!this.stPatricksGroup) return;
+      this._clearGroup(this.stPatricksGroup);
+      if (!this.stPatricksMode || !model || !model.bounds) return;
+
+      const isDay = this.sceneLighting === 'daylight';
+      const b = model.bounds;
+      const m = model.metrics;
+      const segs = model.segments || [];
+      const rnd = seededRng(1703);
+      const centerX = ((b.minX + b.maxX) * 0.5) * S;
+      const centerZ = ((b.minZ + b.maxZ) * 0.5) * S;
+      const spanX = Math.max(4.5, b.spanX * S);
+      const spanZ = Math.max(3.5, b.spanZ * S);
+      const wallHalfT = ((m.wallThickness || 150) * 0.5) * S;
+      const clearDist = wallHalfT + 0.22;
+
+      const isClear = (px, pz, padExtra = 0) => {
+        const lim = clearDist + padExtra;
+        const limSq = lim * lim;
+        for (const s of segs) {
+          const ax = s.x0 * S, az = s.z0 * S, bx = s.x1 * S, bz = s.z1 * S;
+          const dx = bx - ax, dz = bz - az;
+          const l2 = dx * dx + dz * dz;
+          const t = l2 < 1e-6 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+          const qx = ax + t * dx, qz = az + t * dz;
+          if ((px - qx) * (px - qx) + (pz - qz) * (pz - qz) < limSq) return false;
+        }
+        return true;
+      };
+
+      // Pick a clear hero lawn spot right beside the fence where the Rainbow lands in the Pot of Gold!
+      const potCandidates = [
+        [centerX + Math.min(2.6, spanX * 0.28), b.maxZ * S + 1.45],
+        [centerX - Math.min(2.4, spanX * 0.26), b.maxZ * S + 1.45],
+        [centerX + 1.2, b.maxZ * S + 1.85],
+        [centerX, b.minZ * S - 1.85],
+      ];
+      let potX = potCandidates[0][0], potZ = potCandidates[0][1];
+      for (const [cx, cz] of potCandidates) {
+        if (isClear(cx, cz, 0.55)) { potX = cx; potZ = cz; break; }
+      }
+
+      // 1. SWEEPING LUMINOUS DOUBLE RAINBOW ARCHING ACROSS THE SKY & DESCENDING INTO THE POT OF GOLD!
+      const rbCenterX = centerX - Math.min(3.8, spanX * 0.34);
+      const rbCenterZ = b.minZ * S - 2.8; // gently behind the fence so the full curved arch frames the entire scene!
+      const rbPlaneYaw = Math.atan2(potZ - rbCenterZ, potX - rbCenterX); // exact azimuth so right foot hits (potX, potZ)!
+      const rbDist = Math.hypot(potX - rbCenterX, potZ - rbCenterZ);
+      const rbWidth = Math.max(1.35, Math.min(2.15, rbDist * 0.22));
+      const rInner = Math.max(2.0, rbDist - rbWidth * 0.55);
+      const rOuter = rbDist + rbWidth * 1.18;
+
+      const rbGeo = new THREE.RingGeometry(rInner, rOuter, 96, 1, 0, Math.PI);
+      const rbMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uOpacity: { value: isDay ? 0.58 : 0.44 },
+        },
+        vertexShader: `
+          varying vec2 vLoc;
+          void main() {
+            vLoc = position.xy;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uOpacity;
+          varying vec2 vLoc;
+          vec3 spectralColor(float t) {
+            // Vivid physical 7-band rainbow prism: Violet (0) -> Indigo -> Blue -> Emerald Green -> Yellow -> Orange -> Red (1)
+            vec3 c0 = vec3(0.46, 0.14, 0.88); // Violet
+            vec3 c1 = vec3(0.14, 0.42, 0.96); // Indigo / Blue
+            vec3 c2 = vec3(0.08, 0.78, 0.74); // Cyan
+            vec3 c3 = vec3(0.18, 0.82, 0.22); // Emerald Green
+            vec3 c4 = vec3(0.99, 0.90, 0.12); // Golden Yellow
+            vec3 c5 = vec3(0.99, 0.46, 0.08); // Vivid Orange
+            vec3 c6 = vec3(0.94, 0.12, 0.16); // Deep Red
+            float s = clamp(t, 0.0, 1.0) * 6.0;
+            if (s < 1.0) return mix(c0, c1, s);
+            if (s < 2.0) return mix(c1, c2, s - 1.0);
+            if (s < 3.0) return mix(c2, c3, s - 2.0);
+            if (s < 4.0) return mix(c3, c4, s - 3.0);
+            if (s < 5.0) return mix(c4, c5, s - 4.0);
+            return mix(c5, c6, s - 5.0);
+          }
+          void main() {
+            float r = length(vLoc);
+            float rMin = ${rInner.toFixed(2)};
+            float rMax = ${rOuter.toFixed(2)};
+            float u = (r - rMin) / (rMax - rMin); // 0..1 radial across primary + secondary rainbow!
+
+            // Primary vivid 7-band rainbow in u = 0.06..0.52 (NormalBlending keeps red/orange/yellow/violet rich on blue sky!)
+            float pT = (u - 0.06) / 0.46;
+            float pEnv = pow(sin(clamp(pT, 0.0, 1.0) * 3.14159), 0.72);
+            float pMask = smoothstep(0.04, 0.12, u) * smoothstep(0.54, 0.46, u);
+            float pAlpha = pEnv * pMask;
+            vec3 pCol = spectralColor(pT);
+
+            // Delicate realistic secondary outer rainbow (reversed colors, Alexander's dark band gap!) in u = 0.68..0.95
+            float sT = 1.0 - (u - 0.68) / 0.27;
+            float sEnv = pow(sin(clamp(sT, 0.0, 1.0) * 3.14159), 0.85);
+            float sMask = smoothstep(0.66, 0.73, u) * smoothstep(0.97, 0.90, u);
+            float sAlpha = sEnv * sMask * 0.34;
+            vec3 sCol = spectralColor(sT);
+
+            float totalA = pAlpha + sAlpha;
+            vec3 col = (pCol * pAlpha + sCol * sAlpha) / max(0.0001, totalA);
+
+            // Soft atmospheric melt near the meadow & right into the gleaming Pot of Gold!
+            float gFade = smoothstep(0.02, 1.35, vLoc.y);
+            float outA = clamp(totalA * uOpacity * gFade, 0.0, 0.78);
+            if (outA < 0.01) discard;
+            gl_FragColor = vec4(col, outA);
+          }
+        `,
+        transparent: true,
+        blending: THREE.NormalBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      });
+      const rbMesh = new THREE.Mesh(rbGeo, rbMat);
+      rbMesh.position.set(rbCenterX, 0.02, rbCenterZ);
+      rbMesh.rotation.y = -rbPlaneYaw;
+      this.stPatricksGroup.add(rbMesh);
+
+      // 2. BLACK CAST-IRON POT OF GOLD (KOTLIĆ PUN ZLATNIKA) AT THE FOOT OF THE RAINBOW!
+      const potGroup = new THREE.Group();
+      potGroup.position.set(potX, 0, potZ);
+      this.stPatricksGroup.add(potGroup);
+
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.62, metalness: 0.78 });
+      const goldCoinMat = new THREE.MeshStandardMaterial({
+        color: 0xffd24c,
+        emissive: 0x422a04,
+        emissiveIntensity: 0.45,
+        roughness: 0.18,
+        metalness: 0.92,
+        envMapIntensity: 1.5,
+      });
+
+      // Sculpted cast-iron cauldron profile (LatheGeometry)
+      const potPts = [
+        new THREE.Vector2(0.001, 0.03),
+        new THREE.Vector2(0.16,  0.04),
+        new THREE.Vector2(0.25,  0.14),
+        new THREE.Vector2(0.27,  0.26),
+        new THREE.Vector2(0.22,  0.37),
+        new THREE.Vector2(0.205, 0.41),
+        new THREE.Vector2(0.245, 0.45), // flared lip
+        new THREE.Vector2(0.225, 0.46),
+        new THREE.Vector2(0.185, 0.40),
+      ];
+      const cauldron = new THREE.Mesh(new THREE.LatheGeometry(potPts, 24), ironMat);
+      cauldron.castShadow = true;
+      cauldron.receiveShadow = true;
+      potGroup.add(cauldron);
+
+      // 3 stubby iron cauldron feet + 2 curved iron side ring handles
+      for (let f = 0; f < 3; f++) {
+        const fa = (f / 3) * Math.PI * 2;
+        const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.018, 0.06, 8), ironMat);
+        foot.position.set(Math.cos(fa) * 0.14, 0.03, Math.sin(fa) * 0.14);
+        potGroup.add(foot);
+      }
+      for (const sgn of [-1, 1]) {
+        const hnd = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 8, 16), ironMat);
+        hnd.position.set(sgn * 0.255, 0.30, 0);
+        hnd.rotation.y = Math.PI / 2;
+        potGroup.add(hnd);
+      }
+
+      // Gleaming gold mound inside the cauldron + 75 individual metallic 3D gold coins piled on top & spilled in the grass!
+      const goldMound = new THREE.Mesh(new THREE.SphereGeometry(0.20, 16, 12), goldCoinMat);
+      goldMound.scale.set(1.0, 0.62, 1.0);
+      goldMound.position.y = 0.41;
+      potGroup.add(goldMound);
+
+      const coinGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.007, 14);
+      const coinMatrices = [];
+      const dummy = new THREE.Object3D();
+      // 52 coins heaped generously over the rim
+      for (let c = 0; c < 52; c++) {
+        const rad = Math.pow(rnd(), 0.6) * 0.19;
+        const ang = rnd() * Math.PI * 2;
+        const domeY = 0.44 + Math.sqrt(Math.max(0, 1 - (rad / 0.20) * (rad / 0.20))) * 0.095;
+        dummy.position.set(potX + Math.cos(ang) * rad, domeY, potZ + Math.sin(ang) * rad);
+        dummy.rotation.set((rnd() - 0.5) * 0.85, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.85);
+        dummy.scale.setScalar(0.85 + rnd() * 0.35);
+        dummy.updateMatrix();
+        coinMatrices.push(dummy.matrix.clone());
+      }
+      // 26 spilled lucky gold coins gleaming in the clover right around the pot!
+      for (let c = 0; c < 26; c++) {
+        const rad = 0.28 + rnd() * 0.52;
+        const ang = rnd() * Math.PI * 2;
+        dummy.position.set(potX + Math.cos(ang) * rad, 0.022 + rnd() * 0.015, potZ + Math.sin(ang) * rad);
+        dummy.rotation.set((rnd() - 0.5) * 0.35, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.35);
+        dummy.scale.setScalar(0.95 + rnd() * 0.30);
+        dummy.updateMatrix();
+        coinMatrices.push(dummy.matrix.clone());
+      }
+      const coinMesh = new THREE.InstancedMesh(coinGeo, goldCoinMat, coinMatrices.length);
+      coinMesh.castShadow = true;
+      for (let i = 0; i < coinMatrices.length; i++) coinMesh.setMatrixAt(i, coinMatrices[i]);
+      coinMesh.instanceMatrix.needsUpdate = true;
+      this.stPatricksGroup.add(coinMesh);
+
+      // Warm golden shimmer PointLight + rising golden magic sparkles drifting out of the Pot of Gold!
+      const potGlow = new THREE.PointLight(0xffcf48, isDay ? 1.1 : 2.2, 5.5, 1.8);
+      potGlow.position.set(0, 0.65, 0);
+      potGroup.add(potGlow);
+
+      const nSpk = 45;
+      const spkPos = new Float32Array(nSpk * 3);
+      const spkMeta = new Float32Array(nSpk * 3); // x: speed, y: phase, z: size
+      for (let i = 0; i < nSpk; i++) {
+        const a = rnd() * Math.PI * 2, r = rnd() * 0.34;
+        spkPos[i * 3]     = potX + Math.cos(a) * r;
+        spkPos[i * 3 + 1] = rnd() * 2.2;
+        spkPos[i * 3 + 2] = potZ + Math.sin(a) * r;
+        spkMeta[i * 3]     = 0.35 + rnd() * 0.45;
+        spkMeta[i * 3 + 1] = rnd() * Math.PI * 2;
+        spkMeta[i * 3 + 2] = 14.0 + rnd() * 16.0;
+      }
+      const spkGeo = new THREE.BufferGeometry();
+      spkGeo.setAttribute('position', new THREE.BufferAttribute(spkPos, 3));
+      spkGeo.setAttribute('aSpk', new THREE.BufferAttribute(spkMeta, 3));
+      const spkMat = new THREE.ShaderMaterial({
+        uniforms: { uWindTime: this._windUniform, uMap: { value: this.texCache.lightGlowTex } },
+        vertexShader: `
+          attribute vec3 aSpk;
+          uniform float uWindTime;
+          varying float vAlpha;
+          void main() {
+            float h = mod(position.y + uWindTime * aSpk.x, 2.3);
+            vec3 p = vec3(
+              position.x + sin(uWindTime * 1.8 + aSpk.y) * 0.14,
+              0.42 + h,
+              position.z + cos(uWindTime * 1.5 + aSpk.y) * 0.14
+            );
+            vAlpha = smoothstep(0.0, 0.35, h) * smoothstep(2.3, 0.9, h) * (0.65 + 0.35 * sin(uWindTime * 7.0 + aSpk.y));
+            vec4 mv = modelViewMatrix * vec4(p, 1.0);
+            gl_Position = projectionMatrix * mv;
+            gl_PointSize = clamp(aSpk.z / max(1.2, -mv.z), 2.0, 11.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uMap;
+          varying float vAlpha;
+          void main() {
+            vec4 t = texture2D(uMap, gl_PointCoord);
+            float a = t.a * vAlpha;
+            if (a < 0.02) discard;
+            gl_FragColor = vec4(1.0, 0.90, 0.42, a);
+          }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const spkPts = new THREE.Points(spkGeo, spkMat);
+      spkPts.frustumCulled = false;
+      this.stPatricksGroup.add(spkPts);
+
+      // 3. CLASSIC EMERALD VELVET LEPRECHAUN TOP HAT WITH GOLDEN BUCKLE BESIDE THE POT OF GOLD!
+      const hatGrp = new THREE.Group();
+      hatGrp.position.set(potX - 0.56, 0.015, potZ + 0.24);
+      hatGrp.rotation.set(0.04, 0.18, -0.06);
+      const hatGreenMat = new THREE.MeshStandardMaterial({ color: 0x0b5e27, roughness: 0.88, metalness: 0.02 });
+      const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.52, metalness: 0.12 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.26, 0.024, 24), hatGreenMat);
+      brim.position.y = 0.016;
+      brim.castShadow = true;
+      hatGrp.add(brim);
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.142, 0.32, 24), hatGreenMat);
+      crown.position.y = 0.18;
+      crown.castShadow = true;
+      hatGrp.add(crown);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.148, 0.072, 24), hatBandMat);
+      band.position.y = 0.066;
+      hatGrp.add(band);
+      // Shiny golden buckle facing cleanly toward the viewer!
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.084, 0.026), goldCoinMat);
+      buckle.position.set(0, 0.068, 0.152);
+      hatGrp.add(buckle);
+      const buckleHole = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.044, 0.032), hatBandMat);
+      buckleHole.position.set(0, 0.068, 0.152);
+      hatGrp.add(buckleHole);
+      this.stPatricksGroup.add(hatGrp);
+
+      // 4. 560 WIND-SWAYING 3D IRISH SHAMROCKS (3-LEAF CLOVERS) RISING ABOVE THE GRASS ACROSS THE MEADOW (1 DRAW CALL!)
+      const makeShamrockGeo = () => {
+        const positions = [], normals = [], colors = [], indices = [];
+        let vc = 0;
+        const stemH = 0.112;
+        // Slender emerald stem rising just above the grass tips!
+        for (let r = 0; r <= 2; r++) {
+          const v = r / 2, y = stemH * v, rad = 0.0028 * (1 - v * 0.25);
+          for (let k = 0; k < 3; k++) {
+            const a = (k / 3) * Math.PI * 2;
+            positions.push(Math.cos(a) * rad, y, Math.sin(a) * rad);
+            normals.push(0, 1, 0);
+            colors.push(0.10, 0.52, 0.18);
+          }
+        }
+        for (let r = 0; r < 2; r++) {
+          const b0 = r * 3, b1 = (r + 1) * 3;
+          for (let k = 0; k < 3; k++) {
+            const kn = (k + 1) % 3;
+            indices.push(b0 + k, b0 + kn, b1 + kn, b0 + k, b1 + kn, b1 + k);
+          }
+        }
+        vc += 9;
+
+        // 3 lush heart-shaped emerald clover leaflets radiating cleanly at 120°!
+        for (let lf = 0; lf < 3; lf++) {
+          const ang = (lf / 3) * Math.PI * 2;
+          const ca = Math.cos(ang), sa = Math.sin(ang);
+          const tx = -sa, tz = ca;
+          const len = 0.036, w = 0.023;
+          const base = vc;
+          // Center stem join
+          positions.push(0, stemH, 0);
+          normals.push(0, 1, 0);
+          colors.push(0.08, 0.54, 0.18);
+          // Left lobe, heart notch, right lobe
+          const pts = [
+            [ca * len * 0.55 - tx * w,         stemH + 0.006, sa * len * 0.55 - tz * w,         0.10, 0.72, 0.24],
+            [ca * len * 1.05 - tx * w * 0.52,  stemH + 0.003, sa * len * 1.05 - tz * w * 0.52,  0.14, 0.84, 0.28],
+            [ca * len * 0.80,                  stemH + 0.005, sa * len * 0.80,                  0.12, 0.78, 0.26],
+            [ca * len * 1.05 + tx * w * 0.52,  stemH + 0.003, sa * len * 1.05 + tz * w * 0.52,  0.14, 0.84, 0.28],
+            [ca * len * 0.55 + tx * w,         stemH + 0.006, sa * len * 0.55 + tz * w,         0.10, 0.72, 0.24],
+          ];
+          for (const [px, py, pz, cr, cg, cb] of pts) {
+            positions.push(px, py, pz);
+            normals.push(ca * 0.15, 0.98, sa * 0.15);
+            colors.push(cr, cg, cb);
+          }
+          indices.push(
+            base, base + 1, base + 2,
+            base, base + 2, base + 3,
+            base, base + 3, base + 4,
+            base, base + 4, base + 5
+          );
+          vc += 6;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geo.setIndex(indices);
+        return geo;
+      };
+
+      const shMatrices = [];
+      const shColors = [];
+      const shCol = new THREE.Color();
+      const pushShamrock = (sx, sz, scMul = 1.0) => {
+        const sc = (0.90 + rnd() * 0.65) * scMul;
+        dummy.position.set(sx, 0, sz);
+        dummy.rotation.set((rnd() - 0.5) * 0.2, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.2);
+        dummy.scale.set(sc, 0.88 + rnd() * 0.42, sc);
+        dummy.updateMatrix();
+        shMatrices.push(dummy.matrix.clone());
+        shCol.setHSL(0.365 + (rnd() - 0.5) * 0.035, 0.78, isDay ? (0.36 + rnd() * 0.14) : (0.24 + rnd() * 0.10));
+        shColors.push(shCol.clone());
+      };
+      // Extra rich shamrock clumps right around the Pot of Gold & Leprechaun Hat!
+      for (let h = 0; h < 42; h++) {
+        const a = rnd() * Math.PI * 2;
+        const r = 0.42 + rnd() * 1.45;
+        const sx = potX + Math.cos(a) * r;
+        const sz = potZ + Math.sin(a) * r;
+        if (isClear(sx, sz, -0.05)) pushShamrock(sx, sz, 1.15);
+      }
+      const maxX = Math.min(10.5, spanX * 0.5 + 4.2);
+      const maxZ = Math.min(8.5, spanZ * 0.5 + 4.2);
+      for (let cl = 0; cl < 96; cl++) {
+        const cx = centerX + (rnd() * 2 - 1) * maxX;
+        const cz = centerZ + (rnd() * 2 - 1) * maxZ;
+        if (!isClear(cx, cz, 0.0)) continue;
+        const cnt = 3 + Math.floor(rnd() * 5);
+        for (let k = 0; k < cnt; k++) {
+          const sx = cx + (rnd() - 0.5) * 0.65;
+          const sz = cz + (rnd() - 0.5) * 0.65;
+          if (!isClear(sx, sz, -0.05)) continue;
+          pushShamrock(sx, sz, 1.0);
+        }
+      }
+
+      if (shMatrices.length > 0) {
+        const shGeo = makeShamrockGeo();
+        const shMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          roughness: 0.72,
+          metalness: 0.0,
+          side: THREE.DoubleSide,
+        });
+        const windUniform = this._windUniform;
+        shMat.onBeforeCompile = (shader) => {
+          shader.uniforms.uWindTime = windUniform;
+          shader.vertexShader = shader.vertexShader
+            .replace('#include <common>', '#include <common>\nuniform float uWindTime;')
+            .replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+              float sH = clamp(position.y / 0.09, 0.0, 1.0);
+              float sBend = sH * sH;
+              #ifdef USE_INSTANCING
+                vec3 sRoot = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+              #else
+                vec3 sRoot = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+              #endif
+              float sWave = sin(uWindTime * 0.88 - sRoot.x * 0.36 - sRoot.z * 0.22);
+              float sLean = (0.018 + 0.025 * sWave) * sBend;
+              vec2 sWind = vec2(sLean, sLean * 0.40);
+              #ifdef USE_INSTANCING
+                vec2 sIx = instanceMatrix[0].xz;
+                vec2 sIz = instanceMatrix[2].xz;
+                transformed.x += dot(sWind, sIx) / max(dot(sIx, sIx), 0.0001);
+                transformed.z += dot(sWind, sIz) / max(dot(sIz, sIz), 0.0001);
+              #else
+                transformed.x += sWind.x;
+                transformed.z += sWind.y;
+              #endif`
+            );
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <normal_fragment_begin>',
+            '#include <normal_fragment_begin>\nnormal = normalize( vNormal );\ngeometryNormal = normal;'
+          );
+        };
+        shMat.customProgramCacheKey = () => 'dalmafence_wind_shamrock_v1';
+
+        const shMesh = new THREE.InstancedMesh(shGeo, shMat, shMatrices.length);
+        shMesh.receiveShadow = true;
+        for (let i = 0; i < shMatrices.length; i++) {
+          shMesh.setMatrixAt(i, shMatrices[i]);
+          shMesh.setColorAt(i, shColors[i]);
+        }
+        shMesh.instanceMatrix.needsUpdate = true;
+        if (shMesh.instanceColor) shMesh.instanceColor.needsUpdate = true;
+        shMesh.frustumCulled = false;
+        this.stPatricksGroup.add(shMesh);
+      }
+    }
+
     /**
      * Build a folded sheet-metal laser-cut cassette prototype for a segment
      * with TRUE smooth 90° bend radii (R_in = t, R_out = R_in + t),
@@ -5888,6 +6364,7 @@
       this._rebuildGrassField(model);
       this._rebuildHolidayDecor(model, baseY);
       this._rebuildEasterDecor(model, baseY);
+      this._rebuildStPatricksDecor(model);
       this._rebuildFireworks(model);
       this._clearMagneticGhost();
       this.dimGroup.visible = this.showDimensions;
