@@ -497,6 +497,56 @@
       }),
     ];
 
+    // 3d. Realistic Agouti European Wild Rabbit Fur PBR Texture (color + directional fine hair bump)
+    const rabbitFurColor = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(7711);
+      ctx.fillStyle = '#8b7256';
+      ctx.fillRect(0, 0, N, N);
+      // Soft natural mottled agouti fur patches
+      for (let i = 0; i < 260; i++) {
+        const x = rnd() * N, y = rnd() * N, r = 12 + rnd() * 34;
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, rnd() > 0.48 ? 'rgba(62,46,31,0.22)' : 'rgba(186,158,120,0.22)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      }
+      // 14,000 fine directional agouti hair strands (dark umber guard hairs + golden-buff tips + soft grey undercoat)
+      const hairCols = [
+        'rgba(52,38,26,0.55)',
+        'rgba(92,70,48,0.58)',
+        'rgba(148,120,86,0.56)',
+        'rgba(196,170,132,0.48)',
+        'rgba(166,118,74,0.40)',
+        'rgba(218,204,182,0.34)',
+      ];
+      for (let i = 0; i < 14000; i++) {
+        const x = rnd() * N, y = rnd() * N;
+        const len = 6 + rnd() * 14;
+        const ang = (rnd() - 0.5) * 0.24; // flowing cleanly front-to-back along body
+        ctx.strokeStyle = hairCols[Math.floor(rnd() * hairCols.length)];
+        ctx.lineWidth = 0.7 + rnd() * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+    }, true, 2);
+
+    const rabbitFurBump = makeCanvasTex(512, (ctx, N) => {
+      const rnd = seededRng(7712);
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, N, N);
+      for (let i = 0; i < 11000; i++) {
+        const x = rnd() * N, y = rnd() * N, len = 5 + rnd() * 12;
+        const a = (rnd() - 0.5) * 0.24;
+        const c = rnd() > 0.45 ? 210 : 48;
+        ctx.strokeStyle = `rgba(${c},${c},${c},0.48)`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len); ctx.stroke();
+      }
+    }, false, 2);
+
     // 4. Outdoor Balcony Porcelain Tile (60x60 cm)
     const makePaver = (baseHex, jointRgba, seed) => makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(seed);
@@ -592,7 +642,7 @@
       plasterColor, plasterBump,
       stoneColor, stoneBump,
       groundDayColor, groundStudioColor, groundBump, contactAoTex,
-      snowDayColor, snowStudioColor, snowBump, snowFlakeTex, lightGlowTex, easterEggTexs,
+      snowDayColor, snowStudioColor, snowBump, snowFlakeTex, lightGlowTex, easterEggTexs, rabbitFurColor, rabbitFurBump,
       balconyTileColor,
       powderBump,
       cortenColor, cortenBump,
@@ -2392,133 +2442,314 @@
         this.easterGroup.add(eMesh);
       }
 
-      // 3. ARTICULATED 3D MEADOW BUNNY (ZEKO KAKO ŠETUCKA PO LIVADI!)
+      // 3. SCULPTED REALISTIC EUROPEAN WILD MEADOW RABBIT (ORYCTOLAGUS CUNICULUS)
+      //    Continuous organic lofted anatomy + Agouti mottled fur PBR + backlit velvety fur rim shader!
+      const buildLoftGeo = (sections, radialSegs, colorFn) => {
+        const pos = [], uvs = [], cols = [], idx = [];
+        const rings = sections.length;
+        for (let r = 0; r < rings; r++) {
+          const s = sections[r];
+          const v = r / Math.max(1, rings - 1);
+          const flatBot = s.flatBot || 0;
+          for (let k = 0; k <= radialSegs; k++) {
+            const u = k / radialSegs;
+            const a = u * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            let yOff = sa * s.ry;
+            if (sa < 0 && flatBot > 0) yOff *= (1.0 - flatBot * (-sa));
+            const px = ca * s.rx;
+            const py = s.y + yOff;
+            const pz = s.z;
+            pos.push(px, py, pz);
+            uvs.push(v * 2.2, u * 1.4);
+            const c = colorFn ? colorFn(v, sa, ca) : [1, 1, 1];
+            cols.push(c[0], c[1], c[2]);
+          }
+        }
+        const stride = radialSegs + 1;
+        for (let r = 0; r < rings - 1; r++) {
+          for (let k = 0; k < radialSegs; k++) {
+            const a = r * stride + k;
+            const b = a + 1;
+            const c = (r + 1) * stride + k;
+            const d = c + 1;
+            idx.push(a, b, c, b, d, c);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return g;
+      };
+
+      // Sculpted concave leaf-shaped rabbit ear (narrow base -> wider cupped spoon -> softly rounded dark-tipped rabbit ear!)
+      const buildEarGeo = () => {
+        const lenSegs = 14, widSegs = 6;
+        const pos = [], uvs = [], cols = [], idx = [];
+        const earLen = 0.156;
+        for (let i = 0; i <= lenSegs; i++) {
+          const v = i / lenSegs; // 0 = base, 1 = tip
+          // Fuller rounded rabbit-ear silhouette (widest at 55%, softly rounded apex at top!)
+          const width = Math.sin(Math.pow(v, 0.62) * Math.PI) * 0.031 + (1 - v) * 0.006;
+          const cupDepth = Math.sin(v * Math.PI) * 0.011;
+          const curveZ = -Math.sin(v * Math.PI * 0.90) * 0.014;
+          const y = v * earLen;
+          for (let j = 0; j <= widSegs; j++) {
+            const u = j / widSegs;
+            const s = (u - 0.5) * 2;
+            const px = s * width;
+            const pz = curveZ - (1 - s * s) * cupDepth;
+            pos.push(px, y, pz);
+            uvs.push(v * 1.4, u);
+            const tipDark = Math.max(0, (v - 0.78) / 0.22);
+            const innerMix = (1 - s * s) * Math.sin(v * Math.PI);
+            const rC = (0.88 + innerMix * 0.24) * (1 - tipDark * 0.52);
+            const gC = (0.78 + innerMix * 0.08) * (1 - tipDark * 0.56);
+            const bC = (0.66 + innerMix * 0.07) * (1 - tipDark * 0.58);
+            cols.push(rC, gC, bC);
+          }
+        }
+        const stride = widSegs + 1;
+        for (let i = 0; i < lenSegs; i++) {
+          for (let j = 0; j < widSegs; j++) {
+            const a = i * stride + j, b = a + 1, c = (i + 1) * stride + j, d = c + 1;
+            idx.push(a, b, c, b, d, c);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return g;
+      };
+
+      // Agouti Fur PBR Material with subtle sunlit velvety fresnel rim-light fuzz!
+      const furMat = new THREE.MeshStandardMaterial({
+        map: this.texCache.rabbitFurColor,
+        bumpMap: this.texCache.rabbitFurBump,
+        bumpScale: 0.012,
+        color: isDay ? 0xffffff : 0xd6dcd4,
+        vertexColors: true,
+        roughness: 0.92,
+        metalness: 0.0,
+        envMapIntensity: isDay ? 0.28 : 0.24,
+      });
+      furMat.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `// Soft velvety backlit fur rim-light fuzz around silhouette
+          vec3 fViewDir = normalize(vViewPosition);
+          float fRim = pow(1.0 - clamp(abs(dot(normalize(vNormal), fViewDir)), 0.0, 1.0), 2.5);
+          gl_FragColor.rgb += vec3(0.20, 0.17, 0.12) * fRim * ${isDay ? '0.62' : '0.40'};
+          #include <dithering_fragment>`
+        );
+      };
+      furMat.customProgramCacheKey = () => isDay ? 'dalmafence_rabbit_fur_day_v1' : 'dalmafence_rabbit_fur_studio_v1';
+
+      const earMat = new THREE.MeshStandardMaterial({
+        map: this.texCache.rabbitFurColor,
+        bumpMap: this.texCache.rabbitFurBump,
+        bumpScale: 0.008,
+        color: isDay ? 0xffffff : 0xd6dcd4,
+        vertexColors: true,
+        roughness: 0.88,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+      });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a120b, roughness: 0.08, metalness: 0.18 });
+      const eyeRingMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xd9cbb4 : 0xb5ab9a, roughness: 0.90 });
+      const noseMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xc48789 : 0x9e6c6e, roughness: 0.55 });
+      const specMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
       const bunnyRoot = new THREE.Group();
       const bodyPivot = new THREE.Group();
       bunnyRoot.add(bodyPivot);
 
-      const furMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0xcba984 : 0xa98d6e,
-        roughness: 0.88,
-        metalness: 0.0,
-      });
-      const creamMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0xf6f0e4 : 0xd6d2c8,
-        roughness: 0.90,
-        metalness: 0.0,
-      });
-      const pinkMat = new THREE.MeshStandardMaterial({
-        color: isDay ? 0xeaa6ad : 0xc8888f,
-        roughness: 0.72,
-        metalness: 0.0,
-      });
-      const eyeMat = new THREE.MeshStandardMaterial({
-        color: 0x15110e,
-        roughness: 0.14,
-        metalness: 0.15,
-      });
-      const specMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      // Natural counter-shading: darker rich agouti spine -> warm sandy-tawny flanks -> soft creamy-white belly!
+      const agoutiColor = (v, sa) => {
+        // sa = +1 dorsal top, -1 ventral belly; v = 0 tail, 1 neck
+        const belly = Math.max(0, (-sa - 0.15) / 0.85);
+        const spine = Math.max(0, (sa - 0.25) / 0.75);
+        const napeWarm = (v > 0.76 && sa > 0.0) ? ((v - 0.76) / 0.24) * 0.18 : 0; // classic rufous wild-rabbit nape!
+        const r = 1.02 - spine * 0.24 + belly * 0.34 + napeWarm;
+        const g = 0.96 - spine * 0.26 + belly * 0.36 + napeWarm * 0.35;
+        const b = 0.86 - spine * 0.28 + belly * 0.42 - napeWarm * 0.25;
+        return [r, g, b];
+      };
 
-      // Plump rounded torso + creamy chest/belly
-      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), furMat);
-      torso.scale.set(0.88, 0.95, 1.32);
-      torso.position.set(0, 0.155, -0.01);
-      torso.castShadow = true;
-      torso.receiveShadow = true;
-      bodyPivot.add(torso);
+      // A. CONTINUOUS SCULPTED BODY (tail root -> high arched rump -> tucked waist -> chest -> tapered neck!)
+      const bodyGeo = buildLoftGeo([
+        { z: -0.195, y: 0.105, rx: 0.004, ry: 0.004 },
+        { z: -0.175, y: 0.125, rx: 0.048, ry: 0.056, flatBot: 0.15 },
+        { z: -0.135, y: 0.145, rx: 0.088, ry: 0.098, flatBot: 0.22 },
+        { z: -0.085, y: 0.154, rx: 0.102, ry: 0.112, flatBot: 0.25 }, // muscular arched haunches
+        { z: -0.030, y: 0.146, rx: 0.094, ry: 0.104, flatBot: 0.24 }, // mid-back
+        { z:  0.025, y: 0.136, rx: 0.082, ry: 0.090, flatBot: 0.20 }, // ribcage
+        { z:  0.075, y: 0.134, rx: 0.072, ry: 0.078, flatBot: 0.14 }, // sloping shoulders
+        { z:  0.115, y: 0.148, rx: 0.054, ry: 0.058, flatBot: 0.08 }, // muscular neck
+        { z:  0.142, y: 0.162, rx: 0.032, ry: 0.034 },
+        { z:  0.150, y: 0.166, rx: 0.003, ry: 0.003 },
+      ], 20, agoutiColor);
+      const bodyMesh = new THREE.Mesh(bodyGeo, furMat);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      bodyPivot.add(bodyMesh);
 
-      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), creamMat);
-      chest.scale.set(0.84, 0.90, 1.05);
-      chest.position.set(0, 0.138, 0.065);
-      bodyPivot.add(chest);
+      // B. PLUMP FLUFFY TUCKED COTTON SCUT TAIL (curled softly upward against the rump, white fluffy underside!)
+      const tailGeo = buildLoftGeo([
+        { z: -0.052, y: 0.044, rx: 0.004, ry: 0.004 },
+        { z: -0.046, y: 0.040, rx: 0.024, ry: 0.026 },
+        { z: -0.032, y: 0.028, rx: 0.035, ry: 0.036 },
+        { z: -0.015, y: 0.014, rx: 0.034, ry: 0.034 },
+        { z:  0.004, y: 0.002, rx: 0.022, ry: 0.022 },
+      ], 14, (v, sa) => sa > 0.35 ? [0.76, 0.68, 0.58] : [1.36, 1.35, 1.32]);
+      const tailMesh = new THREE.Mesh(tailGeo, furMat);
+      tailMesh.position.set(0, 0.118, -0.172);
+      tailMesh.castShadow = true;
+      bodyPivot.add(tailMesh);
 
-      // Fluffy white pom-pom cotton tail!
-      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), creamMat);
-      tail.position.set(0, 0.145, -0.155);
-      tail.castShadow = true;
-      bodyPivot.add(tail);
-
-      // Articulated Head Group (looks left/right & sniffs daisies during pauses!)
+      // C. SCULPTED ANATOMICAL RABBIT HEAD (plump curved cheeks, domed forehead, soft BLUNT Roman nose!)
       const headGroup = new THREE.Group();
-      headGroup.position.set(0, 0.245, 0.115);
+      headGroup.position.set(0, 0.184, 0.122);
       bodyPivot.add(headGroup);
 
-      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 14), furMat);
-      skull.scale.set(0.95, 0.92, 1.08);
-      skull.castShadow = true;
-      headGroup.add(skull);
+      const headGeo = buildLoftGeo([
+        { z: -0.054, y:  0.012, rx: 0.004, ry: 0.004 },
+        { z: -0.042, y:  0.016, rx: 0.046, ry: 0.048 }, // occiput
+        { z: -0.014, y:  0.020, rx: 0.060, ry: 0.058, flatBot: 0.08 }, // full rounded cranium & plump jowls
+        { z:  0.016, y:  0.016, rx: 0.058, ry: 0.054, flatBot: 0.12 }, // broad rabbit cheeks
+        { z:  0.044, y:  0.008, rx: 0.046, ry: 0.044, flatBot: 0.16 }, // arched Roman nasal bridge
+        { z:  0.064, y: -0.002, rx: 0.032, ry: 0.031, flatBot: 0.18 }, // soft rounded rabbit muzzle
+        { z:  0.075, y: -0.007, rx: 0.018, ry: 0.018, flatBot: 0.14 }, // blunt nose tip
+        { z:  0.080, y: -0.008, rx: 0.003, ry: 0.003 },
+      ], 20, (v, sa) => {
+        const chin = Math.max(0, (-sa - 0.25) / 0.75);
+        const top = Math.max(0, (sa - 0.2) / 0.8);
+        const muzzleSoft = v > 0.65 ? ((v - 0.65) / 0.35) * 0.16 : 0;
+        return [
+          1.00 - top * 0.20 + chin * 0.34 + muzzleSoft,
+          0.95 - top * 0.22 + chin * 0.36 + muzzleSoft,
+          0.86 - top * 0.24 + chin * 0.40 + muzzleSoft,
+        ];
+      });
+      const headMesh = new THREE.Mesh(headGeo, furMat);
+      headMesh.castShadow = true;
+      headMesh.receiveShadow = true;
+      headGroup.add(headMesh);
 
-      // Cute cheeks + muzzle + pink button nose
+      // Side-set large expressive dark-brown rabbit eyes with subtle pale eye-ring + bright specular catchlight
       for (const sgn of [-1, 1]) {
-        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), creamMat);
-        cheek.position.set(sgn * 0.036, -0.022, 0.058);
-        headGroup.add(cheek);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0155, 0.0035, 6, 14), eyeRingMat);
+        ring.position.set(sgn * 0.049, 0.025, 0.018);
+        ring.rotation.y = sgn * 1.12;
+        headGroup.add(ring);
 
-        // Expressive glossy dark eye + tiny bright catchlight dot
-        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), eyeMat);
-        eye.position.set(sgn * 0.052, 0.016, 0.052);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 12, 10), eyeMat);
+        eye.scale.set(0.76, 0.96, 1.08);
+        eye.position.set(sgn * 0.048, 0.025, 0.018);
         headGroup.add(eye);
-        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 6, 6), specMat);
-        glint.position.set(sgn * 0.056, 0.021, 0.063);
+
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0038, 6, 6), specMat);
+        glint.position.set(sgn * 0.056, 0.030, 0.025);
         headGroup.add(glint);
       }
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), pinkMat);
-      nose.scale.set(1.2, 0.85, 0.85);
-      nose.position.set(0, -0.006, 0.089);
+
+      // Delicate pinkish-grey blunt rabbit nose + fine translucent whiskers!
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0095, 10, 8), noseMat);
+      nose.scale.set(1.22, 0.74, 0.72);
+      nose.position.set(0, -0.004, 0.078);
       headGroup.add(nose);
 
-      // 2 Long Expressive Articulated Bunny Ears (with soft pink inner lining!)
+      const whiskPts = [];
+      for (const sgn of [-1, 1]) {
+        for (let wi = 0; wi < 4; wi++) {
+          const y0 = -0.010 + (wi - 1.5) * 0.004;
+          const z0 = 0.062 + (wi % 2) * 0.004;
+          whiskPts.push(
+            new THREE.Vector3(sgn * 0.022, y0, z0),
+            new THREE.Vector3(sgn * (0.072 + wi * 0.005), y0 - 0.006 + (wi - 1.5) * 0.005, z0 - 0.012)
+          );
+        }
+      }
+      const whiskMat = new THREE.LineBasicMaterial({ color: 0xe6dfd2, transparent: true, opacity: 0.55 });
+      headGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(whiskPts), whiskMat));
+
+      // D. 2 LONG SCULPTED CONCAVE LEAF-SHAPED EARS (naturally swept backward along the back!)
+      const earGeo = buildEarGeo();
       const ears = [];
       for (const sgn of [-1, 1]) {
         const earPivot = new THREE.Group();
-        earPivot.position.set(sgn * 0.032, 0.062, -0.008);
-        earPivot.rotation.set(-0.18, sgn * 0.16, sgn * -0.18);
-        const outerEar = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), furMat);
-        outerEar.scale.set(0.85, 3.15, 0.52);
-        outerEar.position.set(0, 0.072, 0);
-        outerEar.castShadow = true;
-        earPivot.add(outerEar);
-        const innerEar = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), pinkMat);
-        innerEar.scale.set(0.72, 2.55, 0.35);
-        innerEar.position.set(0, 0.068, 0.007);
-        earPivot.add(innerEar);
+        earPivot.position.set(sgn * 0.022, 0.052, -0.018);
+        earPivot.rotation.set(-0.78, sgn * 0.34, sgn * -0.22); // realistic relaxed backward sweep (~45°)
+        const eMesh = new THREE.Mesh(sgn === -1 ? earGeo : earGeo.clone(), earMat);
+        eMesh.castShadow = true;
+        earPivot.add(eMesh);
         headGroup.add(earPivot);
         ears.push(earPivot);
       }
 
-      // 2 Articulated Hind Legs + Long Bunny Feet (kick back during each hop!)
+      // E. MUSCULAR FOLDED HAUNCHES + LONG FLAT FURRY HIND FEET
+      const thighGeo = buildLoftGeo([
+        { z: -0.048, y:  0.008, rx: 0.004, ry: 0.004 },
+        { z: -0.025, y:  0.005, rx: 0.036, ry: 0.058 },
+        { z:  0.008, y: -0.012, rx: 0.042, ry: 0.064 },
+        { z:  0.038, y: -0.034, rx: 0.028, ry: 0.042 },
+        { z:  0.055, y: -0.050, rx: 0.004, ry: 0.004 },
+      ], 14, agoutiColor);
+      const hindFootGeo = buildLoftGeo([
+        { z: -0.022, y: 0.000, rx: 0.004, ry: 0.004 },
+        { z: -0.008, y: 0.000, rx: 0.016, ry: 0.014, flatBot: 0.45 },
+        { z:  0.042, y: -0.002, rx: 0.020, ry: 0.014, flatBot: 0.50 },
+        { z:  0.078, y: -0.003, rx: 0.018, ry: 0.012, flatBot: 0.50 },
+        { z:  0.092, y: -0.004, rx: 0.004, ry: 0.004 },
+      ], 12, (v, sa) => sa < 0 ? [1.22, 1.18, 1.10] : [1.05, 0.98, 0.88]);
+
       const hindLegs = [];
       for (const sgn of [-1, 1]) {
         const legPivot = new THREE.Group();
-        legPivot.position.set(sgn * 0.082, 0.115, -0.068);
-        const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), furMat);
-        thigh.scale.set(0.72, 1.05, 1.15);
-        thigh.position.set(0, -0.025, 0);
-        thigh.castShadow = true;
-        legPivot.add(thigh);
-        const foot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), creamMat);
-        foot.scale.set(0.85, 0.55, 1.95);
-        foot.position.set(0, -0.095, 0.042);
-        foot.castShadow = true;
-        legPivot.add(foot);
+        legPivot.position.set(sgn * 0.074, 0.112, -0.088);
+        const thMesh = new THREE.Mesh(sgn === -1 ? thighGeo : thighGeo.clone(), furMat);
+        thMesh.castShadow = true;
+        legPivot.add(thMesh);
+        const ftMesh = new THREE.Mesh(sgn === -1 ? hindFootGeo : hindFootGeo.clone(), furMat);
+        ftMesh.position.set(sgn * 0.006, -0.094, 0.008);
+        ftMesh.castShadow = true;
+        legPivot.add(ftMesh);
         bodyPivot.add(legPivot);
         hindLegs.push(legPivot);
       }
 
-      // 2 Articulated Front Paws
+      // F. SLENDER TAPERED FORELEG ARMS & SMALL FURRY PAWS
       const frontPaws = [];
+      const foreArmGeo = new THREE.CylinderGeometry(0.019, 0.013, 0.092, 10);
+      const foreArmCols = new Float32Array(foreArmGeo.attributes.position.count * 3);
+      for (let i = 0; i < foreArmGeo.attributes.position.count; i++) {
+        foreArmCols[i * 3] = 1.04; foreArmCols[i * 3 + 1] = 0.97; foreArmCols[i * 3 + 2] = 0.87;
+      }
+      foreArmGeo.setAttribute('color', new THREE.BufferAttribute(foreArmCols, 3));
+      const forePawGeo = buildLoftGeo([
+        { z: -0.010, y: 0.000, rx: 0.003, ry: 0.003 },
+        { z:  0.000, y: 0.000, rx: 0.014, ry: 0.011, flatBot: 0.45 },
+        { z:  0.022, y: -0.001, rx: 0.015, ry: 0.009, flatBot: 0.50 },
+        { z:  0.034, y: -0.002, rx: 0.003, ry: 0.003 },
+      ], 10, () => [1.14, 1.08, 0.98]);
       for (const sgn of [-1, 1]) {
         const pawPivot = new THREE.Group();
-        pawPivot.position.set(sgn * 0.056, 0.115, 0.085);
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.017, 0.095, 8), furMat);
-        arm.position.set(0, -0.048, 0.006);
-        arm.rotation.x = 0.16;
-        arm.castShadow = true;
-        pawPivot.add(arm);
-        const paw = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 6), creamMat);
-        paw.scale.set(0.95, 0.65, 1.25);
-        paw.position.set(0, -0.095, 0.022);
-        pawPivot.add(paw);
+        pawPivot.position.set(sgn * 0.044, 0.114, 0.080);
+        const armM = new THREE.Mesh(sgn === -1 ? foreArmGeo : foreArmGeo.clone(), furMat);
+        armM.position.set(0, -0.046, 0.005);
+        armM.rotation.x = 0.14;
+        armM.castShadow = true;
+        pawPivot.add(armM);
+        const pawM = new THREE.Mesh(sgn === -1 ? forePawGeo : forePawGeo.clone(), furMat);
+        pawM.position.set(0, -0.094, 0.014);
+        pawM.castShadow = true;
+        pawPivot.add(pawM);
         bodyPivot.add(pawPivot);
         frontPaws.push(pawPivot);
       }
@@ -2528,7 +2759,6 @@
       const loopRz = 0.88;
       let pathCx = centerX + Math.min(0.6, spanX * 0.08);
       let pathCz = b.maxZ * S + 1.85;
-      // Verify clearance; if front is crowded (e.g. U-shape), try slightly further forward or behind!
       const testLoop = (cx, cz) => {
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2;
@@ -2563,13 +2793,17 @@
       const b = this._bunnyAnim;
       if (!b || !this.easterMode) return;
 
-      // Natural Bunny Gait: 3 bouncy hops (~2.25 s) -> cute upright pause sniffing daisies (~2.0 s) -> repeat!
-      const hopDur = 0.74;
+      // Realistic Wild-Rabbit Behavior Cycle (5.6 s):
+      //  - 0.00..2.04 s: 3 fluid low meadow bounds (hind legs thrust back, body uncoils forward, ears sweep back)
+      //  - 2.04..4.10 s: Grazing in the grass (head dips gently down nibbling clover/grass, ears relaxed back)
+      //  - 4.10..5.60 s: Alert listening pause (head rises, ears perk up & scan smoothly left-right)
+      const hopDur = 0.68;
       const hopsPerCycle = 3;
-      const moveDur = hopDur * hopsPerCycle; // 2.22 s
-      const pauseDur = 1.98;
-      const cycleDur = moveDur + pauseDur;   // 4.20 s
-      const radPerHop = 0.24;                // smooth leisurely stroll around the meadow loop
+      const moveDur = hopDur * hopsPerCycle; // 2.04 s
+      const grazeDur = 2.06;
+      const alertDur = 1.50;
+      const cycleDur = moveDur + grazeDur + alertDur; // 5.60 s
+      const radPerHop = 0.22;
 
       const cycleIdx = Math.floor(tSec / cycleDur);
       const localT = tSec - cycleIdx * cycleDur;
@@ -2579,40 +2813,47 @@
       let bodyPitch = 0;
       let hindRot = 0;
       let frontRot = 0;
-      let earTilt = -0.18;
+      let earTilt = -0.78; // natural relaxed 45° sweep back
       let headYaw = 0;
       let headPitch = 0;
 
       if (localT < moveDur) {
         const hopNum = Math.floor(localT / hopDur);
-        const u = (localT - hopNum * hopDur) / hopDur; // 0..1 within this single hop
-        // Smooth ease-in-out forward motion + parabolic vertical bounce
-        const smoothU = u < 0.14 ? 0 : (u > 0.88 ? 1 : (u - 0.14) / 0.74);
+        const u = (localT - hopNum * hopDur) / hopDur;
+        const smoothU = u < 0.16 ? 0 : (u > 0.88 ? 1 : (u - 0.16) / 0.72);
         const easeU = smoothU * smoothU * (3 - 2 * smoothU);
         theta += (hopNum + easeU) * radPerHop;
 
         const air = Math.sin(smoothU * Math.PI);
-        jumpY = air * 0.145;
-        bodyPitch = (u < 0.14)
-          ? 0.16 * (u / 0.14)                     // crouch before takeoff
-          : ((smoothU < 0.5 ? -0.32 : 0.22) * air); // nose up on takeoff, pitch slightly forward on landing
-        hindRot = 0.72 * air;
-        frontRot = -0.58 * air;
-        earTilt = -0.18 - 0.42 * air;
-        headPitch = -0.10 * air;
-      } else {
-        // Upright pause in the grass: Zeko sits neatly, looks left & right sniffing daisies & Easter eggs!
+        jumpY = air * 0.095; // natural low fluid rabbit bound (not cartoonish vertical bounce!)
+        bodyPitch = (u < 0.16)
+          ? 0.12 * (u / 0.16)
+          : ((smoothU < 0.48 ? -0.22 : 0.16) * air);
+        hindRot = 0.68 * air;
+        frontRot = -0.52 * air;
+        earTilt = -0.82 - 0.34 * air; // ears streamline smoothly back during leap
+        headPitch = -0.06 * air;
+      } else if (localT < moveDur + grazeDur) {
+        // Grazing: head dips gently down into the grass blades nibbling!
         theta += hopsPerCycle * radPerHop;
-        const pU = (localT - moveDur) / pauseDur; // 0..1
-        const sniff = Math.sin(pU * Math.PI * 2);
-        const wiggle = Math.sin(pU * Math.PI * 8) * 0.06;
-        bodyPitch = -0.12 * Math.sin(pU * Math.PI); // sit slightly upright
-        headYaw = sniff * 0.52;
-        headPitch = 0.08 + Math.abs(sniff) * 0.08 + wiggle;
-        earTilt = -0.10 + Math.sin(pU * Math.PI * 6) * 0.09;
+        const gU = (localT - moveDur) / grazeDur;
+        const dip = Math.sin(Math.min(1, gU * 3.5) * Math.PI * 0.5) * Math.sin(Math.min(1, (1 - gU) * 3.5) * Math.PI * 0.5);
+        const nibble = Math.sin(gU * Math.PI * 14) * 0.055;
+        bodyPitch = 0.14 * dip;
+        headPitch = 0.42 * dip + nibble * dip;
+        headYaw = Math.sin(gU * Math.PI * 2) * 0.18 * dip;
+        earTilt = -0.88 + Math.sin(gU * Math.PI * 6) * 0.05;
+      } else {
+        // Alert listening: sits slightly upright, perks ears upward, scans calmly left & right!
+        theta += hopsPerCycle * radPerHop;
+        const aU = (localT - moveDur - grazeDur) / alertDur;
+        const perk = Math.sin(aU * Math.PI);
+        bodyPitch = -0.14 * perk;
+        headPitch = -0.12 * perk;
+        headYaw = Math.sin(aU * Math.PI * 2) * 0.46 * perk;
+        earTilt = -0.78 + 0.52 * perk; // ears perk up cleanly to listen!
       }
 
-      // Evaluate organic figure-oval meadow position + exact forward tangent heading!
       const posAt = (a) => [
         b.cx + Math.cos(a) * b.rx,
         b.cz + Math.sin(a) * b.rz + Math.sin(a * 2) * 0.22,
@@ -2621,13 +2862,13 @@
       const [nx, nz] = posAt(theta + 0.03);
       const heading = Math.atan2(nx - px, nz - pz);
 
-      b.root.position.set(px, 0.02 + jumpY, pz);
+      b.root.position.set(px, 0.01 + jumpY, pz);
       b.root.rotation.y = heading;
       b.body.rotation.x = bodyPitch;
       b.head.rotation.y = headYaw;
       b.head.rotation.x = headPitch;
       for (let i = 0; i < b.ears.length; i++) {
-        b.ears[i].rotation.x = earTilt + (i === 0 ? 0.04 : -0.04) * Math.sin(tSec * 3.2);
+        b.ears[i].rotation.x = earTilt + (i === 0 ? 0.03 : -0.03) * Math.sin(tSec * 2.8);
       }
       for (const hl of b.hindLegs) hl.rotation.x = hindRot;
       for (const fp of b.frontPaws) fp.rotation.x = frontRot;
