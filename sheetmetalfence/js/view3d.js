@@ -3127,27 +3127,6 @@
         }
       }
 
-      // Also place a few charming painted eggs perched gently along the zidić stone coping!
-      if (m.installMode === 'zidic') {
-        const capTopY = (m.wallHeight + m.copingHeight) * S;
-        for (let si = 0; si < Math.min(segs.length, 2); si++) {
-          const s = segs[si];
-          const ux = Math.cos(s.dirRad), uz = Math.sin(s.dirRad);
-          const nx = -uz, nz = ux;
-          const count = Math.min(3, Math.max(1, Math.floor((s.length * S) / 3.5)));
-          for (let k = 0; k < count; k++) {
-            const along = (s.length * S) * ((k + 0.35) / count);
-            const ex = s.x0 * S + ux * along + nx * 0.058;
-            const ez = s.z0 * S + uz * along + nz * 0.058;
-            dummy.position.set(ex, capTopY + 0.002, ez);
-            dummy.rotation.set(0.12, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.14);
-            dummy.scale.set(0.92, 0.92, 0.92);
-            dummy.updateMatrix();
-            eggBuckets[(si + k) % 4].push(dummy.matrix.clone());
-          }
-        }
-      }
-
       // 2. WOVEN WILLOW EASTER BASKET BRIMMING WITH PAINTED EGGS ON THE FRONT LAWN!
       const basketCandidates = [
         [centerX - Math.min(2.2, spanX * 0.25), b.maxZ * S + 1.05],
