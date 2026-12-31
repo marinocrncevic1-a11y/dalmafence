@@ -58,7 +58,7 @@
     standard: 'din18065',         // 'din18065' | 'iso14122'
     structureType: 'side_l',      // 'side_l' (Bočne L-obrazine) | 'central_tube' (Središnja cijev + isti stupići + U-lim)
     tubeProfile: '140x140',       // RHS/SHS profile used for BOTH central spine & vertical risers!
-    spineClearanceMm: 10,         // Vertical clearance below underside of U-tread top plate (Opcija 1: raised spine with notched 50 mm rear lip!)
+    spineClearanceMm: 60,         // Vertical clearance below tread top plate (60 mm -> clean air gap below 50 mm rear lip, ZERO tread notch!)
     shape: 'straight',            // 'straight' | 'l_shaped' | 'u_shaped' | 'custom_cad'
     turnStyle: 'winders',         // 'winders' (Trokut skale) | 'platform' (Ravni podest)
     flipLR: false,
@@ -1235,21 +1235,10 @@
     const yB2 = segFront + segTop;
     const tubeW = m.tubeW || 140;
     const tubeD = Math.min(m.tubeH || 140, Math.max(80, treadPlateDepthMm - 24));
-    // Rear 50 mm downward lip laser-cut notch so raised central spine passes cleanly with ZERO collision (Opcija 1!)
-    const spineClear = Number(m.spineClearanceMm ?? 10);
-    const notchDepth = Math.max(0, Math.min(segBack - 4, round(lip - t - spineClear + 6, 1)));
-    const notchHalfW = round(tubeW * 0.5 + 4, 1);
-    const xNL = round(bodyW * 0.5 - notchHalfW, 2);
-    const xNR = round(bodyW * 0.5 + notchHalfW, 2);
-    const outerPts = notchDepth >= 4
-      ? [
-          { x: 0, y: 0, r: 0 }, { x: bodyW, y: 0, r: 0 }, { x: bodyW, y: flatH, r: 0 },
-          { x: xNR, y: flatH, r: 0 }, { x: xNR, y: round(flatH - notchDepth, 2), r: 3 },
-          { x: xNL, y: round(flatH - notchDepth, 2), r: 3 }, { x: xNL, y: flatH, r: 0 },
-          { x: 0, y: flatH, r: 0 },
-        ]
-      : [{ x: 0, y: 0, r: 0 }, { x: bodyW, y: 0, r: 0 }, { x: bodyW, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 }];
-    const outer = polygonToPrimitives(outerPts);
+    // Clean symmetric 2×90° U-tread with ZERO notch on front or rear 50 mm downward lips (spine clears cleanly underneath!)
+    const outer = polygonToPrimitives([
+      { x: 0, y: 0, r: 0 }, { x: bodyW, y: 0, r: 0 }, { x: bodyW, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 },
+    ]);
     const bendLines = [yB1, yB2].map(yb => ({
       x1: 0, y1: yb, x2: bodyW, y2: yb, angle: 90, dir: 'DN', r: m.bendRadius, label: `90° R${m.bendRadius}`,
     }));
@@ -1275,11 +1264,11 @@
         });
       }
     }
-    const perim = 2 * (bodyW + flatH) + (notchDepth >= 4 ? 2 * notchDepth : 0) + cutouts.length * 2 * (slotW + slotL);
-    const areaMm2 = bodyW * flatH - (notchDepth >= 4 ? notchDepth * notchHalfW * 2 : 0) - cutouts.length * slotW * slotL;
+    const perim = 2 * (bodyW + flatH) + cutouts.length * 2 * (slotW + slotL);
+    const areaMm2 = bodyW * flatH - cutouts.length * slotW * slotL;
     return {
       id: `GAZISTE${idSuffix}`,
-      nameHr: `Savijeno U-gazište za centralnu cijev${labelExtra} (${bodyW} mm, 2×90°, 4× utor + urez)`,
+      nameHr: `Savijeno U-gazište za centralnu cijev${labelExtra} (${bodyW} mm, 2×90° ${lip}mm, 4× utor)`,
       category: 'tread',
       qty,
       flatW: round(bodyW, 2),
@@ -1393,11 +1382,11 @@
       };
     };
     const topH = Math.max(240, round(th / Math.cos(topAngleRad) + 70, 0));
-    const botL = Math.max(280, round(th + 165, 0));
+    const botL = Math.max(360, round(th / Math.sin(Math.max(0.35, topAngleRad)) + th + 60, 0));
     const plateW = Math.max(220, tw + 90);
     return [
       makePlate('PL_GORNJA', `Gornja centralna sidrena ploča (${plateW}×${topH} mm, 4×Ø13 M12)`, plateW, topH),
-      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${botL} mm, 4×Ø13 M12 — pod stupić #1)`, plateW, botL),
+      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${botL} mm, 4×Ø13 M12 — pod stupić #1 + stopu kićme)`, plateW, botL),
     ];
   }
 
@@ -2469,11 +2458,10 @@
 
     const isCentralTube = cfg.structureType === 'central_tube';
     const tubeSpec = TUBE_PROFILES[cfg.tubeProfile] || TUBE_PROFILES['140x140'];
-    const spineClearanceMm = clamp(Number(cfg.spineClearanceMm ?? 10), 4, 80);
-    // Opcija 1: raised central spine passing cleanly through a laser-cut notch in the rear 50 mm downward U-tread lip,
-    // leaving `spineClearanceMm` (default 10 mm) below the underside of the tread top plate!
+    const spineClearanceMm = clamp(Number(cfg.spineClearanceMm ?? 60), 50, 120);
+    // Clean un-notched symmetric 50 mm U-treads: central spine stays strictly >= 10 mm BELOW the rear 50 mm downward lip!
     const spineOffsetV = round(
-      riserHeight + cfg.thickness + cfg.treadNosing * Math.tan(angleRad) + spineClearanceMm,
+      riserHeight + Math.max(cfg.thickness + spineClearanceMm, cfg.stepFrontLip + 10) + cfg.treadNosing * Math.tan(angleRad),
       1
     );
     // Tube-to-Tread Top Tabs: SHORTER (50% of sheet thickness t) + generous 45° chamfer for deep flush weld without bulky bead!

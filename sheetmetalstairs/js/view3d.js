@@ -1780,9 +1780,7 @@
       fLipMesh.castShadow = true; fLipMesh.receiveShadow = true;
       grp.add(fLipMesh);
 
-      // Rear 50 mm downward lip: laser-cut central notch (tw + 8 mm) so raised central spine passes cleanly (Opcija 1!)
-      const spineClearM = (m.spineClearanceMm != null ? m.spineClearanceMm : 10) * SCALE;
-      const notchH = Math.max(0, Math.min(lipH - rOut - 0.002, lipH - t - spineClearM + 0.006));
+      // Rear 50 mm downward lip: 100% clean full-width symmetric U-tread (ZERO notch — central spine clears cleanly underneath!)
       const backLipShape = new THREE.Shape();
       backLipShape.moveTo(xB - rOut, 0);
       backLipShape.absarc(xB - rOut, -rOut, rOut, Math.PI / 2, 0, true);
@@ -1791,39 +1789,11 @@
       backLipShape.lineTo(xB - t, -t - rIn);
       backLipShape.absarc(xB - t - rIn, -t - rIn, rIn, 0, Math.PI / 2, false);
       backLipShape.closePath();
-
-      if (notchH > 0.004 && w > tw + 0.04) {
-        const notchHalf = tw * 0.5 + 0.004;
-        const wingW = Math.max(0.01, w * 0.5 - notchHalf);
-        for (const zSign of [-1, 1]) {
-          const wg = new THREE.ExtrudeGeometry(backLipShape, { depth: wingW, bevelEnabled: false, curveSegments: 8 });
-          wg.translate(0, 0, zSign < 0 ? -w * 0.5 : notchHalf);
-          const wm = new THREE.Mesh(wg, mats.treadTop);
-          wm.castShadow = true; wm.receiveShadow = true;
-          grp.add(wm);
-        }
-        // Short bridge across the central notch (top rounded bend down to y = -(lipH - notchH))
-        const midLipH = Math.max(rOut + 0.002, lipH - notchH);
-        const midShape = new THREE.Shape();
-        midShape.moveTo(xB - rOut, 0);
-        midShape.absarc(xB - rOut, -rOut, rOut, Math.PI / 2, 0, true);
-        midShape.lineTo(xB, -midLipH);
-        midShape.lineTo(xB - t, -midLipH);
-        midShape.lineTo(xB - t, -t - rIn);
-        midShape.absarc(xB - t - rIn, -t - rIn, rIn, 0, Math.PI / 2, false);
-        midShape.closePath();
-        const mg = new THREE.ExtrudeGeometry(midShape, { depth: notchHalf * 2, bevelEnabled: false, curveSegments: 8 });
-        mg.translate(0, 0, -notchHalf);
-        const mm = new THREE.Mesh(mg, mats.treadTop);
-        mm.castShadow = true; mm.receiveShadow = true;
-        grp.add(mm);
-      } else {
-        const bLipGeo = new THREE.ExtrudeGeometry(backLipShape, { depth: w, bevelEnabled: false, curveSegments: 8 });
-        bLipGeo.translate(0, 0, -w * 0.5);
-        const bLipMesh = new THREE.Mesh(bLipGeo, mats.treadTop);
-        bLipMesh.castShadow = true; bLipMesh.receiveShadow = true;
-        grp.add(bLipMesh);
-      }
+      const bLipGeo = new THREE.ExtrudeGeometry(backLipShape, { depth: w, bevelEnabled: false, curveSegments: 8 });
+      bLipGeo.translate(0, 0, -w * 0.5);
+      const bLipMesh = new THREE.Mesh(bLipGeo, mats.treadTop);
+      bLipMesh.castShadow = true; bLipMesh.receiveShadow = true;
+      grp.add(bLipMesh);
 
       if (cfg.treadSurface === 'wood_inlay') {
         const woodMesh = new THREE.Mesh(new THREE.BoxGeometry(plateD - 0.006, 0.028, w - 0.006), mats.wood);

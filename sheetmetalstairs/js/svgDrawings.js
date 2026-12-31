@@ -61,7 +61,7 @@
           <text x="122" y="50" fill="#e5c870" font-size="10.2" font-weight="700" font-family="JetBrains Mono, monospace">Isti profil: Kićma + Stupići</text>
           <text x="122" y="68" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Dolje (±X): 2+2 dugi ${m.tubeBotTabDepth || (m.thickness * 2.5)}mm C${m.tubeBotTabChamfer || 2.5}</text>
           <text x="122" y="85" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Gore (±Z): 2+2 kratki ${m.tubeTopTabDepth}mm C${m.tubeTopTabChamfer}</text>
-          <text x="122" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Podignuta kićma (zazor ${m.spineClearanceMm} mm)</text>
+          <text x="122" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Ravno U-gazište 2×${m.stepFrontLip} mm (0 izreza)</text>
         </svg>`;
     }
     const H = m.stringerHeight, F = m.stringerFlange, t = m.thickness;
@@ -612,7 +612,7 @@
           <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Dolje (±X): 2+2 dugi ${m.tubeBotTabDepth || (m.thickness * 2.5)}mm C${m.tubeBotTabChamfer || 2.5}` : `Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}`}</text>
           <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Gore (±Z): 2+2 kratki ${m.tubeTopTabDepth}mm C${m.tubeTopTabChamfer}` : `Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})`}</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
-          <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${isCT ? `Urez 50mm ruba · zazor ${m.spineClearanceMm} mm` : `Donji razmak L: ${m.stringerClearanceMm} mm`}</text>
+          <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${isCT ? `0 izreza · zazor kićme ${m.spineClearanceMm} mm` : `Donji razmak L: ${m.stringerClearanceMm} mm`}</text>
           <text x="12" y="178" fill="#76b8ad" font-size="10.5" font-family="JetBrains Mono, monospace">BA=${m.bendAllowance90}  BD=${m.bendDeduction90}</text>
         </g>
       </svg>`;
