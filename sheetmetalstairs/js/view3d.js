@@ -1628,34 +1628,42 @@
      * Rounded hollow RHS/SHS steel tube cross-section centered at (0, 0) (width tw along X, height th along Y, wall t).
      * Outer corner R_out = 2t, inner corner R_in = t (exact cold-formed EN 10219 structural hollow section).
      */
-    _makeHollowTubeSectionShape(tw, th, t, yBottomAligned = false) {
+    _makeHollowTubeSectionShape(tw, th, t, yBottomAligned = false, splitYPerp = null) {
       const hw = tw * 0.5, hh = th * 0.5;
       const yOff = yBottomAligned ? -hh : 0; // if true: y in [-th, 0] (0 = top face of spine!)
       const rOut = Math.min(2 * t, tw * 0.16, th * 0.16);
       const rIn = Math.max(0.001, rOut - t);
+      const yMinO = -hh + yOff + rOut, yMaxO = hh + yOff - rOut;
+      const hasSplitO = splitYPerp !== null && splitYPerp > yMinO + 0.001 && splitYPerp < yMaxO - 0.001;
       const s = new THREE.Shape();
       s.moveTo(-hw + rOut, -hh + yOff);
       s.lineTo(hw - rOut, -hh + yOff);
-      s.absarc(hw - rOut, -hh + yOff + rOut, rOut, -Math.PI / 2, 0, false);
-      s.lineTo(hw, hh + yOff - rOut);
-      s.absarc(hw - rOut, hh + yOff - rOut, rOut, 0, Math.PI / 2, false);
+      s.absarc(hw - rOut, yMinO, rOut, -Math.PI / 2, 0, false);
+      if (hasSplitO) s.lineTo(hw, splitYPerp);
+      s.lineTo(hw, yMaxO);
+      s.absarc(hw - rOut, yMaxO, rOut, 0, Math.PI / 2, false);
       s.lineTo(-hw + rOut, hh + yOff);
-      s.absarc(-hw + rOut, hh + yOff - rOut, rOut, Math.PI / 2, Math.PI, false);
-      s.lineTo(-hw, -hh + yOff + rOut);
-      s.absarc(-hw + rOut, -hh + yOff + rOut, rOut, Math.PI, Math.PI * 1.5, false);
+      s.absarc(-hw + rOut, yMaxO, rOut, Math.PI / 2, Math.PI, false);
+      if (hasSplitO) s.lineTo(-hw, splitYPerp);
+      s.lineTo(-hw, yMinO);
+      s.absarc(-hw + rOut, yMinO, rOut, Math.PI, Math.PI * 1.5, false);
       s.closePath();
 
       const ihw = Math.max(0.004, hw - t), ihh = Math.max(0.004, hh - t);
+      const yMinI = -ihh + yOff + rIn, yMaxI = ihh + yOff - rIn;
+      const hasSplitI = splitYPerp !== null && splitYPerp > yMinI + 0.001 && splitYPerp < yMaxI - 0.001;
       const h = new THREE.Path();
       h.moveTo(-ihw + rIn, -ihh + yOff);
       h.lineTo(ihw - rIn, -ihh + yOff);
-      h.absarc(ihw - rIn, -ihh + yOff + rIn, rIn, -Math.PI / 2, 0, false);
-      h.lineTo(ihw, ihh + yOff - rIn);
-      h.absarc(ihw - rIn, ihh + yOff - rIn, rIn, 0, Math.PI / 2, false);
+      h.absarc(ihw - rIn, yMinI, rIn, -Math.PI / 2, 0, false);
+      if (hasSplitI) h.lineTo(ihw, splitYPerp);
+      h.lineTo(ihw, yMaxI);
+      h.absarc(ihw - rIn, yMaxI, rIn, 0, Math.PI / 2, false);
       h.lineTo(-ihw + rIn, ihh + yOff);
-      h.absarc(-ihw + rIn, ihh + yOff - rIn, rIn, Math.PI / 2, Math.PI, false);
-      h.lineTo(-ihw, -ihh + yOff + rIn);
-      h.absarc(-ihw + rIn, -ihh + yOff + rIn, rIn, Math.PI, Math.PI * 1.5, false);
+      h.absarc(-ihw + rIn, yMaxI, rIn, Math.PI / 2, Math.PI, false);
+      if (hasSplitI) h.lineTo(-ihw, splitYPerp);
+      h.lineTo(-ihw, yMinI);
+      h.absarc(-ihw + rIn, yMinI, rIn, Math.PI, Math.PI * 1.5, false);
       h.closePath();
       s.holes.push(h);
       return s;
@@ -1850,12 +1858,28 @@
       const isGroundFlight = (fl.startY || 0) <= 1;
 
       const ySpineTop = (x) => h + (x + nosM) * tanA - spineOffM;
-      const xFloorAt = (yPerp) => -nosM + (spineOffM - h - yPerp / cosA) / Math.max(0.08, tanA);
+      const pT = Math.max(0.008, t * 2);
+      const floorY = isGroundFlight ? pT : 0;
+      const xFloorAt = (yPerp) => -nosM + (floorY + spineOffM - h - yPerp / cosA) / Math.max(0.08, tanA);
+
+      // Step 1 Pedestal Geometry (Ground Flight ONLY):
+      // Step 1 vertical riser tube goes ALL THE WAY STRAIGHT DOWN to the floor plate (y = pT),
+      // and the main central sloped spine butts vertically into Step 1's REAR wall (`x = xRear1`) with Tab & Slot!
+      const xCenter1 = -nosM + plateD * 0.5;
+      const xFront1 = xCenter1 - tubeD * 0.5;
+      const xRear1 = xCenter1 + tubeD * 0.5;
+      const hasFloorPedestal = isGroundFlight && fl.treads >= 1;
+      const ySpTopAtRear1 = ySpineTop(xRear1);
+      const ySpBotAtRear1 = ySpTopAtRear1 - th / cosA;
+      const splitYPerp = hasFloorPedestal ? (floorY - ySpTopAtRear1) * cosA : null;
 
       // Part lookup IDs
       const suf = fl.tag ? `_${fl.tag}` : (fl.id === 'lower' ? '_D' : (fl.id === 'upper' ? '_G' : ''));
       const spinePart = partMap[`CIJEV_CENT${suf}`] || partMap['CIJEV_CENT'] || {
         id: `CIJEV_CENT${suf}`, nameHr: `Centralna kosa cijev ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: 1,
+      };
+      const riser1Part = partMap[`CIJEV_STUP1${suf}`] || partMap['CIJEV_STUP1'] || {
+        id: `CIJEV_STUP1${suf}`, nameHr: `Podni okomiti stupić #1 cijevi ${m.tubeLabel}×${m.thickness} (do poda, Tab & Slot)`, thickness: m.thickness, bends: 0, qty: 1,
       };
       const riserPart = partMap[`CIJEV_STUP${suf}`] || partMap['CIJEV_STUP'] || {
         id: `CIJEV_STUP${suf}`, nameHr: `Okomiti stupić cijevi ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: fl.treads,
@@ -1864,9 +1888,11 @@
         id: `GAZISTE${suf}`, nameHr: `Savijeno U-gazište (${m.totalWidth} mm)`, thickness: m.thickness, bends: 2, qty: fl.treads,
       };
 
-      // 1. TRUE HOLLOW SLOPED CENTRAL SPINE TUBE (yPerp in [-th .. 0], horizontal floor cut at Y=0, vertical plumb cut at X=runM!)
+      // 1. TRUE HOLLOW SLOPED CENTRAL SPINE TUBE:
+      //    On ground flights: butts VERTICALLY flush into Step 1's rear wall at `x = xRear1` (upper fibers)
+      //    and sits HORIZONTALLY flat on `PL_DONJA` (lower fibers), with a crisp corner at `splitYPerp`!
       const spineGrp = new THREE.Group();
-      const spineSec = this._makeHollowTubeSectionShape(tw, th, t, true);
+      const spineSec = this._makeHollowTubeSectionShape(tw, th, t, true, splitYPerp);
       const spineGeo = new THREE.ExtrudeGeometry(spineSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
       const sPos = spineGeo.attributes.position;
       const xStartPlumb = 0;
@@ -1874,7 +1900,14 @@
         const vx = sPos.getX(vi);    // [-tw/2 .. +tw/2]
         const yPerp = sPos.getY(vi); // [-th .. 0]
         const uFrac = sPos.getZ(vi); // [0 .. 1]
-        const x0 = isGroundFlight ? Math.min(runM - 0.05, xFloorAt(yPerp)) : xStartPlumb;
+        let x0;
+        if (hasFloorPedestal) {
+          x0 = Math.min(runM - 0.05, Math.max(xRear1, xFloorAt(yPerp)));
+        } else if (isGroundFlight) {
+          x0 = Math.min(runM - 0.05, xFloorAt(yPerp));
+        } else {
+          x0 = xStartPlumb;
+        }
         const xW = x0 + (runM - x0) * uFrac;
         const yW = ySpineTop(xW) + yPerp / cosA;
         sPos.setXYZ(vi, xW, yW, -vx);
@@ -1885,16 +1918,37 @@
       spineMesh.castShadow = true; spineMesh.receiveShadow = true;
       spineGrp.add(spineMesh);
 
-      // Transverse laser-cut Tab & Slot pockets on the TOP FACE of the central spine tube (Front & Rear walls of every riser!)
       const botTabW = Math.min(0.060, Math.max(0.026, tw - 4 * t - 0.026));
       const botSlotW = botTabW + 2 * cl;          // across Z
-      const botSlotS = (t / cosA) + 2 * cl;       // along sloped spine top face!
+      const botSlotS = (t / cosA) + 2 * cl;       // along sloped spine top face (and vertical height on Step 1 rear face!)
       const slotDarkMat = new THREE.MeshStandardMaterial({ color: 0x090b0d, roughness: 0.95, metalness: 0.1 });
-      for (let i = 1; i <= fl.treads; i++) {
+
+      // Front Tab(s) on Central Spine at `x = xRear1` locking straight forward (-X) into Step 1 Floor Pedestal's rear vertical wall!
+      const rearJointYs = [];
+      if (hasFloorPedestal && ySpTopAtRear1 > floorY + 0.012) {
+        const tWallV = t / cosA;
+        const yTopTab = ySpTopAtRear1 - tWallV * 0.5;
+        rearJointYs.push(yTopTab);
+        if (ySpBotAtRear1 > floorY + 0.010) {
+          rearJointYs.push(ySpBotAtRear1 + tWallV * 0.5);
+        }
+        const frontTabGeo = this._makeChamferedTabGeo(botTabW, tabD, tWallV, ch);
+        frontTabGeo.rotateX(Math.PI / 2);
+        frontTabGeo.rotateY(-Math.PI / 2); // width along Z, chamfered tip protrudes straight -X into Step 1 rear wall!
+        for (const yJ of rearJointYs) {
+          const ft = new THREE.Mesh(frontTabGeo, mats.tabBody || mats.steel);
+          ft.position.set(xRear1, yJ, 0);
+          ft.castShadow = true; ft.receiveShadow = true;
+          spineGrp.add(ft);
+        }
+      }
+
+      // Transverse laser-cut Tab & Slot pockets on the TOP FACE of the central spine tube (Steps 2..N on ground flight, 1..N on upper flights!)
+      for (let i = (hasFloorPedestal ? 2 : 1); i <= fl.treads; i++) {
         const xCenter = (i - 1) * g - nosM + plateD * 0.5;
         for (const xWall of [xCenter - tubeD * 0.5 + t * 0.5, xCenter + tubeD * 0.5 - t * 0.5]) {
           const ys = ySpineTop(xWall);
-          if (ys <= 0.012 || xWall <= 0.01 || xWall >= runM - 0.01) continue;
+          if (ys <= floorY + 0.008 || xWall <= (hasFloorPedestal ? xRear1 + 0.004 : 0.01) || xWall >= runM - 0.01) continue;
           const slotGrp = new THREE.Group();
           slotGrp.position.set(xWall, ys + 0.0002, 0);
           slotGrp.rotation.z = alpha;
@@ -1920,14 +1974,13 @@
       this._registerHoverable(spineGrp, spinePart);
       this.partNodes.push({ obj: spineGrp, basePos: spineGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0, 0) });
 
-      // Floor Base Plate (PL_DONJA) centered under the sloped spine's horizontal floor seat!
+      // Floor Base Plate (PL_DONJA) spanning cleanly under BOTH Step 1 vertical pedestal AND the sloped spine's floor foot!
       if (isGroundFlight) {
-        const xFootMin = Math.min(xFloorAt(0), xFloorAt(-th));
-        const xFootMax = Math.max(xFloorAt(0), xFloorAt(-th));
+        const xFootMin = hasFloorPedestal ? xFront1 : Math.min(xFloorAt(0), xFloorAt(-th));
+        const xFootMax = Math.max(hasFloorPedestal ? xRear1 : xFootMin, xFloorAt(-th));
         const footCx = (xFootMin + xFootMax) * 0.5;
         const pW = Math.max(0.22, tw + 0.09);
-        const pD = Math.max(0.24, (xFootMax - xFootMin) + 0.09);
-        const pT = Math.max(0.008, t * 2);
+        const pD = Math.max(0.26, (xFootMax - xFootMin) + 0.09);
         const floorPl = this._buildCentralAnchorPlateMesh(pW, pD, pT, mats, 'horizontal');
         floorPl.position.set(footCx, pT * 0.5, 0);
         fGrp.add(floorPl);
@@ -1935,9 +1988,11 @@
         this.partNodes.push({ obj: floorPl, basePos: floorPl.position.clone(), explodeVec: new THREE.Vector3(0, -0.14, 0) });
       }
 
-      // 2. SAME-SIZE HOLLOW VERTICAL MITERED RISER TUBES (CIJEV_STUP*) WITH DUAL TAB & SLOT!
-      //    • Bottom chamfered Tabs on FRONT (-X) & REAR (+X) walls -> lock into central spine top slots
-      //    • Top chamfered Tabs on LEFT (-Z) & RIGHT (+Z) walls    -> lock UP into U-tread 4 punched slots!
+      // 2. SAME-SIZE HOLLOW VERTICAL RISER TUBES:
+      //    • Step 1 on ground floor (`CIJEV_STUP1`): FULL HEIGHT STRAIGHT DOWN TO FLOOR PLATE (y = pT -> R - t),
+      //      with horizontal laser Slot(s) on its REAR vertical wall (`x = xRear1`) receiving the central spine's Tab(s),
+      //      AND top chamfered Tabs on ±Z walls locking UP into Step 1's U-tread!
+      //    • Steps 2..N (`CIJEV_STUP`): mitered onto central spine top face with ±X bottom Tabs & ±Z top Tabs!
       const topTabL = Math.min(0.034, Math.max(0.022, tubeD * 0.24));
       const topTabGeo = this._makeChamferedTabGeo(topTabL, tabD, t, ch);
       const botTabGeo = this._makeChamferedTabGeo(botTabW, tabD / cosA, t, ch);
@@ -1946,6 +2001,7 @@
       const halfZW = Math.max(0.02, (tw - t) * 0.5);
 
       for (let i = 1; i <= fl.treads; i++) {
+        const isPedestal1 = hasFloorPedestal && i === 1;
         const xCenter = (i - 1) * g - nosM + plateD * 0.5;
         const yStepTop = i * h;
         const yRiserTop = yStepTop - t;
@@ -1956,9 +2012,9 @@
         for (let vi = 0; vi < rPos.count; vi++) {
           const dx = rPos.getX(vi);    // [-tubeD/2 .. +tubeD/2]
           const dz = rPos.getY(vi);    // [-tw/2 .. +tw/2]
-          const uFrac = rPos.getZ(vi); // [0 = bottom miter on spine .. 1 = top under tread]
+          const uFrac = rPos.getZ(vi); // [0 = bottom .. 1 = top under tread]
           const xW = xCenter + dx;
-          const yBot = Math.max(0.008, ySpineTop(xW));
+          const yBot = isPedestal1 ? floorY : Math.max(floorY, ySpineTop(xW));
           const yW = yBot + Math.max(0.015, yRiserTop - yBot) * uFrac;
           rPos.setXYZ(vi, xW, yW, -dz);
         }
@@ -1968,16 +2024,38 @@
         rMesh.castShadow = true; rMesh.receiveShadow = true;
         rGrp.add(rMesh);
 
-        // Joint 1 (Bottom): Chamfered Tabs on FRONT (-X) & REAR (+X) walls dropping into spine transverse slots!
-        for (const xWall of [xCenter - tubeD * 0.5 + t * 0.5, xCenter + tubeD * 0.5 - t * 0.5]) {
-          const yB = ySpineTop(xWall);
-          if (yB > 0.012) {
-            const bt = new THREE.Mesh(botTabGeo, mats.tabBody || mats.steel);
-            bt.position.set(xWall, yB, 0);
-            bt.rotation.y = Math.PI / 2;
-            bt.scale.y = -1;
-            bt.castShadow = true; bt.receiveShadow = true;
-            rGrp.add(bt);
+        if (isPedestal1) {
+          // Horizontal Laser-Cut Slot(s) on REAR vertical wall (`x = xRear1`) receiving the main central spine's chamfered Tab(s)!
+          for (const yJ of rearJointYs) {
+            const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.0024, botSlotS, botSlotW), slotDarkMat);
+            pocket.position.set(xRear1 - 0.0006, yJ, 0);
+            pocket.userData.isSeamMarker = true;
+            rGrp.add(pocket);
+            if (mats.slotRim) {
+              const rx = xRear1 + 0.0005;
+              const rimPts = [
+                new THREE.Vector3(rx, yJ - botSlotS * 0.5, -botSlotW * 0.5),
+                new THREE.Vector3(rx, yJ + botSlotS * 0.5, -botSlotW * 0.5),
+                new THREE.Vector3(rx, yJ + botSlotS * 0.5,  botSlotW * 0.5),
+                new THREE.Vector3(rx, yJ - botSlotS * 0.5,  botSlotW * 0.5),
+              ];
+              const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rimPts), mats.slotRim);
+              rim.userData.isSeamMarker = true;
+              rGrp.add(rim);
+            }
+          }
+        } else {
+          // Joint 1 (Bottom): Chamfered Tabs on FRONT (-X) & REAR (+X) walls dropping into spine transverse slots!
+          for (const xWall of [xCenter - tubeD * 0.5 + t * 0.5, xCenter + tubeD * 0.5 - t * 0.5]) {
+            const yB = ySpineTop(xWall);
+            if (yB > floorY + 0.008) {
+              const bt = new THREE.Mesh(botTabGeo, mats.tabBody || mats.steel);
+              bt.position.set(xWall, yB, 0);
+              bt.rotation.y = Math.PI / 2;
+              bt.scale.y = -1;
+              bt.castShadow = true; bt.receiveShadow = true;
+              rGrp.add(bt);
+            }
           }
         }
 
@@ -1992,12 +2070,14 @@
         }
 
         fGrp.add(rGrp);
-        this._registerHoverable(rGrp, Object.assign({}, riserPart, {
-          instanceTag: `Stupić #${i}${fl.labelHr ? ` · ${fl.labelHr}` : ''}`,
+        this._registerHoverable(rGrp, Object.assign({}, isPedestal1 ? riser1Part : riserPart, {
+          instanceTag: isPedestal1
+            ? `Podni stupić #1 (do poda + Tab & Slot kićme)${fl.labelHr ? ` · ${fl.labelHr}` : ''}`
+            : `Stupić #${i}${fl.labelHr ? ` · ${fl.labelHr}` : ''}`,
         }));
         this.partNodes.push({
           obj: rGrp, basePos: rGrp.position.clone(),
-          explodeVec: new THREE.Vector3(0, 0.22, 0),
+          explodeVec: isPedestal1 ? new THREE.Vector3(-0.22, 0, 0) : new THREE.Vector3(0, 0.22, 0),
         });
 
         // 3. Inverted-U Folded Tread with 4 REAL punched laser slots!

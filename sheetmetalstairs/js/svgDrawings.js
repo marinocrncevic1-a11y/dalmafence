@@ -139,38 +139,46 @@
     const xBotFloor = Math.max(-nos + 15, Math.min(run - 15, -nos + (strH / cosA - fl.riserHeight) / tanA));
 
     if (m.structureType === 'central_tube') {
-      // CENTRAL SPINE TUBE + SAME-SIZE VERTICAL MITERED RISERS + DUAL TAB & SLOT!
+      // CENTRAL SPINE TUBE + STEP 1 FLOOR PEDESTAL (DO PODA) + TAB & SLOT SPINE-TO-STEP1 JOINT!
       const th = m.tubeH || 140;
       const spineOff = m.spineOffsetV || 240;
+      const tubeD = Math.min(th, Math.max(80, fl.treadPlateDepth - 24));
       const ySpTop = (x) => fl.riserHeight + (x + nos) * tanA - spineOff;
+      const isGroundFl = (fl.startY || 0) <= 1;
+      const xC1 = -nos + fl.treadPlateDepth * 0.5;
+      const xL1 = xC1 - tubeD * 0.5, xR1 = xC1 + tubeD * 0.5;
       const xSpTopFl = Math.max(-nos - 120, Math.min(run - 30, -nos + (spineOff - fl.riserHeight) / tanA));
       const xSpBotFl = Math.max(xSpTopFl + 20, Math.min(run - 10, -nos + (spineOff + th / cosA - fl.riserHeight) / tanA));
       const ySpEndTop = ySpTop(run);
       const ySpEndBot = Math.max(0, ySpEndTop - th / cosA);
-      const spPts = [
-        [sx(xSpTopFl), sy(0)],
-        [sx(run), sy(ySpEndTop)],
-        [sx(run), sy(ySpEndBot)],
-        [sx(xSpBotFl), sy(0)],
-      ];
+      const ySpAtR1 = Math.max(0, ySpTop(xR1));
+      const ySpBotAtR1 = ySpTop(xR1) - th / cosA;
+      const spPts = isGroundFl && ySpAtR1 > 5
+        ? (ySpBotAtR1 > 2
+            ? [[sx(xR1), sy(ySpAtR1)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(xR1), sy(ySpBotAtR1)]]
+            : [[sx(xR1), sy(0)], [sx(xR1), sy(ySpAtR1)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(Math.max(xR1, xSpBotFl)), sy(0)]])
+        : [[sx(xSpTopFl), sy(0)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(xSpBotFl), sy(0)]];
       partsSvg += `
         <polygon points="${spPts.map(p => p.join(',')).join(' ')}"
                  fill="rgba(196,164,100,0.22)" stroke="#e5c870" stroke-width="1.8"/>
-        <line x1="${sx(xSpTopFl).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xSpBotFl).toFixed(1)}" y2="${sy(0).toFixed(1)}"
+        <line x1="${sx(isGroundFl ? xL1 : xSpTopFl).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(Math.max(xR1, xSpBotFl)).toFixed(1)}" y2="${sy(0).toFixed(1)}"
               stroke="#55c48c" stroke-width="2.6"/>
       `;
-      const tubeD = Math.min(th, Math.max(80, fl.treadPlateDepth - 24));
       for (let i = 1; i <= fl.treads; i++) {
+        const isPed1 = isGroundFl && i === 1;
         const xC = (i - 1) * fl.going - nos + fl.treadPlateDepth * 0.5;
         const xL = xC - tubeD * 0.5, xR = xC + tubeD * 0.5;
         const yTopR = i * fl.riserHeight - m.thickness;
-        const yBotL = Math.max(0, ySpTop(xL)), yBotR = Math.max(0, ySpTop(xR));
+        const yBotL = isPed1 ? 0 : Math.max(0, ySpTop(xL));
+        const yBotR = isPed1 ? 0 : Math.max(0, ySpTop(xR));
         const rPts = [[sx(xL), sy(yBotL)], [sx(xL), sy(yTopR)], [sx(xR), sy(yTopR)], [sx(xR), sy(yBotR)]];
         partsSvg += `
           <polygon points="${rPts.map(p => p.join(',')).join(' ')}"
                    fill="rgba(196,164,100,0.34)" stroke="#d6bc86" stroke-width="1.3"/>
-          <circle cx="${sx(xL).toFixed(1)}" cy="${sy(yBotL).toFixed(1)}" r="2.2" fill="#e5c870"/>
-          <circle cx="${sx(xR).toFixed(1)}" cy="${sy(yBotR).toFixed(1)}" r="2.2" fill="#e5c870"/>
+          ${isPed1
+            ? (ySpAtR1 > 5 ? `<circle cx="${sx(xR).toFixed(1)}" cy="${sy(ySpAtR1).toFixed(1)}" r="2.8" fill="#e5c870"/>` : '')
+            : `<circle cx="${sx(xL).toFixed(1)}" cy="${sy(yBotL).toFixed(1)}" r="2.2" fill="#e5c870"/>
+               <circle cx="${sx(xR).toFixed(1)}" cy="${sy(yBotR).toFixed(1)}" r="2.2" fill="#e5c870"/>`}
         `;
       }
     } else {

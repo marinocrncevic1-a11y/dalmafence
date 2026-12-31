@@ -1373,10 +1373,11 @@
       };
     };
     const topH = Math.max(240, round(th / Math.cos(topAngleRad) + 70, 0));
+    const botL = Math.max(340, round(th / Math.sin(Math.max(0.35, topAngleRad)) + th + 90, 0));
     const plateW = Math.max(220, tw + 90);
     return [
       makePlate('PL_GORNJA', `Gornja centralna sidrena ploča (${plateW}×${topH} mm, 4×Ø13 M12)`, plateW, topH),
-      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${Math.max(220, th + 100)} mm, 4×Ø13 M12)`, plateW, Math.max(220, th + 100)),
+      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${botL} mm, 4×Ø13 M12 — pod stupić #1 + kićmu)`, plateW, botL),
     ];
   }
 
@@ -2560,11 +2561,27 @@
         const hRear = Math.max(35, spineOffsetV - (fl.riserHeight * 0.5 + cfg.thickness) - (tubeD * 0.5) * tanF);
         const hFront = hRear + tubeD * tanF;
         const spineLen = Math.hypot(fl.run, fl.riseTotal) + th * 0.8;
+        const isGroundFl = (fl.startY || 0) <= 1;
+        const pBaseT = Math.max(8, cfg.thickness * 2);
+        const hStep1Floor = Math.max(40, round(fl.riserHeight - cfg.thickness - pBaseT, 1));
         parts.push(
-          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot odozgo)`, spineLen, fl.treads, 1),
-          buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads),
-          buildCentralTubeTreadFlatPattern(metrics, fl.treadPlateDepth, fl.treads, suf, lbl)
+          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot odozgo + u stupić #1)`, spineLen, Math.max(1, isGroundFl ? fl.treads - 1 : fl.treads), 1)
         );
+        if (isGroundFl) {
+          parts.push(
+            buildVerticalRiserTubePart(metrics, `CIJEV_STUP1${suf}`, `Podni okomiti stupić #1 cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (do poda, Tab & Slot za kićmu + U-gazište)`, hStep1Floor, hStep1Floor, 1)
+          );
+          if (fl.treads > 1) {
+            parts.push(
+              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads - 1)
+            );
+          }
+        } else {
+          parts.push(
+            buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads)
+          );
+        }
+        parts.push(buildCentralTubeTreadFlatPattern(metrics, fl.treadPlateDepth, fl.treads, suf, lbl));
       };
 
       if (cfg.shape === 'straight') {
