@@ -42,6 +42,13 @@
     return (m === 12 && day >= 24) || (m === 1 && day <= 7);
   }
 
+  function isNewYearSeason(d) {
+    const dt = d || new Date();
+    const m = dt.getMonth() + 1;
+    const day = dt.getDate();
+    return (m === 12 && day === 31) || (m === 1 && day <= 2); // Stara & Nova godina: 31.12. – 02.01.!
+  }
+
   function computeEasterSunday(year) {
     // Exact Gregorian Meeus/Jones/Butcher Computus algorithm (valid for any year!)
     const a = year % 19;
@@ -1070,8 +1077,9 @@
       this.seasonMode = detectAutoSeason(); // 'normal' | 'advent' (24.12–07.01) | 'easter' (Uskrs ±7 dana)
       this.holidayMode = this.seasonMode === 'advent';
       this.easterMode = this.seasonMode === 'easter';
-      // Sunny clear daylight for Normal & Easter spring; cozy winter evening for Advent!
-      this.sceneLighting = this.seasonMode === 'advent' ? 'studio' : 'daylight';
+      this.fireworksMode = isNewYearSeason(); // Auto New Year's Eve / New Year fireworks (31.12.–02.01.)!
+      // Sunny clear day for Normal & Easter spring; starry night for Advent or Fireworks!
+      this.sceneLighting = (this.seasonMode === 'advent' || this.fireworksMode) ? 'studio' : 'daylight';
       this.texCache = null;
       this.envRT = null;
       this.skyDome = null;
@@ -1083,6 +1091,8 @@
       this._daisyGeo = null;
       this.holidayGroup = null;
       this.easterGroup = null;
+      this.fireworksGroup = null;
+      this._fireworksAnim = null;
       this.skyPropGroup = null;
       this._skyBirds = [];
       this._santaAnim = null;
@@ -1195,6 +1205,7 @@
       this.grassGroup = new THREE.Group();
       this.holidayGroup = new THREE.Group();
       this.easterGroup = new THREE.Group();
+      this.fireworksGroup = new THREE.Group();
       this.skyPropGroup = new THREE.Group();
       this.scene.add(this.skyPropGroup);
       this.scene.add(this.grassGroup);
@@ -1202,6 +1213,7 @@
       this.scene.add(this.fenceGroup);
       this.scene.add(this.holidayGroup);
       this.scene.add(this.easterGroup);
+      this.scene.add(this.fireworksGroup);
       this.scene.add(this.dimGroup);
       this.scene.add(this.floorArcGroup);
       this.scene.add(this.ghostGroup);
@@ -1526,6 +1538,20 @@
 
     isEasterMode() {
       return this.seasonMode === 'easter';
+    }
+
+    isFireworksMode() {
+      return !!this.fireworksMode;
+    }
+
+    setFireworksMode(flag) {
+      this.fireworksMode = !!flag;
+      // Fireworks shine best against the starry night sky — auto-switch to Night when turning ON!
+      if (this.fireworksMode && this.sceneLighting !== 'studio') {
+        this.sceneLighting = 'studio';
+        this._applySceneBackdrop();
+      }
+      if (this.lastModel) this._rebuildFireworks(this.lastModel);
     }
 
     getSeasonMode() {
@@ -3626,6 +3652,292 @@
       for (const fp of b.frontPaws) fp.rotation.x = frontRot;
     }
 
+    /* ==================== NEW YEAR'S EVE 3D GPU FIREWORKS (AUTO 31.12. – 02.01.) ====================
+     *  - 6 staggered pyrotechnic shells (Gold Willow, Ruby Crimson, Electric Cyan, Emerald, Violet, Silver Brocade)
+     *  - Rising sizzling rocket trail -> blazing burst flash -> 4-bead comet-tail chrysanthemum/willow arcs
+     *    with real aerodynamic drag, gravity droop, shimmering strobe crackle & pseudo-random sky variety!
+     *  - 100% GPU vertex shader (1 draw call) + dynamic burst sky-flash PointLight @ 60 FPS!
+     * =============================================================================================== */
+    _rebuildFireworks(model) {
+      if (!this.fireworksGroup) return;
+      this._clearGroup(this.fireworksGroup);
+      this._fireworksAnim = null;
+      if (!this.fireworksMode || !model || !model.bounds) return;
+
+      const b = model.bounds;
+      const centerX = ((b.minX + b.maxX) * 0.5) * S;
+      const baseZ = b.minZ * S - 19.0;
+      const rnd = seededRng(2027);
+
+      const palettes = [
+        { core: [1.00, 0.94, 0.62], tip: [1.00, 0.68, 0.18], light: 0xffcc55 }, // Champagne Gold Willow
+        { core: [1.00, 0.30, 0.42], tip: [1.00, 0.78, 0.32], light: 0xff445e }, // Ruby Crimson & Gold
+        { core: [0.32, 0.80, 1.00], tip: [0.92, 0.97, 1.00], light: 0x55bbff }, // Electric Sapphire & Silver
+        { core: [0.24, 0.96, 0.58], tip: [1.00, 0.88, 0.36], light: 0x38e88a }, // Emerald Jade & Gold
+        { core: [0.86, 0.42, 1.00], tip: [1.00, 0.76, 0.88], light: 0xd068ff }, // Royal Violet & Rose
+        { core: [0.96, 0.98, 1.00], tip: [1.00, 0.82, 0.48], light: 0xeaf2ff }, // Silver Brocade Crown
+      ];
+
+      const shells = [
+        { x: centerX - 7.8, y:  7.8, z: baseZ - 1.0, period: 4.3, offset: 2.9, speed: 6.4, pal: palettes[0] },
+        { x: centerX + 6.4, y:  8.8, z: baseZ - 2.0, period: 4.8, offset: 1.2, speed: 6.8, pal: palettes[1] },
+        { x: centerX - 1.4, y:  9.6, z: baseZ - 3.5, period: 4.5, offset: 0.1, speed: 7.2, pal: palettes[2] },
+        { x: centerX + 10.5,y:  7.2, z: baseZ + 0.5, period: 5.0, offset: 2.1, speed: 6.0, pal: palettes[3] },
+        { x: centerX - 11.2,y:  8.4, z: baseZ - 0.5, period: 4.6, offset: 3.7, speed: 6.5, pal: palettes[4] },
+        { x: centerX + 2.6, y:  7.6, z: baseZ - 1.5, period: 4.1, offset: 0.8, speed: 6.3, pal: palettes[5] },
+      ];
+
+      const raysPerShell = 96;
+      const tailBeads = 6;
+      const rocketBeads = 18;
+      const vertsPerShell = raysPerShell * tailBeads + rocketBeads;
+      const totalVerts = shells.length * vertsPerShell;
+
+      const aOrigin = new Float32Array(totalVerts * 3);
+      const aVel    = new Float32Array(totalVerts * 3);
+      const aCol    = new Float32Array(totalVerts * 3);
+      const aMeta   = new Float32Array(totalVerts * 4); // x: period, y: offset, z: trailLag (negative = rocket!), w: sizeScale
+      const aSeed   = new Float32Array(totalVerts);
+
+      let ptr = 0;
+      for (let si = 0; si < shells.length; si++) {
+        const sh = shells[si];
+        // A. Rising golden rocket trail (negative z in aMeta signals rocket ascent phase!)
+        for (let rb = 0; rb < rocketBeads; rb++) {
+          const frac = rb / (rocketBeads - 1);
+          aOrigin[ptr * 3] = sh.x; aOrigin[ptr * 3 + 1] = sh.y; aOrigin[ptr * 3 + 2] = sh.z;
+          aVel[ptr * 3] = 0; aVel[ptr * 3 + 1] = 0; aVel[ptr * 3 + 2] = 0;
+          aCol[ptr * 3] = 1.0; aCol[ptr * 3 + 1] = 0.88 - frac * 0.25; aCol[ptr * 3 + 2] = 0.52 - frac * 0.30;
+          aMeta[ptr * 4] = sh.period;
+          aMeta[ptr * 4 + 1] = sh.offset;
+          aMeta[ptr * 4 + 2] = -(0.01 + frac * 0.16); // negative => rocket bead lag
+          aMeta[ptr * 4 + 3] = 1.15 - frac * 0.72;
+          aSeed[ptr] = si * 13.7 + rb;
+          ptr++;
+        }
+
+        // B. Spherical 3D Chrysanthemum / Weeping Willow explosion rays with 4 trailing comet-tail beads each!
+        for (let r = 0; r < raysPerShell; r++) {
+          // Uniform Fibonacci-perturbed 3D sphere direction
+          const u = (r + 0.5) / raysPerShell;
+          const zDir = 1 - 2 * u + (rnd() - 0.5) * 0.08;
+          const rXY = Math.sqrt(Math.max(0, 1 - zDir * zDir));
+          const phi = r * 2.3999632 + (rnd() - 0.5) * 0.28;
+          const isInnerRing = (r % 5 === 0);
+          const spd = sh.speed * (isInnerRing ? (0.58 + rnd() * 0.16) : (0.86 + rnd() * 0.26));
+          const vx = Math.cos(phi) * rXY * spd;
+          const vy = zDir * spd;
+          const vz = Math.sin(phi) * rXY * spd;
+          const rSeed = rnd() * 100.0;
+
+          for (let tb = 0; tb < tailBeads; tb++) {
+            const tFrac = tb / (tailBeads - 1); // 0 = bright head, 1 = glowing ember tail
+            aOrigin[ptr * 3] = sh.x; aOrigin[ptr * 3 + 1] = sh.y; aOrigin[ptr * 3 + 2] = sh.z;
+            aVel[ptr * 3] = vx; aVel[ptr * 3 + 1] = vy; aVel[ptr * 3 + 2] = vz;
+            // Blend crisp pyrotechnic core color -> warm ember tip color along the comet tail
+            aCol[ptr * 3]     = sh.pal.core[0] * (1 - tFrac) + sh.pal.tip[0] * tFrac;
+            aCol[ptr * 3 + 1] = sh.pal.core[1] * (1 - tFrac) + sh.pal.tip[1] * tFrac;
+            aCol[ptr * 3 + 2] = sh.pal.core[2] * (1 - tFrac) + sh.pal.tip[2] * tFrac;
+            aMeta[ptr * 4] = sh.period;
+            aMeta[ptr * 4 + 1] = sh.offset;
+            aMeta[ptr * 4 + 2] = tb * 0.036; // tight 6-bead glowing comet-tail streak!
+            aMeta[ptr * 4 + 3] = (isInnerRing ? 0.95 : 1.35) * (1.0 - tFrac * 0.60);
+            aSeed[ptr] = rSeed;
+            ptr++;
+          }
+        }
+      }
+
+      const fwGeo = new THREE.BufferGeometry();
+      fwGeo.setAttribute('position', new THREE.BufferAttribute(aOrigin, 3));
+      fwGeo.setAttribute('aVel', new THREE.BufferAttribute(aVel, 3));
+      fwGeo.setAttribute('aColor', new THREE.BufferAttribute(aCol, 3));
+      fwGeo.setAttribute('aMeta', new THREE.BufferAttribute(aMeta, 4));
+      fwGeo.setAttribute('aSeed', new THREE.BufferAttribute(aSeed, 1));
+
+      const fwMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uWindTime: this._windUniform,
+          uPR: { value: Math.min(window.devicePixelRatio || 1, 2) },
+        },
+        vertexShader: `
+          attribute vec3 aVel;
+          attribute vec3 aColor;
+          attribute vec4 aMeta;
+          attribute float aSeed;
+          uniform float uWindTime;
+          uniform float uPR;
+          varying vec3 vColor;
+          varying float vAlpha;
+
+          float fwHash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+
+          void main() {
+            float period = aMeta.x;
+            float offset = aMeta.y;
+            float lag = aMeta.z;
+            float szScale = aMeta.w;
+
+            float rawT = uWindTime + offset;
+            float cycle = floor(rawT / period);
+            float t = mod(rawT, period);
+
+            // Pseudo-random per-cycle position jitter so shells burst in fresh sky spots every time!
+            vec3 jitter = vec3(
+              (fwHash(cycle * 3.1 + offset) - 0.5) * 6.5,
+              (fwHash(cycle * 5.7 + offset) - 0.5) * 2.4,
+              (fwHash(cycle * 2.3 + offset) - 0.5) * 3.5
+            );
+            vec3 burstPos = position + jitter;
+
+            float launchDur = 0.92;
+            vec3 worldPos = burstPos;
+            float alpha = 0.0;
+            float ptSz = 1.0;
+            vec3 col = aColor;
+
+            if (lag < 0.0) {
+              // ROCKET ASCENT STREAK
+              float rLag = -lag;
+              float rt = t - rLag;
+              if (rt > 0.0 && rt < launchDur) {
+                float u = rt / launchDur;
+                float easeY = 1.0 - pow(1.0 - u, 1.85);
+                worldPos = vec3(
+                  burstPos.x + sin(u * 3.14159) * 0.45,
+                  mix(1.2, burstPos.y, easeY),
+                  burstPos.z
+                );
+                alpha = (1.0 - rLag * 5.2) * smoothstep(0.0, 0.08, u) * smoothstep(1.0, 0.94, u);
+                ptSz = (4.8 * szScale);
+              }
+            } else {
+              // SPHERICAL CHRYSANTHEMUM / WILLOW BURST WITH REAL DRAG + GRAVITY DROOP + STROBE CRACKLE!
+              float bt = t - launchDur - lag;
+              float burstLife = period - launchDur - 0.45;
+              if (bt > 0.0 && bt < burstLife) {
+                float u = bt / burstLife;
+                // Real air resistance: fast initial burst slowing gracefully into hanging willow arcs
+                float drag = 1.55;
+                float disp = (1.0 - exp(-drag * bt)) / drag;
+                float grav = 1.85;
+                worldPos = burstPos + aVel * disp + vec3(0.0, -0.5 * grav * bt * bt, 0.0);
+
+                // Intense white-hot core flash right at burst -> rich saturated color -> shimmering strobe burnout!
+                float hotFlash = exp(-bt * 6.5);
+                col = mix(aColor, vec3(1.0, 0.98, 0.92), hotFlash * 0.72);
+
+                float fadeIn = smoothstep(0.0, 0.06, bt);
+                float fadeOut = pow(max(0.0, 1.0 - u), 1.45);
+                float crackle = u > 0.52 ? (0.45 + 0.55 * sin(uWindTime * 28.0 + aSeed * 19.0)) : 1.0;
+                float tailFade = max(0.22, 1.0 - lag * 4.2);
+                alpha = fadeIn * fadeOut * crackle * tailFade;
+                ptSz = (5.4 * szScale) * (0.55 + 0.55 * fadeOut);
+              }
+            }
+
+            vColor = col;
+            vAlpha = alpha;
+            vec4 mv = modelViewMatrix * vec4(worldPos, 1.0);
+            gl_Position = projectionMatrix * mv;
+            float dist = max(6.0, -mv.z);
+            gl_PointSize = alpha > 0.01 ? clamp((ptSz * 46.0 * uPR) / dist, 2.2, 17.5) : 0.0;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          varying float vAlpha;
+          void main() {
+            if (vAlpha < 0.015) discard;
+            float d = length(gl_PointCoord - vec2(0.5));
+            if (d > 0.5) discard;
+            float glow = exp(-d * d * 14.0);
+            float hot = smoothstep(0.24, 0.0, d);
+            vec3 c = vColor * 1.95 + vec3(0.85) * hot;
+            gl_FragColor = vec4(c, clamp(glow * 1.35, 0.0, 1.0) * vAlpha);
+          }
+        `,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      });
+
+      const fwPoints = new THREE.Points(fwGeo, fwMat);
+      fwPoints.frustumCulled = false;
+      this.fireworksGroup.add(fwPoints);
+
+      // Detonation flash sprites (1 per shell) + subtle dynamic PointLight casting festive shimmer onto snow & fence!
+      const flashes = [];
+      for (let si = 0; si < shells.length; si++) {
+        const sh = shells[si];
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: this.texCache.lightGlowTex,
+          color: sh.pal.light,
+          transparent: true,
+          opacity: 0.0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          toneMapped: false,
+        }));
+        sp.position.set(sh.x, sh.y, sh.z);
+        this.fireworksGroup.add(sp);
+        flashes.push({ sp, sh });
+      }
+      const skyFlashLight = new THREE.PointLight(0xffcc66, 0.0, 48, 1.4);
+      skyFlashLight.position.set(centerX, 12.0, baseZ);
+      this.fireworksGroup.add(skyFlashLight);
+
+      this._fireworksAnim = { flashes, skyFlashLight };
+      this._updateFireworks(0);
+    }
+
+    _updateFireworks(tSec) {
+      const fa = this._fireworksAnim;
+      if (!fa || !this.fireworksMode) return;
+      const fwHash = (n) => {
+        const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+        return v - Math.floor(v);
+      };
+
+      let bestGlow = 0;
+      let bestColor = 0xffcc66;
+      let bestX = 0, bestY = 12, bestZ = -18;
+
+      for (const fl of fa.flashes) {
+        const sh = fl.sh;
+        const rawT = tSec + sh.offset;
+        const cycle = Math.floor(rawT / sh.period);
+        const t = rawT - cycle * sh.period;
+        const bt = t - 0.92;
+        if (bt > -0.02 && bt < 0.65) {
+          const jx = (fwHash(cycle * 3.1 + sh.offset) - 0.5) * 6.5;
+          const jy = (fwHash(cycle * 5.7 + sh.offset) - 0.5) * 2.4;
+          const jz = (fwHash(cycle * 2.3 + sh.offset) - 0.5) * 3.5;
+          const env = bt < 0.05 ? ((bt + 0.02) / 0.07) : Math.exp(-(bt - 0.05) * 5.4);
+          fl.sp.position.set(sh.x + jx, sh.y + jy, sh.z + jz);
+          const sc = 4.5 + env * 8.5;
+          fl.sp.scale.set(sc, sc, 1);
+          fl.sp.material.opacity = Math.max(0, Math.min(0.92, env * 0.92));
+          if (env > bestGlow) {
+            bestGlow = env;
+            bestColor = sh.pal.light;
+            bestX = sh.x + jx; bestY = sh.y + jy; bestZ = sh.z + jz;
+          }
+        } else {
+          fl.sp.material.opacity = 0;
+        }
+      }
+
+      if (fa.skyFlashLight) {
+        fa.skyFlashLight.intensity = bestGlow * 2.6;
+        fa.skyFlashLight.color.setHex(bestColor);
+        fa.skyFlashLight.position.set(bestX, bestY, bestZ);
+      }
+    }
+
     /**
      * Build a folded sheet-metal laser-cut cassette prototype for a segment
      * with TRUE smooth 90° bend radii (R_in = t, R_out = R_in + t),
@@ -5576,6 +5888,7 @@
       this._rebuildGrassField(model);
       this._rebuildHolidayDecor(model, baseY);
       this._rebuildEasterDecor(model, baseY);
+      this._rebuildFireworks(model);
       this._clearMagneticGhost();
       this.dimGroup.visible = this.showDimensions;
       if (this.floorArcGroup) this.floorArcGroup.visible = this.showDimensions;
@@ -5650,6 +5963,9 @@
       }
       if (this._santaAnim && this.holidayMode) {
         this._updateSantaSleigh(tSec);
+      }
+      if (this._fireworksAnim && this.fireworksMode) {
+        this._updateFireworks(tSec);
       }
       this._updateSkyProps(tSec);
       this.controls.update();

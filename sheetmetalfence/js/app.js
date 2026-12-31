@@ -1182,6 +1182,9 @@
       const sm = (view3d && view3d.getSeasonMode) ? view3d.getSeasonMode() : 'normal';
       if ($('btnHolidayMode')) $('btnHolidayMode').classList.toggle('active', sm === 'advent');
       if ($('btnEasterMode')) $('btnEasterMode').classList.toggle('active', sm === 'easter');
+      if ($('btnFireworksMode') && view3d && view3d.isFireworksMode) {
+        $('btnFireworksMode').classList.toggle('active', view3d.isFireworksMode());
+      }
       if ($('btnRenderScene') && view3d) {
         const isNight = view3d.sceneLighting === 'studio';
         $('btnRenderScene').classList.toggle('active', isNight);
@@ -1194,6 +1197,14 @@
         if (view3d && view3d.setSeasonMode) view3d.setSeasonMode(next);
         syncSeasonBtns();
         showToast(next === 'advent' ? '❄ Advent ambijent uključen (automatski 24.12.–07.01.)' : '🌿 Standardni travnjak s tratinčicama');
+      });
+    }
+    if ($('btnFireworksMode')) {
+      $('btnFireworksMode').addEventListener('click', () => {
+        const on = !(view3d && view3d.isFireworksMode && view3d.isFireworksMode());
+        if (view3d && view3d.setFireworksMode) view3d.setFireworksMode(on);
+        syncSeasonBtns();
+        showToast(on ? '🎆 Novogodišnji vatromet uključen! (automatski 31.12.–02.01.)' : 'Vatromet isključen');
       });
     }
     if ($('btnEasterMode')) {
@@ -1579,6 +1590,9 @@
     view2d = new global.SMF.View2D($('canvas2d'), $('canvasTooltip'));
     if ($('btnHolidayMode') && view3d && view3d.isHolidayMode) {
       $('btnHolidayMode').classList.toggle('active', view3d.isHolidayMode());
+    }
+    if ($('btnFireworksMode') && view3d && view3d.isFireworksMode) {
+      $('btnFireworksMode').classList.toggle('active', view3d.isFireworksMode());
     }
     if ($('btnEasterMode') && view3d && view3d.isEasterMode) {
       $('btnEasterMode').classList.toggle('active', view3d.isEasterMode());
