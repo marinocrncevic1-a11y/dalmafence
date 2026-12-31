@@ -1180,24 +1180,52 @@
     }
     const syncSeasonBtns = () => {
       const sm = (view3d && view3d.getSeasonMode) ? view3d.getSeasonMode() : 'normal';
+      const fw = !!(view3d && view3d.isFireworksMode && view3d.isFireworksMode());
+      const isAuto = !!(view3d && view3d.isAutoMode && view3d.isAutoMode());
+      const isNight = !!(view3d && view3d.sceneLighting === 'studio');
+      if ($('btnAutoSeasonMode')) $('btnAutoSeasonMode').classList.toggle('active', isAuto);
       if ($('btnHolidayMode')) $('btnHolidayMode').classList.toggle('active', sm === 'advent');
       if ($('btnStPatricksMode')) $('btnStPatricksMode').classList.toggle('active', sm === 'stpatricks');
       if ($('btnEasterMode')) $('btnEasterMode').classList.toggle('active', sm === 'easter');
-      if ($('btnFireworksMode') && view3d && view3d.isFireworksMode) {
-        $('btnFireworksMode').classList.toggle('active', view3d.isFireworksMode());
-      }
+      if ($('btnFireworksMode')) $('btnFireworksMode').classList.toggle('active', fw);
       if ($('btnRenderScene') && view3d) {
-        const isNight = view3d.sceneLighting === 'studio';
         $('btnRenderScene').classList.toggle('active', isNight);
         $('btnRenderScene').textContent = isNight ? '☾ Noć' : '☀ Dan';
       }
+      if (global.SMF && global.SMF.View3D && global.SMF.View3D.getAutoScheduleInfo) {
+        const info = global.SMF.View3D.getAutoScheduleInfo();
+        if ($('admAutoEasterDates')) {
+          $('admAutoEasterDates').textContent = `${info.easterWindowStr} (Uskrs ${info.easterStr})`;
+        }
+        if ($('admAutoSeasonStatus')) {
+          const evLabels = {
+            advent: '❄ Advent',
+            stpatricks: '☘ St. Patrick',
+            easter: '🐣 Uskrs',
+            normal: '🌿 Travnjak',
+          };
+          const evText = (evLabels[sm] || '🌿 Travnjak') + (fw ? ' + 🎆 Vatromet' : '');
+          const skyText = isNight ? '☾ Noć' : '☀ Dan';
+          $('admAutoSeasonStatus').textContent = isAuto
+            ? `🔄 AUTO (${info.todayStr}): ${evText} · ${skyText}`
+            : `👁 Ručni pregled: ${evText} · ${skyText}`;
+        }
+      }
     };
+    window.__smfSyncSeasonBtns = syncSeasonBtns;
+    if ($('btnAutoSeasonMode')) {
+      $('btnAutoSeasonMode').addEventListener('click', () => {
+        if (view3d && view3d.resetAutoMode) view3d.resetAutoMode();
+        syncSeasonBtns();
+        showToast('🔄 Vraćeno na 100% automatski kalendar događanja i stvarno doba dana');
+      });
+    }
     if ($('btnHolidayMode')) {
       $('btnHolidayMode').addEventListener('click', () => {
         const next = (view3d && view3d.isHolidayMode && view3d.isHolidayMode()) ? 'normal' : 'advent';
         if (view3d && view3d.setSeasonMode) view3d.setSeasonMode(next);
         syncSeasonBtns();
-        showToast(next === 'advent' ? '❄ Advent ambijent uključen (automatski 24.12.–07.01.)' : '🌿 Standardni travnjak s tratinčicama');
+        showToast(next === 'advent' ? '❄ Advent pregled (automatski 24.12.–07.01.)' : '🌿 Standardni travnjak s tratinčicama');
       });
     }
     if ($('btnFireworksMode')) {
@@ -1205,7 +1233,7 @@
         const on = !(view3d && view3d.isFireworksMode && view3d.isFireworksMode());
         if (view3d && view3d.setFireworksMode) view3d.setFireworksMode(on);
         syncSeasonBtns();
-        showToast(on ? '🎆 Novogodišnji vatromet uključen! (automatski 31.12.–02.01.)' : 'Vatromet isključen');
+        showToast(on ? '🎆 Vatromet pregled (automatski 31.12.–02.01.)' : 'Vatromet isključen');
       });
     }
     if ($('btnStPatricksMode')) {
@@ -1213,7 +1241,7 @@
         const next = (view3d && view3d.isStPatricksMode && view3d.isStPatricksMode()) ? 'normal' : 'stpatricks';
         if (view3d && view3d.setSeasonMode) view3d.setSeasonMode(next);
         syncSeasonBtns();
-        showToast(next === 'stpatricks' ? '☘ St. Patrick\'s Day ambijent — duga, kotlić sa zlatnicima i djeteline (14.03.–18.03.)' : '🌿 Standardni travnjak s tratinčicama');
+        showToast(next === 'stpatricks' ? '☘ St. Patrick\'s Day pregled (automatski 14.03.–18.03.)' : '🌿 Standardni travnjak s tratinčicama');
       });
     }
     if ($('btnEasterMode')) {
@@ -1221,7 +1249,7 @@
         const next = (view3d && view3d.isEasterMode && view3d.isEasterMode()) ? 'normal' : 'easter';
         if (view3d && view3d.setSeasonMode) view3d.setSeasonMode(next);
         syncSeasonBtns();
-        showToast(next === 'easter' ? '🐣 Uskrsni ambijent uključen — pisanice i zeko (automatski Uskrs ±7 dana)' : '🌿 Standardni travnjak s tratinčicama');
+        showToast(next === 'easter' ? '🐣 Uskrs pregled (automatski Uskrs ±7 dana)' : '🌿 Standardni travnjak s tratinčicama');
       });
     }
     $('btnWireframe').addEventListener('click', (e) => {
@@ -1344,9 +1372,10 @@
       $('btnAdmin').textContent = '🔓';
       refreshPatternViewsAfterStoreChange();
       loadPatternsFromServer();
+      if (typeof window.__smfSyncSeasonBtns === 'function') window.__smfSyncSeasonBtns();
       const card = $('adminPatternsCard') || $('adminProfitCard');
       if (card) { card.classList.remove('collapsed'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-      showToast('Admin način otvoren (bez šifre) — dodajte DXF dezene, rotirajte i označite za klijente!');
+      showToast('Admin način otvoren (bez šifre) — dezeni, automatski 3D kalendar i profit.');
     };
 
     const lockAdmin = () => {
@@ -1355,8 +1384,12 @@
       document.body.classList.remove('admin-unlocked');
       $('btnAdmin').classList.remove('admin-active');
       $('btnAdmin').textContent = '🔒';
+      if (view3d && view3d.isAutoMode && !view3d.isAutoMode() && view3d.resetAutoMode) {
+        view3d.resetAutoMode();
+      }
+      if (typeof window.__smfSyncSeasonBtns === 'function') window.__smfSyncSeasonBtns();
       refreshPatternViewsAfterStoreChange();
-      showToast('Prebačeno u Klijent mod — vidljivi su samo objavljeni dezeni.');
+      showToast('Prebačeno u Klijent mod — automatski 3D kalendar i objavljeni dezeni aktivni.');
     };
 
     const tryUnlockAdmin = async () => {
@@ -1595,26 +1628,13 @@
           ? `▮ ${seg.id}: odmaknuto ${ov} mm od zida sa stupom 40×40 (kao početak zidića)`
           : `🧱 ${seg.id}: ograda prislonjena direktno DO ZIDA (bez stupa)`);
       },
+      onAutoEnvChange: () => {
+        if (typeof window.__smfSyncSeasonBtns === 'function') window.__smfSyncSeasonBtns();
+      },
     });
     view2d = new global.SMF.View2D($('canvas2d'), $('canvasTooltip'));
-    if ($('btnHolidayMode') && view3d && view3d.isHolidayMode) {
-      $('btnHolidayMode').classList.toggle('active', view3d.isHolidayMode());
-    }
-    if ($('btnFireworksMode') && view3d && view3d.isFireworksMode) {
-      $('btnFireworksMode').classList.toggle('active', view3d.isFireworksMode());
-    }
-    if ($('btnStPatricksMode') && view3d && view3d.isStPatricksMode) {
-      $('btnStPatricksMode').classList.toggle('active', view3d.isStPatricksMode());
-    }
-    if ($('btnEasterMode') && view3d && view3d.isEasterMode) {
-      $('btnEasterMode').classList.toggle('active', view3d.isEasterMode());
-    }
-    if ($('btnRenderScene') && view3d) {
-      const isNight = view3d.sceneLighting === 'studio';
-      $('btnRenderScene').classList.toggle('active', isNight);
-      $('btnRenderScene').textContent = isNight ? '☾ Noć' : '☀ Dan';
-    }
     bindControls();
+    if (typeof window.__smfSyncSeasonBtns === 'function') window.__smfSyncSeasonBtns();
     syncInputsFromState();
     recalculate(true);
     setActiveTab('3d');

@@ -90,6 +90,60 @@
     return 'normal';
   }
 
+  function isDaytimeNow(d) {
+    const dt = d || new Date();
+    // Stvarni mjesečni izlazak i zalazak sunca za Dalmaciju / Hrvatsku (CET/CEST)
+    const sunByMonth = [
+      [7.45, 16.85], // Siječanj
+      [6.95, 17.55], // Veljača
+      [6.15, 18.15], // Ožujak
+      [6.15, 19.75], // Travanj
+      [5.50, 20.35], // Svibanj
+      [5.20, 20.75], // Lipanj
+      [5.45, 20.60], // Srpanj
+      [5.95, 20.00], // Kolovoz
+      [6.55, 19.05], // Rujan
+      [7.15, 18.10], // Listopad
+      [6.85, 16.55], // Studeni
+      [7.35, 16.35], // Prosinac
+    ];
+    const [rise, set] = sunByMonth[dt.getMonth()] || [6.5, 19.0];
+    const hr = dt.getHours() + dt.getMinutes() / 60;
+    return hr >= rise && hr < set;
+  }
+
+  function computeAutoEnvironment(d) {
+    const dt = d || new Date();
+    const season = detectAutoSeason(dt);
+    const fireworks = isNewYearSeason(dt);
+    // Novogodišnji vatromet (31.12.–02.01.) uvijek pali zvjezdanu noć da vatromet i lampice zasjaju;
+    // za sve ostale dane (normalni dan, Advent, St. Patrick, Uskrs) prati stvarni izlazak/zalazak sunca!
+    const lighting = fireworks ? 'studio' : (isDaytimeNow(dt) ? 'daylight' : 'studio');
+    return { season, fireworks, lighting };
+  }
+
+  function formatHrDate(dt) {
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    return `${dd}.${mm}.`;
+  }
+
+  function getAutoScheduleInfo(d) {
+    const dt = d || new Date();
+    const yr = dt.getFullYear();
+    const easter = computeEasterSunday(yr);
+    const eStart = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 7);
+    const eEnd = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + 7);
+    const env = computeAutoEnvironment(dt);
+    return {
+      year: yr,
+      todayStr: `${formatHrDate(dt)}${yr}.`,
+      easterStr: `${formatHrDate(easter)}${yr}.`,
+      easterWindowStr: `${formatHrDate(eStart)} – ${formatHrDate(eEnd)}`,
+      env,
+    };
+  }
+
   function lawnHash2(ix, iz) {
     let px = (ix * 123.34) % 1; if (px < 0) px += 1;
     let pz = (iz * 456.21) % 1; if (pz < 0) pz += 1;
@@ -1062,6 +1116,7 @@
         onMagneticAdd: options.onMagneticAdd || (() => {}),
         onToggleWallEnd: options.onToggleWallEnd || (() => {}),
         onToggleWallJointMode: options.onToggleWallJointMode || (() => {}),
+        onAutoEnvChange: options.onAutoEnvChange || (() => {}),
       };
       this.scene = null;
       this.camera = null;
@@ -1082,13 +1137,17 @@
       this.wireframe = false;
       this.showDimensions = true;
       this.theme = 'dark';
-      this.seasonMode = detectAutoSeason(); // 'normal' | 'advent' (24.12–07.01) | 'stpatricks' (14.03–18.03) | 'easter' (Uskrs ±7d)
+      // 100% automatski kalendar & stvarno doba dana (bez ručnog paljenja!)
+      const autoEnv = computeAutoEnvironment();
+      this.autoMode = true;
+      this._lightingManual = false;
+      this.seasonMode = autoEnv.season; // 'normal' | 'advent' (24.12–07.01) | 'stpatricks' (14.03–18.03) | 'easter' (Uskrs ±7d)
       this.holidayMode = this.seasonMode === 'advent';
       this.easterMode = this.seasonMode === 'easter';
       this.stPatricksMode = this.seasonMode === 'stpatricks';
-      this.fireworksMode = isNewYearSeason(); // Auto New Year's Eve / New Year fireworks (31.12.–02.01.)!
-      // Sunny clear day for Normal, St. Patrick's & Easter; starry night for Advent or Fireworks!
-      this.sceneLighting = (this.seasonMode === 'advent' || this.fireworksMode) ? 'studio' : 'daylight';
+      this.fireworksMode = autoEnv.fireworks; // Automatski 31.12.–02.01.!
+      this.sceneLighting = autoEnv.lighting;  // Automatski po stvarnom izlasku/zalasku sunca (+ Noć za vatromet)!
+      this._autoClockTimer = null;
       this.texCache = null;
       this.envRT = null;
       this.skyDome = null;
@@ -1243,6 +1302,10 @@
       this._applySceneBackdrop();
       this._ro = new ResizeObserver(() => this.resize());
       this._ro.observe(this.container);
+      // Provjera stvarnog sata i datuma svakih 60 s: ponoć, izlazak/zalazak sunca i svi blagdani prebacuju se 100% automatski!
+      this._autoClockTimer = setInterval(() => {
+        if (this.autoMode) this.syncAutoEnvironment(false);
+      }, 60000);
       this._animate();
     }
 
@@ -1539,9 +1602,44 @@
     }
 
     setSceneLighting(mode) {
+      this._lightingManual = true;
       this.sceneLighting = mode === 'studio' ? 'studio' : 'daylight';
       this._applySceneBackdrop();
       if (this.lastModel) this.updateModel(this.lastModel, false);
+    }
+
+    isAutoMode() {
+      return !!this.autoMode;
+    }
+
+    syncAutoEnvironment(forceApply) {
+      if (!this.autoMode && !forceApply) return false;
+      const autoEnv = computeAutoEnvironment();
+      const targetLighting = this._lightingManual ? this.sceneLighting : autoEnv.lighting;
+      const changed = forceApply
+        || this.seasonMode !== autoEnv.season
+        || this.fireworksMode !== autoEnv.fireworks
+        || this.sceneLighting !== targetLighting;
+      if (!changed) return false;
+
+      this.seasonMode = autoEnv.season;
+      this.holidayMode = autoEnv.season === 'advent';
+      this.easterMode = autoEnv.season === 'easter';
+      this.stPatricksMode = autoEnv.season === 'stpatricks';
+      this.fireworksMode = autoEnv.fireworks;
+      this.sceneLighting = targetLighting;
+      this._applySceneBackdrop();
+      if (this.lastModel) this.updateModel(this.lastModel, false);
+      if (this.callbacks && this.callbacks.onAutoEnvChange) {
+        this.callbacks.onAutoEnvChange(autoEnv);
+      }
+      return true;
+    }
+
+    resetAutoMode() {
+      this.autoMode = true;
+      this._lightingManual = false;
+      this.syncAutoEnvironment(true);
     }
 
     isHolidayMode() {
@@ -1561,6 +1659,7 @@
     }
 
     setFireworksMode(flag) {
+      this.autoMode = false;
       this.fireworksMode = !!flag;
       // Fireworks shine best against the starry night sky — auto-switch to Night when turning ON!
       if (this.fireworksMode && this.sceneLighting !== 'studio') {
@@ -1575,6 +1674,7 @@
     }
 
     setSeasonMode(mode) {
+      this.autoMode = false;
       const m = (mode === 'advent' || mode === 'easter' || mode === 'stpatricks') ? mode : 'normal';
       this.seasonMode = m;
       this.holidayMode = m === 'advent';
@@ -6592,6 +6692,9 @@
       this._updateOverlayPositions();
     }
   }
+
+  FenceView3D.getAutoScheduleInfo = getAutoScheduleInfo;
+  FenceView3D.computeAutoEnvironment = computeAutoEnvironment;
 
   global.SMF = global.SMF || {};
   global.SMF.View3D = FenceView3D;

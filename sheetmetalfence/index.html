@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Ograda (Zidić · Balkon · Stubište)</title>
-  <link rel="stylesheet" href="styles.css?v=20261231r" />
+  <link rel="stylesheet" href="styles.css?v=20261231s" />
 </head>
 <body>
   <div class="app-shell">
@@ -445,6 +445,27 @@
           </div>
         </section>
 
+        <!-- 10. ADMIN: AUTOMATSKI KALENDAR 3D DOGAĐANJA (100% AUTO BEZ RUČNOG PALJENJA) -->
+        <section class="acc-card card-admin admin-only" id="adminAutoEventsCard">
+          <div class="acc-head">
+            <span class="acc-title">10. Automatski 3D kalendar <span class="admin-pill">AUTO</span></span>
+            <span class="acc-chev">▼</span>
+          </div>
+          <div class="acc-body">
+            <div class="info-tag" id="admAutoSeasonStatus">🔄 Automatski aktivno po kalendaru i satu</div>
+            <div class="auto-cal-list" id="admAutoCalList">
+              <div class="auto-cal-row"><strong>❄ Advent &amp; Djed Božićnjak</strong><span>24.12. – 07.01.</span></div>
+              <div class="auto-cal-row"><strong>🎆 Novogodišnji vatromet</strong><span>31.12. – 02.01.</span></div>
+              <div class="auto-cal-row"><strong>☘ St. Patrick's Day</strong><span>14.03. – 18.03.</span></div>
+              <div class="auto-cal-row"><strong>🐣 Uskrs (pisanice &amp; zeko)</strong><span id="admAutoEasterDates">Uskrs ±7 dana</span></div>
+              <div class="auto-cal-row"><strong>☀/☾ Dan &amp; Noć</strong><span>Stvarni sat (HR)</span></div>
+            </div>
+            <small style="color:var(--text-soft); font-size:10.5px; line-height:1.35;">
+              Sve teme se pale i gase 100% automatski za sve posjetitelje. Dok si u Adminu, možeš ih ručno pregledati u donjoj 3D traci ili vratiti na <strong>🔄 Auto</strong>.
+            </small>
+          </div>
+        </section>
+
       </div>
 
       <!-- STICKY PRICE & EXPORT FOOTER -->
@@ -503,11 +524,12 @@
             <strong id="explodePct" class="mono">0%</strong>
           </label>
           <span class="tb-sep"></span>
-          <button type="button" id="btnRenderScene" class="cam-btn active" title="Prebaci između zvjezdane noći (Mliječna staza + Mjesec) i sunčanog dana (oblaci, sunce i ptice)">☾ Noć</button>
-          <button type="button" id="btnHolidayMode" class="cam-btn" title="Blagdanski Advent ambijent (snijeg, okićena ograda, bor i Djed Božićnjak — automatski 24.12.–07.01.)">❄ Advent</button>
-          <button type="button" id="btnFireworksMode" class="cam-btn" title="Novogodišnji 3D vatromet na nebu (automatski 31.12.–02.01.)">🎆 Vatromet</button>
-          <button type="button" id="btnStPatricksMode" class="cam-btn" title="St. Patrick's Day ambijent (duga, kotlić sa zlatnicima, irski šešir i djeteline — automatski 14.03.–18.03.)">☘ St. Patrick</button>
-          <button type="button" id="btnEasterMode" class="cam-btn" title="Uskrsni ambijent (pisanice po livadi i zeko koji šetucka — automatski Uskrs ±7 dana)">🐣 Uskrs</button>
+          <button type="button" id="btnRenderScene" class="cam-btn active" title="Automatski prati stvarno doba dana (izlazak/zalazak sunca) — klik za ručni pregled Dan / Noć">☾ Noć</button>
+          <button type="button" id="btnAutoSeasonMode" class="cam-btn admin-only-inline active" title="Vrati na 100% automatski kalendar događanja i stvarno doba dana">🔄 Auto</button>
+          <button type="button" id="btnHolidayMode" class="cam-btn admin-only-inline" title="Admin pregled: Advent (automatski 24.12.–07.01.)">❄ Advent</button>
+          <button type="button" id="btnFireworksMode" class="cam-btn admin-only-inline" title="Admin pregled: Novogodišnji vatromet (automatski 31.12.–02.01.)">🎆 Vatromet</button>
+          <button type="button" id="btnStPatricksMode" class="cam-btn admin-only-inline" title="Admin pregled: St. Patrick's Day (automatski 14.03.–18.03.)">☘ St. Patrick</button>
+          <button type="button" id="btnEasterMode" class="cam-btn admin-only-inline" title="Admin pregled: Uskrs (automatski Uskrs ±7 dana)">🐣 Uskrs</button>
           <button type="button" id="btnToggleDims" class="cam-btn active">Kote</button>
           <button type="button" id="btnWireframe" class="cam-btn">Žičani</button>
         </div>
@@ -646,14 +668,14 @@
   <!-- Shared Local Three.js Vendor + Fence Configurator Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/dxfPattern.js?v=20261231r"></script>
-  <script src="js/patterns.js?v=20261231r"></script>
-  <script src="js/nesting.js?v=20261231r"></script>
-  <script src="js/fenceMath.js?v=20261231r"></script>
-  <script src="js/dxf.js?v=20261231r"></script>
-  <script src="js/iges.js?v=20261231r"></script>
-  <script src="js/view3d.js?v=20261231r"></script>
-  <script src="js/view2d.js?v=20261231r"></script>
-  <script src="js/app.js?v=20261231r"></script>
+  <script src="js/dxfPattern.js?v=20261231s"></script>
+  <script src="js/patterns.js?v=20261231s"></script>
+  <script src="js/nesting.js?v=20261231s"></script>
+  <script src="js/fenceMath.js?v=20261231s"></script>
+  <script src="js/dxf.js?v=20261231s"></script>
+  <script src="js/iges.js?v=20261231s"></script>
+  <script src="js/view3d.js?v=20261231s"></script>
+  <script src="js/view2d.js?v=20261231s"></script>
+  <script src="js/app.js?v=20261231s"></script>
 </body>
 </html>
