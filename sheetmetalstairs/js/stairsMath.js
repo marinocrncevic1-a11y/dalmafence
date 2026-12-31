@@ -58,7 +58,7 @@
     standard: 'din18065',         // 'din18065' | 'iso14122'
     structureType: 'side_l',      // 'side_l' (Bočne L-obrazine) | 'central_tube' (Središnja cijev + isti stupići + U-lim)
     tubeProfile: '140x140',       // RHS/SHS profile used for BOTH central spine & vertical risers!
-    spineClearanceMm: 25,         // Clear vertical gap between bottom of 50 mm tread lip and top face of central spine (mm)
+    spineClearanceMm: 10,         // Vertical clearance below underside of U-tread top plate (Opcija 1: raised spine with notched 50 mm rear lip!)
     shape: 'straight',            // 'straight' | 'l_shaped' | 'u_shaped' | 'custom_cad'
     turnStyle: 'winders',         // 'winders' (Trokut skale) | 'platform' (Ravni podest)
     flipLR: false,
@@ -1233,21 +1233,34 @@
     const flatH = segFront + segTop + segBack;
     const yB1 = segFront;
     const yB2 = segFront + segTop;
-    const outer = polygonToPrimitives([
-      { x: 0, y: 0, r: 0 }, { x: bodyW, y: 0, r: 0 }, { x: bodyW, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 },
-    ]);
+    const tubeW = m.tubeW || 140;
+    const tubeD = Math.min(m.tubeH || 140, Math.max(80, treadPlateDepthMm - 24));
+    // Rear 50 mm downward lip laser-cut notch so raised central spine passes cleanly with ZERO collision (Opcija 1!)
+    const spineClear = Number(m.spineClearanceMm ?? 10);
+    const notchDepth = Math.max(0, Math.min(segBack - 4, round(lip - t - spineClear + 6, 1)));
+    const notchHalfW = round(tubeW * 0.5 + 4, 1);
+    const xNL = round(bodyW * 0.5 - notchHalfW, 2);
+    const xNR = round(bodyW * 0.5 + notchHalfW, 2);
+    const outerPts = notchDepth >= 4
+      ? [
+          { x: 0, y: 0, r: 0 }, { x: bodyW, y: 0, r: 0 }, { x: bodyW, y: flatH, r: 0 },
+          { x: xNR, y: flatH, r: 0 }, { x: xNR, y: round(flatH - notchDepth, 2), r: 3 },
+          { x: xNL, y: round(flatH - notchDepth, 2), r: 3 }, { x: xNL, y: flatH, r: 0 },
+          { x: 0, y: flatH, r: 0 },
+        ]
+      : [{ x: 0, y: 0, r: 0 }, { x: bodyW, y: 0, r: 0 }, { x: bodyW, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 }];
+    const outer = polygonToPrimitives(outerPts);
     const bendLines = [yB1, yB2].map(yb => ({
       x1: 0, y1: yb, x2: bodyW, y2: yb, angle: 90, dir: 'DN', r: m.bendRadius, label: `90° R${m.bendRadius}`,
     }));
 
-    // 4 Laser-cut Tab & Slot holes (+0.20 mm/side) matching the vertical riser's LEFT & RIGHT wall top tabs!
-    const tubeW = m.tubeW || 140;
-    const tubeD = Math.min(m.tubeH || 140, Math.max(80, treadPlateDepthMm - 24));
+    // ALWAYS 2+2 = 4 Laser-cut Tab & Slot holes (+0.20 mm/side) on vertical riser's LEFT & RIGHT walls (NEVER 1 per wall!)
+    const topTabL = Math.min(28, Math.max(18, (tubeD - 4 * t - 22) * 0.40));
+    const topTabXOff = Math.max(topTabL * 0.5 + 7, (tubeD - 4 * t) * 0.25);
     const slotW = round(t + 2 * m.tabClearance, 2); // along X (width of tube wall)
-    const slotL = round(Math.min(34, Math.max(22, tubeD * 0.24)) + 2 * m.tabClearance, 2); // along Y (step depth)
+    const slotL = round(topTabL + 2 * m.tabClearance, 2); // along Y (step depth)
     const halfZW = Math.max(20, (tubeW - t) * 0.5);
-    const nPerSide = tubeD >= 115 ? 2 : 1;
-    const yOffs = nPerSide === 2 ? [-tubeD * 0.26, tubeD * 0.26] : [0];
+    const yOffs = [-topTabXOff, topTabXOff];
     const cutouts = [];
     const yMid = yB1 + segTop * 0.5;
     for (const zSign of [-1, 1]) {
@@ -1260,11 +1273,11 @@
         });
       }
     }
-    const perim = 2 * (bodyW + flatH) + cutouts.length * 2 * (slotW + slotL);
-    const areaMm2 = bodyW * flatH - cutouts.length * slotW * slotL;
+    const perim = 2 * (bodyW + flatH) + (notchDepth >= 4 ? 2 * notchDepth : 0) + cutouts.length * 2 * (slotW + slotL);
+    const areaMm2 = bodyW * flatH - (notchDepth >= 4 ? notchDepth * notchHalfW * 2 : 0) - cutouts.length * slotW * slotL;
     return {
       id: `GAZISTE${idSuffix}`,
-      nameHr: `Savijeno U-gazište za centralnu cijev${labelExtra} (${bodyW} mm, 2×90°, Tab & Slot)`,
+      nameHr: `Savijeno U-gazište za centralnu cijev${labelExtra} (${bodyW} mm, 2×90°, 4× utor + urez)`,
       category: 'tread',
       qty,
       flatW: round(bodyW, 2),
@@ -1280,30 +1293,33 @@
   }
 
   /**
-   * Central Sloped RHS/SHS Spine Tube Part (with transverse top-face Tab & Slot laser cutouts for vertical risers!)
+   * Central Sloped RHS/SHS Spine Tube Part (ALWAYS 2+2 = 4 transverse top-face Tab & Slot laser cutouts per vertical riser!)
    */
-  function buildCentralSpineTubePart(m, id, nameHr, lengthMm, slotPairsCount, qty = 1) {
+  function buildCentralSpineTubePart(m, id, nameHr, lengthMm, risersCount, qty = 1) {
     const t = m.thickness;
     const tw = m.tubeW || 140, th = m.tubeH || 140;
     const len = round(Math.max(120, lengthMm), 1);
-    const flatH = round(2 * (tw + th) - 4 * m.bendDeduction90, 1); // unwrapped tube perimeter for DXF reference
+    const flatH = round(2 * (tw + th) - 4 * m.bendDeduction90, 1);
     const outer = polygonToPrimitives([
       { x: 0, y: 0, r: 0 }, { x: len, y: 0, r: 0 }, { x: len, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 },
     ]);
-    // Transverse slots on top wall (2 per vertical riser: Front & Rear walls of the same-size riser tube!)
-    const tabW = Math.min(60, Math.max(26, tw - 4 * t - 26));
-    const slotW = round(tabW + 2 * m.tabClearance, 2);
+    // ALWAYS 2 transverse slots on Front wall (-X) + 2 on Rear wall (+X) = 4 slots per vertical riser (NEVER 1 per wall!)
+    const botTabW = Math.min(30, Math.max(18, (tw - 4 * t - 26) * 0.42));
+    const botTabZOff = Math.max(botTabW * 0.5 + 7, (tw - 4 * t) * 0.25);
+    const slotW = round(botTabW + 2 * m.tabClearance, 2);
     const slotH = round(t * 1.15 + 2 * m.tabClearance, 2);
     const cutouts = [];
-    const nSlots = Math.max(0, slotPairsCount * 2);
-    for (let i = 0; i < nSlots; i++) {
-      const cx = round(((i + 0.5) / Math.max(1, nSlots)) * len, 1);
-      const cy = round(tw * 0.5, 1);
+    const nRows = Math.max(0, risersCount * 2);
+    for (let i = 0; i < nRows; i++) {
+      const cx = round(((i + 0.5) / Math.max(1, nRows)) * len, 1);
       if (cx > 18 && cx < len - 18) {
-        cutouts.push({
-          kind: 'slot', cx, cy, w: slotH, h: slotW, angleRad: 0,
-          primitives: rectSlotPrimitives(cx, cy, slotH, slotW, 0),
-        });
+        for (const zSgn of [-1, 1]) {
+          const cy = round(tw * 0.5 + zSgn * botTabZOff, 1);
+          cutouts.push({
+            kind: 'slot', cx, cy, w: slotH, h: slotW, angleRad: 0,
+            primitives: rectSlotPrimitives(cx, cy, slotH, slotW, 0),
+          });
+        }
       }
     }
     const crossAreaMm2 = tw * th - Math.max(0, tw - 2 * t) * Math.max(0, th - 2 * t);
@@ -1373,11 +1389,11 @@
       };
     };
     const topH = Math.max(240, round(th / Math.cos(topAngleRad) + 70, 0));
-    const botL = Math.max(460, round(m.treadDepth + th + 95, 0));
+    const botL = Math.max(280, round(th + 165, 0));
     const plateW = Math.max(220, tw + 90);
     return [
       makePlate('PL_GORNJA', `Gornja centralna sidrena ploča (${plateW}×${topH} mm, 4×Ø13 M12)`, plateW, topH),
-      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${botL} mm, 6×Ø13 M12 — pod podne stupiće #1–#2)`, plateW, botL),
+      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${botL} mm, 4×Ø13 M12 — pod stupić #1)`, plateW, botL),
     ];
   }
 
@@ -2449,13 +2465,16 @@
 
     const isCentralTube = cfg.structureType === 'central_tube';
     const tubeSpec = TUBE_PROFILES[cfg.tubeProfile] || TUBE_PROFILES['140x140'];
-    const spineClearanceMm = clamp(Number(cfg.spineClearanceMm ?? 25), 10, 120);
-    // Exact vertical offset from theoretical nosing line down to TOP FACE of central spine tube:
-    // guarantees clean air gap `spineClearanceMm` below the 50 mm rear downward tread lip (ZERO collision!)
+    const spineClearanceMm = clamp(Number(cfg.spineClearanceMm ?? 10), 4, 80);
+    // Opcija 1: raised central spine passing cleanly through a laser-cut notch in the rear 50 mm downward U-tread lip,
+    // leaving `spineClearanceMm` (default 10 mm) below the underside of the tread top plate!
     const spineOffsetV = round(
-      riserHeight + cfg.stepFrontLip + cfg.treadNosing * Math.tan(angleRad) + spineClearanceMm,
+      riserHeight + cfg.thickness + cfg.treadNosing * Math.tan(angleRad) + spineClearanceMm,
       1
     );
+    // Tube-to-Tread Top Tabs: SHORTER (50% of sheet thickness t) + generous 45° chamfer for deep flush weld without bulky bead!
+    const tubeTopTabDepth = round(cfg.thickness * 0.50, 2);
+    const tubeTopTabChamfer = round(Math.min(tubeTopTabDepth * 0.78, cfg.thickness * 0.38), 2);
 
     const metrics = {
       standard: cfg.standard,
@@ -2467,6 +2486,8 @@
       tubeH: tubeSpec.h,
       spineClearanceMm,
       spineOffsetV,
+      tubeTopTabDepth,
+      tubeTopTabChamfer,
       complianceMode,
       complianceTitleHr,
       complianceDetailHr,
@@ -2557,45 +2578,31 @@
         if (!fl || fl.treads <= 0) { flightSegBounds.push([0, 1]); return; }
         flightSegBounds.push([0, fl.slopeLength]);
         const tanF = Math.tan(fl.angleRad);
-        const cosF = Math.cos(fl.angleRad);
         const tubeD = Math.min(th, Math.max(80, fl.treadPlateDepth - 24));
-        const hRear = Math.max(35, spineOffsetV - (fl.riserHeight * 0.5 + cfg.thickness) - (tubeD * 0.5) * tanF);
+        const hRear = Math.max(25, spineOffsetV - (fl.riserHeight * 0.5 + cfg.thickness) - (tubeD * 0.5) * tanF);
         const hFront = hRear + tubeD * tanF;
         const isGroundFl = (fl.startY || 0) <= 1;
         const pBaseT = Math.max(8, cfg.thickness * 2);
-        // Find lowest vertical riser whose rear wall allows the ENTIRE central spine cross-section to clear the floor!
-        let pedIdx = 0;
-        if (isGroundFl && fl.treads >= 1) {
-          pedIdx = Math.min(fl.treads, 2);
-          for (let k = 1; k <= Math.min(fl.treads, 3); k++) {
-            const xRk = (k - 1) * fl.going - cfg.treadNosing + fl.treadPlateDepth * 0.5 + tubeD * 0.5;
-            const ySpBotK = fl.riserHeight + (xRk + cfg.treadNosing) * tanF - spineOffsetV - th / cosF;
-            if (ySpBotK >= pBaseT + 10) { pedIdx = k; break; }
-          }
-        }
-        const xStartSpine = pedIdx > 0
-          ? ((pedIdx - 1) * fl.going - cfg.treadNosing + fl.treadPlateDepth * 0.5 + tubeD * 0.5)
-          : 0;
+        // Opcija 1: ONLY Step 1 (`CIJEV_STUP1`) goes straight down to `PL_DONJA`; main spine butts cleanly into Stupić #1 (NO Tab & Slot on that butt joint!)
+        const xStartSpine = isGroundFl ? (-cfg.treadNosing + fl.treadPlateDepth * 0.5 + tubeD * 0.5) : 0;
         const spineLen = Math.max(250, Math.hypot(Math.max(100, fl.run - xStartSpine), Math.max(100, (fl.run - xStartSpine) * tanF)));
+        const upperRisersCount = Math.max(0, isGroundFl ? fl.treads - 1 : fl.treads);
         parts.push(
-          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot odozgo + 2× čelno u stupić #${pedIdx || 1})`, spineLen, Math.max(1, fl.treads - pedIdx), 1)
+          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 Tab & Slot odozgo, čelno na stupić #1)`, spineLen, upperRisersCount, 1)
         );
-        if (isGroundFl && pedIdx > 0) {
-          for (let k = 1; k <= pedIdx; k++) {
-            const hk = Math.max(40, round(k * fl.riserHeight - cfg.thickness - pBaseT, 1));
-            const extra = k === pedIdx ? ' (do poda + 2× Tab & Slot za glavnu cijev)' : ' (do poda + Tab & Slot za U-gazište)';
+        if (isGroundFl) {
+          const h1 = Math.max(40, round(fl.riserHeight - cfg.thickness - pBaseT, 1));
+          parts.push(
+            buildVerticalRiserTubePart(metrics, `CIJEV_STUP1${suf}`, `Podni okomiti stupić #1 cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (do poda, 2+2 Tab & Slot gore)`, h1, h1, 1)
+          );
+          if (fl.treads > 1) {
             parts.push(
-              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${k}${suf}`, `Podni okomiti stupić #${k} cijevi ${tubeSpec.label}×${cfg.thickness}${lbl}${extra}`, hk, hk, 1)
-            );
-          }
-          if (fl.treads > pedIdx) {
-            parts.push(
-              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads - pedIdx)
+              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 Tab & Slot ±X dolje, 2+2 kratki ±Z gore)`, hFront, hRear, fl.treads - 1)
             );
           }
         } else {
           parts.push(
-            buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads)
+            buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 Tab & Slot ±X dolje, 2+2 kratki ±Z gore)`, hFront, hRear, fl.treads)
           );
         }
         parts.push(buildCentralTubeTreadFlatPattern(metrics, fl.treadPlateDepth, fl.treads, suf, lbl));

@@ -59,9 +59,9 @@
           ${svgDimArrow(ox - 13, oy, ox - 13, oy + dh, `${th}`, '#d6bc86', -11, true)}
           <text x="122" y="32" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">Cijev ${m.tubeLabel}×${t} mm</text>
           <text x="122" y="50" fill="#e5c870" font-size="10.2" font-weight="700" font-family="JetBrains Mono, monospace">Isti profil: Kićma + Stupići</text>
-          <text x="122" y="68" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Dolje (±X): Tab &amp; Slot u kićmi</text>
-          <text x="122" y="85" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Gore (±Z): 4× utor u U-gazištu</text>
-          <text x="122" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Zazor ${m.spineClearanceMm} mm ispod U-ruba</text>
+          <text x="122" y="68" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Dolje (±X): 2+2 Tab &amp; Slot</text>
+          <text x="122" y="85" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Gore (±Z): 2+2 kratki ${m.tubeTopTabDepth}mm C${m.tubeTopTabChamfer}</text>
+          <text x="122" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Podignuta kićma (zazor ${m.spineClearanceMm} mm)</text>
         </svg>`;
     }
     const H = m.stringerHeight, F = m.stringerFlange, t = m.thickness;
@@ -139,54 +139,44 @@
     const xBotFloor = Math.max(-nos + 15, Math.min(run - 15, -nos + (strH / cosA - fl.riserHeight) / tanA));
 
     if (m.structureType === 'central_tube') {
-      // CENTRAL SPINE TUBE + FLOOR PEDESTALS (DO PODA) + FULL-SECTION 2× TAB & SLOT BUTT JOINT!
+      // OPCIJA 1: ONLY Step 1 (`CIJEV_STUP1`) goes straight down to floor plate PL-D (clean butt weld to spine, NO Tab & Slot on that wall!),
+      // while raised central spine carries Steps 2..N with 2+2 Tab & Slot per riser!
       const th = m.tubeH || 140;
-      const spineOff = m.spineOffsetV || 240;
+      const spineOff = m.spineOffsetV || 186;
       const tubeD = Math.min(th, Math.max(80, fl.treadPlateDepth - 24));
       const ySpTop = (x) => fl.riserHeight + (x + nos) * tanA - spineOff;
       const isGroundFl = (fl.startY || 0) <= 1;
-      let pedIdx = 0;
-      if (isGroundFl && fl.treads >= 1) {
-        pedIdx = Math.min(fl.treads, 2);
-        for (let k = 1; k <= Math.min(fl.treads, 3); k++) {
-          const xRk = (k - 1) * fl.going - nos + fl.treadPlateDepth * 0.5 + tubeD * 0.5;
-          if (ySpTop(xRk) - th / cosA >= 18) { pedIdx = k; break; }
-        }
-      }
-      const xL1 = -nos + fl.treadPlateDepth * 0.5 - tubeD * 0.5;
-      const xRPed = pedIdx > 0 ? ((pedIdx - 1) * fl.going - nos + fl.treadPlateDepth * 0.5 + tubeD * 0.5) : 0;
+      const xC1 = -nos + fl.treadPlateDepth * 0.5;
+      const xL1 = xC1 - tubeD * 0.5, xR1 = xC1 + tubeD * 0.5;
       const xSpTopFl = Math.max(-nos - 120, Math.min(run - 30, -nos + (spineOff - fl.riserHeight) / tanA));
       const xSpBotFl = Math.max(xSpTopFl + 20, Math.min(run - 10, -nos + (spineOff + th / cosA - fl.riserHeight) / tanA));
       const ySpEndTop = ySpTop(run);
       const ySpEndBot = Math.max(0, ySpEndTop - th / cosA);
-      const ySpAtPed = Math.max(0, ySpTop(xRPed));
-      const ySpBotAtPed = ySpTop(xRPed) - th / cosA;
-      const spPts = (isGroundFl && pedIdx > 0 && ySpAtPed > 5)
-        ? (ySpBotAtPed > 2
-            ? [[sx(xRPed), sy(ySpAtPed)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(xRPed), sy(ySpBotAtPed)]]
-            : [[sx(xRPed), sy(0)], [sx(xRPed), sy(ySpAtPed)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(Math.max(xRPed, xSpBotFl)), sy(0)]])
+      const ySpAtR1 = Math.max(0, ySpTop(xR1));
+      const ySpBotAtR1 = ySpTop(xR1) - th / cosA;
+      const spPts = (isGroundFl && ySpAtR1 > 5)
+        ? (ySpBotAtR1 > 2
+            ? [[sx(xR1), sy(ySpAtR1)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(xR1), sy(ySpBotAtR1)]]
+            : [[sx(xR1), sy(0)], [sx(xR1), sy(ySpAtR1)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(Math.max(xR1, xSpBotFl)), sy(0)]])
         : [[sx(xSpTopFl), sy(0)], [sx(run), sy(ySpEndTop)], [sx(run), sy(ySpEndBot)], [sx(xSpBotFl), sy(0)]];
       partsSvg += `
         <polygon points="${spPts.map(p => p.join(',')).join(' ')}"
                  fill="rgba(196,164,100,0.22)" stroke="#e5c870" stroke-width="1.8"/>
-        <line x1="${sx(isGroundFl ? xL1 : xSpTopFl).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(Math.max(xRPed, ySpBotAtPed <= 2 ? xSpBotFl : xRPed)).toFixed(1)}" y2="${sy(0).toFixed(1)}"
+        <line x1="${sx(isGroundFl ? xL1 : xSpTopFl).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(Math.max(xR1, ySpBotAtR1 <= 2 ? xSpBotFl : xR1)).toFixed(1)}" y2="${sy(0).toFixed(1)}"
               stroke="#55c48c" stroke-width="2.6"/>
       `;
       for (let i = 1; i <= fl.treads; i++) {
-        const isPed = isGroundFl && i <= pedIdx;
-        const isAnchorPed = isGroundFl && i === pedIdx;
+        const isPed1 = isGroundFl && i === 1;
         const xC = (i - 1) * fl.going - nos + fl.treadPlateDepth * 0.5;
         const xL = xC - tubeD * 0.5, xR = xC + tubeD * 0.5;
         const yTopR = i * fl.riserHeight - m.thickness;
-        const yBotL = isPed ? 0 : Math.max(0, ySpTop(xL));
-        const yBotR = isPed ? 0 : Math.max(0, ySpTop(xR));
+        const yBotL = isPed1 ? 0 : Math.max(0, ySpTop(xL));
+        const yBotR = isPed1 ? 0 : Math.max(0, ySpTop(xR));
         const rPts = [[sx(xL), sy(yBotL)], [sx(xL), sy(yTopR)], [sx(xR), sy(yTopR)], [sx(xR), sy(yBotR)]];
         partsSvg += `
           <polygon points="${rPts.map(p => p.join(',')).join(' ')}"
                    fill="rgba(196,164,100,0.34)" stroke="#d6bc86" stroke-width="1.3"/>
-          ${isAnchorPed
-            ? `<circle cx="${sx(xR).toFixed(1)}" cy="${sy(ySpAtPed).toFixed(1)}" r="2.8" fill="#e5c870"/>${ySpBotAtPed > 2 ? `<circle cx="${sx(xR).toFixed(1)}" cy="${sy(ySpBotAtPed).toFixed(1)}" r="2.8" fill="#e5c870"/>` : ''}`
-            : (!isPed ? `<circle cx="${sx(xL).toFixed(1)}" cy="${sy(yBotL).toFixed(1)}" r="2.2" fill="#e5c870"/><circle cx="${sx(xR).toFixed(1)}" cy="${sy(yBotR).toFixed(1)}" r="2.2" fill="#e5c870"/>` : '')}
+          ${!isPed1 ? `<circle cx="${sx(xL).toFixed(1)}" cy="${sy(yBotL).toFixed(1)}" r="2.2" fill="#e5c870"/><circle cx="${sx(xR).toFixed(1)}" cy="${sy(yBotR).toFixed(1)}" r="2.2" fill="#e5c870"/>` : ''}
         `;
       }
     } else {
@@ -619,10 +609,10 @@
           <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">t=${m.thickness}mm R_un=${m.bendRadius} R_v=${m.outerBendRadius} K=${m.kFactor}</text>
           <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: U-lim 2×${m.stepFrontLip} mm (dolje)</text>
           <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Cijev: ${m.tubeLabel}×${m.thickness} (isti stupići!)` : `Obrazina: L-profil (krak ${m.stringerFlange} mm)`}</text>
-          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Dolje (±X): Tab ${m.tabDepth}mm C${m.tabChamfer}` : `Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}`}</text>
-          <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Gore (±Z): 4× utor +${m.tabClearance.toFixed(2)}mm/str` : `Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})`}</text>
+          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Dolje (±X): 2+2 Tab ${m.tabDepth}mm C${m.tabChamfer}` : `Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}`}</text>
+          <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Gore (±Z): 2+2 kratki ${m.tubeTopTabDepth}mm C${m.tubeTopTabChamfer}` : `Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})`}</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
-          <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${isCT ? `Zazor ispod U-ruba: ${m.spineClearanceMm} mm` : `Donji razmak L: ${m.stringerClearanceMm} mm`}</text>
+          <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${isCT ? `Urez 50mm ruba · zazor ${m.spineClearanceMm} mm` : `Donji razmak L: ${m.stringerClearanceMm} mm`}</text>
           <text x="12" y="178" fill="#76b8ad" font-size="10.5" font-family="JetBrains Mono, monospace">BA=${m.bendAllowance90}  BD=${m.bendDeduction90}</text>
         </g>
       </svg>`;
