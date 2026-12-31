@@ -3996,21 +3996,21 @@
         return true;
       };
 
-      // Pick a clear hero lawn spot right beside the fence where the Rainbow lands in the Pot of Gold!
+      // Pick a clear hero lawn spot BEHIND the fence where the Rainbow lands in the Pot of Gold!
       const potCandidates = [
-        [centerX + Math.min(2.6, spanX * 0.28), b.maxZ * S + 1.45],
-        [centerX - Math.min(2.4, spanX * 0.26), b.maxZ * S + 1.45],
-        [centerX + 1.2, b.maxZ * S + 1.85],
-        [centerX, b.minZ * S - 1.85],
+        [centerX + Math.min(3.4, spanX * 0.34), b.minZ * S - 2.35],
+        [centerX - Math.min(3.2, spanX * 0.32), b.minZ * S - 2.35],
+        [centerX + 1.5, b.minZ * S - 2.95],
+        [b.maxX * S + 1.25, b.minZ * S - 1.85],
       ];
       let potX = potCandidates[0][0], potZ = potCandidates[0][1];
       for (const [cx, cz] of potCandidates) {
-        if (isClear(cx, cz, 0.55)) { potX = cx; potZ = cz; break; }
+        if (isClear(cx, cz, 0.65)) { potX = cx; potZ = cz; break; }
       }
 
-      // 1. SWEEPING LUMINOUS DOUBLE RAINBOW ARCHING ACROSS THE SKY & DESCENDING INTO THE POT OF GOLD!
-      const rbCenterX = centerX - Math.min(3.8, spanX * 0.34);
-      const rbCenterZ = b.minZ * S - 2.8; // gently behind the fence so the full curved arch frames the entire scene!
+      // 1. SWEEPING LUMINOUS DOUBLE RAINBOW STRICTLY BEHIND THE FENCE & DESCENDING INTO THE POT OF GOLD!
+      const rbCenterX = centerX - Math.min(3.2, spanX * 0.30);
+      const rbCenterZ = potZ - 2.4; // strictly behind potZ so BOTH legs stay cleanly behind the fence!
       const rbPlaneYaw = Math.atan2(potZ - rbCenterZ, potX - rbCenterX); // exact azimuth so right foot hits (potX, potZ)!
       const rbDist = Math.hypot(potX - rbCenterX, potZ - rbCenterZ);
       const rbWidth = Math.max(1.35, Math.min(2.15, rbDist * 0.22));
@@ -4231,31 +4231,173 @@
       spkPts.frustumCulled = false;
       this.stPatricksGroup.add(spkPts);
 
-      // 3. CLASSIC EMERALD VELVET LEPRECHAUN TOP HAT WITH GOLDEN BUCKLE BESIDE THE POT OF GOLD!
+      // 3. CLASSIC EMERALD VELVET LEPRECHAUN TOP HAT WITH GOLDEN BUCKLE BESIDE THE POT OF GOLD (BEHIND FENCE)!
       const hatGrp = new THREE.Group();
-      hatGrp.position.set(potX - 0.56, 0.015, potZ + 0.24);
+      hatGrp.position.set(potX - 0.62, 0.015, potZ + 0.22);
       hatGrp.rotation.set(0.04, 0.18, -0.06);
       const hatGreenMat = new THREE.MeshStandardMaterial({ color: 0x0b5e27, roughness: 0.88, metalness: 0.02 });
       const hatBandMat = new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.52, metalness: 0.12 });
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.26, 0.024, 24), hatGreenMat);
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.27, 0.026, 24), hatGreenMat);
       brim.position.y = 0.016;
       brim.castShadow = true;
       hatGrp.add(brim);
-      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.182, 0.142, 0.32, 24), hatGreenMat);
-      crown.position.y = 0.18;
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.148, 0.34, 24), hatGreenMat);
+      crown.position.y = 0.19;
       crown.castShadow = true;
       hatGrp.add(crown);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.148, 0.072, 24), hatBandMat);
-      band.position.y = 0.066;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.162, 0.154, 0.074, 24), hatBandMat);
+      band.position.y = 0.068;
       hatGrp.add(band);
       // Shiny golden buckle facing cleanly toward the viewer!
-      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.084, 0.026), goldCoinMat);
-      buckle.position.set(0, 0.068, 0.152);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.086, 0.028), goldCoinMat);
+      buckle.position.set(0, 0.070, 0.158);
       hatGrp.add(buckle);
-      const buckleHole = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.044, 0.032), hatBandMat);
-      buckleHole.position.set(0, 0.068, 0.152);
+      const buckleHole = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.046, 0.034), hatBandMat);
+      buckleHole.position.set(0, 0.070, 0.158);
       hatGrp.add(buckleHole);
       this.stPatricksGroup.add(hatGrp);
+
+      // 3B. FROTHY 3D GLASS BEER MUGS / STEINS (KRIGLE PIVE) DECORATING THE LAWN IN FRONT OF THE FENCE!
+      const glassBodyMat = new THREE.MeshStandardMaterial({
+        color: 0xeaf6ff,
+        roughness: 0.08,
+        metalness: 0.14,
+        transparent: true,
+        opacity: 0.34,
+        depthWrite: false,
+      });
+      const glassHandleMat = new THREE.MeshStandardMaterial({
+        color: 0xdff2ff,
+        roughness: 0.10,
+        metalness: 0.16,
+        transparent: true,
+        opacity: 0.56,
+      });
+      const lagerMat = new THREE.MeshStandardMaterial({
+        color: 0xe69514,
+        emissive: 0x5c2d00,
+        emissiveIntensity: 0.32,
+        roughness: 0.16,
+        metalness: 0.08,
+      });
+      const stoutMat = new THREE.MeshStandardMaterial({
+        color: 0x1e0d06,
+        emissive: 0x1c0802,
+        emissiveIntensity: 0.22,
+        roughness: 0.15,
+        metalness: 0.06,
+      });
+      const foamMat = new THREE.MeshStandardMaterial({
+        color: 0xfffaf0,
+        roughness: 0.86,
+        metalness: 0.0,
+      });
+
+      const mugBaseGeo   = new THREE.CylinderGeometry(0.072, 0.077, 0.036, 12);
+      const mugWallGeo   = new THREE.CylinderGeometry(0.077, 0.072, 0.215, 12);
+      const mugRimGeo    = new THREE.TorusGeometry(0.076, 0.0055, 8, 18);
+      const mugHandleGeo = new THREE.TorusGeometry(0.056, 0.0125, 8, 14, Math.PI);
+      const mugJoinGeo   = new THREE.CylinderGeometry(0.011, 0.011, 0.022, 8);
+      const mugBeerGeo   = new THREE.CylinderGeometry(0.067, 0.064, 0.168, 16);
+      const mugFoamBand  = new THREE.CylinderGeometry(0.076, 0.069, 0.048, 16);
+      const mugFoamTop   = new THREE.SphereGeometry(0.075, 14, 10);
+      const mugPuffGeo   = new THREE.SphereGeometry(0.029, 10, 8);
+      const mugDripGeo   = new THREE.SphereGeometry(0.014, 8, 6);
+
+      const createBeerMug = (isStout) => {
+        const g = new THREE.Group();
+        // Thick clear glass base
+        const base = new THREE.Mesh(mugBaseGeo, glassHandleMat);
+        base.position.y = 0.018;
+        base.castShadow = true;
+        g.add(base);
+        // Golden amber lager or dark Irish stout inside
+        const beer = new THREE.Mesh(mugBeerGeo, isStout ? stoutMat : lagerMat);
+        beer.position.y = 0.118;
+        beer.castShadow = true;
+        g.add(beer);
+        // Faceted transparent glass wall + crisp top rim
+        const wall = new THREE.Mesh(mugWallGeo, glassBodyMat);
+        wall.position.y = 0.142;
+        g.add(wall);
+        const rim = new THREE.Mesh(mugRimGeo, glassHandleMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = 0.248;
+        g.add(rim);
+        // Classic thick curved glass beer-mug handle on +X side!
+        const handle = new THREE.Mesh(mugHandleGeo, glassHandleMat);
+        handle.rotation.z = -Math.PI / 2;
+        handle.position.set(0.076, 0.138, 0);
+        handle.castShadow = true;
+        g.add(handle);
+        for (const jy of [0.192, 0.084]) {
+          const jn = new THREE.Mesh(mugJoinGeo, glassHandleMat);
+          jn.rotation.z = Math.PI / 2;
+          jn.position.set(0.076, jy, 0);
+          g.add(jn);
+        }
+        // Thick frothy overflowing creamy white beer foam head + puffs + side drips!
+        const fBand = new THREE.Mesh(mugFoamBand, foamMat);
+        fBand.position.y = 0.224;
+        g.add(fBand);
+        const fCap = new THREE.Mesh(mugFoamTop, foamMat);
+        fCap.scale.set(1.02, 0.56, 1.02);
+        fCap.position.y = 0.246;
+        fCap.castShadow = true;
+        g.add(fCap);
+        for (let p = 0; p < 6; p++) {
+          const pa = (p / 6) * Math.PI * 2 + 0.25;
+          const pf = new THREE.Mesh(mugPuffGeo, foamMat);
+          pf.position.set(Math.cos(pa) * 0.056, 0.250 + (p % 2) * 0.014, Math.sin(pa) * 0.056);
+          pf.scale.setScalar(0.82 + (p % 3) * 0.16);
+          g.add(pf);
+        }
+        // 2 playful creamy foam drips running slightly down the side of the glass!
+        for (const da of [0.85, 2.35]) {
+          const dr = new THREE.Mesh(mugDripGeo, foamMat);
+          dr.position.set(Math.cos(da) * 0.077, 0.205, Math.sin(da) * 0.077);
+          dr.scale.set(0.85, 2.2, 0.85);
+          g.add(dr);
+        }
+        return g;
+      };
+
+      // Place festive clusters of frothy beer mugs across the green foreground lawn (in front of the fence)!
+      const mugSpots = [
+        // Cozy hero trio right in foreground center-right
+        [centerX + 1.35, b.maxZ * S + 1.25, 0.40, 1.15, false],
+        [centerX + 1.62, b.maxZ * S + 1.16, 2.45, 1.08, false],
+        [centerX + 1.48, b.maxZ * S + 1.48, 1.30, 1.04, true],
+        // Cozy pair foreground left-center
+        [centerX - 2.15, b.maxZ * S + 1.35, 0.75, 1.12, false],
+        [centerX - 1.88, b.maxZ * S + 1.52, -0.85, 1.06, true],
+        // Foreground right near zidić
+        [centerX + 3.85, b.maxZ * S + 1.05, 0.20, 1.10, false],
+        [centerX + 4.14, b.maxZ * S + 1.24, 2.10, 1.00, false],
+        // Foreground left near zidić
+        [centerX - 4.45, b.maxZ * S + 1.18, 0.95, 1.08, false],
+        [centerX - 4.20, b.maxZ * S + 0.98, 2.80, 1.02, false],
+        // Mid-foreground scattered singles & pairs across the lawn
+        [centerX - 0.35, b.maxZ * S + 1.95, 0.55, 1.10, false],
+        [centerX - 0.08, b.maxZ * S + 2.12, 2.65, 1.05, false],
+        [centerX + 2.75, b.maxZ * S + 2.35, 1.15, 1.06, true],
+        [centerX - 3.35, b.maxZ * S + 2.45, 0.35, 1.08, false],
+        [centerX + 0.55, b.maxZ * S + 3.10, 1.80, 1.12, false],
+        [centerX + 0.84, b.maxZ * S + 3.22, -0.45, 1.02, false],
+        [centerX - 1.45, b.maxZ * S + 3.25, 0.90, 1.05, true],
+        [centerX + 4.95, b.maxZ * S + 2.25, 1.50, 1.06, false],
+        [centerX - 5.25, b.maxZ * S + 2.10, 0.60, 1.05, false],
+        [centerX + 2.20, b.maxZ * S + 0.78, 0.15, 0.98, false],
+        [centerX - 0.95, b.maxZ * S + 0.82, 2.10, 1.02, false],
+      ];
+      for (const [mx, mz, yaw, sc, isStout] of mugSpots) {
+        if (!isClear(mx, mz, 0.16)) continue;
+        const mug = createBeerMug(isStout);
+        mug.position.set(mx, 0.005, mz);
+        mug.rotation.y = yaw;
+        mug.scale.setScalar(sc);
+        this.stPatricksGroup.add(mug);
+      }
 
       // 4. 560 WIND-SWAYING 3D IRISH SHAMROCKS (3-LEAF CLOVERS) RISING ABOVE THE GRASS ACROSS THE MEADOW (1 DRAW CALL!)
       const makeShamrockGeo = () => {
