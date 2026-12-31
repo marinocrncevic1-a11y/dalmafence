@@ -1373,11 +1373,11 @@
       };
     };
     const topH = Math.max(240, round(th / Math.cos(topAngleRad) + 70, 0));
-    const botL = Math.max(340, round(th / Math.sin(Math.max(0.35, topAngleRad)) + th + 90, 0));
+    const botL = Math.max(460, round(m.treadDepth + th + 95, 0));
     const plateW = Math.max(220, tw + 90);
     return [
       makePlate('PL_GORNJA', `Gornja centralna sidrena ploča (${plateW}×${topH} mm, 4×Ø13 M12)`, plateW, topH),
-      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${botL} mm, 4×Ø13 M12 — pod stupić #1 + kićmu)`, plateW, botL),
+      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${botL} mm, 6×Ø13 M12 — pod podne stupiće #1–#2)`, plateW, botL),
     ];
   }
 
@@ -2557,23 +2557,40 @@
         if (!fl || fl.treads <= 0) { flightSegBounds.push([0, 1]); return; }
         flightSegBounds.push([0, fl.slopeLength]);
         const tanF = Math.tan(fl.angleRad);
+        const cosF = Math.cos(fl.angleRad);
         const tubeD = Math.min(th, Math.max(80, fl.treadPlateDepth - 24));
         const hRear = Math.max(35, spineOffsetV - (fl.riserHeight * 0.5 + cfg.thickness) - (tubeD * 0.5) * tanF);
         const hFront = hRear + tubeD * tanF;
-        const spineLen = Math.hypot(fl.run, fl.riseTotal) + th * 0.8;
         const isGroundFl = (fl.startY || 0) <= 1;
         const pBaseT = Math.max(8, cfg.thickness * 2);
-        const hStep1Floor = Math.max(40, round(fl.riserHeight - cfg.thickness - pBaseT, 1));
+        // Find lowest vertical riser whose rear wall allows the ENTIRE central spine cross-section to clear the floor!
+        let pedIdx = 0;
+        if (isGroundFl && fl.treads >= 1) {
+          pedIdx = Math.min(fl.treads, 2);
+          for (let k = 1; k <= Math.min(fl.treads, 3); k++) {
+            const xRk = (k - 1) * fl.going - cfg.treadNosing + fl.treadPlateDepth * 0.5 + tubeD * 0.5;
+            const ySpBotK = fl.riserHeight + (xRk + cfg.treadNosing) * tanF - spineOffsetV - th / cosF;
+            if (ySpBotK >= pBaseT + 10) { pedIdx = k; break; }
+          }
+        }
+        const xStartSpine = pedIdx > 0
+          ? ((pedIdx - 1) * fl.going - cfg.treadNosing + fl.treadPlateDepth * 0.5 + tubeD * 0.5)
+          : 0;
+        const spineLen = Math.max(250, Math.hypot(Math.max(100, fl.run - xStartSpine), Math.max(100, (fl.run - xStartSpine) * tanF)));
         parts.push(
-          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot odozgo + u stupić #1)`, spineLen, Math.max(1, isGroundFl ? fl.treads - 1 : fl.treads), 1)
+          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot odozgo + 2× čelno u stupić #${pedIdx || 1})`, spineLen, Math.max(1, fl.treads - pedIdx), 1)
         );
-        if (isGroundFl) {
-          parts.push(
-            buildVerticalRiserTubePart(metrics, `CIJEV_STUP1${suf}`, `Podni okomiti stupić #1 cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (do poda, Tab & Slot za kićmu + U-gazište)`, hStep1Floor, hStep1Floor, 1)
-          );
-          if (fl.treads > 1) {
+        if (isGroundFl && pedIdx > 0) {
+          for (let k = 1; k <= pedIdx; k++) {
+            const hk = Math.max(40, round(k * fl.riserHeight - cfg.thickness - pBaseT, 1));
+            const extra = k === pedIdx ? ' (do poda + 2× Tab & Slot za glavnu cijev)' : ' (do poda + Tab & Slot za U-gazište)';
             parts.push(
-              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads - 1)
+              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${k}${suf}`, `Podni okomiti stupić #${k} cijevi ${tubeSpec.label}×${cfg.thickness}${lbl}${extra}`, hk, hk, 1)
+            );
+          }
+          if (fl.treads > pedIdx) {
+            parts.push(
+              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads - pedIdx)
             );
           }
         } else {
