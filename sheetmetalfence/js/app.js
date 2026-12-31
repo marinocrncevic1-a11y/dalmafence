@@ -1178,11 +1178,25 @@
         if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isGreen ? 'studio' : 'daylight');
       });
     }
+    const syncSeasonBtns = () => {
+      const sm = (view3d && view3d.getSeasonMode) ? view3d.getSeasonMode() : 'normal';
+      if ($('btnHolidayMode')) $('btnHolidayMode').classList.toggle('active', sm === 'advent');
+      if ($('btnEasterMode')) $('btnEasterMode').classList.toggle('active', sm === 'easter');
+    };
     if ($('btnHolidayMode')) {
-      $('btnHolidayMode').addEventListener('click', (e) => {
-        const on = e.currentTarget.classList.toggle('active');
-        if (view3d && view3d.setHolidayMode) view3d.setHolidayMode(on);
-        showToast(on ? '❄ Advent blagdanski ambijent uključen (automatski 24.12.–07.01.)' : '🌿 Standardni travnjak s tratinčicama');
+      $('btnHolidayMode').addEventListener('click', () => {
+        const next = (view3d && view3d.isHolidayMode && view3d.isHolidayMode()) ? 'normal' : 'advent';
+        if (view3d && view3d.setSeasonMode) view3d.setSeasonMode(next);
+        syncSeasonBtns();
+        showToast(next === 'advent' ? '❄ Advent ambijent uključen (automatski 24.12.–07.01.)' : '🌿 Standardni travnjak s tratinčicama');
+      });
+    }
+    if ($('btnEasterMode')) {
+      $('btnEasterMode').addEventListener('click', () => {
+        const next = (view3d && view3d.isEasterMode && view3d.isEasterMode()) ? 'normal' : 'easter';
+        if (view3d && view3d.setSeasonMode) view3d.setSeasonMode(next);
+        syncSeasonBtns();
+        showToast(next === 'easter' ? '🐣 Uskrsni ambijent uključen — pisanice i zeko (automatski Uskrs ±7 dana)' : '🌿 Standardni travnjak s tratinčicama');
       });
     }
     $('btnWireframe').addEventListener('click', (e) => {
@@ -1560,6 +1574,9 @@
     view2d = new global.SMF.View2D($('canvas2d'), $('canvasTooltip'));
     if ($('btnHolidayMode') && view3d && view3d.isHolidayMode) {
       $('btnHolidayMode').classList.toggle('active', view3d.isHolidayMode());
+    }
+    if ($('btnEasterMode') && view3d && view3d.isEasterMode) {
+      $('btnEasterMode').classList.toggle('active', view3d.isEasterMode());
     }
     bindControls();
     syncInputsFromState();

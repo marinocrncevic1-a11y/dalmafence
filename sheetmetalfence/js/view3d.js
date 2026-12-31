@@ -42,6 +42,39 @@
     return (m === 12 && day >= 24) || (m === 1 && day <= 7);
   }
 
+  function computeEasterSunday(year) {
+    // Exact Gregorian Meeus/Jones/Butcher Computus algorithm (valid for any year!)
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31);
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month - 1, day);
+  }
+
+  function isEasterSeason(d) {
+    const dt = d || new Date();
+    const easter = computeEasterSunday(dt.getFullYear());
+    const curMid = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+    const diffDays = Math.round((curMid - easter) / 86400000);
+    return diffDays >= -7 && diffDays <= 7; // Od Cvjetnice (Uskrs - 7 dana) do 7 dana poslije Uskrsa!
+  }
+
+  function detectAutoSeason(d) {
+    if (isHolidaySeason(d)) return 'advent';
+    if (isEasterSeason(d)) return 'easter';
+    return 'normal';
+  }
+
   function lawnHash2(ix, iz) {
     let px = (ix * 123.34) % 1; if (px < 0) px += 1;
     let pz = (iz * 456.21) % 1; if (pz < 0) pz += 1;
@@ -387,6 +420,83 @@
     lightGlowTex.wrapS = THREE.ClampToEdgeWrapping;
     lightGlowTex.wrapT = THREE.ClampToEdgeWrapping;
 
+    // 3c. Hand-Painted Traditional Croatian & Spring Easter Egg (Pisanice) Textures (4 distinct designs!)
+    const makeEggTex = (baseHex, drawDecor) => makeCanvasTex(256, (ctx, N) => {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, N, N);
+      // Soft glossy highlight sheen band
+      const gr = ctx.createLinearGradient(0, 0, 0, N);
+      gr.addColorStop(0.0, 'rgba(255,255,255,0.16)');
+      gr.addColorStop(0.5, 'rgba(255,255,255,0.0)');
+      gr.addColorStop(1.0, 'rgba(0,0,0,0.16)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, N, N);
+      drawDecor(ctx, N);
+    }, true, 1);
+
+    const drawZigzag = (ctx, N, y, amp, waves, col, lw) => {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.beginPath();
+      for (let i = 0; i <= waves * 2; i++) {
+        const x = (i / (waves * 2)) * N;
+        const yy = y + (i % 2 === 0 ? -amp : amp);
+        if (i === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.stroke();
+    };
+    const drawDotsRow = (ctx, N, y, count, rad, col) => {
+      ctx.fillStyle = col;
+      for (let i = 0; i < count; i++) {
+        const x = ((i + 0.5) / count) * N;
+        ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+      }
+    };
+
+    const easterEggTexs = [
+      // 1. Traditional Crimson-Red & Gold Croatian Pisanica
+      makeEggTex('#c9242b', (ctx, N) => {
+        ctx.fillStyle = '#f5d061';
+        ctx.fillRect(0, N * 0.43, N, N * 0.14);
+        drawZigzag(ctx, N, N * 0.50, 12, 8, '#8c1218', 4);
+        drawZigzag(ctx, N, N * 0.32, 10, 8, '#fff7e0', 3.5);
+        drawZigzag(ctx, N, N * 0.68, 10, 8, '#fff7e0', 3.5);
+        drawDotsRow(ctx, N, N * 0.22, 12, 5.5, '#f5d061');
+        drawDotsRow(ctx, N, N * 0.78, 12, 5.5, '#f5d061');
+      }),
+      // 2. Spring Pastel Sky-Blue & Creamy White Polka Dots + Gold Ribbon
+      makeEggTex('#479fd8', (ctx, N) => {
+        drawDotsRow(ctx, N, N * 0.25, 8, 9, '#fffdf6');
+        drawDotsRow(ctx, N, N * 0.75, 8, 9, '#fffdf6');
+        ctx.fillStyle = '#fff5cc';
+        ctx.fillRect(0, N * 0.45, N, N * 0.10);
+        drawZigzag(ctx, N, N * 0.50, 9, 10, '#e5a928', 3.5);
+        drawDotsRow(ctx, N, N * 0.38, 12, 4, '#ffe27a');
+        drawDotsRow(ctx, N, N * 0.62, 12, 4, '#ffe27a');
+      }),
+      // 3. Sunny Buttercup-Yellow & Emerald Spring Floral Vine
+      makeEggTex('#f2c230', (ctx, N) => {
+        drawZigzag(ctx, N, N * 0.50, 18, 6, '#2f8a48', 5);
+        drawDotsRow(ctx, N, N * 0.50, 6, 8, '#e85d75');
+        drawDotsRow(ctx, N, N * 0.50, 6, 3.5, '#fff9d6');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, N * 0.28, N, 5);
+        ctx.fillRect(0, N * 0.72, N, 5);
+        drawDotsRow(ctx, N, N * 0.20, 10, 5, '#46a85c');
+        drawDotsRow(ctx, N, N * 0.80, 10, 5, '#46a85c');
+      }),
+      // 4. Soft Spring Lavender & Champagne-Gold Stripes + Pearl Dots
+      makeEggTex('#986ad4', (ctx, N) => {
+        ctx.fillStyle = '#f4d97c';
+        ctx.fillRect(0, N * 0.42, N, 6);
+        ctx.fillRect(0, N * 0.58, N, 6);
+        drawDotsRow(ctx, N, N * 0.50, 10, 7, '#fff9ec');
+        drawDotsRow(ctx, N, N * 0.50, 10, 3.2, '#e36387');
+        drawZigzag(ctx, N, N * 0.28, 11, 8, '#f4d97c', 4);
+        drawZigzag(ctx, N, N * 0.72, 11, 8, '#f4d97c', 4);
+      }),
+    ];
+
     // 4. Outdoor Balcony Porcelain Tile (60x60 cm)
     const makePaver = (baseHex, jointRgba, seed) => makeCanvasTex(512, (ctx, N) => {
       const rnd = seededRng(seed);
@@ -482,7 +592,7 @@
       plasterColor, plasterBump,
       stoneColor, stoneBump,
       groundDayColor, groundStudioColor, groundBump, contactAoTex,
-      snowDayColor, snowStudioColor, snowBump, snowFlakeTex, lightGlowTex,
+      snowDayColor, snowStudioColor, snowBump, snowFlakeTex, lightGlowTex, easterEggTexs,
       balconyTileColor,
       powderBump,
       cortenColor, cortenBump,
@@ -612,7 +722,9 @@
       this.showDimensions = true;
       this.theme = 'dark';
       this.sceneLighting = 'studio'; // 'studio' (Dalmafence dark forest green render) | 'daylight' (bright sun)
-      this.holidayMode = isHolidaySeason(); // Automatic Advent / Holiday theme Dec 24 – Jan 7 (toggleable!)
+      this.seasonMode = detectAutoSeason(); // 'normal' | 'advent' (24.12–07.01) | 'easter' (Uskrs ±7 dana)
+      this.holidayMode = this.seasonMode === 'advent';
+      this.easterMode = this.seasonMode === 'easter';
       this.texCache = null;
       this.envRT = null;
       this.skyDome = null;
@@ -623,6 +735,8 @@
       this.daisyMesh = null;
       this._daisyGeo = null;
       this.holidayGroup = null;
+      this.easterGroup = null;
+      this._bunnyAnim = null;
       this._windUniform = { value: 0 };
       this._windStartMs = performance.now();
       this.lastModel = null;
@@ -730,10 +844,12 @@
       this.ghostGroup = new THREE.Group();
       this.grassGroup = new THREE.Group();
       this.holidayGroup = new THREE.Group();
+      this.easterGroup = new THREE.Group();
       this.scene.add(this.grassGroup);
       this.scene.add(this.envGroup);
       this.scene.add(this.fenceGroup);
       this.scene.add(this.holidayGroup);
+      this.scene.add(this.easterGroup);
       this.scene.add(this.dimGroup);
       this.scene.add(this.floorArcGroup);
       this.scene.add(this.ghostGroup);
@@ -916,13 +1032,32 @@
     }
 
     isHolidayMode() {
-      return !!this.holidayMode;
+      return this.seasonMode === 'advent';
+    }
+
+    isEasterMode() {
+      return this.seasonMode === 'easter';
+    }
+
+    getSeasonMode() {
+      return this.seasonMode || 'normal';
+    }
+
+    setSeasonMode(mode) {
+      const m = (mode === 'advent' || mode === 'easter') ? mode : 'normal';
+      this.seasonMode = m;
+      this.holidayMode = m === 'advent';
+      this.easterMode = m === 'easter';
+      this._applySceneBackdrop();
+      if (this.lastModel) this.updateModel(this.lastModel, false);
     }
 
     setHolidayMode(flag) {
-      this.holidayMode = !!flag;
-      this._applySceneBackdrop();
-      if (this.lastModel) this.updateModel(this.lastModel, false);
+      this.setSeasonMode(flag ? 'advent' : 'normal');
+    }
+
+    setEasterMode(flag) {
+      this.setSeasonMode(flag ? 'easter' : 'normal');
     }
 
     setTheme(theme) {
@@ -2079,6 +2214,423 @@
         flPts.frustumCulled = false;
         this.holidayGroup.add(flPts);
       }
+    }
+
+    /* ==================== EASTER SPRING MEADOW (AUTO USKRS ±7 DANA) ====================
+     *  1. Hand-painted 3D Croatian & spring Easter Eggs (Pisanice) scattered in cozy clusters across the grass & zidić
+     *  2. Woven willow Easter basket brimming with painted eggs beside the fence
+     *  3. Articulated 3D Meadow Bunny (Zeko) strolling & hopping happily along a collision-free meadow path with cute pauses!
+     * ==================================================================================== */
+    _rebuildEasterDecor(model, baseY) {
+      if (!this.easterGroup) return;
+      this._clearGroup(this.easterGroup);
+      this._bunnyAnim = null;
+      if (!this.easterMode || !model || !model.bounds) return;
+
+      const isDay = this.sceneLighting === 'daylight';
+      const b = model.bounds;
+      const m = model.metrics;
+      const segs = model.segments || [];
+      const rnd = seededRng(40526);
+      const centerX = ((b.minX + b.maxX) * 0.5) * S;
+      const centerZ = ((b.minZ + b.maxZ) * 0.5) * S;
+      const spanX = Math.max(4.5, b.spanX * S);
+      const spanZ = Math.max(3.5, b.spanZ * S);
+      const wallHalfT = ((m.wallThickness || 150) * 0.5) * S;
+      const clearDist = wallHalfT + 0.18;
+      const isStair = m.installMode === 'stubiste';
+      const stairW = (m.stairWidth || 1100) * S;
+
+      const isClear = (px, pz, padExtra = 0) => {
+        const lim = clearDist + padExtra;
+        const limSq = lim * lim;
+        for (const s of segs) {
+          const ax = s.x0 * S, az = s.z0 * S, bx = s.x1 * S, bz = s.z1 * S;
+          const dx = bx - ax, dz = bz - az;
+          const l2 = dx * dx + dz * dz;
+          const t = l2 < 1e-6 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2));
+          const qx = ax + t * dx, qz = az + t * dz;
+          if ((px - qx) * (px - qx) + (pz - qz) * (pz - qz) < limSq) return false;
+          if (isStair && s.kind === 'fence' && l2 > 1e-6) {
+            const invL = 1 / Math.sqrt(l2);
+            const ux = dx * invL, uz = dz * invL, nx = uz, nz = -ux;
+            const along = (px - ax) * ux + (pz - az) * uz;
+            const side = (px - ax) * nx + (pz - az) * nz;
+            if (along >= -0.25 && along <= Math.sqrt(l2) + 0.25 && side >= -0.2 && side <= stairW + 0.25) return false;
+          }
+        }
+        return true;
+      };
+
+      // 1. TRUE PARAMETRIC OVOID EASTER EGG GEOMETRY (LatheGeometry — fuller bottom, tapered tip, height ~9.4 cm!)
+      const eggPts = [];
+      const eggSteps = 16;
+      const eggH = 0.094;
+      const eggR = 0.036;
+      for (let i = 0; i <= eggSteps; i++) {
+        const t = i / eggSteps; // 0 = bottom pole, 1 = top pole
+        const th = t * Math.PI;
+        const taper = 1.0 - 0.24 * Math.cos(th); // wider lower belly, tapered upper crown
+        const r = Math.max(0.0005, Math.sin(th) * eggR * taper);
+        const y = (1.0 - Math.cos(th)) * 0.5 * eggH;
+        eggPts.push(new THREE.Vector2(r, y));
+      }
+      const eggGeo = new THREE.LatheGeometry(eggPts, 18);
+      eggGeo.computeVertexNormals();
+
+      // Distribute ~88 hand-painted Easter eggs (4 designs) in natural meadow clusters + a few on the zidić coping!
+      const eggBuckets = [[], [], [], []];
+      const dummy = new THREE.Object3D();
+      const maxX = Math.min(9.5, spanX * 0.5 + 3.4);
+      const maxZ = Math.min(7.8, spanZ * 0.5 + 3.4);
+
+      const clusterCount = 46;
+      for (let c = 0; c < clusterCount; c++) {
+        const cx = centerX + (rnd() * 2 - 1) * maxX;
+        const cz = centerZ + (rnd() * 2 - 1) * maxZ;
+        if (!isClear(cx, cz, 0.04)) continue;
+        const nIn = 1 + Math.floor(rnd() * 3); // 1..3 eggs per cozy little grass nest
+        for (let k = 0; k < nIn; k++) {
+          const ex = cx + (rnd() - 0.5) * 0.34;
+          const ez = cz + (rnd() - 0.5) * 0.34;
+          if (!isClear(ex, ez, 0.0)) continue;
+          const sc = 0.88 + rnd() * 0.34;
+          const tilt = 0.22 + rnd() * 0.92; // leaning naturally in grass or lying casually on side
+          dummy.position.set(ex, 0.014 + Math.sin(tilt) * 0.014, ez);
+          dummy.rotation.set(tilt, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.35);
+          dummy.scale.set(sc, sc, sc);
+          dummy.updateMatrix();
+          eggBuckets[Math.floor(rnd() * 4)].push(dummy.matrix.clone());
+        }
+      }
+
+      // Also place a few charming painted eggs perched gently along the zidić stone coping!
+      if (m.installMode === 'zidic') {
+        const capTopY = (m.wallHeight + m.copingHeight) * S;
+        for (let si = 0; si < Math.min(segs.length, 2); si++) {
+          const s = segs[si];
+          const ux = Math.cos(s.dirRad), uz = Math.sin(s.dirRad);
+          const nx = -uz, nz = ux;
+          const count = Math.min(3, Math.max(1, Math.floor((s.length * S) / 3.5)));
+          for (let k = 0; k < count; k++) {
+            const along = (s.length * S) * ((k + 0.35) / count);
+            const ex = s.x0 * S + ux * along + nx * 0.058;
+            const ez = s.z0 * S + uz * along + nz * 0.058;
+            dummy.position.set(ex, capTopY + 0.002, ez);
+            dummy.rotation.set(0.12, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.14);
+            dummy.scale.set(0.92, 0.92, 0.92);
+            dummy.updateMatrix();
+            eggBuckets[(si + k) % 4].push(dummy.matrix.clone());
+          }
+        }
+      }
+
+      // 2. WOVEN WILLOW EASTER BASKET BRIMMING WITH PAINTED EGGS ON THE FRONT LAWN!
+      const basketCandidates = [
+        [centerX - Math.min(2.2, spanX * 0.25), b.maxZ * S + 1.05],
+        [centerX + Math.min(2.2, spanX * 0.25), b.maxZ * S + 1.05],
+        [centerX, b.maxZ * S + 1.35],
+      ];
+      let bskX = basketCandidates[0][0], bskZ = basketCandidates[0][1];
+      for (const [bx, bz] of basketCandidates) {
+        if (isClear(bx, bz, 0.45)) { bskX = bx; bskZ = bz; break; }
+      }
+      const basketGrp = new THREE.Group();
+      basketGrp.position.set(bskX, 0, bskZ);
+      const willowMat = new THREE.MeshStandardMaterial({ color: isDay ? 0x9c7244 : 0x7a5732, roughness: 0.88, metalness: 0.02 });
+      const strawMat = new THREE.MeshStandardMaterial({ color: isDay ? 0xd8c376 : 0x9e8c4c, roughness: 0.94 });
+      const bodyCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.15, 16, 1, false), willowMat);
+      bodyCyl.position.y = 0.085;
+      bodyCyl.castShadow = true;
+      bodyCyl.receiveShadow = true;
+      basketGrp.add(bodyCyl);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.018, 8, 20), willowMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.16;
+      basketGrp.add(rim);
+      const handle = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.013, 8, 20, Math.PI), willowMat);
+      handle.position.y = 0.16;
+      handle.castShadow = true;
+      basketGrp.add(handle);
+      const nest = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.15, 0.04, 14), strawMat);
+      nest.position.y = 0.14;
+      basketGrp.add(nest);
+      this.easterGroup.add(basketGrp);
+
+      // Nestle 7 colorful eggs inside the Easter basket!
+      const bskOffsets = [
+        [0, 0], [0.068, 0.02], [-0.065, 0.03], [0.03, -0.068],
+        [-0.045, -0.055], [0.015, 0.072], [-0.01, 0.01],
+      ];
+      for (let i = 0; i < bskOffsets.length; i++) {
+        const [ox, oz] = bskOffsets[i];
+        dummy.position.set(bskX + ox, 0.145 + (i === 6 ? 0.035 : 0), bskZ + oz);
+        dummy.rotation.set(0.28 + rnd() * 0.45, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.35);
+        dummy.scale.set(0.95, 0.95, 0.95);
+        dummy.updateMatrix();
+        eggBuckets[i % 4].push(dummy.matrix.clone());
+      }
+
+      // Build the 4 InstancedMeshes of painted eggs (1 draw call per pattern!)
+      const eggTexs = this.texCache.easterEggTexs || [];
+      for (let bIdx = 0; bIdx < 4; bIdx++) {
+        const mats = eggBuckets[bIdx];
+        if (!mats.length) continue;
+        const eMat = new THREE.MeshStandardMaterial({
+          map: eggTexs[bIdx] || null,
+          color: isDay ? 0xffffff : 0xd8e2da,
+          roughness: 0.30,
+          metalness: 0.06,
+          envMapIntensity: isDay ? 0.52 : 0.40,
+        });
+        const eMesh = new THREE.InstancedMesh(bIdx === 0 ? eggGeo : eggGeo.clone(), eMat, mats.length);
+        eMesh.castShadow = true;
+        eMesh.receiveShadow = true;
+        for (let i = 0; i < mats.length; i++) eMesh.setMatrixAt(i, mats[i]);
+        eMesh.instanceMatrix.needsUpdate = true;
+        eMesh.frustumCulled = false;
+        this.easterGroup.add(eMesh);
+      }
+
+      // 3. ARTICULATED 3D MEADOW BUNNY (ZEKO KAKO ŠETUCKA PO LIVADI!)
+      const bunnyRoot = new THREE.Group();
+      const bodyPivot = new THREE.Group();
+      bunnyRoot.add(bodyPivot);
+
+      const furMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0xcba984 : 0xa98d6e,
+        roughness: 0.88,
+        metalness: 0.0,
+      });
+      const creamMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0xf6f0e4 : 0xd6d2c8,
+        roughness: 0.90,
+        metalness: 0.0,
+      });
+      const pinkMat = new THREE.MeshStandardMaterial({
+        color: isDay ? 0xeaa6ad : 0xc8888f,
+        roughness: 0.72,
+        metalness: 0.0,
+      });
+      const eyeMat = new THREE.MeshStandardMaterial({
+        color: 0x15110e,
+        roughness: 0.14,
+        metalness: 0.15,
+      });
+      const specMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+      // Plump rounded torso + creamy chest/belly
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), furMat);
+      torso.scale.set(0.88, 0.95, 1.32);
+      torso.position.set(0, 0.155, -0.01);
+      torso.castShadow = true;
+      torso.receiveShadow = true;
+      bodyPivot.add(torso);
+
+      const chest = new THREE.Mesh(new THREE.SphereGeometry(0.088, 12, 10), creamMat);
+      chest.scale.set(0.84, 0.90, 1.05);
+      chest.position.set(0, 0.138, 0.065);
+      bodyPivot.add(chest);
+
+      // Fluffy white pom-pom cotton tail!
+      const tail = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), creamMat);
+      tail.position.set(0, 0.145, -0.155);
+      tail.castShadow = true;
+      bodyPivot.add(tail);
+
+      // Articulated Head Group (looks left/right & sniffs daisies during pauses!)
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 0.245, 0.115);
+      bodyPivot.add(headGroup);
+
+      const skull = new THREE.Mesh(new THREE.SphereGeometry(0.082, 16, 14), furMat);
+      skull.scale.set(0.95, 0.92, 1.08);
+      skull.castShadow = true;
+      headGroup.add(skull);
+
+      // Cute cheeks + muzzle + pink button nose
+      for (const sgn of [-1, 1]) {
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), creamMat);
+        cheek.position.set(sgn * 0.036, -0.022, 0.058);
+        headGroup.add(cheek);
+
+        // Expressive glossy dark eye + tiny bright catchlight dot
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), eyeMat);
+        eye.position.set(sgn * 0.052, 0.016, 0.052);
+        headGroup.add(eye);
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 6, 6), specMat);
+        glint.position.set(sgn * 0.056, 0.021, 0.063);
+        headGroup.add(glint);
+      }
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), pinkMat);
+      nose.scale.set(1.2, 0.85, 0.85);
+      nose.position.set(0, -0.006, 0.089);
+      headGroup.add(nose);
+
+      // 2 Long Expressive Articulated Bunny Ears (with soft pink inner lining!)
+      const ears = [];
+      for (const sgn of [-1, 1]) {
+        const earPivot = new THREE.Group();
+        earPivot.position.set(sgn * 0.032, 0.062, -0.008);
+        earPivot.rotation.set(-0.18, sgn * 0.16, sgn * -0.18);
+        const outerEar = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), furMat);
+        outerEar.scale.set(0.85, 3.15, 0.52);
+        outerEar.position.set(0, 0.072, 0);
+        outerEar.castShadow = true;
+        earPivot.add(outerEar);
+        const innerEar = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), pinkMat);
+        innerEar.scale.set(0.72, 2.55, 0.35);
+        innerEar.position.set(0, 0.068, 0.007);
+        earPivot.add(innerEar);
+        headGroup.add(earPivot);
+        ears.push(earPivot);
+      }
+
+      // 2 Articulated Hind Legs + Long Bunny Feet (kick back during each hop!)
+      const hindLegs = [];
+      for (const sgn of [-1, 1]) {
+        const legPivot = new THREE.Group();
+        legPivot.position.set(sgn * 0.082, 0.115, -0.068);
+        const thigh = new THREE.Mesh(new THREE.SphereGeometry(0.062, 12, 10), furMat);
+        thigh.scale.set(0.72, 1.05, 1.15);
+        thigh.position.set(0, -0.025, 0);
+        thigh.castShadow = true;
+        legPivot.add(thigh);
+        const foot = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), creamMat);
+        foot.scale.set(0.85, 0.55, 1.95);
+        foot.position.set(0, -0.095, 0.042);
+        foot.castShadow = true;
+        legPivot.add(foot);
+        bodyPivot.add(legPivot);
+        hindLegs.push(legPivot);
+      }
+
+      // 2 Articulated Front Paws
+      const frontPaws = [];
+      for (const sgn of [-1, 1]) {
+        const pawPivot = new THREE.Group();
+        pawPivot.position.set(sgn * 0.056, 0.115, 0.085);
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.017, 0.095, 8), furMat);
+        arm.position.set(0, -0.048, 0.006);
+        arm.rotation.x = 0.16;
+        arm.castShadow = true;
+        pawPivot.add(arm);
+        const paw = new THREE.Mesh(new THREE.SphereGeometry(0.021, 8, 6), creamMat);
+        paw.scale.set(0.95, 0.65, 1.25);
+        paw.position.set(0, -0.095, 0.022);
+        pawPivot.add(paw);
+        bodyPivot.add(pawPivot);
+        frontPaws.push(pawPivot);
+      }
+
+      // Pick a clear scenic meadow stroll loop right in front of the fence (always visible in default iso view!)
+      const loopRx = Math.min(2.8, Math.max(1.35, spanX * 0.24));
+      const loopRz = 0.88;
+      let pathCx = centerX + Math.min(0.6, spanX * 0.08);
+      let pathCz = b.maxZ * S + 1.85;
+      // Verify clearance; if front is crowded (e.g. U-shape), try slightly further forward or behind!
+      const testLoop = (cx, cz) => {
+        for (let k = 0; k < 8; k++) {
+          const a = (k / 8) * Math.PI * 2;
+          if (!isClear(cx + Math.cos(a) * loopRx, cz + Math.sin(a) * loopRz, 0.35)) return false;
+        }
+        return true;
+      };
+      if (!testLoop(pathCx, pathCz)) {
+        if (testLoop(centerX, b.maxZ * S + 2.45)) { pathCx = centerX; pathCz = b.maxZ * S + 2.45; }
+        else if (testLoop(centerX, b.minZ * S - 2.15)) { pathCx = centerX; pathCz = b.minZ * S - 2.15; }
+      }
+
+      bunnyRoot.position.set(pathCx + loopRx, 0, pathCz);
+      this.easterGroup.add(bunnyRoot);
+
+      this._bunnyAnim = {
+        root: bunnyRoot,
+        body: bodyPivot,
+        head: headGroup,
+        ears,
+        hindLegs,
+        frontPaws,
+        cx: pathCx,
+        cz: pathCz,
+        rx: loopRx,
+        rz: loopRz,
+      };
+      this._updateEasterBunny(0);
+    }
+
+    _updateEasterBunny(tSec) {
+      const b = this._bunnyAnim;
+      if (!b || !this.easterMode) return;
+
+      // Natural Bunny Gait: 3 bouncy hops (~2.25 s) -> cute upright pause sniffing daisies (~2.0 s) -> repeat!
+      const hopDur = 0.74;
+      const hopsPerCycle = 3;
+      const moveDur = hopDur * hopsPerCycle; // 2.22 s
+      const pauseDur = 1.98;
+      const cycleDur = moveDur + pauseDur;   // 4.20 s
+      const radPerHop = 0.24;                // smooth leisurely stroll around the meadow loop
+
+      const cycleIdx = Math.floor(tSec / cycleDur);
+      const localT = tSec - cycleIdx * cycleDur;
+
+      let theta = cycleIdx * hopsPerCycle * radPerHop;
+      let jumpY = 0;
+      let bodyPitch = 0;
+      let hindRot = 0;
+      let frontRot = 0;
+      let earTilt = -0.18;
+      let headYaw = 0;
+      let headPitch = 0;
+
+      if (localT < moveDur) {
+        const hopNum = Math.floor(localT / hopDur);
+        const u = (localT - hopNum * hopDur) / hopDur; // 0..1 within this single hop
+        // Smooth ease-in-out forward motion + parabolic vertical bounce
+        const smoothU = u < 0.14 ? 0 : (u > 0.88 ? 1 : (u - 0.14) / 0.74);
+        const easeU = smoothU * smoothU * (3 - 2 * smoothU);
+        theta += (hopNum + easeU) * radPerHop;
+
+        const air = Math.sin(smoothU * Math.PI);
+        jumpY = air * 0.145;
+        bodyPitch = (u < 0.14)
+          ? 0.16 * (u / 0.14)                     // crouch before takeoff
+          : ((smoothU < 0.5 ? -0.32 : 0.22) * air); // nose up on takeoff, pitch slightly forward on landing
+        hindRot = 0.72 * air;
+        frontRot = -0.58 * air;
+        earTilt = -0.18 - 0.42 * air;
+        headPitch = -0.10 * air;
+      } else {
+        // Upright pause in the grass: Zeko sits neatly, looks left & right sniffing daisies & Easter eggs!
+        theta += hopsPerCycle * radPerHop;
+        const pU = (localT - moveDur) / pauseDur; // 0..1
+        const sniff = Math.sin(pU * Math.PI * 2);
+        const wiggle = Math.sin(pU * Math.PI * 8) * 0.06;
+        bodyPitch = -0.12 * Math.sin(pU * Math.PI); // sit slightly upright
+        headYaw = sniff * 0.52;
+        headPitch = 0.08 + Math.abs(sniff) * 0.08 + wiggle;
+        earTilt = -0.10 + Math.sin(pU * Math.PI * 6) * 0.09;
+      }
+
+      // Evaluate organic figure-oval meadow position + exact forward tangent heading!
+      const posAt = (a) => [
+        b.cx + Math.cos(a) * b.rx,
+        b.cz + Math.sin(a) * b.rz + Math.sin(a * 2) * 0.22,
+      ];
+      const [px, pz] = posAt(theta);
+      const [nx, nz] = posAt(theta + 0.03);
+      const heading = Math.atan2(nx - px, nz - pz);
+
+      b.root.position.set(px, 0.02 + jumpY, pz);
+      b.root.rotation.y = heading;
+      b.body.rotation.x = bodyPitch;
+      b.head.rotation.y = headYaw;
+      b.head.rotation.x = headPitch;
+      for (let i = 0; i < b.ears.length; i++) {
+        b.ears[i].rotation.x = earTilt + (i === 0 ? 0.04 : -0.04) * Math.sin(tSec * 3.2);
+      }
+      for (const hl of b.hindLegs) hl.rotation.x = hindRot;
+      for (const fp of b.frontPaws) fp.rotation.x = frontRot;
     }
 
     /**
@@ -4025,11 +4577,12 @@
       this.keyLight.shadow.camera.far = sunDist * 3.8;
       this.keyLight.shadow.camera.updateProjectionMatrix();
 
-      // 5. DIMENSIONS, FLOOR CORNER ARCS, MAGNETIC PADS, WIND-SWAYING GRASS, HOLIDAY DECOR & INTERACTIVE 3D OVERLAYS
+      // 5. DIMENSIONS, FLOOR CORNER ARCS, MAGNETIC PADS, WIND-SWAYING GRASS, SEASONAL DECOR & INTERACTIVE 3D OVERLAYS
       this._buildDimensionsAndGaps(model, baseY);
       this._buildFloorArcsAndMagneticPads(model, baseY);
       this._rebuildGrassField(model);
       this._rebuildHolidayDecor(model, baseY);
+      this._rebuildEasterDecor(model, baseY);
       this._clearMagneticGhost();
       this.dimGroup.visible = this.showDimensions;
       if (this.floorArcGroup) this.floorArcGroup.visible = this.showDimensions;
@@ -4095,8 +4648,12 @@
 
     _animate() {
       this._rafId = requestAnimationFrame(() => this._animate());
+      const tSec = (performance.now() - this._windStartMs) * 0.001;
       if (this._windUniform) {
-        this._windUniform.value = (performance.now() - this._windStartMs) * 0.001;
+        this._windUniform.value = tSec;
+      }
+      if (this._bunnyAnim && this.easterMode) {
+        this._updateEasterBunny(tSec);
       }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
