@@ -59,7 +59,7 @@
           ${svgDimArrow(ox - 13, oy, ox - 13, oy + dh, `${th}`, '#d6bc86', -11, true)}
           <text x="122" y="32" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">Cijev ${m.tubeLabel}×${t} mm</text>
           <text x="122" y="50" fill="#e5c870" font-size="10.2" font-weight="700" font-family="JetBrains Mono, monospace">Isti profil: Kićma + Stupići</text>
-          <text x="122" y="68" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Dolje (±X): 2+2 Tab &amp; Slot</text>
+          <text x="122" y="68" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Dolje (±X): 2+2 dugi ${m.tubeBotTabDepth || (m.thickness * 2.5)}mm C${m.tubeBotTabChamfer || 2.5}</text>
           <text x="122" y="85" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Gore (±Z): 2+2 kratki ${m.tubeTopTabDepth}mm C${m.tubeTopTabChamfer}</text>
           <text x="122" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Podignuta kićma (zazor ${m.spineClearanceMm} mm)</text>
         </svg>`;
@@ -609,7 +609,7 @@
           <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">t=${m.thickness}mm R_un=${m.bendRadius} R_v=${m.outerBendRadius} K=${m.kFactor}</text>
           <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: U-lim 2×${m.stepFrontLip} mm (dolje)</text>
           <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Cijev: ${m.tubeLabel}×${m.thickness} (isti stupići!)` : `Obrazina: L-profil (krak ${m.stringerFlange} mm)`}</text>
-          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Dolje (±X): 2+2 Tab ${m.tabDepth}mm C${m.tabChamfer}` : `Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}`}</text>
+          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Dolje (±X): 2+2 dugi ${m.tubeBotTabDepth || (m.thickness * 2.5)}mm C${m.tubeBotTabChamfer || 2.5}` : `Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}`}</text>
           <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Gore (±Z): 2+2 kratki ${m.tubeTopTabDepth}mm C${m.tubeTopTabChamfer}` : `Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})`}</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
           <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${isCT ? `Urez 50mm ruba · zazor ${m.spineClearanceMm} mm` : `Donji razmak L: ${m.stringerClearanceMm} mm`}</text>

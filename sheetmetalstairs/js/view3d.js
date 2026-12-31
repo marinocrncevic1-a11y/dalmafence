@@ -2016,8 +2016,10 @@
       const topTabXOff = (topTabL + topGap) * 0.5;
       const topTabD = (m.tubeTopTabDepth != null ? m.tubeTopTabDepth : m.thickness * 0.50) * SCALE;
       const topTabCh = (m.tubeTopTabChamfer != null ? m.tubeTopTabChamfer : Math.min(topTabD * 0.78 / SCALE, m.thickness * 0.38)) * SCALE;
+      const botTabD = (m.tubeBotTabDepth != null ? m.tubeBotTabDepth : m.thickness * 2.5) * SCALE;
+      const botTabCh = (m.tubeBotTabChamfer != null ? m.tubeBotTabChamfer : m.thickness * 0.62) * SCALE;
       const topTabGeo = this._makeChamferedTabGeo(topTabL, topTabD, t, topTabCh);
-      const botTabGeo = this._makeChamferedTabGeo(botTabW, tabD / cosA, t, ch);
+      const botTabGeo = this._makeChamferedTabGeo(botTabW, botTabD / cosA, t, botTabCh);
       const riserSec = this._makeHollowTubeSectionShape(tubeD, tw, t, false);
       const topXOffs = [-topTabXOff, topTabXOff];
       const halfZW = Math.max(0.02, (tw - t) * 0.5);
@@ -2261,8 +2263,10 @@
             rMesh.castShadow = true; rMesh.receiveShadow = true;
             rGrp.add(rMesh);
 
-            // ALWAYS 2+2 Bottom Front/Rear Tabs into corner spine (NEVER 1 per wall!)
-            const botTabGeo = this._makeChamferedTabGeo(botTabW, tabD / sp.sg.cosA, t, ch);
+            // ALWAYS 2+2 Deep Bottom Front/Rear Tabs (2.5×t) into corner spine (NEVER 1 per wall!)
+            const botTabD = (m.tubeBotTabDepth != null ? m.tubeBotTabDepth : m.thickness * 2.5) * SCALE;
+            const botTabCh = (m.tubeBotTabChamfer != null ? m.tubeBotTabChamfer : m.thickness * 0.62) * SCALE;
+            const botTabGeo = this._makeChamferedTabGeo(botTabW, botTabD / sp.sg.cosA, t, botTabCh);
             for (const dxW of [-riserTubeD * 0.5 + t * 0.5, riserTubeD * 0.5 - t * 0.5]) {
               for (const zSgn of [-1, 1]) {
                 const bt = new THREE.Mesh(botTabGeo, mats.tabBody || mats.steel);

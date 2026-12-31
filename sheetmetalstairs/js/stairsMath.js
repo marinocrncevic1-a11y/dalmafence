@@ -2479,6 +2479,9 @@
     // Tube-to-Tread Top Tabs: SHORTER (50% of sheet thickness t) + generous 45° chamfer for deep flush weld without bulky bead!
     const tubeTopTabDepth = round(cfg.thickness * 0.50, 2);
     const tubeTopTabChamfer = round(Math.min(tubeTopTabDepth * 0.78, cfg.thickness * 0.38), 2);
+    // Tube-to-Tube Bottom Tabs (cijev na cijev): DEEPER (2.5×t = 10 / 12.5 / 15 mm) locking straight through spine wall into hollow interior!
+    const tubeBotTabDepth = round(cfg.thickness * 2.5, 1);
+    const tubeBotTabChamfer = round(Math.min(tubeBotTabDepth * 0.30, cfg.thickness * 0.62), 1);
 
     const metrics = {
       standard: cfg.standard,
@@ -2492,6 +2495,8 @@
       spineOffsetV,
       tubeTopTabDepth,
       tubeTopTabChamfer,
+      tubeBotTabDepth,
+      tubeBotTabChamfer,
       complianceMode,
       complianceTitleHr,
       complianceDetailHr,
