@@ -2854,128 +2854,206 @@
         this.holidayGroup.add(flPts);
       }
 
-      // 8. FLYING SANTA CLAUS & 4 GALLOPING REINDEER SLEIGH ACROSS THE STARRY ADVENT SKY!
+      // 8. REALISTIC SCULPTED BAROQUE SLEIGH, SANTA CLAUS & 4 ANATOMICAL GALLOPING REINDEER (RANGIFER TARANDUS)!
       const santaRoot = new THREE.Group();
-      santaRoot.scale.setScalar(1.08);
+      santaRoot.scale.setScalar(1.12);
       this.holidayGroup.add(santaRoot);
 
-      const sRedMat = new THREE.MeshStandardMaterial({ color: 0xc91a22, roughness: 0.36, metalness: 0.14, emissive: 0x350608, fog: false });
-      const sGoldMat = new THREE.MeshStandardMaterial({ color: 0xf0c964, roughness: 0.24, metalness: 0.78, emissive: 0x3a2a08, fog: false });
-      const sWhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8f6f2, roughness: 0.85, emissive: 0x22262c, fog: false });
-      const sSkinMat = new THREE.MeshStandardMaterial({ color: 0xf2c2a2, roughness: 0.65, emissive: 0x24140c, fog: false });
-      const sDarkMat = new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.55, fog: false });
-      const sSackMat = new THREE.MeshStandardMaterial({ color: 0x8a5e36, roughness: 0.90, emissive: 0x1e1208, fog: false });
-      const sDeerMat = new THREE.MeshStandardMaterial({ color: 0x7b4f30, roughness: 0.84, emissive: 0x1c1008, fog: false });
-      const sDeerBellyMat = new THREE.MeshStandardMaterial({ color: 0xd9c7ad, roughness: 0.88, emissive: 0x1e1a14, fog: false });
-      const sAntlerMat = new THREE.MeshStandardMaterial({ color: 0xc8b292, roughness: 0.78, emissive: 0x1a150e, fog: false });
-      const sGreenGiftMat = new THREE.MeshStandardMaterial({ color: 0x248244, roughness: 0.45, emissive: 0x0a2212, fog: false });
+      // Helper for smooth continuous anatomical organic lofts (reindeer torso, neck, head, Santa limbs!)
+      const buildDeerLoft = (rings, segs, colorFn) => {
+        const pos = [], cols = [], idx = [];
+        const R = rings.length;
+        for (let r = 0; r < R; r++) {
+          const rg = rings[r];
+          const v = r / Math.max(1, R - 1);
+          for (let s = 0; s <= segs; s++) {
+            const ang = (s / segs) * Math.PI * 2;
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            const px = ca * rg.rx;
+            const py = rg.y + sa * rg.ry;
+            pos.push(px, py, rg.z);
+            const c = colorFn ? colorFn(v, sa, ca) : [1, 1, 1];
+            cols.push(c[0], c[1], c[2]);
+          }
+        }
+        const stride = segs + 1;
+        for (let r = 0; r < R - 1; r++) {
+          for (let s = 0; s < segs; s++) {
+            const a = r * stride + s;
+            const b0 = (r + 1) * stride + s;
+            const c = a + 1;
+            const d0 = b0 + 1;
+            idx.push(a, c, b0, c, d0, b0);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+        g.setIndex(idx);
+        g.computeVertexNormals();
+        return g;
+      };
 
-      // A. ORNATE CRIMSON & GOLD SLEIGH (at z = -1.6..0.0 in local santaRoot; +Z = forward flight!)
+      const sCrimsonLacqMat = new THREE.MeshStandardMaterial({ color: 0xa6121b, roughness: 0.26, metalness: 0.18, emissive: 0x2a0406, fog: false });
+      const sVelvetRedMat   = new THREE.MeshStandardMaterial({ color: 0xb81620, roughness: 0.78, metalness: 0.04, emissive: 0x2a0508, fog: false });
+      const sGoldMat        = new THREE.MeshStandardMaterial({ color: 0xf2c95c, roughness: 0.22, metalness: 0.86, emissive: 0x3b2a06, fog: false });
+      const sFurWhiteMat    = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, roughness: 0.92, metalness: 0.0,  emissive: 0x20232a, fog: false });
+      const sSkinMat        = new THREE.MeshStandardMaterial({ color: 0xf0be9c, roughness: 0.62, metalness: 0.02, emissive: 0x22120a, fog: false });
+      const sRosyMat        = new THREE.MeshStandardMaterial({ color: 0xe6887c, roughness: 0.66, emissive: 0x240c0a, fog: false });
+      const sLeatherMat     = new THREE.MeshStandardMaterial({ color: 0x1b191d, roughness: 0.42, metalness: 0.16, fog: false });
+      const sHarnessRedMat  = new THREE.MeshStandardMaterial({ color: 0x9e161d, roughness: 0.45, metalness: 0.12, emissive: 0x240406, fog: false });
+      const sSackMat        = new THREE.MeshStandardMaterial({ color: 0x7d532d, roughness: 0.92, emissive: 0x1a1006, fog: false });
+      const sDeerFurMat     = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86, metalness: 0.02, emissive: 0x160f0a, fog: false });
+      const sHoofMat        = new THREE.MeshStandardMaterial({ color: 0x181514, roughness: 0.38, metalness: 0.14, fog: false });
+      const sEyeMat         = new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.08, metalness: 0.25, fog: false });
+      const sAntlerMat      = new THREE.MeshStandardMaterial({ color: 0xd4c2a3, roughness: 0.72, metalness: 0.04, emissive: 0x1d1810, fog: false });
+      const sGreenGiftMat   = new THREE.MeshStandardMaterial({ color: 0x1f763d, roughness: 0.42, emissive: 0x081e0f, fog: false });
+      const sBlueGiftMat    = new THREE.MeshStandardMaterial({ color: 0x25589c, roughness: 0.42, emissive: 0x081428, fog: false });
+
+      // A. ORNATE VICTORIAN BAROQUE CRIMSON & GILDED GOLD SLEIGH (z = -1.35 in local santaRoot; +Z = forward!)
       const sleighGrp = new THREE.Group();
-      sleighGrp.position.set(0, 0, -1.25);
+      sleighGrp.position.set(0, 0, -1.35);
       santaRoot.add(sleighGrp);
 
-      // Curved golden metal runners (left & right skis sweeping gracefully up in front!)
+      // Sculpted S-curved Victorian sleigh side panel profile (ExtrudeGeometry!)
+      const sideShape = new THREE.Shape();
+      sideShape.moveTo(-0.74, -0.08);
+      sideShape.bezierCurveTo(-0.88, 0.24, -0.92, 0.62, -0.68, 0.74); // high sweeping scrolled backrest!
+      sideShape.bezierCurveTo(-0.52, 0.78, -0.44, 0.60, -0.34, 0.38); // dip behind Santa
+      sideShape.bezierCurveTo(-0.18, 0.24,  0.14, 0.22,  0.34, 0.32); // low graceful waist curve
+      sideShape.bezierCurveTo( 0.56, 0.42,  0.76, 0.58,  0.84, 0.46); // swan-neck curled prow!
+      sideShape.bezierCurveTo( 0.88, 0.34,  0.74, 0.14,  0.66, -0.06);
+      sideShape.quadraticCurveTo(0.0, -0.14, -0.74, -0.08);
+      const sideGeo = new THREE.ExtrudeGeometry(sideShape, {
+        depth: 0.055,
+        bevelEnabled: true,
+        bevelThickness: 0.015,
+        bevelSize: 0.014,
+        bevelSegments: 3,
+      });
+      // Map shape X -> +Z (forward), shape Y -> +Y (up), extrusion depth -> X (centered at X=0!)
+      sideGeo.rotateY(-Math.PI / 2);
+      sideGeo.translate(0.0275, 0, 0);
+
+      // Gilded scrollwork top edge curve matching the exact S-curve of the sleigh side!
+      const trimPts = [
+        new THREE.Vector3(0, 0.73, -0.68),
+        new THREE.Vector3(0, 0.58, -0.44),
+        new THREE.Vector3(0, 0.30, -0.14),
+        new THREE.Vector3(0, 0.28,  0.22),
+        new THREE.Vector3(0, 0.44,  0.62),
+        new THREE.Vector3(0, 0.48,  0.83),
+        new THREE.Vector3(0, 0.38,  0.76),
+      ];
+      const trimTubeGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trimPts), 28, 0.024, 8, false);
+
+      // Scrolled gilded sleigh runners sweeping up in front into a classic spiral curl!
+      const runnerPts = [
+        new THREE.Vector3(0, -0.30, -0.92),
+        new THREE.Vector3(0, -0.35, -0.45),
+        new THREE.Vector3(0, -0.35,  0.54),
+        new THREE.Vector3(0, -0.22,  0.96),
+        new THREE.Vector3(0,  0.04,  1.14),
+        new THREE.Vector3(0,  0.20,  1.06),
+        new THREE.Vector3(0,  0.16,  0.92),
+        new THREE.Vector3(0,  0.06,  0.96),
+      ];
+      const runnerGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(runnerPts), 30, 0.024, 8, false);
+
       for (const sgn of [-1, 1]) {
-        const runCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(sgn * 0.42, -0.34, -0.82),
-          new THREE.Vector3(sgn * 0.42, -0.34,  0.55),
-          new THREE.Vector3(sgn * 0.42, -0.18,  0.96),
-          new THREE.Vector3(sgn * 0.42,  0.08,  1.06),
-          new THREE.Vector3(sgn * 0.42,  0.14,  0.92),
-        ]);
-        const rMesh = new THREE.Mesh(new THREE.TubeGeometry(runCurve, 18, 0.028, 6, false), sGoldMat);
-        sleighGrp.add(rMesh);
-        // Struts connecting runners to sleigh hull
-        for (const sz of [-0.45, 0.35]) {
-          const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.28, 6), sGoldMat);
-          strut.position.set(sgn * 0.40, -0.20, sz);
-          sleighGrp.add(strut);
+        const panel = new THREE.Mesh(sideGeo, sCrimsonLacqMat);
+        panel.position.x = sgn * 0.44;
+        sleighGrp.add(panel);
+
+        const gTrim = new THREE.Mesh(trimTubeGeo, sGoldMat);
+        gTrim.position.x = sgn * 0.455;
+        sleighGrp.add(gTrim);
+
+        // Decorative gilded scrollwork ribbon along the crimson flank
+        const scrollPts = [
+          new THREE.Vector3(sgn * 0.48, 0.14, -0.52),
+          new THREE.Vector3(sgn * 0.48, 0.24, -0.18),
+          new THREE.Vector3(sgn * 0.48, 0.10,  0.18),
+          new THREE.Vector3(sgn * 0.48, 0.22,  0.50),
+        ];
+        sleighGrp.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(scrollPts), 16, 0.013, 6, false), sGoldMat));
+
+        const runM = new THREE.Mesh(runnerGeo, sGoldMat);
+        runM.position.x = sgn * 0.45;
+        sleighGrp.add(runM);
+
+        // 3 gracefully curved gilded runner support brackets!
+        for (const [bz, topY] of [[-0.58, -0.04], [-0.02, -0.08], [0.52, -0.04]]) {
+          const brCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(sgn * 0.45, -0.34, bz),
+            new THREE.Vector3(sgn * 0.42, -0.18, bz + 0.06),
+            new THREE.Vector3(sgn * 0.44, topY,  bz),
+          ]);
+          sleighGrp.add(new THREE.Mesh(new THREE.TubeGeometry(brCurve, 10, 0.018, 6, false), sGoldMat));
         }
       }
 
-      // Sculpted crimson sleigh body + curled gold trim + high curved backrest
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.42, 1.38), sRedMat);
-      hull.position.set(0, 0.08, -0.05);
-      sleighGrp.add(hull);
-      const backRest = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.48, 0.14), sRedMat);
-      backRest.position.set(0, 0.44, -0.68);
-      backRest.rotation.x = -0.22;
-      sleighGrp.add(backRest);
-      const frontDash = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.36, 0.12), sRedMat);
-      frontDash.position.set(0, 0.32, 0.62);
-      frontDash.rotation.x = 0.26;
-      sleighGrp.add(frontDash);
-      // Golden top trim rails along sides
-      for (const sgn of [-1, 1]) {
-        const trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.055, 1.44), sGoldMat);
-        trim.position.set(sgn * 0.44, 0.30, -0.04);
-        sleighGrp.add(trim);
-      }
+      // Sleigh floorboard, curved padded backrest, curved front dashboard & plush crimson bench seat!
+      const floorBoard = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.08, 1.38), sCrimsonLacqMat);
+      floorBoard.position.set(0, -0.06, -0.04);
+      sleighGrp.add(floorBoard);
+      const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.72, 0.09), sCrimsonLacqMat);
+      backPanel.position.set(0, 0.34, -0.72);
+      backPanel.rotation.x = -0.26;
+      sleighGrp.add(backPanel);
+      const backGoldRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.92, 12), sGoldMat);
+      backGoldRoll.rotation.z = Math.PI / 2;
+      backGoldRoll.position.set(0, 0.71, -0.80);
+      sleighGrp.add(backGoldRoll);
+      const prowPanel = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.48, 0.08), sCrimsonLacqMat);
+      prowPanel.position.set(0, 0.22, 0.68);
+      prowPanel.rotation.x = 0.36;
+      sleighGrp.add(prowPanel);
+      const prowGoldRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.92, 12), sGoldMat);
+      prowGoldRoll.rotation.z = Math.PI / 2;
+      prowGoldRoll.position.set(0, 0.46, 0.80);
+      sleighGrp.add(prowGoldRoll);
+      const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.14, 0.44), sVelvetRedMat);
+      seatCushion.position.set(0, 0.18, 0.16);
+      sleighGrp.add(seatCushion);
 
-      // Overflowing Gift Sack + colorful wrapped presents in back of sleigh!
-      const sack = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), sSackMat);
-      sack.scale.set(1.05, 1.15, 0.95);
-      sack.position.set(0, 0.52, -0.34);
-      sleighGrp.add(sack);
-      const gift1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.24), sGreenGiftMat);
-      gift1.position.set(-0.22, 0.48, -0.08);
-      gift1.rotation.y = 0.35;
-      sleighGrp.add(gift1);
-      const gift2 = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.26, 0.20), sGoldMat);
-      gift2.position.set(0.22, 0.50, -0.10);
-      gift2.rotation.y = -0.4;
-      sleighGrp.add(gift2);
+      // Sculpted gathered velvet/burlap Toy Sack (LatheGeometry) + ribbon-wrapped presents!
+      const sackPts = [
+        new THREE.Vector2(0.01, 0.00),
+        new THREE.Vector2(0.32, 0.06),
+        new THREE.Vector2(0.38, 0.24),
+        new THREE.Vector2(0.34, 0.44),
+        new THREE.Vector2(0.18, 0.56),
+        new THREE.Vector2(0.14, 0.62), // gathered rope neck
+        new THREE.Vector2(0.24, 0.72), // flared ruffled top
+      ];
+      const toySack = new THREE.Mesh(new THREE.LatheGeometry(sackPts, 18), sSackMat);
+      toySack.scale.set(1.06, 0.95, 0.96);
+      toySack.position.set(0, 0.06, -0.36);
+      toySack.rotation.x = -0.14;
+      sleighGrp.add(toySack);
+      const sackTie = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.024, 8, 16), sGoldMat);
+      sackTie.rotation.x = Math.PI / 2 - 0.14;
+      sackTie.position.set(0, 0.63, -0.44);
+      sleighGrp.add(sackTie);
 
-      // B. SANTA CLAUS (DJED BOŽIĆNJAK) SEATED IN THE SLEIGH!
-      const santaGrp = new THREE.Group();
-      santaGrp.position.set(0, 0.28, 0.18);
-      sleighGrp.add(santaGrp);
-      // Red fur-trimmed torso + black belt with golden buckle
-      const sTorso = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.26, 0.48, 12), sRedMat);
-      sTorso.position.y = 0.24;
-      santaGrp.add(sTorso);
-      const sBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.25, 0.08, 12), sDarkMat);
-      sBelt.position.y = 0.16;
-      santaGrp.add(sBelt);
-      const sBuckle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.05), sGoldMat);
-      sBuckle.position.set(0, 0.16, 0.24);
-      santaGrp.add(sBuckle);
-      const sCollar = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.05, 8, 14), sWhiteMat);
-      sCollar.rotation.x = Math.PI / 2;
-      sCollar.position.y = 0.47;
-      santaGrp.add(sCollar);
-      // Head, rosy cheeks, fluffy white beard & iconic Santa hat!
-      const sHead = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), sSkinMat);
-      sHead.position.set(0, 0.60, 0.02);
-      santaGrp.add(sHead);
-      const sBeard = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.26, 10), sWhiteMat);
-      sBeard.rotation.x = Math.PI;
-      sBeard.position.set(0, 0.46, 0.11);
-      santaGrp.add(sBeard);
-      const sHatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.042, 8, 14), sWhiteMat);
-      sHatBrim.rotation.x = Math.PI / 2;
-      sHatBrim.position.set(0, 0.70, 0.01);
-      santaGrp.add(sHatBrim);
-      const sHatCone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 10), sRedMat);
-      sHatCone.position.set(0, 0.85, -0.04);
-      sHatCone.rotation.x = -0.34;
-      santaGrp.add(sHatCone);
-      const sPom = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 8), sWhiteMat);
-      sPom.position.set(0, 0.99, -0.14);
-      santaGrp.add(sPom);
-      // Santa's arms raised holding the golden reins!
-      for (const sgn of [-1, 1]) {
-        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.048, 0.36, 8), sRedMat);
-        arm.position.set(sgn * 0.24, 0.36, 0.18);
-        arm.rotation.x = Math.PI / 2 - 0.25;
-        arm.rotation.z = sgn * 0.18;
-        santaGrp.add(arm);
-        const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), sWhiteMat);
-        mitten.position.set(sgn * 0.22, 0.40, 0.36);
-        santaGrp.add(mitten);
-      }
-      // Subtle warm golden lantern glow on the front of the sleigh!
+      const addGiftBox = (gx, gy, gz, gw, gh, gd, rotY, boxMat) => {
+        const gg = new THREE.Group();
+        gg.position.set(gx, gy, gz);
+        gg.rotation.set((rnd() - 0.5) * 0.2, rotY, (rnd() - 0.5) * 0.18);
+        gg.add(new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gd), boxMat));
+        gg.add(new THREE.Mesh(new THREE.BoxGeometry(gw + 0.012, gh + 0.012, 0.032), sGoldMat));
+        gg.add(new THREE.Mesh(new THREE.BoxGeometry(0.032, gh + 0.012, gd + 0.012), sGoldMat));
+        sleighGrp.add(gg);
+      };
+      addGiftBox(-0.24, 0.52, -0.16, 0.24, 0.20, 0.22,  0.34, sGreenGiftMat);
+      addGiftBox( 0.23, 0.54, -0.22, 0.22, 0.24, 0.20, -0.42, sBlueGiftMat);
+      addGiftBox( 0.02, 0.66, -0.46, 0.20, 0.18, 0.20,  0.22, sGoldMat);
+
+      // Warm glowing brass sleigh lantern mounted on the swan-neck prow!
+      const lanternBody = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.038, 0.12, 8), sGoldMat);
+      lanternBody.position.set(0, 0.54, 0.82);
+      sleighGrp.add(lanternBody);
       const sleighLantern = new THREE.Sprite(new THREE.SpriteMaterial({
         map: this.texCache.lightGlowTex,
         color: 0xffd77a,
@@ -2986,78 +3064,346 @@
         fog: false,
         toneMapped: false,
       }));
-      sleighLantern.position.set(0, 0.36, 0.72);
+      sleighLantern.position.set(0, 0.54, 0.84);
       sleighLantern.scale.set(0.95, 0.95, 1);
       sleighGrp.add(sleighLantern);
 
-      // C. 4 ARTICULATED GALLOPING 3D REINDEER (2 pairs in front of sleigh, lead Rudolph with GLOWING RED NOSE!)
+      // B. SCULPTED REALISTIC SANTA CLAUS (DJED BOŽIĆNJAK) WITH FLOWING LAYERED BEARD & DRAPED HAT!
+      const santaGrp = new THREE.Group();
+      santaGrp.position.set(0, 0.24, 0.18);
+      sleighGrp.add(santaGrp);
+
+      // Contoured jolly velvet winter coat (LatheGeometry with broad chest, warm belly & flared hem!)
+      const coatPts = [
+        new THREE.Vector2(0.28, 0.00),
+        new THREE.Vector2(0.29, 0.12), // jolly round belly
+        new THREE.Vector2(0.27, 0.26),
+        new THREE.Vector2(0.25, 0.42), // broad chest
+        new THREE.Vector2(0.21, 0.50), // shoulders
+        new THREE.Vector2(0.12, 0.54), // neck
+      ];
+      const sCoat = new THREE.Mesh(new THREE.LatheGeometry(coatPts, 20), sVelvetRedMat);
+      santaGrp.add(sCoat);
+      // Plush white fur coat placket, hem & wide shoulders collar
+      const sPlacket = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.46, 0.06), sFurWhiteMat);
+      sPlacket.position.set(0, 0.24, 0.255);
+      santaGrp.add(sPlacket);
+      const sCollar = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.052, 10, 18), sFurWhiteMat);
+      sCollar.rotation.x = Math.PI / 2;
+      sCollar.position.y = 0.51;
+      santaGrp.add(sCollar);
+      // Glossy black leather belt + sculpted hollow brass buckle
+      const sBelt = new THREE.Mesh(new THREE.CylinderGeometry(0.286, 0.292, 0.082, 20), sLeatherMat);
+      sBelt.position.y = 0.17;
+      santaGrp.add(sBelt);
+      const sBuckleFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.10, 0.036), sGoldMat);
+      sBuckleFrame.position.set(0, 0.17, 0.286);
+      santaGrp.add(sBuckleFrame);
+      const sBuckleCut = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.054, 0.042), sLeatherMat);
+      sBuckleCut.position.set(0, 0.17, 0.286);
+      santaGrp.add(sBuckleCut);
+
+      // Sculpted Expressive Head: warm face, rosy cheeks, rounded jolly nose, eyes, bushy brows & flowing layered beard!
+      const sHeadGrp = new THREE.Group();
+      sHeadGrp.position.set(0, 0.65, 0.02);
+      santaGrp.add(sHeadGrp);
+
+      const sHead = new THREE.Mesh(new THREE.SphereGeometry(0.148, 18, 14), sSkinMat);
+      sHead.scale.set(0.96, 1.04, 1.02);
+      sHeadGrp.add(sHead);
+      // Jolly rounded nose + rosy winter cheeks + twinkling eyes + bushy white eyebrows!
+      const sNose = new THREE.Mesh(new THREE.SphereGeometry(0.030, 10, 8), sRosyMat);
+      sNose.position.set(0, 0.005, 0.148);
+      sHeadGrp.add(sNose);
+      for (const sgn of [-1, 1]) {
+        const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), sRosyMat);
+        cheek.scale.set(1.15, 0.85, 0.65);
+        cheek.position.set(sgn * 0.068, -0.008, 0.122);
+        sHeadGrp.add(cheek);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 8, 6), sEyeMat);
+        eye.position.set(sgn * 0.048, 0.038, 0.130);
+        sHeadGrp.add(eye);
+        const brow = new THREE.Mesh(new THREE.CapsuleGeometry ? new THREE.CapsuleGeometry(0.011, 0.032, 4, 6) : new THREE.SphereGeometry(0.020, 8, 6), sFurWhiteMat);
+        brow.rotation.z = Math.PI / 2 - sgn * 0.18;
+        brow.position.set(sgn * 0.050, 0.066, 0.132);
+        sHeadGrp.add(brow);
+        // Sweeping curled white mustache!
+        const stacheCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, -0.022, 0.146),
+          new THREE.Vector3(sgn * 0.055, -0.034, 0.144),
+          new THREE.Vector3(sgn * 0.105, -0.020, 0.114),
+        ]);
+        sHeadGrp.add(new THREE.Mesh(new THREE.TubeGeometry(stacheCurve, 10, 0.021, 7, false), sFurWhiteMat));
+      }
+      // Flowing layered organic white beard (soft rounded waves draping naturally over chest — ZERO traffic cone!)
+      const beardPuffs = [
+        [ 0.00, -0.09, 0.115, 0.115, 0.135, 0.095],
+        [-0.075, -0.06, 0.098, 0.075, 0.105, 0.078],
+        [ 0.075, -0.06, 0.098, 0.075, 0.105, 0.078],
+        [ 0.00, -0.18, 0.125, 0.092, 0.120, 0.075],
+        [-0.045, -0.16, 0.112, 0.064, 0.095, 0.064],
+        [ 0.045, -0.16, 0.112, 0.064, 0.095, 0.064],
+        [ 0.00, -0.26, 0.122, 0.058, 0.085, 0.052],
+        // Soft white hair wrapping around back of head under hat brim
+        [ 0.00, -0.01, -0.105, 0.135, 0.095, 0.085],
+      ];
+      for (const [bx, by, bz, sx, sy, sz] of beardPuffs) {
+        const bp = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), sFurWhiteMat);
+        bp.scale.set(sx, sy, sz);
+        bp.position.set(bx, by, bz);
+        sHeadGrp.add(bp);
+      }
+
+      // Draped drooping plush velvet Santa Hat (curved organic TubeGeometry drooping backward with fluffy pom-pom!)
+      const sHatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.148, 0.042, 10, 20), sFurWhiteMat);
+      sHatBrim.rotation.x = Math.PI / 2 - 0.14;
+      sHatBrim.position.set(0, 0.095, -0.005);
+      sHeadGrp.add(sHatBrim);
+      const hatSpine = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.00, 0.095,  0.00),
+        new THREE.Vector3(0.01, 0.220, -0.05),
+        new THREE.Vector3(0.04, 0.305, -0.16),
+        new THREE.Vector3(0.07, 0.265, -0.28),
+        new THREE.Vector3(0.09, 0.185, -0.34),
+      ]);
+      // Tapered organic velvet hat cone along curved spine!
+      const hatRings = [];
+      for (let i = 0; i <= 10; i++) {
+        const u = i / 10;
+        const pt = hatSpine.getPoint(u);
+        const rad = 0.145 * Math.pow(1 - u, 0.85) + 0.012;
+        hatRings.push({ x: pt.x, y: pt.y, z: pt.z, r: rad });
+      }
+      {
+        const hp = [], hi = [], segs = 14;
+        for (let i = 0; i < hatRings.length; i++) {
+          const hr = hatRings[i];
+          const tan = hatSpine.getTangent(i / (hatRings.length - 1)).normalize();
+          const upRef = Math.abs(tan.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+          const n1 = new THREE.Vector3().crossVectors(tan, upRef).normalize();
+          const n2 = new THREE.Vector3().crossVectors(tan, n1).normalize();
+          for (let s = 0; s <= segs; s++) {
+            const a = (s / segs) * Math.PI * 2;
+            const ca = Math.cos(a), sa = Math.sin(a);
+            hp.push(
+              hr.x + (n1.x * ca + n2.x * sa) * hr.r,
+              hr.y + (n1.y * ca + n2.y * sa) * hr.r,
+              hr.z + (n1.z * ca + n2.z * sa) * hr.r
+            );
+          }
+        }
+        const st = segs + 1;
+        for (let i = 0; i < hatRings.length - 1; i++) {
+          for (let s = 0; s < segs; s++) {
+            const a = i * st + s, b0 = (i + 1) * st + s;
+            hi.push(a, a + 1, b0, b0, a + 1, b0 + 1);
+          }
+        }
+        const hGeo = new THREE.BufferGeometry();
+        hGeo.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3));
+        hGeo.setIndex(hi);
+        hGeo.computeVertexNormals();
+        sHeadGrp.add(new THREE.Mesh(hGeo, sVelvetRedMat));
+      }
+      const sPom = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), sFurWhiteMat);
+      sPom.position.set(0.09, 0.175, -0.35);
+      sHeadGrp.add(sPom);
+
+      // Articulated 2-segment Santa Arms (shoulder -> bent elbow -> forearm -> fur cuff -> red leather mitten holding reins!)
+      const santaHandsWorld = [];
+      for (const sgn of [-1, 1]) {
+        const armCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(sgn * 0.23, 0.45,  0.02),
+          new THREE.Vector3(sgn * 0.30, 0.32,  0.16), // natural bent elbow!
+          new THREE.Vector3(sgn * 0.22, 0.36,  0.38), // raised wrist holding reins
+        ]);
+        sHeadGrp.parent.add(new THREE.Mesh(new THREE.TubeGeometry(armCurve, 14, 0.056, 10, false), sVelvetRedMat));
+        const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.022, 8, 14), sFurWhiteMat);
+        cuff.position.set(sgn * 0.22, 0.36, 0.38);
+        santaGrp.add(cuff);
+        const mitten = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), sLeatherMat);
+        mitten.scale.set(0.95, 0.88, 1.25);
+        mitten.position.set(sgn * 0.21, 0.37, 0.44);
+        santaGrp.add(mitten);
+        santaHandsWorld.push(new THREE.Vector3(sgn * 0.21, 0.24 + 0.37, -1.35 + 0.18 + 0.44));
+      }
+
+      // C. 4 ANATOMICALLY SCULPTED GALLOPING REINDEER (RANGIFER TARANDUS) WITH SWEEPING ANTLERS & 2-SEGMENT LEGS!
+      // Natural Caribou winter coat vertex color shader (rich chestnut-umber back, creamy white neck mane & belly/rump!)
+      const caribouBodyColor = (v, sa) => {
+        // v = 0 (tail/rump) -> 1 (chest/neck base), sa = sin(angle) (+1 = back/top, -1 = belly/bottom)
+        let r = 0.48, g = 0.32, b0 = 0.20; // rich chestnut-brown flanks
+        if (sa > 0.2) {
+          const dk = (sa - 0.2) / 0.8;
+          r -= dk * 0.12; g -= dk * 0.09; b0 -= dk * 0.06; // darker dorsal saddle
+        }
+        if (sa < -0.15) {
+          const lt = (-sa - 0.15) / 0.85;
+          r += lt * 0.36; g += lt * 0.42; b0 += lt * 0.44; // creamy winter belly
+        }
+        if (v > 0.72) {
+          const mane = (v - 0.72) / 0.28;
+          r += mane * 0.38; g += mane * 0.48; b0 += mane * 0.54; // iconic pale white caribou winter neck ruff!
+        }
+        if (v < 0.14 && sa < 0.35) {
+          const rump = (0.14 - v) / 0.14;
+          r += rump * 0.40; g += rump * 0.48; b0 += rump * 0.52; // white caribou rump patch
+        }
+        return [Math.min(1, r), Math.min(1, g), Math.min(1, b0)];
+      };
+
+      const deerBodyGeo = buildDeerLoft([
+        { z: -0.50, y:  0.03, rx: 0.025, ry: 0.025 }, // rump tip
+        { z: -0.44, y:  0.04, rx: 0.115, ry: 0.125 }, // rounded hindquarters
+        { z: -0.28, y:  0.02, rx: 0.155, ry: 0.168 }, // muscular haunch
+        { z: -0.06, y: -0.01, rx: 0.132, ry: 0.148 }, // athletic tucked deer waist
+        { z:  0.18, y:  0.00, rx: 0.152, ry: 0.185 }, // deep barrel chest
+        { z:  0.34, y:  0.03, rx: 0.150, ry: 0.180 }, // muscular shoulders + winter mane ruff
+        { z:  0.46, y:  0.08, rx: 0.112, ry: 0.138 }, // chest-to-neck transition
+        { z:  0.52, y:  0.13, rx: 0.030, ry: 0.030 },
+      ], 16, caribouBodyColor);
+
+      const deerNeckGeo = buildDeerLoft([
+        { z:  0.34, y:  0.03, rx: 0.118, ry: 0.142 },
+        { z:  0.44, y:  0.15, rx: 0.098, ry: 0.122 }, // thick fluffy winter mane under throat
+        { z:  0.52, y:  0.29, rx: 0.076, ry: 0.092 },
+        { z:  0.58, y:  0.41, rx: 0.062, ry: 0.070 }, // graceful arched upper neck
+      ], 14, (v, sa) => {
+        const w = (1 - v * 0.55) * (sa < 0.2 ? 0.92 : 0.45);
+        return [0.46 + w * 0.44, 0.31 + w * 0.54, 0.20 + w * 0.60];
+      });
+
+      // Sculpted anatomical reindeer head (forehead, cranial arch, long tapered deer muzzle, dark velvety snout!)
+      const deerHeadGeo = buildDeerLoft([
+        { z: -0.10, y:  0.02, rx: 0.062, ry: 0.068 }, // back of skull
+        { z: -0.02, y:  0.03, rx: 0.070, ry: 0.074 }, // brow & eye sockets
+        { z:  0.07, y:  0.00, rx: 0.054, ry: 0.058 }, // nose bridge
+        { z:  0.16, y: -0.03, rx: 0.042, ry: 0.045 }, // elongated caribou muzzle
+        { z:  0.23, y: -0.04, rx: 0.036, ry: 0.038 }, // broad velvety nose pad
+        { z:  0.26, y: -0.04, rx: 0.012, ry: 0.012 },
+      ], 14, (v, sa) => {
+        if (v > 0.78) return [0.76, 0.71, 0.65]; // silvery-pale velvety reindeer muzzle!
+        return sa > 0 ? [0.46, 0.31, 0.20] : [0.64, 0.53, 0.42];
+      });
+
+      // Sculpted pointed concave deer ear
+      const deerEarGeo = buildDeerLoft([
+        { z: 0.00, y: 0.00, rx: 0.014, ry: 0.010 },
+        { z: 0.04, y: 0.01, rx: 0.026, ry: 0.012 },
+        { z: 0.09, y: 0.01, rx: 0.022, ry: 0.009 },
+        { z: 0.13, y: 0.00, rx: 0.004, ry: 0.003 },
+      ], 10, (v, sa) => sa < 0 ? [0.78, 0.70, 0.62] : [0.44, 0.30, 0.19]);
+
+      // Majestic sweeping multi-tined Caribou Antler pair (curved C-beam + brow tine + 3 upper tines per side!)
+      const makeAntlerSide = (sgn) => {
+        const ag = new THREE.Group();
+        const mainBeam = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(sgn * 0.032, 0.06, -0.02),
+          new THREE.Vector3(sgn * 0.115, 0.16, -0.10), // sweeps gracefully back & out first
+          new THREE.Vector3(sgn * 0.175, 0.30, -0.06), // curves majestically UP
+          new THREE.Vector3(sgn * 0.155, 0.42,  0.08), // arcs forward at the crown!
+          new THREE.Vector3(sgn * 0.125, 0.49,  0.17),
+        ]);
+        ag.add(new THREE.Mesh(new THREE.TubeGeometry(mainBeam, 18, 0.0125, 6, false), sAntlerMat));
+
+        // Characteristic forward-projecting Caribou brow tine over forehead!
+        const browTine = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(sgn * 0.065, 0.11, -0.05),
+          new THREE.Vector3(sgn * 0.060, 0.16,  0.06),
+          new THREE.Vector3(sgn * 0.042, 0.21,  0.15),
+        ]);
+        ag.add(new THREE.Mesh(new THREE.TubeGeometry(browTine, 8, 0.0085, 5, false), sAntlerMat));
+
+        // 3 graceful upper crown tines branching upward along the main C-beam!
+        const tineSpecs = [
+          [[0.145, 0.23, -0.09], [0.195, 0.31, -0.03], [0.220, 0.39, 0.02]],
+          [[0.168, 0.34, -0.01], [0.210, 0.44,  0.05], [0.225, 0.51, 0.09]],
+          [[0.148, 0.43,  0.10], [0.165, 0.52,  0.16], [0.170, 0.58, 0.20]],
+        ];
+        for (const pts of tineSpecs) {
+          const tc = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(sgn * p[0], p[1], p[2])));
+          ag.add(new THREE.Mesh(new THREE.TubeGeometry(tc, 7, 0.0075, 5, false), sAntlerMat));
+        }
+        return ag;
+      };
+
+      // 2-Segment Articulated Galloping Leg Geometries (muscular upper thigh/shoulder + slender lower shin + dark hoof!)
+      const upperLegGeo = new THREE.CylinderGeometry(0.042, 0.024, 0.26, 10);
+      upperLegGeo.translate(0, -0.13, 0);
+      const lowerLegGeo = new THREE.CylinderGeometry(0.022, 0.015, 0.26, 8);
+      lowerLegGeo.translate(0, -0.13, 0);
+      const hoofGeo = new THREE.CylinderGeometry(0.018, 0.024, 0.042, 8);
+      hoofGeo.translate(0, -0.021, 0);
+
+      const sLegUpperMat = new THREE.MeshStandardMaterial({ color: 0x764c2e, roughness: 0.85, emissive: 0x160d07, fog: false });
+      const sLegLowerMat = new THREE.MeshStandardMaterial({ color: 0x8f6646, roughness: 0.84, emissive: 0x160f08, fog: false });
+
       const reindeerList = [];
       const deerSpecs = [
-        { x: -0.44, z: 0.85, phase: 0.0,  isRudolph: false },
-        { x:  0.44, z: 0.92, phase: 0.9,  isRudolph: false },
-        { x: -0.40, z: 2.35, phase: 1.8,  isRudolph: false },
-        { x:  0.40, z: 2.48, phase: 2.7,  isRudolph: true  }, // Rudolph leading the sleigh!
+        { x: -0.52, z: 0.85, phase: 0.0,  isRudolph: false },
+        { x:  0.52, z: 0.96, phase: 0.9,  isRudolph: false },
+        { x: -0.48, z: 2.55, phase: 1.8,  isRudolph: false },
+        { x:  0.48, z: 2.72, phase: 2.7,  isRudolph: true  }, // Lead Rudolph!
       ];
 
-      const reinPts = [];
       for (const ds of deerSpecs) {
         const dg = new THREE.Group();
-        dg.position.set(ds.x, 0.05, ds.z);
+        dg.position.set(ds.x, 0.08, ds.z);
         santaRoot.add(dg);
 
-        // Sleek reindeer body + lighter chest/belly + short white tail
-        const dBody = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.16, 0.74, 10), sDeerMat);
-        dBody.rotation.x = Math.PI / 2;
-        dg.add(dBody);
-        const dChest = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 8), sDeerBellyMat);
-        dChest.position.set(0, -0.02, 0.32);
-        dg.add(dChest);
-        const dRump = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 8), sDeerMat);
-        dRump.position.set(0, 0.0, -0.34);
-        dg.add(dRump);
-        const dTail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), sWhiteMat);
-        dTail.rotation.x = -Math.PI * 0.65;
-        dTail.position.set(0, 0.06, -0.46);
+        // Continuous anatomical torso & arched winter-maned neck
+        dg.add(new THREE.Mesh(deerBodyGeo, sDeerFurMat));
+        dg.add(new THREE.Mesh(deerNeckGeo, sDeerFurMat));
+
+        // Fluffy short white caribou tail
+        const dTail = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), sFurWhiteMat);
+        dTail.scale.set(0.85, 1.35, 0.95);
+        dTail.position.set(0, 0.09, -0.52);
+        dTail.rotation.x = 0.55;
         dg.add(dTail);
 
-        // Festive red-and-gold harness collar around neck!
-        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.028, 6, 12), sRedMat);
-        collar.position.set(0, 0.08, 0.32);
-        collar.rotation.x = 0.45;
+        // Festive crimson leather harness collar + girth strap + gleaming golden jingle bells!
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.022, 8, 18), sHarnessRedMat);
+        collar.position.set(0, 0.08, 0.35);
+        collar.rotation.x = 0.52;
         dg.add(collar);
-
-        // Proud upright neck + sculpted reindeer head + snout + branching antlers!
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.115, 0.42, 8), sDeerMat);
-        neck.position.set(0, 0.24, 0.42);
-        neck.rotation.x = 0.42;
-        dg.add(neck);
-        const head = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.14, 0.28), sDeerMat);
-        head.position.set(0, 0.42, 0.58);
-        head.rotation.x = 0.14;
-        dg.add(head);
-
-        // Branching reindeer antlers (left & right!)
-        for (const sgn of [-1, 1]) {
-          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.36, 5), sAntlerMat);
-          beam.position.set(sgn * 0.10, 0.62, 0.50);
-          beam.rotation.z = sgn * -0.48;
-          beam.rotation.x = -0.22;
-          dg.add(beam);
-          const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.012, 0.16, 5), sAntlerMat);
-          tine.position.set(sgn * 0.15, 0.68, 0.58);
-          tine.rotation.x = 0.65;
-          tine.rotation.z = sgn * -0.25;
-          dg.add(tine);
+        const girth = new THREE.Mesh(new THREE.TorusGeometry(0.158, 0.018, 8, 18), sHarnessRedMat);
+        girth.position.set(0, 0.01, 0.14);
+        dg.add(girth);
+        for (let jb = 0; jb < 5; jb++) {
+          const ja = -1.2 + jb * 0.6;
+          const bell = new THREE.Mesh(new THREE.SphereGeometry(0.020, 8, 6), sGoldMat);
+          bell.position.set(Math.sin(ja) * 0.155, 0.02 - Math.cos(ja) * 0.06, 0.38 + Math.cos(ja) * 0.06);
+          dg.add(bell);
         }
 
-        // Rudolph's iconic GLOWING RED NOSE!
+        // Articulated Head Pivot (bobs gently with the gallop!)
+        const headPiv = new THREE.Group();
+        headPiv.position.set(0, 0.42, 0.59);
+        headPiv.rotation.x = 0.12;
+        dg.add(headPiv);
+
+        headPiv.add(new THREE.Mesh(deerHeadGeo, sDeerFurMat));
+        // Glossy dark eyes + concave ears + majestic sweeping antlers
+        for (const sgn of [-1, 1]) {
+          const dEye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), sEyeMat);
+          dEye.position.set(sgn * 0.058, 0.032, 0.022);
+          headPiv.add(dEye);
+          const ear = new THREE.Mesh(deerEarGeo, sDeerFurMat);
+          ear.position.set(sgn * 0.052, 0.052, -0.05);
+          ear.rotation.set(0.32, sgn * 1.05, sgn * -0.45);
+          headPiv.add(ear);
+          headPiv.add(makeAntlerSide(sgn));
+        }
+
+        // Rudolph's iconic warm glowing ruby-red nose (others get a natural dark velvety nose!)
         if (ds.isRudolph) {
           const rNose = new THREE.Mesh(
-            new THREE.SphereGeometry(0.042, 10, 8),
-            new THREE.MeshBasicMaterial({ color: 0xff2222, fog: false, toneMapped: false })
+            new THREE.SphereGeometry(0.036, 12, 10),
+            new THREE.MeshBasicMaterial({ color: 0xff2424, fog: false, toneMapped: false })
           );
-          rNose.position.set(0, 0.40, 0.74);
-          dg.add(rNose);
+          rNose.position.set(0, -0.04, 0.265);
+          headPiv.add(rNose);
           const rGlow = new THREE.Sprite(new THREE.SpriteMaterial({
             map: this.texCache.lightGlowTex,
             color: 0xff2a2a,
@@ -3068,40 +3414,63 @@
             fog: false,
             toneMapped: false,
           }));
-          rGlow.position.set(0, 0.40, 0.75);
-          rGlow.scale.set(0.65, 0.65, 1);
-          dg.add(rGlow);
+          rGlow.position.set(0, -0.04, 0.275);
+          rGlow.scale.set(0.68, 0.68, 1);
+          headPiv.add(rGlow);
+        } else {
+          const dNose = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), sHoofMat);
+          dNose.scale.set(1.2, 0.85, 0.8);
+          dNose.position.set(0, -0.04, 0.255);
+          headPiv.add(dNose);
         }
 
-        // 4 Articulated Galloping Legs (front pair & hind pair)
+        // 4 Articulated 2-Segment Galloping Legs (Upper + Knee/Hock Joint + Lower Cannon + Dark Hoof!)
         const fLegs = [], hLegs = [];
         for (const sgn of [-1, 1]) {
-          const fPiv = new THREE.Group();
-          fPiv.position.set(sgn * 0.10, -0.06, 0.28);
-          const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.020, 0.44, 6), sDeerMat);
-          fl.position.y = -0.22;
-          fPiv.add(fl);
-          dg.add(fPiv);
-          fLegs.push(fPiv);
+          // Front leg (shoulder pivot -> upper leg -> knee pivot -> lower shin -> hoof)
+          const fUpper = new THREE.Group();
+          fUpper.position.set(sgn * 0.115, -0.06, 0.28);
+          fUpper.add(new THREE.Mesh(upperLegGeo, sLegUpperMat));
+          const fKnee = new THREE.Group();
+          fKnee.position.set(0, -0.25, 0);
+          fKnee.add(new THREE.Mesh(lowerLegGeo, sLegLowerMat));
+          const fHoof = new THREE.Mesh(hoofGeo, sHoofMat);
+          fHoof.position.set(0, -0.255, 0.008);
+          fKnee.add(fHoof);
+          fUpper.add(fKnee);
+          dg.add(fUpper);
+          fLegs.push({ upper: fUpper, lower: fKnee });
 
-          const hPiv = new THREE.Group();
-          hPiv.position.set(sgn * 0.11, -0.05, -0.28);
-          const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.022, 0.46, 6), sDeerMat);
-          hl.position.y = -0.23;
-          hPiv.add(hl);
-          dg.add(hPiv);
-          hLegs.push(hPiv);
+          // Hind leg (hip pivot -> muscular thigh -> hock pivot -> lower cannon -> hoof)
+          const hUpper = new THREE.Group();
+          hUpper.position.set(sgn * 0.125, -0.04, -0.32);
+          const thighM = new THREE.Mesh(upperLegGeo, sLegUpperMat);
+          thighM.scale.set(1.18, 1.04, 1.35);
+          hUpper.add(thighM);
+          const hHock = new THREE.Group();
+          hHock.position.set(0, -0.26, 0);
+          hHock.add(new THREE.Mesh(lowerLegGeo, sLegLowerMat));
+          const hHoof = new THREE.Mesh(hoofGeo, sHoofMat);
+          hHoof.position.set(0, -0.255, 0.008);
+          hHock.add(hHoof);
+          hUpper.add(hHock);
+          dg.add(hUpper);
+          hLegs.push({ upper: hUpper, lower: hHock });
         }
 
-        reindeerList.push({ grp: dg, fLegs, hLegs, baseY: 0.05, phase: ds.phase });
-        // Golden harness rein line from deer collar back to Santa's hands!
-        reinPts.push(
-          new THREE.Vector3(ds.x, 0.13, ds.z + 0.30),
-          new THREE.Vector3(ds.x < 0 ? -0.22 : 0.22, 0.68, -0.72)
+        reindeerList.push({ grp: dg, head: headPiv, fLegs, hLegs, baseY: 0.08, phase: ds.phase });
+
+        // Graceful curved sagging golden leather harness reins from each reindeer collar to Santa's hands!
+        const handPt = ds.x < 0 ? santaHandsWorld[0] : santaHandsWorld[1];
+        const deerCollarPt = new THREE.Vector3(ds.x, 0.16, ds.z + 0.34);
+        const midPt = new THREE.Vector3(
+          (handPt.x + deerCollarPt.x) * 0.5,
+          Math.min(handPt.y, deerCollarPt.y) - 0.14,
+          (handPt.z + deerCollarPt.z) * 0.5
         );
+        const reinCurve = new THREE.CatmullRomCurve3([handPt, midPt, deerCollarPt]);
+        santaRoot.add(new THREE.Mesh(new THREE.TubeGeometry(reinCurve, 12, 0.008, 5, false), sGoldMat));
       }
-      const reinMat = new THREE.LineBasicMaterial({ color: 0xf2cf72, transparent: true, opacity: 0.85, fog: false });
-      santaRoot.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(reinPts), reinMat));
 
       // D. SHIMMERING GOLDEN STARDUST TRAIL BEHIND THE SLEIGH (26 sparkling magic star sprites!)
       const trailSprites = [];
@@ -3111,24 +3480,25 @@
           map: this.texCache.lightGlowTex,
           color: i % 3 === 0 ? 0xfff3c4 : 0xffcb5c,
           transparent: true,
-          opacity: (1.0 - frac) * 0.88,
+          opacity: (1.0 - frac) * 0.86,
           blending: THREE.AdditiveBlending,
           depthWrite: false,
           fog: false,
           toneMapped: false,
         }));
-        const sz = (0.34 + (1.0 - frac) * 0.42);
+        const sz = (0.32 + (1.0 - frac) * 0.40);
         sp.scale.set(sz, sz, 1);
         const bx = (rnd() - 0.5) * (0.45 + frac * 1.1);
         const by = -0.15 + (rnd() - 0.5) * (0.35 + frac * 0.7);
-        const bz = -2.2 - frac * 5.2;
+        const bz = -2.35 - frac * 5.2;
         sp.position.set(bx, by, bz);
         santaRoot.add(sp);
-        trailSprites.push({ sp, bx, by, bz, ph: rnd() * Math.PI * 2, baseOp: (1.0 - frac) * 0.88 });
+        trailSprites.push({ sp, bx, by, bz, ph: rnd() * Math.PI * 2, baseOp: (1.0 - frac) * 0.86 });
       }
 
       this._santaAnim = {
         root: santaRoot,
+        santa: santaGrp,
         reindeer: reindeerList,
         trail: trailSprites,
         cx: centerX,
@@ -3165,17 +3535,33 @@
       sa.root.position.set(px, py, pz);
       sa.root.rotation.set(pitch, heading, -0.14); // graceful slight bank into the flying curve!
 
-      // Animate all 4 reindeer galloping briskly through the winter air!
+      // Subtle jolly sway of Santa guiding the reins
+      if (sa.santa) {
+        sa.santa.rotation.x = Math.sin(tSec * 3.2) * 0.045;
+      }
+
+      // Animate all 4 reindeer with fluid 2-segment galloping biomechanics (bending knees, hocks & head bob!)
       for (const d of sa.reindeer) {
-        const g = tSec * 7.8 + d.phase;
-        d.grp.position.y = d.baseY + Math.sin(g) * 0.10;
-        d.grp.rotation.x = Math.cos(g) * 0.14;
-        const fSwing = Math.sin(g) * 0.72;
-        const hSwing = Math.sin(g + Math.PI * 0.85) * 0.74;
-        d.fLegs[0].rotation.x = fSwing;
-        d.fLegs[1].rotation.x = fSwing * 0.88 + 0.12;
-        d.hLegs[0].rotation.x = hSwing;
-        d.hLegs[1].rotation.x = hSwing * 0.88 - 0.12;
+        const g = tSec * 7.6 + d.phase;
+        d.grp.position.y = d.baseY + Math.sin(g) * 0.11;
+        d.grp.rotation.x = Math.cos(g) * 0.13;
+        if (d.head) d.head.rotation.x = 0.12 - Math.cos(g) * 0.14;
+
+        // Front legs: reach forward outstretched -> tuck knees sharply on recovery stride!
+        for (let i = 0; i < d.fLegs.length; i++) {
+          const ph = g + (i === 1 ? 0.42 : 0.0);
+          const s = Math.sin(ph);
+          d.fLegs[i].upper.rotation.x = -0.18 + s * 0.72;
+          // Knee bends backward (+X) tightly when recovering, extends cleanly when reaching forward!
+          d.fLegs[i].lower.rotation.x = Math.max(0.08, 0.55 + Math.cos(ph) * 0.62);
+        }
+        // Hind legs: drive back powerfully opposite the front stride with natural hock flex!
+        for (let i = 0; i < d.hLegs.length; i++) {
+          const ph = g + Math.PI * 0.90 + (i === 1 ? 0.38 : 0.0);
+          const s = Math.sin(ph);
+          d.hLegs[i].upper.rotation.x = 0.16 + s * 0.70;
+          d.hLegs[i].lower.rotation.x = -0.22 - Math.max(0, Math.cos(ph)) * 0.52;
+        }
       }
 
       // Shimmering golden magic stardust trail fluttering behind the sleigh!
