@@ -1228,6 +1228,12 @@
     adminUnlocked = false;
     adminSessionToken = null;
     document.body.classList.remove('admin-unlocked');
+    if (view3d) {
+      view3d.setSeasonalMode('auto');
+      document.querySelectorAll('#adminSeasonalBtns .preset-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.season === 'auto');
+      });
+    }
     for (const id of [
       'admTotalCost', 'admCostDetail', 'admLaserSubCost', 'admLaserSubDetail', 'admLaserSubRuntime',
       'admLaserVendorProfit', 'admLaserVendorDetail', 'admProfit', 'admMarginInfo', 'admOfferNet', 'admOfferGross',
@@ -2461,6 +2467,43 @@
     if ($('btnLockAdmin')) {
       $('btnLockAdmin').addEventListener('click', lockAdminMode);
     }
+
+    // Admin Seasonal 3D Ambiance Preview & On/Off Override (public visitors always use automatic date!)
+    const updateAdminSeasonalUI = () => {
+      if (!view3d) return;
+      const info = view3d.getSeasonalInfo();
+      const labels = {
+        christmas: '🎄 Božić (snijeg + mali bor)',
+        newyear: '🎆 Nova godina (prskalice na stolu)',
+        easter: '🐣 Uskrs (košara s jajima)',
+        none: 'Standardno (bez blagdanskog ukrasa)',
+      };
+      const statusEl = $('adminSeasonalStatus');
+      if (statusEl) {
+        const now = new Date();
+        const dd = String(now.getDate()).padStart(2, '0');
+        const mm = String(now.getMonth() + 1).padStart(2, '0');
+        const yyyy = now.getFullYear();
+        const modeTxt = info.mode === 'auto'
+          ? `Automatski (${dd}.${mm}.${yyyy}.) → ${labels[info.autoTheme] || labels.none}`
+          : (info.mode === 'off'
+            ? `Pregled isključen (kupcima je automatski: ${labels[info.autoTheme] || labels.none})`
+            : `Admin pregled: ${labels[info.activeTheme] || labels.none} (kupcima automatski po datumu)`);
+        statusEl.textContent = modeTxt;
+      }
+      document.querySelectorAll('#adminSeasonalBtns .preset-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.season === info.mode);
+      });
+    };
+    document.querySelectorAll('#adminSeasonalBtns .preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!adminUnlocked || !view3d) return;
+        view3d.setSeasonalMode(btn.dataset.season || 'auto');
+        updateAdminSeasonalUI();
+      });
+    });
+    // Sync status readout once view3d is created
+    setTimeout(updateAdminSeasonalUI, 0);
 
     // Admin pricing inputs (live recalc + save to localStorage)
     const bindAdminNum = (id, key) => {

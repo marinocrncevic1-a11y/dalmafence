@@ -140,6 +140,131 @@
     return sprite;
   }
 
+  // ============================================================================
+  // AUTOMATIC CALENDAR SEASONAL DETECTOR (Božić, Nova godina, Uskrs)
+  // ============================================================================
+  function computeEasterSunday(year) {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31); // 3=March, 4=April
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month - 1, day);
+  }
+
+  function detectSeasonalTheme(nowDate) {
+    const now = nowDate instanceof Date ? nowDate : new Date();
+    const y = now.getFullYear();
+    const m = now.getMonth() + 1; // 1..12
+    const d = now.getDate();      // 1..31
+
+    // Nova godina: 30.12. – 02.01. (Prskalice na stolu!)
+    if ((m === 12 && d >= 30) || (m === 1 && d <= 2)) {
+      return 'newyear';
+    }
+    // Božićno vrijeme: 01.12. – 29.12. i 03.01. – 06.01. (Snijeg + mali bor!)
+    if ((m === 12 && d >= 1 && d <= 29) || (m === 1 && d >= 3 && d <= 6)) {
+      return 'christmas';
+    }
+    // Uskrs: Cvjetnica (-7 dana) do utorka nakon Uskrsnog ponedjeljka (+2 dana)
+    const easter = computeEasterSunday(y);
+    const todayMid = new Date(y, m - 1, d);
+    const diffDays = Math.round((todayMid.getTime() - easter.getTime()) / 86400000);
+    if (diffDays >= -7 && diffDays <= 2) {
+      return 'easter';
+    }
+    return 'none';
+  }
+
+  function makeRadialParticleTexture(kind) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 64, 64);
+
+    if (kind === 'spark') {
+      // Crisp 4-point star-spark + hot core
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255,255,255,1)');
+      grad.addColorStop(0.28, 'rgba(255,235,165,0.95)');
+      grad.addColorStop(0.65, 'rgba(255,175,60,0.4)');
+      grad.addColorStop(1, 'rgba(255,120,20,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      ctx.strokeStyle = 'rgba(255,250,220,0.92)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(32, 4); ctx.lineTo(32, 60);
+      ctx.moveTo(4, 32); ctx.lineTo(60, 32);
+      ctx.stroke();
+    } else {
+      // Soft glowing snowflake puff
+      const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255,255,255,0.98)');
+      grad.addColorStop(0.45, 'rgba(240,248,255,0.82)');
+      grad.addColorStop(0.8, 'rgba(215,232,250,0.28)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.minFilter = THREE.LinearFilter;
+    return tex;
+  }
+
+  function makePaintedEggTexture(baseHex, accentHex, pattern) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 128, 128);
+
+    ctx.fillStyle = accentHex;
+    ctx.strokeStyle = accentHex;
+    if (pattern === 'stripes') {
+      ctx.fillRect(0, 26, 128, 12);
+      ctx.fillRect(0, 58, 128, 14);
+      ctx.fillRect(0, 90, 128, 12);
+      ctx.fillStyle = '#ffffff';
+      for (let x = 8; x < 128; x += 20) {
+        ctx.beginPath(); ctx.arc(x, 65, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (pattern === 'dots') {
+      for (let y = 20; y < 114; y += 22) {
+        const shift = (Math.floor(y / 22) % 2) * 11;
+        for (let x = 10 + shift; x < 128; x += 22) {
+          ctx.beginPath(); ctx.arc(x, y, 5.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    } else {
+      // Zigzag Easter band
+      ctx.lineWidth = 6;
+      for (const y0 of [36, 68, 96]) {
+        ctx.beginPath();
+        for (let x = 0; x <= 128; x += 16) {
+          const yy = y0 + ((x / 16) % 2 === 0 ? -7 : 7);
+          if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+        }
+        ctx.stroke();
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+
   class View3D {
     constructor(containerEl, options) {
       this.container = containerEl;
@@ -152,6 +277,14 @@
       this.showDimensions = true;
       this.highlightParts = true;
       this.renderHoles = true;
+
+      // Automatic Seasonal 3D Ambiance ('auto' | 'off' | 'christmas' | 'newyear' | 'easter')
+      this.seasonalMode = 'auto';
+      this._seasonalState = null;
+      this._seasonalPropGroup = null;
+      this._seasonalPropBaseY = 0;
+      this._seasonalPropExplodeY = 0;
+      this._lastAnimTs = 0;
 
       this.meshItems = []; // [{ mesh, part, basePos, explodeVec, edges }]
       this.hoveredItem = null;
@@ -205,8 +338,10 @@
       // Groups
       this.assemblyGroup = new THREE.Group();
       this.dimsGroup = new THREE.Group();
+      this.seasonalGroup = new THREE.Group();
       this.scene.add(this.assemblyGroup);
       this.scene.add(this.dimsGroup);
+      this.scene.add(this.seasonalGroup);
 
       // Floor reference grid
       this.gridHelper = new THREE.GridHelper(6000, 30, 0x334155, 0x1e293b);
@@ -327,7 +462,12 @@
       );
       this.gridHelper.position.y = -2;
       this.scene.add(this.gridHelper);
-      if (this.model) this._rebuildDimensions();
+      if (this.model) {
+        this._rebuildDimensions();
+        if (this._seasonalState && this._seasonalState.type === 'christmas') {
+          this._rebuildSeasonal();
+        }
+      }
     }
 
     setExploded(val) {
@@ -338,6 +478,20 @@
     setShowDimensions(flag) {
       this.showDimensions = !!flag;
       this.dimsGroup.visible = this.showDimensions;
+    }
+
+    setSeasonalMode(mode) {
+      const allowed = ['auto', 'off', 'christmas', 'newyear', 'easter'];
+      this.seasonalMode = allowed.includes(mode) ? mode : 'auto';
+      this._rebuildSeasonal();
+    }
+
+    getSeasonalInfo() {
+      const autoTheme = detectSeasonalTheme(new Date());
+      const activeTheme = this.seasonalMode === 'auto'
+        ? autoTheme
+        : (this.seasonalMode === 'off' ? 'none' : this.seasonalMode);
+      return { mode: this.seasonalMode, autoTheme, activeTheme };
     }
 
     setHighlightParts(flag) {
@@ -1456,6 +1610,7 @@
 
       this._applyExplodedPositions();
       this._rebuildDimensions();
+      this._rebuildSeasonal();
 
       if (shouldResetCamera) {
         this.resetCamera('iso');
@@ -1471,6 +1626,577 @@
           it.basePos.y + it.explodeVec.y * f,
           it.basePos.z + it.explodeVec.z * f
         );
+      }
+      if (this._seasonalPropGroup) {
+        this._seasonalPropGroup.position.y = this._seasonalPropBaseY + this._seasonalPropExplodeY * f;
+      }
+    }
+
+    _disposeSeasonal() {
+      if (!this.seasonalGroup) return;
+      while (this.seasonalGroup.children.length > 0) {
+        const obj = this.seasonalGroup.children[0];
+        this.seasonalGroup.remove(obj);
+        obj.traverse((ch) => {
+          if (ch.geometry) ch.geometry.dispose();
+          if (ch.material) {
+            if (Array.isArray(ch.material)) {
+              ch.material.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+            } else {
+              if (ch.material.map) ch.material.map.dispose();
+              ch.material.dispose();
+            }
+          }
+        });
+      }
+      this._seasonalState = null;
+      this._seasonalPropGroup = null;
+    }
+
+    _rebuildSeasonal() {
+      this._disposeSeasonal();
+      if (!this.model) return;
+
+      const info = this.getSeasonalInfo();
+      const theme = info.activeTheme;
+      if (theme === 'none') return;
+
+      const { L, W, H, enableLegs, tableWorkHeight } = this.model.dims;
+      const baseY = enableLegs ? (tableWorkHeight - H) : 0;
+      const topY = baseY + H;
+      const expScale = Math.max(H * 1.15, 220);
+
+      // Place centerpiece neatly at back-right of the welding table (clear of front-left fixtures)
+      const anchorX = Math.max(-L / 2 + 115, Math.min(L / 2 - 135, L * 0.28));
+      const anchorZ = Math.max(-W / 2 + 115, Math.min(W / 2 - 115, -W * 0.22));
+      const sc = Math.max(0.75, Math.min(1.32, Math.min(L, W) / 1000));
+
+      const propGroup = new THREE.Group();
+      propGroup.position.set(anchorX, topY + expScale * 0.9 * (this.exploded / 100), anchorZ);
+      this.seasonalGroup.add(propGroup);
+      this._seasonalPropGroup = propGroup;
+      this._seasonalPropBaseY = topY;
+      this._seasonalPropExplodeY = expScale * 0.9;
+
+      // ----------------------------------------------------------------------
+      // 1. BOŽIĆNO VRIJEME: Snijeg pada + Mali okićeni bor na stolu
+      // ----------------------------------------------------------------------
+      if (theme === 'christmas') {
+        // Pot & soil
+        const potH = 38 * sc;
+        const potMat = new THREE.MeshStandardMaterial({ color: 0x8b2635, metalness: 0.22, roughness: 0.55 });
+        const rimMat = new THREE.MeshStandardMaterial({ color: 0xc4a464, metalness: 0.72, roughness: 0.28 });
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(32 * sc, 24 * sc, potH, 20), potMat);
+        pot.position.y = potH / 2;
+        propGroup.add(pot);
+
+        const potRim = new THREE.Mesh(new THREE.TorusGeometry(32 * sc, 3.2 * sc, 10, 24), rimMat);
+        potRim.rotation.x = Math.PI / 2;
+        potRim.position.y = potH - 1.5 * sc;
+        propGroup.add(potRim);
+
+        // Trunk
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3a21, metalness: 0.05, roughness: 0.85 });
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(8 * sc, 10 * sc, 42 * sc, 12), trunkMat);
+        trunk.position.y = potH + 14 * sc;
+        propGroup.add(trunk);
+
+        // 4 Pine foliage tiers + light snow dusting
+        const tierSpecs = [
+          { y: 74,  h: 72, r: 78, col: 0x14532d },
+          { y: 118, h: 66, r: 62, col: 0x166534 },
+          { y: 158, h: 58, r: 46, col: 0x15803d },
+          { y: 194, h: 48, r: 30, col: 0x1e8e49 },
+        ];
+        const snowCapMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.05, roughness: 0.72 });
+        const twinkleBulbs = [];
+        const baubleColors = [0xdc2626, 0xf59e0b, 0xe2e8f0, 0x2563eb, 0xef4444, 0xfbbf24];
+
+        tierSpecs.forEach((ts, ti) => {
+          const leafMat = new THREE.MeshStandardMaterial({ color: ts.col, metalness: 0.08, roughness: 0.78 });
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(ts.r * sc, ts.h * sc, 14), leafMat);
+          cone.position.y = ts.y * sc;
+          cone.rotation.y = ti * 0.45;
+          propGroup.add(cone);
+
+          // Subtle snow frosting collar near tier tip
+          const snow = new THREE.Mesh(new THREE.ConeGeometry(ts.r * 0.46 * sc, ts.h * 0.34 * sc, 12), snowCapMat);
+          snow.position.y = (ts.y + ts.h * 0.31) * sc;
+          snow.rotation.y = ti * 0.45 + 0.2;
+          propGroup.add(snow);
+
+          // Metallic ornaments & warm twinkling fairy lights around each tier
+          const nBaubles = Math.max(3, 6 - ti);
+          for (let k = 0; k < nBaubles; k++) {
+            const ang = (k / nBaubles) * Math.PI * 2 + ti * 0.7;
+            const br = (ts.r * 0.76) * sc;
+            const by = (ts.y - ts.h * 0.26) * sc;
+            const bMat = new THREE.MeshStandardMaterial({
+              color: baubleColors[(ti * 5 + k) % baubleColors.length],
+              metalness: 0.78,
+              roughness: 0.20,
+            });
+            const bauble = new THREE.Mesh(new THREE.SphereGeometry(5.6 * sc, 10, 10), bMat);
+            bauble.position.set(Math.cos(ang) * br, by, Math.sin(ang) * br);
+            propGroup.add(bauble);
+
+            // Warm fairy light halfway up the tier
+            const lAng = ang + Math.PI / nBaubles;
+            const lr = (ts.r * 0.56) * sc;
+            const ly = (ts.y + ts.h * 0.02) * sc;
+            const lMat = new THREE.MeshStandardMaterial({
+              color: 0xfff3c4,
+              emissive: 0xffc857,
+              emissiveIntensity: 1.4,
+              roughness: 0.2,
+            });
+            const bulb = new THREE.Mesh(new THREE.SphereGeometry(3.2 * sc, 8, 8), lMat);
+            bulb.position.set(Math.cos(lAng) * lr, ly, Math.sin(lAng) * lr);
+            propGroup.add(bulb);
+            twinkleBulbs.push({ mat: lMat, phase: ti * 1.9 + k * 1.3 });
+          }
+        });
+
+        // Golden Star Topper + Warm glow
+        const starMat = new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.95,
+          metalness: 0.6,
+          roughness: 0.2,
+        });
+        const star1 = new THREE.Mesh(new THREE.OctahedronGeometry(14 * sc, 0), starMat);
+        star1.position.y = 228 * sc;
+        star1.scale.set(1, 1.35, 0.45);
+        propGroup.add(star1);
+        const star2 = new THREE.Mesh(new THREE.OctahedronGeometry(14 * sc, 0), starMat);
+        star2.position.y = 228 * sc;
+        star2.rotation.y = Math.PI / 2;
+        star2.scale.set(1, 1.35, 0.45);
+        propGroup.add(star2);
+
+        const treeLight = new THREE.PointLight(0xffd27d, 0.85, 560 * sc);
+        treeLight.position.set(0, 150 * sc, 30 * sc);
+        propGroup.add(treeLight);
+
+        // 2 Mini Wrapped Gift Boxes beside the pot
+        const addGift = (gx, gz, gw, gh, gd, boxCol, ribCol, rotY) => {
+          const g = new THREE.Group();
+          const bMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(gw * sc, gh * sc, gd * sc),
+            new THREE.MeshStandardMaterial({ color: boxCol, metalness: 0.15, roughness: 0.48 })
+          );
+          bMesh.position.y = (gh * sc) / 2;
+          g.add(bMesh);
+          const rMat = new THREE.MeshStandardMaterial({ color: ribCol, metalness: 0.55, roughness: 0.3 });
+          const r1 = new THREE.Mesh(new THREE.BoxGeometry((gw + 1.5) * sc, (gh + 1.5) * sc, 5 * sc), rMat);
+          r1.position.y = (gh * sc) / 2;
+          g.add(r1);
+          const r2 = new THREE.Mesh(new THREE.BoxGeometry(5 * sc, (gh + 1.5) * sc, (gd + 1.5) * sc), rMat);
+          r2.position.y = (gh * sc) / 2;
+          g.add(r2);
+          g.position.set(gx * sc, 0, gz * sc);
+          g.rotation.y = rotY;
+          propGroup.add(g);
+        };
+        addGift(-50, 32, 34, 28, 30, 0xb91c1c, 0xfbbf24, 0.35);
+        addGift(46, 38, 28, 22, 26, 0x1d4ed8, 0xf8fafc, -0.45);
+
+        // Falling 3D Snow Particles around the entire table
+        const snowCount = 460;
+        const spanX = Math.max(L * 2.2, 3200);
+        const spanZ = Math.max(W * 2.2, 2600);
+        const maxY = topY + Math.max(1500, Math.max(L, W) * 0.72);
+        const posArr = new Float32Array(snowCount * 3);
+        const meta = [];
+        for (let i = 0; i < snowCount; i++) {
+          posArr[i * 3]     = (Math.random() - 0.5) * spanX;
+          posArr[i * 3 + 1] = Math.random() * maxY;
+          posArr[i * 3 + 2] = (Math.random() - 0.5) * spanZ;
+          meta.push({
+            vy: 85 + Math.random() * 115,
+            phase: Math.random() * Math.PI * 2,
+            swayAmp: 22 + Math.random() * 34,
+            swayFreq: 0.7 + Math.random() * 0.9,
+          });
+        }
+        const snowGeo = new THREE.BufferGeometry();
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+        const snowMat = new THREE.PointsMaterial({
+          color: this.isDark ? 0xffffff : 0x94b8d8,
+          map: makeRadialParticleTexture('snow'),
+          size: Math.max(18, Math.min(34, Math.max(L, W) * 0.013)),
+          transparent: true,
+          opacity: this.isDark ? 0.88 : 0.78,
+          depthWrite: false,
+        });
+        const snowPts = new THREE.Points(snowGeo, snowMat);
+        this.seasonalGroup.add(snowPts);
+
+        this._seasonalState = {
+          type: 'christmas',
+          snowGeo,
+          snowMeta: meta,
+          spanX,
+          spanZ,
+          maxY,
+          twinkleBulbs,
+          star1,
+          star2,
+          time: 0,
+        };
+      }
+
+      // ----------------------------------------------------------------------
+      // 2. NOVA GODINA: Prskalice na stolu (Live animirane iskre + sjaj!)
+      // ----------------------------------------------------------------------
+      else if (theme === 'newyear') {
+        // Elegant black & brass tabletop sparkler holder cup
+        const cupH = 66 * sc;
+        const cupMat = new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.72, roughness: 0.28 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.22 });
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(24 * sc, 28 * sc, cupH, 24), cupMat);
+        cup.position.y = cupH / 2;
+        propGroup.add(cup);
+
+        const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(34 * sc, 36 * sc, 7 * sc, 24), goldMat);
+        baseRing.position.y = 3.5 * sc;
+        propGroup.add(baseRing);
+
+        const topCollar = new THREE.Mesh(new THREE.TorusGeometry(24 * sc, 3.2 * sc, 10, 24), goldMat);
+        topCollar.rotation.x = Math.PI / 2;
+        topCollar.position.y = cupH - 1 * sc;
+        propGroup.add(topCollar);
+
+        // 3 Angled Metallic Sparklers with glowing incandescent tips!
+        const wireMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
+        const coatMat = new THREE.MeshStandardMaterial({ color: 0x52525b, metalness: 0.35, roughness: 0.72 });
+        const sparklerDefs = [
+          { tiltX: 0.16,  tiltZ: 0.22,  len: 175 * sc },
+          { tiltX: -0.20, tiltZ: -0.14, len: 192 * sc },
+          { tiltX: 0.08,  tiltZ: -0.26, len: 162 * sc },
+        ];
+        const tipLocals = [];
+        const tipGlowMeshes = [];
+
+        for (const sd of sparklerDefs) {
+          const rodGrp = new THREE.Group();
+          rodGrp.position.y = cupH * 0.65;
+          rodGrp.rotation.set(sd.tiltX, 0, sd.tiltZ);
+
+          // Lower wire stem
+          const stemH = sd.len * 0.45;
+          const wire = new THREE.Mesh(new THREE.CylinderGeometry(1.5 * sc, 1.5 * sc, stemH, 8), wireMat);
+          wire.position.y = stemH / 2;
+          rodGrp.add(wire);
+
+          // Upper pyrotechnic coating
+          const coatH = sd.len * 0.55;
+          const coat = new THREE.Mesh(new THREE.CylinderGeometry(3.2 * sc, 3.4 * sc, coatH, 10), coatMat);
+          coat.position.y = stemH + coatH / 2;
+          rodGrp.add(coat);
+
+          // White-hot glowing burning tip core
+          const glowMat = new THREE.MeshBasicMaterial({ color: 0xfff8dc });
+          const core = new THREE.Mesh(new THREE.SphereGeometry(6.5 * sc, 12, 12), glowMat);
+          core.position.y = sd.len;
+          rodGrp.add(core);
+
+          // Soft outer amber halo around tip
+          const haloMat = new THREE.MeshBasicMaterial({
+            color: 0xffb732,
+            transparent: true,
+            opacity: 0.42,
+            depthWrite: false,
+          });
+          const halo = new THREE.Mesh(new THREE.SphereGeometry(13 * sc, 12, 12), haloMat);
+          halo.position.y = sd.len;
+          rodGrp.add(halo);
+
+          propGroup.add(rodGrp);
+          tipGlowMeshes.push({ core, halo });
+
+          // Compute exact local tip position inside propGroup
+          const tipVec = new THREE.Vector3(0, sd.len, 0);
+          tipVec.applyEuler(new THREE.Euler(sd.tiltX, 0, sd.tiltZ));
+          tipVec.y += cupH * 0.65;
+          tipLocals.push(tipVec);
+        }
+
+        // Dynamic flickering golden sparkler PointLight casting warm shimmer onto steel table!
+        const sparkLight = new THREE.PointLight(0xffca64, 1.55, 760 * sc);
+        sparkLight.position.set(0, 215 * sc, 0);
+        propGroup.add(sparkLight);
+
+        // Animated 3D Sparkler Sparks (parabolic ballistic fountain bursting from all 3 tips!)
+        const sparkCount = 270;
+        const sPos = new Float32Array(sparkCount * 3);
+        const sCol = new Float32Array(sparkCount * 3);
+        const sparks = [];
+        const resetSpark = (sp, idx, randomAge) => {
+          const tip = tipLocals[idx % tipLocals.length];
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const speed = (130 + Math.random() * 260) * sc;
+          sp.x = tip.x;
+          sp.y = tip.y;
+          sp.z = tip.z;
+          sp.vx = Math.sin(phi) * Math.cos(theta) * speed;
+          sp.vy = (Math.cos(phi) * speed) + 85 * sc;
+          sp.vz = Math.sin(phi) * Math.sin(theta) * speed;
+          sp.maxLife = 0.28 + Math.random() * 0.52;
+          sp.life = randomAge ? Math.random() * sp.maxLife : 0;
+          if (randomAge) {
+            sp.x += sp.vx * sp.life;
+            sp.y += sp.vy * sp.life - 0.5 * 540 * sc * sp.life * sp.life;
+            sp.z += sp.vz * sp.life;
+            sp.vy -= 540 * sc * sp.life;
+          }
+        };
+        for (let i = 0; i < sparkCount; i++) {
+          const sp = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5 };
+          resetSpark(sp, i, true);
+          sparks.push(sp);
+          sPos[i * 3] = sp.x;
+          sPos[i * 3 + 1] = sp.y;
+          sPos[i * 3 + 2] = sp.z;
+          sCol[i * 3] = 1;
+          sCol[i * 3 + 1] = 0.9;
+          sCol[i * 3 + 2] = 0.5;
+        }
+        const sparkGeo = new THREE.BufferGeometry();
+        sparkGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+        sparkGeo.setAttribute('color', new THREE.BufferAttribute(sCol, 3));
+        const sparkMat = new THREE.PointsMaterial({
+          size: 26 * sc,
+          map: makeRadialParticleTexture('spark'),
+          vertexColors: true,
+          transparent: true,
+          opacity: 0.96,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        });
+        const sparkPoints = new THREE.Points(sparkGeo, sparkMat);
+        propGroup.add(sparkPoints);
+
+        this._seasonalState = {
+          type: 'newyear',
+          sparkGeo,
+          sparks,
+          tipLocals,
+          tipGlowMeshes,
+          sparkLight,
+          gravity: 540 * sc,
+          sc,
+          time: 0,
+        };
+      }
+
+      // ----------------------------------------------------------------------
+      // 3. USKRS: Pletena košara sa šarenim pisanicama (jajima) na stolu
+      // ----------------------------------------------------------------------
+      else if (theme === 'easter') {
+        const wickerMat = new THREE.MeshStandardMaterial({ color: 0xb6864c, metalness: 0.06, roughness: 0.82 });
+        const wickerDark = new THREE.MeshStandardMaterial({ color: 0x8f6232, metalness: 0.06, roughness: 0.86 });
+        const basketH = 58 * sc;
+
+        // Solid inner base & flared wicker body
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(82 * sc, 58 * sc, basketH, 24, 1, false),
+          wickerDark
+        );
+        body.position.y = basketH / 2;
+        propGroup.add(body);
+
+        // Woven horizontal rattan rings giving genuine tactile basket texture
+        const ringLevels = 5;
+        for (let r = 0; r < ringLevels; r++) {
+          const frac = (r + 0.5) / ringLevels;
+          const rad = (59 + (84 - 59) * frac) * sc;
+          const torus = new THREE.Mesh(
+            new THREE.TorusGeometry(rad, 5.2 * sc, 8, 28),
+            r % 2 === 0 ? wickerMat : wickerDark
+          );
+          torus.rotation.x = Math.PI / 2;
+          torus.position.y = frac * basketH;
+          propGroup.add(torus);
+        }
+        // Thick braided top rim
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(84 * sc, 7.2 * sc, 10, 32), wickerMat);
+        rim.rotation.x = Math.PI / 2;
+        rim.position.y = basketH;
+        propGroup.add(rim);
+
+        // Arched overhead woven handle
+        const handle = new THREE.Mesh(new THREE.TorusGeometry(82 * sc, 6.2 * sc, 10, 28, Math.PI), wickerMat);
+        handle.position.y = basketH - 2 * sc;
+        propGroup.add(handle);
+
+        // Cheerful spring ribbon bow on top of handle
+        const bowMat = new THREE.MeshStandardMaterial({ color: 0xec4899, metalness: 0.12, roughness: 0.48 });
+        const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(7.5 * sc, 10, 10), bowMat);
+        bowCenter.position.set(0, basketH + 80 * sc, 0);
+        propGroup.add(bowCenter);
+        for (const side of [-1, 1]) {
+          const loop = new THREE.Mesh(new THREE.TorusGeometry(11 * sc, 3.6 * sc, 8, 16), bowMat);
+          loop.position.set(side * 12 * sc, basketH + 82 * sc, 0);
+          loop.rotation.set(0.3, 0, side * 0.45);
+          propGroup.add(loop);
+        }
+
+        // Lush green spring grass nest inside basket
+        const grassMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, metalness: 0.04, roughness: 0.88 });
+        const grassBed = new THREE.Mesh(new THREE.CylinderGeometry(76 * sc, 70 * sc, 18 * sc, 20), grassMat);
+        grassBed.position.y = basketH - 10 * sc;
+        propGroup.add(grassBed);
+
+        const grassBladeMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.85 });
+        for (let b = 0; b < 22; b++) {
+          const ang = (b / 22) * Math.PI * 2 + (b % 3) * 0.2;
+          const rad = (54 + (b % 4) * 7) * sc;
+          const blade = new THREE.Mesh(new THREE.ConeGeometry(3.2 * sc, 22 * sc, 5), grassBladeMat);
+          blade.position.set(Math.cos(ang) * rad, basketH + 2 * sc, Math.sin(ang) * rad);
+          blade.rotation.set((Math.random() - 0.5) * 0.7, ang, (Math.random() - 0.5) * 0.7);
+          propGroup.add(blade);
+        }
+
+        // 9 Colorful Painted Easter Eggs (Pisanice) inside + 1 beside basket!
+        const eggSpecs = [
+          { x:   0, y: 66, z:   0, rx:  0.18, rz: -0.14, base: '#dc2626', acc: '#fde047', pat: 'stripes' },
+          { x: -34, y: 63, z:  20, rx:  0.42, rz:  0.32, base: '#38bdf8', acc: '#ffffff', pat: 'dots' },
+          { x:  34, y: 63, z:  22, rx: -0.35, rz: -0.38, base: '#facc15', acc: '#f97316', pat: 'zigzag' },
+          { x: -32, y: 62, z: -26, rx: -0.32, rz:  0.36, base: '#a855f7', acc: '#fef08a', pat: 'dots' },
+          { x:  32, y: 62, z: -24, rx:  0.38, rz: -0.28, base: '#22c55e', acc: '#ffffff', pat: 'stripes' },
+          { x:   0, y: 62, z:  38, rx:  0.52, rz:  0.12, base: '#f43f5e', acc: '#fde68a', pat: 'zigzag' },
+          { x:   2, y: 61, z: -38, rx: -0.46, rz: -0.15, base: '#fb923c', acc: '#fffbeb', pat: 'dots' },
+          { x: -48, y: 58, z:  -2, rx:  0.22, rz:  0.58, base: '#14b8a6', acc: '#fef08a', pat: 'stripes' },
+          { x:  48, y: 58, z:   2, rx: -0.24, rz: -0.55, base: '#ec4899', acc: '#ffffff', pat: 'zigzag' },
+          // One extra playful egg resting directly on the steel table beside the basket!
+          { x:  92, y: 17, z:  54, rx:  1.45, rz:  0.52, base: '#ef4444', acc: '#facc15', pat: 'stripes' },
+        ];
+        const eggGeo = new THREE.SphereGeometry(18.5 * sc, 16, 14);
+        eggGeo.scale(1, 1.32, 1);
+
+        for (const es of eggSpecs) {
+          const eMat = new THREE.MeshStandardMaterial({
+            map: makePaintedEggTexture(es.base, es.acc, es.pat),
+            metalness: 0.14,
+            roughness: 0.32,
+          });
+          const egg = new THREE.Mesh(eggGeo, eMat);
+          egg.position.set(es.x * sc, es.y * sc, es.z * sc);
+          egg.rotation.set(es.rx, 0, es.rz);
+          propGroup.add(egg);
+        }
+
+        // 4 Tiny Spring Daisies around basket rim
+        const petalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+        const centerMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+        for (let f = 0; f < 4; f++) {
+          const ang = (f / 4) * Math.PI * 2 + 0.65;
+          const fg = new THREE.Group();
+          fg.position.set(Math.cos(ang) * 86 * sc, basketH + 3 * sc, Math.sin(ang) * 86 * sc);
+          const ctr = new THREE.Mesh(new THREE.SphereGeometry(4 * sc, 8, 8), centerMat);
+          fg.add(ctr);
+          for (let p = 0; p < 6; p++) {
+            const pa = (p / 6) * Math.PI * 2;
+            const pet = new THREE.Mesh(new THREE.SphereGeometry(3.5 * sc, 6, 6), petalMat);
+            pet.scale.set(1.3, 0.45, 0.8);
+            pet.position.set(Math.cos(pa) * 6.5 * sc, 0, Math.sin(pa) * 6.5 * sc);
+            pet.rotation.y = -pa;
+            fg.add(pet);
+          }
+          propGroup.add(fg);
+        }
+
+        this._seasonalState = { type: 'easter', time: 0 };
+      }
+    }
+
+    _updateSeasonalAnimation(dt) {
+      const st = this._seasonalState;
+      if (!st) return;
+      st.time += dt;
+
+      if (st.type === 'christmas') {
+        const pos = st.snowGeo.attributes.position.array;
+        const n = st.snowMeta.length;
+        for (let i = 0; i < n; i++) {
+          const m = st.snowMeta[i];
+          const k = i * 3;
+          pos[k]     += Math.sin(st.time * m.swayFreq + m.phase) * m.swayAmp * dt;
+          pos[k + 1] -= m.vy * dt;
+          pos[k + 2] += Math.cos(st.time * m.swayFreq * 0.8 + m.phase) * (m.swayAmp * 0.65) * dt;
+          if (pos[k + 1] < -10) {
+            pos[k]     = (Math.random() - 0.5) * st.spanX;
+            pos[k + 1] = st.maxY;
+            pos[k + 2] = (Math.random() - 0.5) * st.spanZ;
+          }
+        }
+        st.snowGeo.attributes.position.needsUpdate = true;
+
+        // Gentle twinkle of Christmas fairy lights + slow shimmer on star
+        for (let i = 0; i < st.twinkleBulbs.length; i++) {
+          const tb = st.twinkleBulbs[i];
+          tb.mat.emissiveIntensity = 0.75 + 0.85 * (0.5 + 0.5 * Math.sin(st.time * 3.1 + tb.phase));
+        }
+        if (st.star1 && st.star2) {
+          st.star1.rotation.y = st.time * 0.55;
+          st.star2.rotation.y = st.time * 0.55 + Math.PI / 2;
+        }
+      } else if (st.type === 'newyear') {
+        const pos = st.sparkGeo.attributes.position.array;
+        const col = st.sparkGeo.attributes.color.array;
+        const n = st.sparks.length;
+        const grav = st.gravity;
+        const sc = st.sc;
+
+        for (let i = 0; i < n; i++) {
+          const sp = st.sparks[i];
+          sp.life += dt;
+          if (sp.life >= sp.maxLife) {
+            const tip = st.tipLocals[i % st.tipLocals.length];
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            const speed = (130 + Math.random() * 270) * sc;
+            sp.x = tip.x;
+            sp.y = tip.y;
+            sp.z = tip.z;
+            sp.vx = Math.sin(phi) * Math.cos(theta) * speed;
+            sp.vy = (Math.cos(phi) * speed) + 85 * sc;
+            sp.vz = Math.sin(phi) * Math.sin(theta) * speed;
+            sp.life = 0;
+            sp.maxLife = 0.25 + Math.random() * 0.52;
+          } else {
+            sp.vy -= grav * dt;
+            sp.x += sp.vx * dt;
+            sp.y += sp.vy * dt;
+            sp.z += sp.vz * dt;
+          }
+          const k = i * 3;
+          pos[k] = sp.x;
+          pos[k + 1] = sp.y;
+          pos[k + 2] = sp.z;
+
+          const u = Math.min(1, sp.life / sp.maxLife);
+          const fade = Math.max(0, 1 - u * u);
+          // Incandescent white-gold -> bright gold -> warm amber spark fade
+          col[k]     = fade;
+          col[k + 1] = fade * (1 - 0.42 * u);
+          col[k + 2] = fade * Math.max(0, 0.85 - 1.5 * u);
+        }
+        st.sparkGeo.attributes.position.needsUpdate = true;
+        st.sparkGeo.attributes.color.needsUpdate = true;
+
+        // Lively sparkler flicker on burning cores & warm PointLight
+        const flick = 0.85 + 0.35 * Math.sin(st.time * 37) * Math.cos(st.time * 23);
+        if (st.sparkLight) st.sparkLight.intensity = 1.35 * flick;
+        for (let i = 0; i < st.tipGlowMeshes.length; i++) {
+          const g = st.tipGlowMeshes[i];
+          const pulse = 0.88 + 0.28 * Math.sin(st.time * 29 + i * 2.1);
+          g.core.scale.setScalar(pulse);
+          g.halo.scale.setScalar(0.85 + 0.40 * Math.cos(st.time * 21 + i * 1.7));
+        }
       }
     }
 
@@ -1579,13 +2305,23 @@
       this.onHoverPart(null, null);
     }
 
-    _animate() {
-      requestAnimationFrame(() => this._animate());
-      if (!this.isVisible) return;
+    _animate(ts) {
+      requestAnimationFrame((nextTs) => this._animate(nextTs));
+      if (!this.isVisible) {
+        this._lastAnimTs = ts || 0;
+        return;
+      }
+      const now = ts || performance.now();
+      const dt = this._lastAnimTs ? Math.min(0.05, Math.max(0.001, (now - this._lastAnimTs) / 1000)) : 0.016;
+      this._lastAnimTs = now;
+      if (this._seasonalState) {
+        this._updateSeasonalAnimation(dt);
+      }
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
     }
   }
+  View3D.detectSeasonalTheme = detectSeasonalTheme;
 
   /**
    * Dedicated lightweight single-tool 3D studio preview (shared across sidebar
