@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DALMAFENCE — 3D Konfigurator Limenih Skala (Geometrija, 3D CAD &amp; DXF Nesting)</title>
-  <link rel="stylesheet" href="styles.css?v=20261229ad" />
+  <link rel="stylesheet" href="styles.css?v=20261231a" />
 </head>
 <body>
 
@@ -132,14 +132,22 @@
         </div>
       </div>
 
-      <!-- 2. SHEET METAL STRINGER PROFILE (L-PROFILE) -->
+      <!-- 2. CONSTRUCTION TYPE, SHEET METAL & CENTRAL TUBE PROFILE -->
       <div class="card">
         <div class="card-head">
-          <span class="card-title">2. Profil lima i obrazine (L-Profil · 1×90°)</span>
+          <span class="card-title">2. Konstrukcija, profil i lim</span>
         </div>
         <div class="card-body">
           <div class="field">
-            <label>Debljina čeličnog lima (t) <span class="help-dot" title="Savijeni čelični lim — 4, 5 ili 6 mm; vanjski radijus savijanja automatski 2×t (8 mm za 4 mm). Za 4 mm možete izabrati i pocinčani lim (rezanje dušikom N₂).">?</span></label>
+            <label>Tip nosive konstrukcije <span class="help-dot" title="Bočne L-obrazine: dva savijena L-profila uz bokove s Tab & Slot utorima. Središnja cijev (Kićma): jedna centralna kosa cijev + okomiti stupići iste dimenzije cijevi + savijeno U-gazište, s duplim Tab & Slot spojem (±X dolje na kićmi, ±Z gore na U-limu)!">?</span></label>
+            <div class="pill-row cols-2">
+              <button type="button" class="pill-btn active" data-struct="side_l">Bočne L-obrazine</button>
+              <button type="button" class="pill-btn" data-struct="central_tube">Središnja cijev (Kićma)</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Debljina čeličnog lima / stijenke (t) <span class="help-dot" title="Debljina lima gazišta i nosača/cijevi — 4, 5 ili 6 mm; vanjski radijus savijanja automatski 2×t (8 mm za 4 mm). Za 4 mm možete izabrati i pocinčani lim (rezanje dušikom N₂).">?</span></label>
             <div class="pill-row cols-3">
               <button type="button" class="pill-btn active" data-thickness="4">4 mm</button>
               <button type="button" class="pill-btn" data-thickness="5">5 mm</button>
@@ -155,28 +163,52 @@
             </div>
           </div>
 
-          <div class="field">
-            <label>Donja prirubnica L-profila (1 savijanje 90°) <span class="help-dot" title="Visina L-profila računa se automatski tako da gornji rub dodiruje teoretski špic svih gazišta, a donji ostavlja zadani razmak ispod najniže točke gazišta.">?</span></label>
-            <div class="pill-row cols-3">
-              <button type="button" class="pill-btn" data-strf="60">60 mm</button>
-              <button type="button" class="pill-btn active" data-strf="80">80 mm</button>
-              <button type="button" class="pill-btn" data-strf="100">100 mm</button>
+          <div id="sideLOptsBox" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="field">
+              <label>Donja prirubnica L-profila (1 savijanje 90°) <span class="help-dot" title="Visina L-profila računa se automatski tako da gornji rub dodiruje teoretski špic svih gazišta, a donji ostavlja zadani razmak ispod najniže točke gazišta.">?</span></label>
+              <div class="pill-row cols-3">
+                <button type="button" class="pill-btn" data-strf="60">60 mm</button>
+                <button type="button" class="pill-btn active" data-strf="80">80 mm</button>
+                <button type="button" class="pill-btn" data-strf="100">100 mm</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-row">
+                <label for="inpStrThroat">Donji razmak gazišta do L-profila <span class="help-dot" title="Okomiti razmak od donjeg stražnjeg ruba gazišta do donje prirubnice L-profila (default 20 mm = 2 cm). Direktno određuje auto visinu L-profila!">?</span></label>
+                <div class="num-unit"><input id="inpStrThroat" type="number" min="5" max="200" step="5" value="20" /><span>mm</span></div>
+              </div>
+              <input id="rngStrThroat" type="range" min="10" max="150" step="5" value="20" />
+            </div>
+
+            <div class="field">
+              <label>Donji špic L-profila na podu (Y = 0) <span class="help-dot" title="Zadano oba L-profila idu s punim kosim špicom skroz do poda za maksimalnu stabilnost. Označite stranu na kojoj se prolazi kako biste uklonili donji špic (okomiti rez na 1. gazištu da nitko ne zapne nogom).">?</span></label>
+              <div class="grid-2" style="padding:4px 2px;">
+                <label class="check-row"><input id="chkCutNoseL" type="checkbox" /><span>Ukloni donji špic — Lijevi</span></label>
+                <label class="check-row"><input id="chkCutNoseR" type="checkbox" /><span>Ukloni donji špic — Desni</span></label>
+              </div>
             </div>
           </div>
 
-          <div class="field">
-            <div class="field-row">
-              <label for="inpStrThroat">Donji razmak gazišta do L-profila <span class="help-dot" title="Okomiti razmak od donjeg stražnjeg ruba gazišta do donje prirubnice L-profila (default 20 mm = 2 cm). Direktno određuje auto visinu L-profila!">?</span></label>
-              <div class="num-unit"><input id="inpStrThroat" type="number" min="5" max="200" step="5" value="20" /><span>mm</span></div>
+          <div id="centralTubeOptsBox" style="display:none; flex-direction:column; gap:10px;">
+            <div class="field">
+              <label>Profil cijevi (centralna = stupići, iste dimenzije!) <span class="help-dot" title="Centralna kosa cijev i okomiti stupići ispod gazišta koriste ISTU dimenziju cijevi tako da bočne stijenke stoje potpuno u ravnini. Stupić ima Tab & Slot dolje na prednjoj/stražnjoj strani (±X) u kićmu, a gore na lijevoj/desnoj strani (±Z) u 4 utora na U-gazištu!">?</span></label>
+              <div class="pill-row cols-3">
+                <button type="button" class="pill-btn" data-tube="100x100">100×100</button>
+                <button type="button" class="pill-btn" data-tube="120x120">120×120</button>
+                <button type="button" class="pill-btn active" data-tube="140x140">140×140</button>
+                <button type="button" class="pill-btn" data-tube="160x100">160×100</button>
+                <button type="button" class="pill-btn" data-tube="180x100">180×100</button>
+                <button type="button" class="pill-btn" data-tube="200x100">200×100</button>
+              </div>
             </div>
-            <input id="rngStrThroat" type="range" min="10" max="150" step="5" value="20" />
-          </div>
 
-          <div class="field">
-            <label>Donji špic L-profila na podu (Y = 0) <span class="help-dot" title="Zadano oba L-profila idu s punim kosim špicom skroz do poda za maksimalnu stabilnost. Označite stranu na kojoj se prolazi kako biste uklonili donji špic (okomiti rez na 1. gazištu da nitko ne zapne nogom).">?</span></label>
-            <div class="grid-2" style="padding:4px 2px;">
-              <label class="check-row"><input id="chkCutNoseL" type="checkbox" /><span>Ukloni donji špic — Lijevi</span></label>
-              <label class="check-row"><input id="chkCutNoseR" type="checkbox" /><span>Ukloni donji špic — Desni</span></label>
+            <div class="field">
+              <div class="field-row">
+                <label for="inpSpineClear">Zazor ispod 50 mm ruba U-gazišta <span class="help-dot" title="Čisti vertikalni razmak između donjeg stražnjeg 50 mm ruba U-gazišta i gornje plohe centralne kose cijevi (default 25 mm). Povećanjem se podiže visina okomitih stupića!">?</span></label>
+                <div class="num-unit"><input id="inpSpineClear" type="number" min="10" max="120" step="5" value="25" /><span>mm</span></div>
+              </div>
+              <input id="rngSpineClear" type="range" min="10" max="100" step="5" value="25" />
             </div>
           </div>
 
@@ -824,12 +856,12 @@
   <!-- Shared Three.js Vendor + Modules -->
   <script src="../weldingtableconfigurator/vendor/three.min.js"></script>
   <script src="../weldingtableconfigurator/vendor/OrbitControls.js"></script>
-  <script src="js/nesting.js?v=20261229ad"></script>
-  <script src="js/stairsMath.js?v=20261229ad"></script>
-  <script src="js/svgDrawings.js?v=20261229ad"></script>
-  <script src="js/dxf.js?v=20261229ad"></script>
-  <script src="js/view3d.js?v=20261229ad"></script>
-  <script src="js/view2d.js?v=20261229ad"></script>
-  <script src="js/app.js?v=20261229ad"></script>
+  <script src="js/nesting.js?v=20261231a"></script>
+  <script src="js/stairsMath.js?v=20261231a"></script>
+  <script src="js/svgDrawings.js?v=20261231a"></script>
+  <script src="js/dxf.js?v=20261231a"></script>
+  <script src="js/view3d.js?v=20261231a"></script>
+  <script src="js/view2d.js?v=20261231a"></script>
+  <script src="js/app.js?v=20261231a"></script>
 </body>
 </html>

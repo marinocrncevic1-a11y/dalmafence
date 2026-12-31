@@ -89,10 +89,13 @@
     $('crossSectionHost').innerHTML = SVG.renderCrossSectionSvg(currentModel);
 
     const alertHost = $('clearanceAlertHost');
-    alertHost.innerHTML = `
-      <div class="alert-banner ok-banner">
-        <span>✓ L-profil automatski prati špic gazišta — donji razmak <strong>${m.stringerClearanceMm} mm</strong>.</span>
-      </div>`;
+    alertHost.innerHTML = m.structureType === 'central_tube'
+      ? `<div class="alert-banner ok-banner">
+           <span>✓ Centralna cijev <strong>${m.tubeLabel}×${m.thickness}</strong> (isti stupići) — Tab &amp; Slot ±X dolje / ±Z gore · zazor <strong>${m.spineClearanceMm} mm</strong>.</span>
+         </div>`
+      : `<div class="alert-banner ok-banner">
+           <span>✓ L-profil automatski prati špic gazišta — donji razmak <strong>${m.stringerClearanceMm} mm</strong>.</span>
+         </div>`;
 
     const hud3d = $('liveHud3d');
     if (hud3d) {
@@ -108,6 +111,7 @@
         : (m.shape === 'u_shaped'
             ? (state.flipLR ? 'U-desno ↷' : 'U-lijevo ↶')
             : (m.shape === 'custom_cad' ? `✎ CAD · ${cadLegsN} kr.` : ''));
+      const structTag = m.structureType === 'central_tube' ? `Cijev ${m.tubeLabel}×${m.thickness}` : `${m.thickness}mm ${m.assistGas === 'N2' ? 'Pocinč. N₂' : 'Crni O₂'}`;
       hud3d.innerHTML = `
         ${dirTag ? `<span class="gold-text"><strong>${dirTag}</strong></span><span class="hud-sep"></span>` : ''}
         <span><strong>${m.rises}</strong> usp. / <strong>${m.visibleTreads}</strong> gaz.</span>
@@ -118,7 +122,7 @@
         <span class="hud-sep"></span>
         <span class="${okCls}"><strong>2R+G=${m.blondel}</strong> (${normBadge})</span>
         <span class="hud-sep"></span>
-        <span>${m.thickness}mm ${m.assistGas === 'N2' ? 'Pocinč. N₂' : 'Crni O₂'}</span>
+        <span>${structTag}</span>
       `;
     }
 
@@ -293,7 +297,7 @@
       <div class="res-cell"><span>Dubina gazišta (G${m.treadNosing > 0 ? ' + prep.' : ''})</span><strong class="${statusCls(m.goingStatus)}">${m.treadDepth} mm${m.treadNosing > 0 ? ` (${m.treadPlateDepth})` : ''}</strong></div>
       <div class="res-cell"><span>Nagib skala (α)</span><strong class="${statusCls(m.angleStatus)}">${m.angleDeg}°</strong></div>
       <div class="res-cell"><span>Blondel / Sigurnost (R+G)</span><strong class="${statusCls(m.blondelStatus)}">${m.blondel} / ${m.safety} mm</strong></div>
-      <div class="res-cell"><span>Čista širina / L-obrazina</span><strong>${m.clearWidth} mm (${q.stringerSegmentsPerSide} seg.)</strong></div>
+      <div class="res-cell"><span>${m.structureType === 'central_tube' ? 'Središnja cijev / stupići' : 'Čista širina / L-obrazina'}</span><strong>${m.structureType === 'central_tube' ? `RHS ${m.tubeLabel}×${m.thickness} (isti profil)` : `${m.clearWidth} mm (${q.stringerSegmentsPerSide} seg.)`}</strong></div>
       <div class="res-cell"><span>Lim &amp; 3 kW laser plin</span><strong>${m.sheetMaterialLabel} • ${m.assistGas === 'N2' ? 'Dušik N₂' : 'Kisik O₂'}</strong></div>
       <div class="res-cell"><span>Savijanje 90° (R_un=${m.bendRadius} / R_v=${m.outerBendRadius}, K=${m.kFactor})</span><strong>BA ${m.bendAllowance90} / BD ${m.bendDeduction90}</strong></div>
       <div class="res-cell"><span>Tab &amp; Slot laser utor</span><strong>${(m.tabLength + 2 * m.tabClearance).toFixed(1)}×${(m.thickness + 2 * m.tabClearance).toFixed(1)} (±${m.tabClearance})</strong></div>
@@ -605,6 +609,14 @@
       }
     }
 
+    const isCT = state.structureType === 'central_tube';
+    document.querySelectorAll('[data-struct]').forEach(b => b.classList.toggle('active', b.dataset.struct === state.structureType));
+    document.querySelectorAll('[data-tube]').forEach(b => b.classList.toggle('active', b.dataset.tube === state.tubeProfile));
+    if ($('sideLOptsBox')) $('sideLOptsBox').style.display = isCT ? 'none' : 'flex';
+    if ($('centralTubeOptsBox')) $('centralTubeOptsBox').style.display = isCT ? 'flex' : 'none';
+    if ($('inpSpineClear')) $('inpSpineClear').value = state.spineClearanceMm;
+    if ($('rngSpineClear')) $('rngSpineClear').value = state.spineClearanceMm;
+
     document.querySelectorAll('[data-thickness]').forEach(b => b.classList.toggle('active', Number(b.dataset.thickness) === state.thickness));
     document.querySelectorAll('[data-sheetmat]').forEach(b => b.classList.toggle('active', b.dataset.sheetmat === state.sheetMaterial));
     if ($('chkCutNoseL')) $('chkCutNoseL').checked = !!state.removeBottomNoseLeft;
@@ -687,7 +699,7 @@
           ? `${currentModel.customCad ? currentModel.customCad.legs.map((l, i) => `L${i + 1}=${Math.round(l.wallLen)}`).join(' · ') : ''}`
           : `A=${m.planLengthA}×B=${m.planDepthB}`);
     $('quoteSummaryBox').innerHTML = `
-      <div><strong>Oblik &amp; Dimenzije:</strong> ${shapeHr} • Y=${m.totalHeight} × ${dimHr} × W=${m.totalWidth} mm (${m.angleDeg}°)</div>
+      <div><strong>Oblik &amp; Dimenzije:</strong> ${shapeHr} • ${m.structureType === 'central_tube' ? `Središnja cijev ${m.tubeLabel}×${m.thickness}` : 'Bočne L-obrazine'} • Y=${m.totalHeight} × ${dimHr} × W=${m.totalWidth} mm (${m.angleDeg}°)</div>
       <div><strong>Lim &amp; Savijanje:</strong> ${m.sheetMaterialLabel} (3 kW ${m.assistGas}), t=${m.thickness} mm, R=${m.bendRadius} mm, K=${m.kFactor}, ${m.visibleTreads} gazišta</div>
       <div><strong>Nesting &amp; Masa:</strong> ${currentModel.nesting.formatSummary} (${currentModel.nesting.utilizationPct}%), ${q.netWeightKg} kg neto</div>
       <div class="quote-total-line"><strong>Ukupna cijena ponude:</strong> <span>${fmtEur(q.priceGross)}</span> <small>(PDV nije obračunat — nismo u sustavu PDV-a)</small></div>
@@ -716,7 +728,7 @@
         : (m.shape === 'u_shaped'
             ? (state.flipLR ? ' [DESNO 180°]' : ' [LIJEVO 180°]')
             : (m.shape === 'custom_cad' && currentModel.customCad ? ` [CAD ${currentModel.customCad.legs.length} kr., ${state.cadWallSide}]` : ''));
-      fd.append('Oblik_i_Dimenzije', `${m.shape}${dirTxt} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
+      fd.append('Oblik_i_Dimenzije', `${m.shape}${dirTxt} | ${m.structureType === 'central_tube' ? `Cijev ${m.tubeLabel}x${m.thickness}` : 'Bocne L-obrazine'} | Y=${m.totalHeight} | X/A=${m.totalRun} | W=${m.totalWidth} mm`);
       fd.append('Lim_Savijanje', `${m.sheetMaterialLabel} | 3 kW ${m.assistGas} | t=${m.thickness}mm, R=${m.bendRadius}mm, K=${m.kFactor}, BA=${m.bendAllowance90}, BD=${m.bendDeduction90}`);
       fd.append('Nesting_CypCut', `${n.formatSummary} (${n.utilizationPct}%) | Masa ${q.netWeightKg} kg neto`);
       fd.append('UKUPNA_CIJENA_PONUDE_EUR', `${q.priceGross} € (nije u sustavu PDV-a)`);
@@ -851,6 +863,19 @@
       syncInputsFromState();
       recalculate(false);
     }));
+
+    // Structure type (Side L-Stringers vs. Central Mono-Stringer Tube) & Tube Profile
+    document.querySelectorAll('[data-struct]').forEach(b => b.addEventListener('click', () => {
+      state.structureType = b.dataset.struct === 'central_tube' ? 'central_tube' : 'side_l';
+      syncInputsFromState();
+      recalculate(false);
+    }));
+    document.querySelectorAll('[data-tube]').forEach(b => b.addEventListener('click', () => {
+      state.tubeProfile = b.dataset.tube;
+      syncInputsFromState();
+      recalculate(false);
+    }));
+    bindNumRange('inpSpineClear', 'rngSpineClear', 'spineClearanceMm');
 
     // Thickness, sheet material (4mm galvanized -> N2), stringer height, flange pills
     document.querySelectorAll('[data-thickness]').forEach(b => b.addEventListener('click', () => {

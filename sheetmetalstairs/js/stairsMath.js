@@ -45,8 +45,20 @@
     angle_45:    { labelHr: '2× 45° zaokret',    wallSide: 'right', pts: [[-1600, 1100], [-1600, -200], [-300, -1500], [1500, -1500]] },
   };
 
+  const TUBE_PROFILES = {
+    '100x100': { id: '100x100', w: 100, h: 100, label: '100×100 mm' },
+    '120x120': { id: '120x120', w: 120, h: 120, label: '120×120 mm' },
+    '140x140': { id: '140x140', w: 140, h: 140, label: '140×140 mm' },
+    '160x100': { id: '160x100', w: 100, h: 160, label: '160×100 mm' },
+    '180x100': { id: '180x100', w: 100, h: 180, label: '180×100 mm' },
+    '200x100': { id: '200x100', w: 100, h: 200, label: '200×100 mm' },
+  };
+
   const DEFAULT_CONFIG = {
     standard: 'din18065',         // 'din18065' | 'iso14122'
+    structureType: 'side_l',      // 'side_l' (Bočne L-obrazine) | 'central_tube' (Središnja cijev + isti stupići + U-lim)
+    tubeProfile: '140x140',       // RHS/SHS profile used for BOTH central spine & vertical risers!
+    spineClearanceMm: 25,         // Clear vertical gap between bottom of 50 mm tread lip and top face of central spine (mm)
     shape: 'straight',            // 'straight' | 'l_shaped' | 'u_shaped' | 'custom_cad'
     turnStyle: 'winders',         // 'winders' (Trokut skale) | 'platform' (Ravni podest)
     flipLR: false,
@@ -1206,6 +1218,169 @@
   }
 
   /**
+   * Inverted-U Folded Sheet Metal Tread for Central-Spine Tube Stairs:
+   * Exact same 2×90° downward 50 mm lips (R_in = t / R_out = 2t, full width W),
+   * with 4 punched laser Tab & Slot openings (+0.20 mm/side) centered over the vertical riser's LEFT & RIGHT walls!
+   */
+  function buildCentralTubeTreadFlatPattern(m, treadPlateDepthMm, qty, idSuffix = '', labelExtra = '') {
+    const t = m.thickness;
+    const BD = m.bendDeduction90;
+    const lip = m.stepFrontLip;
+    const bodyW = m.totalWidth; // full stair width W (no side stringers!)
+    const segFront = lip - BD / 2;
+    const segTop = treadPlateDepthMm - BD;
+    const segBack = lip - BD / 2;
+    const flatH = segFront + segTop + segBack;
+    const yB1 = segFront;
+    const yB2 = segFront + segTop;
+    const outer = polygonToPrimitives([
+      { x: 0, y: 0, r: 0 }, { x: bodyW, y: 0, r: 0 }, { x: bodyW, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 },
+    ]);
+    const bendLines = [yB1, yB2].map(yb => ({
+      x1: 0, y1: yb, x2: bodyW, y2: yb, angle: 90, dir: 'DN', r: m.bendRadius, label: `90° R${m.bendRadius}`,
+    }));
+
+    // 4 Laser-cut Tab & Slot holes (+0.20 mm/side) matching the vertical riser's LEFT & RIGHT wall top tabs!
+    const tubeW = m.tubeW || 140;
+    const tubeD = Math.min(m.tubeH || 140, Math.max(80, treadPlateDepthMm - 24));
+    const slotW = round(t + 2 * m.tabClearance, 2); // along X (width of tube wall)
+    const slotL = round(Math.min(34, Math.max(22, tubeD * 0.24)) + 2 * m.tabClearance, 2); // along Y (step depth)
+    const halfZW = Math.max(20, (tubeW - t) * 0.5);
+    const nPerSide = tubeD >= 115 ? 2 : 1;
+    const yOffs = nPerSide === 2 ? [-tubeD * 0.26, tubeD * 0.26] : [0];
+    const cutouts = [];
+    const yMid = yB1 + segTop * 0.5;
+    for (const zSign of [-1, 1]) {
+      const cx = round(bodyW * 0.5 + zSign * halfZW, 2);
+      for (const dy of yOffs) {
+        const cy = round(yMid + dy, 2);
+        cutouts.push({
+          kind: 'slot', cx, cy, w: slotW, h: slotL, angleRad: 0,
+          primitives: rectSlotPrimitives(cx, cy, slotW, slotL, 0),
+        });
+      }
+    }
+    const perim = 2 * (bodyW + flatH) + cutouts.length * 2 * (slotW + slotL);
+    const areaMm2 = bodyW * flatH - cutouts.length * slotW * slotL;
+    return {
+      id: `GAZISTE${idSuffix}`,
+      nameHr: `Savijeno U-gazište za centralnu cijev${labelExtra} (${bodyW} mm, 2×90°, Tab & Slot)`,
+      category: 'tread',
+      qty,
+      flatW: round(bodyW, 2),
+      flatH: round(flatH, 2),
+      thickness: t,
+      bends: 2,
+      outer, cutouts, holes: [], bendLines,
+      cutLengthMm: round(perim, 1),
+      pierces: 1 + cutouts.length,
+      areaMm2: round(areaMm2, 1),
+      massKgEach: round((areaMm2 * t * 1e-9) * STEEL_DENSITY_KG_M3, 3),
+    };
+  }
+
+  /**
+   * Central Sloped RHS/SHS Spine Tube Part (with transverse top-face Tab & Slot laser cutouts for vertical risers!)
+   */
+  function buildCentralSpineTubePart(m, id, nameHr, lengthMm, slotPairsCount, qty = 1) {
+    const t = m.thickness;
+    const tw = m.tubeW || 140, th = m.tubeH || 140;
+    const len = round(Math.max(120, lengthMm), 1);
+    const flatH = round(2 * (tw + th) - 4 * m.bendDeduction90, 1); // unwrapped tube perimeter for DXF reference
+    const outer = polygonToPrimitives([
+      { x: 0, y: 0, r: 0 }, { x: len, y: 0, r: 0 }, { x: len, y: flatH, r: 0 }, { x: 0, y: flatH, r: 0 },
+    ]);
+    // Transverse slots on top wall (2 per vertical riser: Front & Rear walls of the same-size riser tube!)
+    const tabW = Math.min(60, Math.max(26, tw - 4 * t - 26));
+    const slotW = round(tabW + 2 * m.tabClearance, 2);
+    const slotH = round(t * 1.15 + 2 * m.tabClearance, 2);
+    const cutouts = [];
+    const nSlots = Math.max(0, slotPairsCount * 2);
+    for (let i = 0; i < nSlots; i++) {
+      const cx = round(((i + 0.5) / Math.max(1, nSlots)) * len, 1);
+      const cy = round(tw * 0.5, 1);
+      if (cx > 18 && cx < len - 18) {
+        cutouts.push({
+          kind: 'slot', cx, cy, w: slotH, h: slotW, angleRad: 0,
+          primitives: rectSlotPrimitives(cx, cy, slotH, slotW, 0),
+        });
+      }
+    }
+    const crossAreaMm2 = tw * th - Math.max(0, tw - 2 * t) * Math.max(0, th - 2 * t);
+    const massKgEach = round((crossAreaMm2 * len * 1e-9) * STEEL_DENSITY_KG_M3, 2);
+    const cutLen = round(2 * (tw + th) * 2 + cutouts.length * 2 * (slotW + slotH), 1);
+    return {
+      id, nameHr, category: 'tube', qty,
+      flatW: len, flatH: th, thickness: t, bends: 0,
+      tubeProfile: m.tubeProfile, tubeW: tw, tubeH: th, tubeLenMm: len,
+      outer, cutouts, holes: [], bendLines: [],
+      cutLengthMm: cutLen, pierces: 2 + cutouts.length,
+      areaMm2: round(2 * (tw + th) * len, 1),
+      massKgEach,
+    };
+  }
+
+  /**
+   * Same-Size Vertical Mitered Riser Tube Part (Front & Rear bottom Tabs into central spine + Left & Right top Tabs into U-tread!)
+   */
+  function buildVerticalRiserTubePart(m, id, nameHr, hFrontMm, hRearMm, qty) {
+    const t = m.thickness;
+    const tw = m.tubeW || 140, th = m.tubeH || 140;
+    const hMax = round(Math.max(45, hFrontMm, hRearMm), 1);
+    const hAvg = round(Math.max(35, (hFrontMm + hRearMm) * 0.5), 1);
+    const perim = 2 * (tw + th);
+    const outer = polygonToPrimitives([
+      { x: 0, y: 0, r: 0 }, { x: th, y: 0, r: 0 }, { x: th, y: hMax, r: 0 }, { x: 0, y: round(Math.max(30, hRearMm), 1), r: 0 },
+    ]);
+    const crossAreaMm2 = tw * th - Math.max(0, tw - 2 * t) * Math.max(0, th - 2 * t);
+    const massKgEach = round((crossAreaMm2 * hAvg * 1e-9) * STEEL_DENSITY_KG_M3, 2);
+    return {
+      id, nameHr, category: 'tube', qty,
+      flatW: th, flatH: hMax, thickness: t, bends: 0,
+      tubeProfile: m.tubeProfile, tubeW: tw, tubeH: th, tubeLenMm: hMax,
+      outer, cutouts: [], holes: [], bendLines: [],
+      cutLengthMm: round(perim * 2.25, 1), pierces: 2,
+      areaMm2: round(perim * hAvg, 1),
+      massKgEach,
+    };
+  }
+
+  /**
+   * Heavy Central Anchor Plates (PL_GORNJA_C at upper AB slab + PL_DONJA_C at floor Y = 0, 4×Ø13 M12 + Tab & Slot!)
+   */
+  function buildCentralMountingPlates(m, topAngleRad) {
+    const t = Math.max(8, m.thickness * 2); // heavy 8–12 mm central anchor plate
+    const tw = m.tubeW || 140, th = m.tubeH || 140;
+    const holeR = m.mountingHoleDia / 2;
+    const makePlate = (id, nameHr, pw, ph) => {
+      const outer = polygonToPrimitives([
+        { x: 0, y: 0, r: 10 }, { x: pw, y: 0, r: 10 }, { x: pw, y: ph, r: 10 }, { x: 0, y: ph, r: 10 },
+      ]);
+      const mx = 28, my = 28;
+      const holes = [
+        { cx: mx, cy: my, r: holeR }, { cx: pw - mx, cy: my, r: holeR },
+        { cx: pw - mx, cy: ph - my, r: holeR }, { cx: mx, cy: ph - my, r: holeR },
+      ];
+      const cutL = 2 * (pw + ph) + holes.length * 2 * Math.PI * holeR;
+      const area = pw * ph - holes.length * Math.PI * holeR * holeR;
+      return {
+        id, nameHr, category: 'plate', qty: 1,
+        flatW: round(pw, 1), flatH: round(ph, 1), thickness: m.thickness, bends: 0,
+        outer, cutouts: [], holes, bendLines: [],
+        cutLengthMm: round(cutL, 1), pierces: 1 + holes.length,
+        areaMm2: round(area, 1),
+        massKgEach: round((area * t * 1e-9) * STEEL_DENSITY_KG_M3, 2),
+      };
+    };
+    const topH = Math.max(240, round(th / Math.cos(topAngleRad) + 70, 0));
+    const plateW = Math.max(220, tw + 90);
+    return [
+      makePlate('PL_GORNJA', `Gornja centralna sidrena ploča (${plateW}×${topH} mm, 4×Ø13 M12)`, plateW, topH),
+      makePlate('PL_DONJA', `Donja centralna podna ploča (${plateW}×${Math.max(220, th + 100)} mm, 4×Ø13 M12)`, plateW, Math.max(220, th + 100)),
+    ];
+  }
+
+  /**
    * Modular L-Profile Left & Right Stringer segments (1× 90° bend at bottom inward flange).
    */
   function buildFlightStringerSegments(m, flight, treadPart, topBlends) {
@@ -2269,9 +2444,26 @@
       return 'bad';
     };
 
+    const isCentralTube = cfg.structureType === 'central_tube';
+    const tubeSpec = TUBE_PROFILES[cfg.tubeProfile] || TUBE_PROFILES['140x140'];
+    const spineClearanceMm = clamp(Number(cfg.spineClearanceMm ?? 25), 10, 120);
+    // Exact vertical offset from theoretical nosing line down to TOP FACE of central spine tube:
+    // guarantees clean air gap `spineClearanceMm` below the 50 mm rear downward tread lip (ZERO collision!)
+    const spineOffsetV = round(
+      riserHeight + cfg.stepFrontLip + cfg.treadNosing * Math.tan(angleRad) + spineClearanceMm,
+      1
+    );
+
     const metrics = {
       standard: cfg.standard,
       standardLabelHr: std.labelHr,
+      structureType: isCentralTube ? 'central_tube' : 'side_l',
+      tubeProfile: tubeSpec.id,
+      tubeLabel: tubeSpec.label,
+      tubeW: tubeSpec.w,
+      tubeH: tubeSpec.h,
+      spineClearanceMm,
+      spineOffsetV,
       complianceMode,
       complianceTitleHr,
       complianceDetailHr,
@@ -2355,7 +2547,69 @@
     let topJointBlends = null;
     let bottomBridges = null;
 
-    if (cfg.shape === 'straight') {
+    if (isCentralTube) {
+      // CENTRAL MONO-STRINGER TUBE CONSTRUCTION (Sloped RHS Spine + Same-Size Vertical Risers + Inverted-U Treads + Dual Tab & Slot!)
+      const tw = tubeSpec.w, th = tubeSpec.h;
+      const pushFlightTubeParts = (fl, suf, lbl) => {
+        if (!fl || fl.treads <= 0) { flightSegBounds.push([0, 1]); return; }
+        flightSegBounds.push([0, fl.slopeLength]);
+        const tanF = Math.tan(fl.angleRad);
+        const tubeD = Math.min(th, Math.max(80, fl.treadPlateDepth - 24));
+        const hRear = Math.max(35, spineOffsetV - (fl.riserHeight * 0.5 + cfg.thickness) - (tubeD * 0.5) * tanF);
+        const hFront = hRear + tubeD * tanF;
+        const spineLen = Math.hypot(fl.run, fl.riseTotal) + th * 0.8;
+        parts.push(
+          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot odozgo)`, spineLen, fl.treads, 1),
+          buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (Tab & Slot ±X dolje, ±Z gore)`, hFront, hRear, fl.treads),
+          buildCentralTubeTreadFlatPattern(metrics, fl.treadPlateDepth, fl.treads, suf, lbl)
+        );
+      };
+
+      if (cfg.shape === 'straight') {
+        pushFlightTubeParts(mainFl, '', '');
+      } else if (cfg.shape === 'custom_cad' && customCad) {
+        for (const fl of flights) {
+          pushFlightTubeParts(fl, `_${fl.tag}`, ` (${fl.labelHr})`);
+        }
+        for (const cor of customCad.corners) {
+          const mid1 = [(cor.pEntry[0] + cor.qEntry[0]) / 2, (cor.pEntry[1] + cor.qEntry[1]) / 2];
+          const midC = [(cor.pCor[0] + cor.qCor[0]) / 2, (cor.pCor[1] + cor.qCor[1]) / 2];
+          const mid2 = [(cor.pExit[0] + cor.qExit[0]) / 2, (cor.pExit[1] + cor.qExit[1]) / 2];
+          const cLen = Math.hypot(midC[0] - mid1[0], midC[1] - mid1[1]) + Math.hypot(mid2[0] - midC[0], mid2[1] - midC[1]);
+          const cSlope = Math.hypot(cLen, Math.max(0, cor.yEnd - cor.yEntry));
+          parts.push(buildCentralSpineTubePart(metrics, `CIJEV_KUT_${cor.index}`, `Kutna centralna cijev ${tubeSpec.label}×${cfg.thickness} (Kut ${cor.index}, ${cor.turnDeg}°)`, cSlope, cor.nW, 1));
+          if (cor.turnStyle === 'winders' && cor.winderSteps.length) {
+            parts.push(buildVerticalRiserTubePart(metrics, `CIJEV_STUP_K${cor.index}`, `Okomiti stupići zaokreta ${tubeSpec.label}×${cfg.thickness} (Kut ${cor.index})`, spineClearanceMm + 65, spineClearanceMm + 15, cor.winderSteps.length));
+            for (const ws of cor.winderSteps) {
+              parts.push(Object.assign(buildWinderStepPart(metrics, ws), {
+                id: `ZAVOJ_K${cor.index}_${ws.index}`,
+                nameHr: `Zavojno U-gazište #${ws.stepNum} (Kut ${cor.index}, Tab & Slot)`,
+              }));
+            }
+          }
+        }
+      } else {
+        // L-Oblik & U-Oblik central spine tube
+        const flLow = flights[0], flUp = flights[1];
+        pushFlightTubeParts(flLow, '_D', ' (Donji krak)');
+        pushFlightTubeParts(flUp, '_G', ' (Gornji krak)');
+        if (landing) {
+          const turnLen = cfg.shape === 'l_shaped' ? (landing.turnSpan || landing.width) : (landing.width + landing.depth);
+          const turnRise = Math.max(0, (landing.exitY || landing.elevationY) - landing.elevationY);
+          const turnSlope = Math.hypot(turnLen, turnRise);
+          parts.push(buildCentralSpineTubePart(metrics, 'CIJEV_KUT', `Centralna cijev zaokreta ${tubeSpec.label}×${cfg.thickness} (${cfg.shape === 'l_shaped' ? '90°' : '180°'})`, turnSlope, landing.turnRises || 1, 1));
+          if (landing.turnStyle === 'winders' && landing.winderSteps && landing.winderSteps.length) {
+            parts.push(buildVerticalRiserTubePart(metrics, 'CIJEV_STUP_ZAV', `Okomiti stupići zaokreta ${tubeSpec.label}×${cfg.thickness} (Tab & Slot)`, spineClearanceMm + 70, spineClearanceMm + 15, landing.winderSteps.length));
+            for (const ws of landing.winderSteps) {
+              parts.push(buildWinderStepPart(metrics, ws));
+            }
+          } else {
+            parts.push(buildLandingTray(metrics, landing.width, landing.depth));
+          }
+        }
+      }
+      parts.push(...buildCentralMountingPlates(metrics, flights[flights.length - 1].angleRad));
+    } else if (cfg.shape === 'straight') {
       const treadPart = buildTreadFlatPattern(metrics, mainFl.treadPlateDepth, mainFl.treads);
       const { segments, segBounds } = buildFlightStringerSegments(metrics, mainFl, treadPart);
       flightSegBounds.push(segBounds);
@@ -2723,7 +2977,9 @@
       }
     }
 
-    parts.push(...buildMountingPlates(metrics, flights[flights.length - 1].angleRad, flights[0].going));
+    if (!isCentralTube) {
+      parts.push(...buildMountingPlates(metrics, flights[flights.length - 1].angleRad, flights[0].going));
+    }
 
     // When L-Oblik or U-Oblik turn side is mirrored (flipLR), mirror asymmetric 2D flat patterns
     // along X = flatW / 2 so laser-cut DXF blanks & bend lines match the chosen Left/Right turn 100%!
@@ -2782,14 +3038,16 @@
 
     const landingPostWeightKg = landing ? round(((landing.elevationY / 1000) * 2 * 9.4), 1) : 0;
 
-    const nesting = (global.SMS && global.SMS.Nesting)
-      ? global.SMS.Nesting.nestParts(parts, {
+    const sheetOnlyParts = parts.filter(p => p.category !== 'tube');
+    const tubeWeightKg = parts.filter(p => p.category === 'tube').reduce((s, p) => s + p.massKgEach * p.qty, 0);
+    const nesting = (global.SMS && global.SMS.Nesting && sheetOnlyParts.length > 0)
+      ? global.SMS.Nesting.nestParts(sheetOnlyParts, {
           sheetFormat: cfg.sheetFormat, partSpacing: cfg.partSpacing,
           sheetMargin: cfg.sheetMargin, thickness: cfg.thickness,
         })
       : null;
 
-    const grossWeightKg = nesting ? nesting.grossWeightKg : totalNetWeightKg * 1.28;
+    const grossWeightKg = round((nesting ? nesting.grossWeightKg : totalNetWeightKg * 1.28) + tubeWeightKg * 1.08, 1);
     const finishInfo = FINISH_CATALOG[cfg.finish] || FINISH_CATALOG.ral9005;
 
     const pr = Object.assign({}, DEFAULT_ADMIN_PRICING, cfg.adminPricing || {});
@@ -2915,7 +3173,7 @@
 
   global.SMS = global.SMS || {};
   global.SMS.Math = {
-    STANDARDS, DEFAULT_CONFIG, DEFAULT_ADMIN_PRICING, FINISH_CATALOG, SHEET_FORMATS, CAD_PRESETS, STEEL_DENSITY_KG_M3,
+    STANDARDS, DEFAULT_CONFIG, DEFAULT_ADMIN_PRICING, FINISH_CATALOG, SHEET_FORMATS, CAD_PRESETS, TUBE_PROFILES, STEEL_DENSITY_KG_M3,
     solveOptimalRises, solveAutoRises: solveOptimalRises, computeTopFilletArc,
     computeIdealRunForHeight, suggestIdealDistribution, computeStairsModel, round, clamp,
   };

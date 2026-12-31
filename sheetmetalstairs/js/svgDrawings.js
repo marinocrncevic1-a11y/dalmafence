@@ -42,6 +42,28 @@
    */
   function renderCrossSectionSvg(model) {
     const m = model.metrics;
+    if (m.structureType === 'central_tube') {
+      const tw = m.tubeW || 140, th = m.tubeH || 140, t = m.thickness;
+      const scale = Math.min(72 / th, 72 / tw);
+      const dw = tw * scale, dh = th * scale, dt = Math.max(3, t * scale * 1.9);
+      const ox = 28 + (74 - dw) * 0.5, oy = 18 + (74 - dh) * 0.5;
+      const rx = Math.min(7, dt * 1.6);
+      return `
+        <svg viewBox="0 0 286 134" class="profile-svg" xmlns="http://www.w3.org/2000/svg">
+          <rect x="0" y="0" width="286" height="134" rx="8" fill="var(--bg-sub)"/>
+          <rect x="${ox.toFixed(1)}" y="${oy.toFixed(1)}" width="${dw.toFixed(1)}" height="${dh.toFixed(1)}" rx="${rx.toFixed(1)}"
+                fill="rgba(196,164,100,0.42)" stroke="#e5c870" stroke-width="1.6"/>
+          <rect x="${(ox + dt).toFixed(1)}" y="${(oy + dt).toFixed(1)}" width="${(dw - 2 * dt).toFixed(1)}" height="${(dh - 2 * dt).toFixed(1)}" rx="${Math.max(1.5, rx - 2).toFixed(1)}"
+                fill="var(--bg-sub)" stroke="#d6bc86" stroke-width="1.1"/>
+          ${svgDimArrow(ox, oy + dh + 14, ox + dw, oy + dh + 14, `${tw} mm`, '#d6bc86', 11, false)}
+          ${svgDimArrow(ox - 13, oy, ox - 13, oy + dh, `${th}`, '#d6bc86', -11, true)}
+          <text x="122" y="32" fill="var(--text)" font-size="11" font-weight="700" font-family="JetBrains Mono, monospace">Cijev ${m.tubeLabel}×${t} mm</text>
+          <text x="122" y="50" fill="#e5c870" font-size="10.2" font-weight="700" font-family="JetBrains Mono, monospace">Isti profil: Kićma + Stupići</text>
+          <text x="122" y="68" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Dolje (±X): Tab &amp; Slot u kićmi</text>
+          <text x="122" y="85" fill="var(--text-muted)" font-size="10" font-family="JetBrains Mono, monospace">Gore (±Z): 4× utor u U-gazištu</text>
+          <text x="122" y="105" fill="#55c48c" font-size="10" font-weight="700">✓ Zazor ${m.spineClearanceMm} mm ispod U-ruba</text>
+        </svg>`;
+    }
     const H = m.stringerHeight, F = m.stringerFlange, t = m.thickness;
     const scale = Math.min(82 / H, 54 / F);
     const dw = F * scale, dh = H * scale, dt = Math.max(3, t * scale * 2.2);
@@ -116,45 +138,82 @@
     const yBotTop = Math.max(0, fl.riserHeight + (run + nos) * tanA - strH / cosA);
     const xBotFloor = Math.max(-nos + 15, Math.min(run - 15, -nos + (strH / cosA - fl.riserHeight) / tanA));
 
-    const cutL = !!m.removeBottomNoseLeft, cutR = !!m.removeBottomNoseRight;
-    const bothCut = cutL && cutR;
-    const oneCut = cutL !== cutR;
-    const xSlopedTip = xTop0 - fl.riserHeight / tanA;
-    const xFrontFloor = bothCut ? xTop0 : xSlopedTip;
-    const polyPts = bothCut
-      ? [[sx(xTop0), sy(0)], [sx(xTop0), sy(yTop0)], [sx(xAtTopRise), sy(rise)]]
-      : [[sx(xSlopedTip), sy(0)], [sx(xAtTopRise), sy(rise)]];
-    if (xAtTopRise < run - 1) polyPts.push([sx(run), sy(rise)]);
-    polyPts.push([sx(run), sy(yBotTop)]);
-    polyPts.push([sx(xBotFloor), sy(0)]);
-
-    partsSvg += `
-      <polygon points="${polyPts.map(p => p.join(',')).join(' ')}"
-               fill="rgba(196,164,100,0.16)" stroke="#d6bc86" stroke-width="1.7"/>
-      <line x1="${sx(xFrontFloor).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xBotFloor).toFixed(1)}" y2="${sy(0).toFixed(1)}"
-            stroke="#55c48c" stroke-width="2.6"/>
-      ${oneCut ? `<line x1="${sx(xTop0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xTop0).toFixed(1)}" y2="${sy(yTop0).toFixed(1)}" stroke="#ff7fbf" stroke-width="1.8" stroke-dasharray="4 3"/>` : ''}
-    `;
-
-    // Modular split lines along stringer (every 1980 mm!)
-    const segs = opts.segBounds || model.segBounds || [0, fl.slopeLength];
-    for (let i = 1; i < segs.length - 1; i++) {
-      const s = segs[i];
-      const cx = xTop0 + s * cosA, cy = yTop0 + s * sinA;
-      const a = [sx(cx), sy(cy)];
-      const b = [sx(cx - nx * strH), sy(Math.max(0, cy - ny * strH))];
-      partsSvg += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="#ff7fbf" stroke-width="1.8" stroke-dasharray="5 3"/>`;
-    }
-    if (showMarks) {
-      for (let i = 0; i < segs.length - 1; i++) {
-        const sm = (segs[i] + segs[i + 1]) / 2;
-        const cx = xTop0 + sm * cosA - nx * (strH + 140);
-        const cy = Math.max(25, yTop0 + sm * sinA - ny * (strH + 140));
-        const segLen = Math.round(segs[i + 1] - segs[i]);
+    if (m.structureType === 'central_tube') {
+      // CENTRAL SPINE TUBE + SAME-SIZE VERTICAL MITERED RISERS + DUAL TAB & SLOT!
+      const th = m.tubeH || 140;
+      const spineOff = m.spineOffsetV || 240;
+      const ySpTop = (x) => fl.riserHeight + (x + nos) * tanA - spineOff;
+      const xSpTopFl = Math.max(-nos - 120, Math.min(run - 30, -nos + (spineOff - fl.riserHeight) / tanA));
+      const xSpBotFl = Math.max(xSpTopFl + 20, Math.min(run - 10, -nos + (spineOff + th / cosA - fl.riserHeight) / tanA));
+      const ySpEndTop = ySpTop(run);
+      const ySpEndBot = Math.max(0, ySpEndTop - th / cosA);
+      const spPts = [
+        [sx(xSpTopFl), sy(0)],
+        [sx(run), sy(ySpEndTop)],
+        [sx(run), sy(ySpEndBot)],
+        [sx(xSpBotFl), sy(0)],
+      ];
+      partsSvg += `
+        <polygon points="${spPts.map(p => p.join(',')).join(' ')}"
+                 fill="rgba(196,164,100,0.22)" stroke="#e5c870" stroke-width="1.8"/>
+        <line x1="${sx(xSpTopFl).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xSpBotFl).toFixed(1)}" y2="${sy(0).toFixed(1)}"
+              stroke="#55c48c" stroke-width="2.6"/>
+      `;
+      const tubeD = Math.min(th, Math.max(80, fl.treadPlateDepth - 24));
+      for (let i = 1; i <= fl.treads; i++) {
+        const xC = (i - 1) * fl.going - nos + fl.treadPlateDepth * 0.5;
+        const xL = xC - tubeD * 0.5, xR = xC + tubeD * 0.5;
+        const yTopR = i * fl.riserHeight - m.thickness;
+        const yBotL = Math.max(0, ySpTop(xL)), yBotR = Math.max(0, ySpTop(xR));
+        const rPts = [[sx(xL), sy(yBotL)], [sx(xL), sy(yTopR)], [sx(xR), sy(yTopR)], [sx(xR), sy(yBotR)]];
         partsSvg += `
-          <rect x="${(sx(cx) - 27).toFixed(1)}" y="${(sy(cy) - 9).toFixed(1)}" width="54" height="17" rx="4" fill="#131c1a" stroke="#c4a464" stroke-width="1"/>
-          <text x="${sx(cx).toFixed(1)}" y="${(sy(cy) + 3).toFixed(1)}" fill="#e5c870" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">S${i + 1} ${segLen}</text>
+          <polygon points="${rPts.map(p => p.join(',')).join(' ')}"
+                   fill="rgba(196,164,100,0.34)" stroke="#d6bc86" stroke-width="1.3"/>
+          <circle cx="${sx(xL).toFixed(1)}" cy="${sy(yBotL).toFixed(1)}" r="2.2" fill="#e5c870"/>
+          <circle cx="${sx(xR).toFixed(1)}" cy="${sy(yBotR).toFixed(1)}" r="2.2" fill="#e5c870"/>
         `;
+      }
+    } else {
+      const cutL = !!m.removeBottomNoseLeft, cutR = !!m.removeBottomNoseRight;
+      const bothCut = cutL && cutR;
+      const oneCut = cutL !== cutR;
+      const xSlopedTip = xTop0 - fl.riserHeight / tanA;
+      const xFrontFloor = bothCut ? xTop0 : xSlopedTip;
+      const polyPts = bothCut
+        ? [[sx(xTop0), sy(0)], [sx(xTop0), sy(yTop0)], [sx(xAtTopRise), sy(rise)]]
+        : [[sx(xSlopedTip), sy(0)], [sx(xAtTopRise), sy(rise)]];
+      if (xAtTopRise < run - 1) polyPts.push([sx(run), sy(rise)]);
+      polyPts.push([sx(run), sy(yBotTop)]);
+      polyPts.push([sx(xBotFloor), sy(0)]);
+
+      partsSvg += `
+        <polygon points="${polyPts.map(p => p.join(',')).join(' ')}"
+                 fill="rgba(196,164,100,0.16)" stroke="#d6bc86" stroke-width="1.7"/>
+        <line x1="${sx(xFrontFloor).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xBotFloor).toFixed(1)}" y2="${sy(0).toFixed(1)}"
+              stroke="#55c48c" stroke-width="2.6"/>
+        ${oneCut ? `<line x1="${sx(xTop0).toFixed(1)}" y1="${sy(0).toFixed(1)}" x2="${sx(xTop0).toFixed(1)}" y2="${sy(yTop0).toFixed(1)}" stroke="#ff7fbf" stroke-width="1.8" stroke-dasharray="4 3"/>` : ''}
+      `;
+
+      // Modular split lines along stringer (every 1980 mm!)
+      const segs = opts.segBounds || model.segBounds || [0, fl.slopeLength];
+      for (let i = 1; i < segs.length - 1; i++) {
+        const s = segs[i];
+        const cx = xTop0 + s * cosA, cy = yTop0 + s * sinA;
+        const a = [sx(cx), sy(cy)];
+        const b = [sx(cx - nx * strH), sy(Math.max(0, cy - ny * strH))];
+        partsSvg += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" stroke="#ff7fbf" stroke-width="1.8" stroke-dasharray="5 3"/>`;
+      }
+      if (showMarks) {
+        for (let i = 0; i < segs.length - 1; i++) {
+          const sm = (segs[i] + segs[i + 1]) / 2;
+          const cx = xTop0 + sm * cosA - nx * (strH + 140);
+          const cy = Math.max(25, yTop0 + sm * sinA - ny * (strH + 140));
+          const segLen = Math.round(segs[i + 1] - segs[i]);
+          partsSvg += `
+            <rect x="${(sx(cx) - 27).toFixed(1)}" y="${(sy(cy) - 9).toFixed(1)}" width="54" height="17" rx="4" fill="#131c1a" stroke="#c4a464" stroke-width="1"/>
+            <text x="${sx(cx).toFixed(1)}" y="${(sy(cy) + 3).toFixed(1)}" fill="#e5c870" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" text-anchor="middle">S${i + 1} ${segLen}</text>
+          `;
+        }
       }
     }
 
@@ -494,12 +553,43 @@
       `;
     };
 
+    const isCT = m.structureType === 'central_tube';
+    let bgStructSvg = '';
+    if (isCT) {
+      const th = m.tubeH || 140;
+      const spineOff = m.spineOffsetV || 240;
+      const tanA = Math.tan(alpha), cosA = Math.cos(alpha);
+      const ySp = (x) => (x + nos) * tanA - spineOff;
+      const x0s = -nos - 65, x1s = 2 * g - nos + 55;
+      const spPoly = [
+        [sx(x0s), sy(ySp(x0s))],
+        [sx(x1s), sy(ySp(x1s))],
+        [sx(x1s), sy(ySp(x1s) - th / cosA)],
+        [sx(x0s), sy(ySp(x0s) - th / cosA)],
+      ].map(p => p.join(',')).join(' ');
+      bgStructSvg += `<polygon points="${spPoly}" fill="rgba(196,164,100,0.18)" stroke="#e5c870" stroke-width="1.6"/>`;
+      const tubeD = Math.min(th, Math.max(80, plateD - 24));
+      for (const [xOff, yOff] of [[0, 0], [g, r]]) {
+        const xC = xOff - nos + plateD * 0.5;
+        const xL = xC - tubeD * 0.5, xR = xC + tubeD * 0.5;
+        const yBotL = ySp(xL), yBotR = ySp(xR), yTopR = yOff - m.thickness;
+        const rPoly = [[sx(xL), sy(yBotL)], [sx(xL), sy(yTopR)], [sx(xR), sy(yTopR)], [sx(xR), sy(yBotR)]].map(p => p.join(',')).join(' ');
+        bgStructSvg += `
+          <polygon points="${rPoly}" fill="rgba(196,164,100,0.34)" stroke="#e5c870" stroke-width="1.5"/>
+          <!-- Front/Rear bottom Tabs into central spine (±X) -->
+          <rect x="${(sx(xL) - 1).toFixed(1)}" y="${sy(yBotL).toFixed(1)}" width="4.5" height="7" fill="#e5c870" rx="1"/>
+          <rect x="${(sx(xR) - 3.5).toFixed(1)}" y="${sy(yBotR).toFixed(1)}" width="4.5" height="7" fill="#e5c870" rx="1"/>
+        `;
+      }
+    } else {
+      bgStructSvg = `<polygon points="${strPts}" fill="rgba(196,164,100,0.12)" stroke="#d6bc86" stroke-width="1.5"/>${sharpMarker}`;
+    }
+
     const svg = `
       <svg viewBox="0 0 ${W} ${H}" class="tech-svg" xmlns="http://www.w3.org/2000/svg">
-        <polygon points="${strPts}" fill="rgba(196,164,100,0.12)" stroke="#d6bc86" stroke-width="1.5"/>
+        ${bgStructSvg}
         ${drawStepProfile(0, 0)}
         ${drawStepProfile(g, r)}
-        ${sharpMarker}
 
         <!-- Dimensions G (Going), R (Riser), Lip 50 -->
         ${svgDimArrow(sx(0), sy(0) - 22, sx(g), sy(0) - 22, `G = ${g.toFixed(1)} mm${nos > 0 ? ` (+${nos})` : ''}`, '#34d399', -10)}
@@ -509,14 +599,14 @@
         <!-- Technical callout box on right -->
         <g transform="translate(465, 22)">
           <rect x="0" y="0" width="198" height="196" rx="10" fill="rgba(15,24,22,0.88)" stroke="rgba(212,175,55,0.35)" stroke-width="1"/>
-          <text x="12" y="22" fill="#e5c870" font-size="11" font-weight="700">DETALJ LIMA &amp; TAB-SLOT</text>
+          <text x="12" y="22" fill="#e5c870" font-size="11" font-weight="700">${isCT ? 'CIJEV + DUAL TAB &amp; SLOT' : 'DETALJ LIMA &amp; TAB-SLOT'}</text>
           <text x="12" y="44" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">t=${m.thickness}mm R_un=${m.bendRadius} R_v=${m.outerBendRadius} K=${m.kFactor}</text>
           <text x="12" y="63" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Gazište: U-lim 2×${m.stepFrontLip} mm (dolje)</text>
-          <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Obrazina: L-profil (krak ${m.stringerFlange} mm)</text>
-          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}</text>
-          <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})</text>
+          <text x="12" y="82" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Cijev: ${m.tubeLabel}×${m.thickness} (isti stupići!)` : `Obrazina: L-profil (krak ${m.stringerFlange} mm)`}</text>
+          <text x="12" y="101" fill="#e5c870" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Dolje (±X): Tab ${m.tabDepth}mm C${m.tabChamfer}` : `Tab: ${m.tabCount}×${m.tabLength}×${m.tabDepth}mm C${m.tabChamfer}`}</text>
+          <text x="12" y="120" fill="#fb7185" font-size="10.5" font-family="JetBrains Mono, monospace">${isCT ? `Gore (±Z): 4× utor +${m.tabClearance.toFixed(2)}mm/str` : `Slot: +${m.tabClearance.toFixed(2)}mm/str (${(m.tabLength+2*m.tabClearance).toFixed(1)}×${(m.thickness+2*m.tabClearance).toFixed(1)})`}</text>
           <text x="12" y="139" fill="var(--text-muted)" font-size="10.5" font-family="JetBrains Mono, monospace">Nagib α: ${fl.angleDeg}°</text>
-          <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">Donji razmak L: ${m.stringerClearanceMm} mm</text>
+          <text x="12" y="158" fill="#55c48c" font-size="10.5" font-weight="700" font-family="JetBrains Mono, monospace">${isCT ? `Zazor ispod U-ruba: ${m.spineClearanceMm} mm` : `Donji razmak L: ${m.stringerClearanceMm} mm`}</text>
           <text x="12" y="178" fill="#76b8ad" font-size="10.5" font-family="JetBrains Mono, monospace">BA=${m.bendAllowance90}  BD=${m.bendDeduction90}</text>
         </g>
       </svg>`;

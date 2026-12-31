@@ -1625,6 +1625,653 @@
     }
 
     /**
+     * Rounded hollow RHS/SHS steel tube cross-section centered at (0, 0) (width tw along X, height th along Y, wall t).
+     * Outer corner R_out = 2t, inner corner R_in = t (exact cold-formed EN 10219 structural hollow section).
+     */
+    _makeHollowTubeSectionShape(tw, th, t, yBottomAligned = false) {
+      const hw = tw * 0.5, hh = th * 0.5;
+      const yOff = yBottomAligned ? -hh : 0; // if true: y in [-th, 0] (0 = top face of spine!)
+      const rOut = Math.min(2 * t, tw * 0.16, th * 0.16);
+      const rIn = Math.max(0.001, rOut - t);
+      const s = new THREE.Shape();
+      s.moveTo(-hw + rOut, -hh + yOff);
+      s.lineTo(hw - rOut, -hh + yOff);
+      s.absarc(hw - rOut, -hh + yOff + rOut, rOut, -Math.PI / 2, 0, false);
+      s.lineTo(hw, hh + yOff - rOut);
+      s.absarc(hw - rOut, hh + yOff - rOut, rOut, 0, Math.PI / 2, false);
+      s.lineTo(-hw + rOut, hh + yOff);
+      s.absarc(-hw + rOut, hh + yOff - rOut, rOut, Math.PI / 2, Math.PI, false);
+      s.lineTo(-hw, -hh + yOff + rOut);
+      s.absarc(-hw + rOut, -hh + yOff + rOut, rOut, Math.PI, Math.PI * 1.5, false);
+      s.closePath();
+
+      const ihw = Math.max(0.004, hw - t), ihh = Math.max(0.004, hh - t);
+      const h = new THREE.Path();
+      h.moveTo(-ihw + rIn, -ihh + yOff);
+      h.lineTo(ihw - rIn, -ihh + yOff);
+      h.absarc(ihw - rIn, -ihh + yOff + rIn, rIn, -Math.PI / 2, 0, false);
+      h.lineTo(ihw, ihh + yOff - rIn);
+      h.absarc(ihw - rIn, ihh + yOff - rIn, rIn, 0, Math.PI / 2, false);
+      h.lineTo(-ihw + rIn, ihh + yOff);
+      h.absarc(-ihw + rIn, ihh + yOff - rIn, rIn, Math.PI / 2, Math.PI, false);
+      h.lineTo(-ihw, -ihh + yOff + rIn);
+      h.absarc(-ihw + rIn, -ihh + yOff + rIn, rIn, Math.PI, Math.PI * 1.5, false);
+      h.closePath();
+      s.holes.push(h);
+      return s;
+    }
+
+    /**
+     * Chamfered 45° laser-cut steel tab geometry: length `tabL` along X, depth `tabD` along +Y, wall `t` centered on Z.
+     */
+    _makeChamferedTabGeo(tabL, tabD, t, ch) {
+      const c = Math.min(ch, tabD * 0.85, tabL * 0.35);
+      const s = new THREE.Shape();
+      s.moveTo(-tabL / 2, 0);
+      s.lineTo(tabL / 2, 0);
+      s.lineTo(tabL / 2, tabD - c);
+      s.lineTo(tabL / 2 - c, tabD);
+      s.lineTo(-tabL / 2 + c, tabD);
+      s.lineTo(-tabL / 2, tabD - c);
+      s.closePath();
+      const g = new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false });
+      g.translate(0, 0, -t * 0.5);
+      return g;
+    }
+
+    /**
+     * Inverted-U Folded Sheet-Metal Tread for Central-Spine Tube Stairs:
+     * Full stair width W, 2×90° downward 50 mm lips (R_in = t / R_out = 2t),
+     * with 4 REAL punched-through laser slots (+0.20 mm/side) + crisp slotRim outlines centered over the vertical riser's ±Z walls!
+     */
+    _buildCentralTubeTread(fl, m, cfg, mats) {
+      const grp = new THREE.Group();
+      const plateD = fl.treadPlateDepth * SCALE;
+      const nos = (m.treadNosing || 0) * SCALE;
+      const w = m.totalWidth * SCALE;
+      const t = m.thickness * SCALE;
+      const lipH = m.stepFrontLip * SCALE;
+      const rIn = Math.min(m.bendRadius * SCALE, lipH * 0.4, plateD * 0.2);
+      const rOut = rIn + t;
+      const xF = -nos;
+      const xB = plateD - nos;
+      const xMid = (xF + xB) * 0.5;
+
+      // 1. Perforated Top Walking Plate (x in [xF+rOut .. xB-rOut], z in [-w/2 .. +w/2]) with 4 REAL punched-through laser slots!
+      const topX0 = xF + rOut, topX1 = xB - rOut;
+      const topShape = new THREE.Shape();
+      // Shape coords: sx = xWorld, sy = -zWorld -> rotateX(-PI/2) -> x = sx, y = extrude [0..t], z = -sy!
+      topShape.moveTo(topX0, -w * 0.5);
+      topShape.lineTo(topX1, -w * 0.5);
+      topShape.lineTo(topX1,  w * 0.5);
+      topShape.lineTo(topX0,  w * 0.5);
+      topShape.closePath();
+
+      const tw = (m.tubeW || 140) * SCALE;
+      const th = (m.tubeH || 140) * SCALE;
+      const tubeD = Math.min(th, Math.max(0.08, plateD - 0.024));
+      const cl = m.tabClearance * SCALE;
+      const tabL = Math.min(0.034, Math.max(0.022, tubeD * 0.24));
+      const slotL = tabL + 2 * cl; // along X
+      const slotW = t + 2 * cl;    // along Z (vertical riser's ±Z wall thickness!)
+      const halfZW = Math.max(0.02, (tw - t) * 0.5);
+      const xOffs = tubeD >= 0.115 ? [-tubeD * 0.26, tubeD * 0.26] : [0];
+
+      for (const zSign of [-1, 1]) {
+        const cz = zSign * halfZW;
+        const syC = -cz;
+        for (const dx of xOffs) {
+          const cx = xMid + dx;
+          if (cx - slotL * 0.5 > topX0 + 0.003 && cx + slotL * 0.5 < topX1 - 0.003) {
+            const hole = new THREE.Path();
+            hole.moveTo(cx - slotL * 0.5, syC - slotW * 0.5);
+            hole.lineTo(cx + slotL * 0.5, syC - slotW * 0.5);
+            hole.lineTo(cx + slotL * 0.5, syC + slotW * 0.5);
+            hole.lineTo(cx - slotL * 0.5, syC + slotW * 0.5);
+            hole.closePath();
+            topShape.holes.push(hole);
+
+            if (mats.slotRim) {
+              const rimPts = [
+                new THREE.Vector3(cx - slotL * 0.5, 0.0004, cz - slotW * 0.5),
+                new THREE.Vector3(cx + slotL * 0.5, 0.0004, cz - slotW * 0.5),
+                new THREE.Vector3(cx + slotL * 0.5, 0.0004, cz + slotW * 0.5),
+                new THREE.Vector3(cx - slotL * 0.5, 0.0004, cz + slotW * 0.5),
+              ];
+              const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rimPts), mats.slotRim);
+              rim.userData.isSeamMarker = true;
+              grp.add(rim);
+            }
+          }
+        }
+      }
+
+      const topGeo = new THREE.ExtrudeGeometry(topShape, { depth: t, bevelEnabled: false });
+      topGeo.rotateX(-Math.PI / 2);
+      const topMesh = new THREE.Mesh(topGeo, mats.treadTop);
+      topMesh.position.y = -t;
+      topMesh.castShadow = true; topMesh.receiveShadow = true;
+      grp.add(topMesh);
+
+      // 2. Front & Rear Rounded 90° Bends + 50 mm Downward Lips (full width W, seamless with top plate!)
+      const frontLipShape = new THREE.Shape();
+      frontLipShape.moveTo(xF, -lipH);
+      frontLipShape.lineTo(xF, -rOut);
+      frontLipShape.absarc(xF + rOut, -rOut, rOut, Math.PI, Math.PI / 2, true);
+      frontLipShape.lineTo(xF + rOut, -t);
+      frontLipShape.absarc(xF + t + rIn, -t - rIn, rIn, Math.PI / 2, Math.PI, false);
+      frontLipShape.lineTo(xF + t, -lipH);
+      frontLipShape.closePath();
+      const fLipGeo = new THREE.ExtrudeGeometry(frontLipShape, { depth: w, bevelEnabled: false, curveSegments: 8 });
+      fLipGeo.translate(0, 0, -w * 0.5);
+      const fLipMesh = new THREE.Mesh(fLipGeo, mats.treadTop);
+      fLipMesh.castShadow = true; fLipMesh.receiveShadow = true;
+      grp.add(fLipMesh);
+
+      const backLipShape = new THREE.Shape();
+      backLipShape.moveTo(xB - rOut, 0);
+      backLipShape.absarc(xB - rOut, -rOut, rOut, Math.PI / 2, 0, true);
+      backLipShape.lineTo(xB, -lipH);
+      backLipShape.lineTo(xB - t, -lipH);
+      backLipShape.lineTo(xB - t, -t - rIn);
+      backLipShape.absarc(xB - t - rIn, -t - rIn, rIn, 0, Math.PI / 2, false);
+      backLipShape.closePath();
+      const bLipGeo = new THREE.ExtrudeGeometry(backLipShape, { depth: w, bevelEnabled: false, curveSegments: 8 });
+      bLipGeo.translate(0, 0, -w * 0.5);
+      const bLipMesh = new THREE.Mesh(bLipGeo, mats.treadTop);
+      bLipMesh.castShadow = true; bLipMesh.receiveShadow = true;
+      grp.add(bLipMesh);
+
+      if (cfg.treadSurface === 'wood_inlay') {
+        const woodMesh = new THREE.Mesh(new THREE.BoxGeometry(plateD - 0.006, 0.028, w - 0.006), mats.wood);
+        woodMesh.position.set(xMid, 0.015, 0);
+        woodMesh.castShadow = true; woodMesh.receiveShadow = true;
+        grp.add(woodMesh);
+      }
+      return grp;
+    }
+
+    /**
+     * Build a Heavy Central Steel Anchor Plate with 4 realistic M12 hex bolt heads (PL_GORNJA or PL_DONJA).
+     */
+    _buildCentralAnchorPlateMesh(pw, ph, pt, mats, orient = 'vertical') {
+      const grp = new THREE.Group();
+      const geo = orient === 'horizontal'
+        ? new THREE.BoxGeometry(ph, pt, pw)
+        : new THREE.BoxGeometry(pt, ph, pw);
+      const plate = new THREE.Mesh(geo, mats.steel);
+      plate.castShadow = true; plate.receiveShadow = true;
+      grp.add(plate);
+      const mx = Math.max(0.024, ph * 0.5 - 0.028);
+      const mz = Math.max(0.024, pw * 0.5 - 0.028);
+      const bGeo = new THREE.CylinderGeometry(0.0095, 0.0095, 0.010, 6);
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const bolt = new THREE.Mesh(bGeo, mats.bolt);
+          if (orient === 'horizontal') {
+            bolt.position.set(sx * mx, pt * 0.5 + 0.005, sz * mz);
+          } else {
+            bolt.rotation.z = Math.PI / 2;
+            bolt.position.set(-pt * 0.5 - 0.005, sx * mx, sz * mz);
+          }
+          grp.add(bolt);
+        }
+      }
+      return grp;
+    }
+
+    /**
+     * Build a complete CENTRAL MONO-STRINGER TUBE FLIGHT:
+     *   - True hollow sloped RHS/SHS central spine tube (tw × th × t) with horizontal floor cut & vertical top plumb cut
+     *   - Transverse laser-cut Tab & Slot pockets on the spine TOP FACE under every riser's FRONT (-X) & REAR (+X) walls!
+     *   - Same-size hollow vertical mitered riser tubes (tw × th × t, 100% FLUSH ±Z walls with spine!) with:
+     *       • Bottom chamfered Tabs on FRONT & REAR walls (±X) locking into central spine top slots
+     *       • Top chamfered Tabs on LEFT & RIGHT walls (±Z) locking UP into U-tread's 4 punched laser slots
+     *   - Full-width inverted-U folded treads (2×90° downward 50 mm lips)
+     *   - Central floor anchor plate PL_DONJA (4×M12) when starting on ground floor!
+     */
+    _buildCentralSpineFlight(fl, m, cfg, mats, partMap) {
+      const fGrp = new THREE.Group();
+      const g = fl.going * SCALE;
+      const h = fl.riserHeight * SCALE;
+      const nosM = (m.treadNosing || 0) * SCALE;
+      const plateD = fl.treadPlateDepth * SCALE;
+      const runM = fl.run * SCALE;
+      const alpha = fl.angleRad;
+      const cosA = Math.cos(alpha), tanA = Math.tan(alpha);
+      const t = m.thickness * SCALE;
+      const tw = (m.tubeW || 140) * SCALE;
+      const th = (m.tubeH || 140) * SCALE;
+      const tubeD = Math.min(th, Math.max(0.08, plateD - 0.024));
+      const spineOffM = m.spineOffsetV * SCALE;
+      const cl = m.tabClearance * SCALE;
+      const tabD = m.tabDepth * SCALE;
+      const ch = (m.tabChamfer || 1.5) * SCALE;
+      const isGroundFlight = (fl.startY || 0) <= 1;
+
+      const ySpineTop = (x) => h + (x + nosM) * tanA - spineOffM;
+      const xFloorAt = (yPerp) => -nosM + (spineOffM - h - yPerp / cosA) / Math.max(0.08, tanA);
+
+      // Part lookup IDs
+      const suf = fl.tag ? `_${fl.tag}` : (fl.id === 'lower' ? '_D' : (fl.id === 'upper' ? '_G' : ''));
+      const spinePart = partMap[`CIJEV_CENT${suf}`] || partMap['CIJEV_CENT'] || {
+        id: `CIJEV_CENT${suf}`, nameHr: `Centralna kosa cijev ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: 1,
+      };
+      const riserPart = partMap[`CIJEV_STUP${suf}`] || partMap['CIJEV_STUP'] || {
+        id: `CIJEV_STUP${suf}`, nameHr: `Okomiti stupić cijevi ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: fl.treads,
+      };
+      const treadPart = partMap[`GAZISTE${suf}`] || partMap['GAZISTE'] || {
+        id: `GAZISTE${suf}`, nameHr: `Savijeno U-gazište (${m.totalWidth} mm)`, thickness: m.thickness, bends: 2, qty: fl.treads,
+      };
+
+      // 1. TRUE HOLLOW SLOPED CENTRAL SPINE TUBE (yPerp in [-th .. 0], horizontal floor cut at Y=0, vertical plumb cut at X=runM!)
+      const spineGrp = new THREE.Group();
+      const spineSec = this._makeHollowTubeSectionShape(tw, th, t, true);
+      const spineGeo = new THREE.ExtrudeGeometry(spineSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
+      const sPos = spineGeo.attributes.position;
+      const xStartPlumb = 0;
+      for (let vi = 0; vi < sPos.count; vi++) {
+        const vx = sPos.getX(vi);    // [-tw/2 .. +tw/2]
+        const yPerp = sPos.getY(vi); // [-th .. 0]
+        const uFrac = sPos.getZ(vi); // [0 .. 1]
+        const x0 = isGroundFlight ? Math.min(runM - 0.05, xFloorAt(yPerp)) : xStartPlumb;
+        const xW = x0 + (runM - x0) * uFrac;
+        const yW = ySpineTop(xW) + yPerp / cosA;
+        sPos.setXYZ(vi, xW, yW, -vx);
+      }
+      sPos.needsUpdate = true;
+      spineGeo.computeVertexNormals();
+      const spineMesh = new THREE.Mesh(spineGeo, mats.steel);
+      spineMesh.castShadow = true; spineMesh.receiveShadow = true;
+      spineGrp.add(spineMesh);
+
+      // Transverse laser-cut Tab & Slot pockets on the TOP FACE of the central spine tube (Front & Rear walls of every riser!)
+      const botTabW = Math.min(0.060, Math.max(0.026, tw - 4 * t - 0.026));
+      const botSlotW = botTabW + 2 * cl;          // across Z
+      const botSlotS = (t / cosA) + 2 * cl;       // along sloped spine top face!
+      const slotDarkMat = new THREE.MeshStandardMaterial({ color: 0x090b0d, roughness: 0.95, metalness: 0.1 });
+      for (let i = 1; i <= fl.treads; i++) {
+        const xCenter = (i - 1) * g - nosM + plateD * 0.5;
+        for (const xWall of [xCenter - tubeD * 0.5 + t * 0.5, xCenter + tubeD * 0.5 - t * 0.5]) {
+          const ys = ySpineTop(xWall);
+          if (ys <= 0.012 || xWall <= 0.01 || xWall >= runM - 0.01) continue;
+          const slotGrp = new THREE.Group();
+          slotGrp.position.set(xWall, ys + 0.0002, 0);
+          slotGrp.rotation.z = alpha;
+          const pocket = new THREE.Mesh(new THREE.BoxGeometry(botSlotS, 0.0022, botSlotW), slotDarkMat);
+          pocket.position.y = -0.0008;
+          pocket.userData.isSeamMarker = true;
+          slotGrp.add(pocket);
+          if (mats.slotRim) {
+            const rimPts = [
+              new THREE.Vector3(-botSlotS * 0.5, 0.0006, -botSlotW * 0.5),
+              new THREE.Vector3( botSlotS * 0.5, 0.0006, -botSlotW * 0.5),
+              new THREE.Vector3( botSlotS * 0.5, 0.0006,  botSlotW * 0.5),
+              new THREE.Vector3(-botSlotS * 0.5, 0.0006,  botSlotW * 0.5),
+            ];
+            const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rimPts), mats.slotRim);
+            rim.userData.isSeamMarker = true;
+            slotGrp.add(rim);
+          }
+          spineGrp.add(slotGrp);
+        }
+      }
+      fGrp.add(spineGrp);
+      this._registerHoverable(spineGrp, spinePart);
+      this.partNodes.push({ obj: spineGrp, basePos: spineGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0, 0) });
+
+      // Floor Base Plate (PL_DONJA) centered under the sloped spine's horizontal floor seat!
+      if (isGroundFlight) {
+        const xFootMin = Math.min(xFloorAt(0), xFloorAt(-th));
+        const xFootMax = Math.max(xFloorAt(0), xFloorAt(-th));
+        const footCx = (xFootMin + xFootMax) * 0.5;
+        const pW = Math.max(0.22, tw + 0.09);
+        const pD = Math.max(0.24, (xFootMax - xFootMin) + 0.09);
+        const pT = Math.max(0.008, t * 2);
+        const floorPl = this._buildCentralAnchorPlateMesh(pW, pD, pT, mats, 'horizontal');
+        floorPl.position.set(footCx, pT * 0.5, 0);
+        fGrp.add(floorPl);
+        if (partMap['PL_DONJA']) this._registerHoverable(floorPl, partMap['PL_DONJA']);
+        this.partNodes.push({ obj: floorPl, basePos: floorPl.position.clone(), explodeVec: new THREE.Vector3(0, -0.14, 0) });
+      }
+
+      // 2. SAME-SIZE HOLLOW VERTICAL MITERED RISER TUBES (CIJEV_STUP*) WITH DUAL TAB & SLOT!
+      //    • Bottom chamfered Tabs on FRONT (-X) & REAR (+X) walls -> lock into central spine top slots
+      //    • Top chamfered Tabs on LEFT (-Z) & RIGHT (+Z) walls    -> lock UP into U-tread 4 punched slots!
+      const topTabL = Math.min(0.034, Math.max(0.022, tubeD * 0.24));
+      const topTabGeo = this._makeChamferedTabGeo(topTabL, tabD, t, ch);
+      const botTabGeo = this._makeChamferedTabGeo(botTabW, tabD / cosA, t, ch);
+      const riserSec = this._makeHollowTubeSectionShape(tubeD, tw, t, false);
+      const topXOffs = tubeD >= 0.115 ? [-tubeD * 0.26, tubeD * 0.26] : [0];
+      const halfZW = Math.max(0.02, (tw - t) * 0.5);
+
+      for (let i = 1; i <= fl.treads; i++) {
+        const xCenter = (i - 1) * g - nosM + plateD * 0.5;
+        const yStepTop = i * h;
+        const yRiserTop = yStepTop - t;
+
+        const rGrp = new THREE.Group();
+        const rGeo = new THREE.ExtrudeGeometry(riserSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
+        const rPos = rGeo.attributes.position;
+        for (let vi = 0; vi < rPos.count; vi++) {
+          const dx = rPos.getX(vi);    // [-tubeD/2 .. +tubeD/2]
+          const dz = rPos.getY(vi);    // [-tw/2 .. +tw/2]
+          const uFrac = rPos.getZ(vi); // [0 = bottom miter on spine .. 1 = top under tread]
+          const xW = xCenter + dx;
+          const yBot = Math.max(0.008, ySpineTop(xW));
+          const yW = yBot + Math.max(0.015, yRiserTop - yBot) * uFrac;
+          rPos.setXYZ(vi, xW, yW, -dz);
+        }
+        rPos.needsUpdate = true;
+        rGeo.computeVertexNormals();
+        const rMesh = new THREE.Mesh(rGeo, mats.steel);
+        rMesh.castShadow = true; rMesh.receiveShadow = true;
+        rGrp.add(rMesh);
+
+        // Joint 1 (Bottom): Chamfered Tabs on FRONT (-X) & REAR (+X) walls dropping into spine transverse slots!
+        for (const xWall of [xCenter - tubeD * 0.5 + t * 0.5, xCenter + tubeD * 0.5 - t * 0.5]) {
+          const yB = ySpineTop(xWall);
+          if (yB > 0.012) {
+            const bt = new THREE.Mesh(botTabGeo, mats.tabBody || mats.steel);
+            bt.position.set(xWall, yB, 0);
+            bt.rotation.y = Math.PI / 2;
+            bt.scale.y = -1;
+            bt.castShadow = true; bt.receiveShadow = true;
+            rGrp.add(bt);
+          }
+        }
+
+        // Joint 2 (Top): Chamfered Tabs on LEFT (-Z) & RIGHT (+Z) walls protruding UP into inverted-U tread slots!
+        for (const zSign of [-1, 1]) {
+          for (const dx of topXOffs) {
+            const tt = new THREE.Mesh(topTabGeo, mats.tabBody || mats.steel);
+            tt.position.set(xCenter + dx, yRiserTop, zSign * halfZW);
+            tt.castShadow = true; tt.receiveShadow = true;
+            rGrp.add(tt);
+          }
+        }
+
+        fGrp.add(rGrp);
+        this._registerHoverable(rGrp, Object.assign({}, riserPart, {
+          instanceTag: `Stupić #${i}${fl.labelHr ? ` · ${fl.labelHr}` : ''}`,
+        }));
+        this.partNodes.push({
+          obj: rGrp, basePos: rGrp.position.clone(),
+          explodeVec: new THREE.Vector3(0, 0.22, 0),
+        });
+
+        // 3. Inverted-U Folded Tread with 4 REAL punched laser slots!
+        if (this.showTreads) {
+          const tread = this._buildCentralTubeTread(fl, m, cfg, mats);
+          const tPos = new THREE.Vector3((i - 1) * g, yStepTop, 0);
+          tread.position.copy(tPos);
+          fGrp.add(tread);
+          this._registerHoverable(tread, Object.assign({}, treadPart, {
+            instanceTag: `U-Gazište #${i}${fl.labelHr ? ` · ${fl.labelHr}` : ''}`,
+          }));
+          this.partNodes.push({
+            obj: tread, basePos: tPos.clone(),
+            explodeVec: new THREE.Vector3(0, 0.46 + (i / Math.max(1, fl.treads)) * 0.12, 0),
+          });
+        }
+      }
+
+      // 4. Optional Railing attached directly to outer edges of the full-width U-treads
+      if (cfg.railing !== 'none') {
+        const halfW = (m.totalWidth / 2) * SCALE;
+        const sides = cfg.railing === 'both' ? [-1, 1] : (cfg.railing === 'left' ? [-1] : [1]);
+        const riseM = fl.riseTotal * SCALE, slM = fl.slopeLength * SCALE;
+        const postH = 0.95;
+        for (const zSign of sides) {
+          const rGrp = new THREE.Group();
+          const rz = zSign * (halfW + 0.022);
+          const nPosts = Math.max(2, Math.round(runM / 0.95) + 1);
+          const pGeo = new THREE.BoxGeometry(0.04, postH, 0.014);
+          for (let i = 0; i < nPosts; i++) {
+            const frac = i / (nPosts - 1);
+            const post = new THREE.Mesh(pGeo, mats.rail);
+            post.position.set(frac * runM, frac * riseM + postH / 2, rz);
+            rGrp.add(post);
+          }
+          const topRail = new THREE.Mesh(new THREE.BoxGeometry(slM + 0.08, 0.032, 0.044), mats.rail);
+          topRail.position.set(runM / 2, riseM / 2 + postH, rz);
+          topRail.rotation.z = alpha;
+          rGrp.add(topRail);
+          for (const fh of [0.35, 0.57, 0.78]) {
+            const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, slM, 8), mats.rail);
+            rod.rotation.z = alpha - Math.PI / 2;
+            rod.position.set(runM / 2, riseM / 2 + postH * fh, rz);
+            rGrp.add(rod);
+          }
+          fGrp.add(rGrp);
+          this.partNodes.push({ obj: rGrp, basePos: new THREE.Vector3(0, 0, 0), explodeVec: new THREE.Vector3(0, 0.42, zSign * 0.36) });
+        }
+      }
+
+      return fGrp;
+    }
+
+    /**
+     * Build a CENTRAL SPINE TUBE CORNER (L-90°, U-180°, or arbitrary CAD corner):
+     *   - Continuous mitered hollow central spine tube segments along centerline waypoints `spinePts` (`[xM, yTopM, zM]`)
+     *   - Same-size vertical mitered riser tubes under every winder tread (Front/Rear bottom Tabs into spine + Left/Right top Tabs into U-treads!)
+     *   - Full-contour folded winder U-treads (ZERO side stringers!) OR flat landing deck with central support column!
+     */
+    _buildCentralSpineCorner(spinePts, winderSteps, isWinders, platformPolyM, platformYM, m, cfg, mats, partMap, ids) {
+      const grp = new THREE.Group();
+      const t = m.thickness * SCALE;
+      const tw = (m.tubeW || 140) * SCALE;
+      const th = (m.tubeH || 140) * SCALE;
+      const lipH = m.stepFrontLip * SCALE;
+      const cl = m.tabClearance * SCALE;
+      const tabD = m.tabDepth * SCALE;
+      const ch = (m.tabChamfer || 1.5) * SCALE;
+      const spineSec = this._makeHollowTubeSectionShape(tw, th, t, true);
+      const spinePart = partMap[ids.spine] || { id: ids.spine, nameHr: `Centralna cijev zaokreta ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: 1 };
+      const riserPart = partMap[ids.riser] || { id: ids.riser, nameHr: `Okomiti stupić zaokreta ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: winderSteps ? winderSteps.length : 1 };
+
+      // 1. Mitered Hollow Central Spine Segments along turn centerline
+      const spineGrp = new THREE.Group();
+      const segsMeta = [];
+      for (let s = 0; s < spinePts.length - 1; s++) {
+        const a = spinePts[s], b = spinePts[s + 1];
+        const dx = b[0] - a[0], dz = b[2] - a[2], dy = b[1] - a[1];
+        const hLen = Math.hypot(dx, dz);
+        if (hLen < 0.015) continue;
+        const alpha = Math.atan2(dy, hLen);
+        const cosA = Math.max(0.35, Math.cos(alpha));
+        const rotY = -Math.atan2(dz, dx);
+        const segGeo = new THREE.ExtrudeGeometry(spineSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
+        const pos = segGeo.attributes.position;
+        for (let vi = 0; vi < pos.count; vi++) {
+          const vx = pos.getX(vi);
+          const yPerp = pos.getY(vi);
+          const uFrac = pos.getZ(vi);
+          const xLoc = uFrac * hLen;
+          const yLoc = a[1] + dy * uFrac + yPerp / cosA;
+          pos.setXYZ(vi, xLoc, yLoc, -vx);
+        }
+        pos.needsUpdate = true;
+        segGeo.computeVertexNormals();
+        const segMesh = new THREE.Mesh(segGeo, mats.steel);
+        segMesh.position.set(a[0], 0, a[2]);
+        segMesh.rotation.y = rotY;
+        segMesh.castShadow = true; segMesh.receiveShadow = true;
+        spineGrp.add(segMesh);
+        segsMeta.push({ a, b, dx, dz, dy, hLen, tx: dx / hLen, tz: dz / hLen, alpha, cosA, rotY });
+
+        // Clean corner miter elbow cap at interior vertices so 90°/45° bends have zero open V-seam
+        if (s > 0) {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(tw, th / cosA, tw), mats.steel);
+          cap.position.set(a[0], a[1] - (th / cosA) * 0.5, a[2]);
+          cap.rotation.y = rotY;
+          cap.castShadow = true; cap.receiveShadow = true;
+          spineGrp.add(cap);
+        }
+      }
+      grp.add(spineGrp);
+      this._registerHoverable(spineGrp, spinePart);
+      this.partNodes.push({ obj: spineGrp, basePos: spineGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0, 0) });
+
+      // Helper to project any (x, z) onto closest corner spine segment
+      const sampleSpine = (px, pz) => {
+        let best = null, bestD = Infinity;
+        for (const sg of segsMeta) {
+          const fr = Math.max(0.06, Math.min(0.94, ((px - sg.a[0]) * sg.dx + (pz - sg.a[2]) * sg.dz) / (sg.hLen * sg.hLen)));
+          const sx = sg.a[0] + sg.dx * fr, sz = sg.a[2] + sg.dz * fr;
+          const d = Math.hypot(px - sx, pz - sz);
+          if (d < bestD) { bestD = d; best = { sx, sz, yTop: sg.a[1] + sg.dy * fr, sg }; }
+        }
+        return best;
+      };
+
+      // 2. Winder Risers (same size tw × th × t) + Full-Contour Winder U-Treads with Dual Tab & Slot!
+      if (isWinders && winderSteps && winderSteps.length) {
+        const botTabW = Math.min(0.060, Math.max(0.026, tw - 4 * t - 0.026));
+        const topTabL = Math.min(0.032, Math.max(0.020, th * 0.22));
+        const topTabGeo = this._makeChamferedTabGeo(topTabL, tabD, t, ch);
+        const riserTubeD = Math.min(th, 0.14);
+        const riserSec = this._makeHollowTubeSectionShape(riserTubeD, tw, t, false);
+        const halfZW = Math.max(0.02, (tw - t) * 0.5);
+        const topXOffs = riserTubeD >= 0.115 ? [-riserTubeD * 0.26, riserTubeD * 0.26] : [0];
+        const slotL = topTabL + 2 * cl, slotW = t + 2 * cl;
+
+        winderSteps.forEach((ws, wIdx) => {
+          const yTop = ws.elevationY * SCALE;
+          const ptsM = ws.pts.map(([u, v]) => [u * SCALE, v * SCALE]);
+          let cx = 0, cz = 0;
+          for (const [px, pz] of ptsM) { cx += px; cz += pz; }
+          cx /= ptsM.length; cz /= ptsM.length;
+
+          const sp = sampleSpine(cx, cz);
+          if (sp) {
+            const tanS = Math.tan(sp.sg.alpha);
+            const rGrp = new THREE.Group();
+            const rGeo = new THREE.ExtrudeGeometry(riserSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
+            const rPos = rGeo.attributes.position;
+            const yRiserTop = yTop - t;
+            for (let vi = 0; vi < rPos.count; vi++) {
+              const dx = rPos.getX(vi);
+              const dz = rPos.getY(vi);
+              const uFrac = rPos.getZ(vi);
+              const yBot = Math.max(0.008, sp.yTop + dx * tanS);
+              const yW = yBot + Math.max(0.02, yRiserTop - yBot) * uFrac;
+              rPos.setXYZ(vi, dx, yW, -dz);
+            }
+            rPos.needsUpdate = true;
+            rGeo.computeVertexNormals();
+            const rMesh = new THREE.Mesh(rGeo, mats.steel);
+            rMesh.castShadow = true; rMesh.receiveShadow = true;
+            rGrp.add(rMesh);
+
+            // Bottom Front/Rear Tabs into corner spine
+            const botTabGeo = this._makeChamferedTabGeo(botTabW, tabD / sp.sg.cosA, t, ch);
+            for (const dxW of [-riserTubeD * 0.5 + t * 0.5, riserTubeD * 0.5 - t * 0.5]) {
+              const bt = new THREE.Mesh(botTabGeo, mats.tabBody || mats.steel);
+              bt.position.set(dxW, Math.max(0.01, sp.yTop + dxW * tanS), 0);
+              bt.rotation.y = Math.PI / 2;
+              bt.scale.y = -1;
+              rGrp.add(bt);
+            }
+            // Top Left/Right Tabs into winder U-tread
+            for (const zSign of [-1, 1]) {
+              for (const dx of topXOffs) {
+                const tt = new THREE.Mesh(topTabGeo, mats.tabBody || mats.steel);
+                tt.position.set(dx, yRiserTop, zSign * halfZW);
+                rGrp.add(tt);
+              }
+            }
+            rGrp.position.set(sp.sx, 0, sp.sz);
+            rGrp.rotation.y = sp.sg.rotY;
+            grp.add(rGrp);
+            this._registerHoverable(rGrp, Object.assign({}, riserPart, { instanceTag: `Stupić zaokreta #${ws.stepNum}` }));
+            this.partNodes.push({ obj: rGrp, basePos: rGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0.22, 0) });
+          }
+
+          if (this.showTreads) {
+            const wGrp = new THREE.Group();
+            const pts2 = ptsM.map(([px, pz]) => new THREE.Vector2(px, -pz));
+            const sh = new THREE.Shape(pts2);
+            const topGeo = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
+            topGeo.rotateX(-Math.PI / 2);
+            const topMesh = new THREE.Mesh(topGeo, mats.treadTop);
+            topMesh.position.y = yTop - t;
+            topMesh.castShadow = true; topMesh.receiveShadow = true;
+            wGrp.add(topMesh);
+
+            // 50 mm downward folded lips around all edges of the winder U-tread
+            for (let ei = 0; ei < ptsM.length; ei++) {
+              const [x1, z1] = ptsM[ei], [x2, z2] = ptsM[(ei + 1) % ptsM.length];
+              const elen = Math.hypot(x2 - x1, z2 - z1);
+              if (elen < 0.02) continue;
+              const sk = new THREE.Mesh(new THREE.BoxGeometry(elen, lipH - t, t), mats.treadTop);
+              sk.position.set((x1 + x2) * 0.5, yTop - t - (lipH - t) * 0.5, (z1 + z2) * 0.5);
+              sk.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+              sk.castShadow = true; sk.receiveShadow = true;
+              wGrp.add(sk);
+            }
+
+            // Crisp top-surface laser-cut slot rims aligned with the vertical riser's ±Z top tabs!
+            if (sp && mats.slotRim) {
+              const rimGrp = new THREE.Group();
+              rimGrp.position.set(sp.sx, yTop + 0.0005, sp.sz);
+              rimGrp.rotation.y = sp.sg.rotY;
+              for (const zSign of [-1, 1]) {
+                const cz = zSign * halfZW;
+                for (const dx of topXOffs) {
+                  const rPts = [
+                    new THREE.Vector3(dx - slotL * 0.5, 0, cz - slotW * 0.5),
+                    new THREE.Vector3(dx + slotL * 0.5, 0, cz - slotW * 0.5),
+                    new THREE.Vector3(dx + slotL * 0.5, 0, cz + slotW * 0.5),
+                    new THREE.Vector3(dx - slotL * 0.5, 0, cz + slotW * 0.5),
+                  ];
+                  const rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(rPts), mats.slotRim);
+                  rim.userData.isSeamMarker = true;
+                  rimGrp.add(rim);
+                }
+              }
+              wGrp.add(rimGrp);
+            }
+
+            if (cfg.treadSurface === 'wood_inlay') {
+              const wg = new THREE.ExtrudeGeometry(sh, { depth: 0.026, bevelEnabled: false });
+              wg.rotateX(-Math.PI / 2);
+              const wm = new THREE.Mesh(wg, mats.wood);
+              wm.position.y = yTop + 0.001;
+              wGrp.add(wm);
+            }
+
+            grp.add(wGrp);
+            const wId = ids.winderPrefix ? `${ids.winderPrefix}${ws.index}` : `ZAVOJ_${ws.index}`;
+            this._registerHoverable(wGrp, partMap[wId] || { id: wId, nameHr: `Zavojno U-gazište #${ws.stepNum}`, thickness: m.thickness, bends: 2, qty: 1 });
+            this.partNodes.push({ obj: wGrp, basePos: wGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0.46 + wIdx * 0.05, 0) });
+          }
+        });
+      } else if (platformPolyM && platformPolyM.length >= 3) {
+        // Flat Platform Deck + Central Spine Support Column to Floor!
+        const sh = new THREE.Shape(platformPolyM.map(([px, pz]) => new THREE.Vector2(px, -pz)));
+        const pg = new THREE.ExtrudeGeometry(sh, { depth: 0.055, bevelEnabled: false });
+        pg.rotateX(-Math.PI / 2);
+        const pm = new THREE.Mesh(pg, mats.treadTop);
+        pm.position.y = platformYM - 0.055;
+        pm.castShadow = true; pm.receiveShadow = true;
+        grp.add(pm);
+        this._registerHoverable(pm, partMap['PODEST'] || { id: 'PODEST', nameHr: 'Savijeni podest', thickness: m.thickness, bends: 4, qty: 1 });
+        // Central steel support leg under corner spine vertex
+        const midPt = spinePts[Math.floor(spinePts.length / 2)];
+        if (midPt && midPt[1] > 0.15) {
+          const colH = Math.max(0.1, midPt[1] - th);
+          const col = new THREE.Mesh(new THREE.BoxGeometry(tw, colH, tw), mats.steel);
+          col.position.set(midPt[0], colH * 0.5, midPt[2]);
+          col.castShadow = true; col.receiveShadow = true;
+          grp.add(col);
+        }
+      }
+
+      return grp;
+    }
+
+    /**
      * Build a complete Flight (treads + left/right modular C-channel stringers + optional railing)
      * in local flight coordinates: starts at (0, 0, 0), rises along +X and +Y, width centered on Z.
      */
@@ -2711,28 +3358,45 @@
       };
 
       const zFlip = cfg.flipLR ? -1 : 1;
+      const isCentralTube = m.structureType === 'central_tube';
+      const twM = (m.tubeW || 140) * SCALE, thM = (m.tubeH || 140) * SCALE;
+      const spineOffM = (m.spineOffsetV || 240) * SCALE;
+
       if (m.shape === 'straight') {
         const fl = model.flights[0];
         const L = fl.run * SCALE;
-        const fGrp = this._buildFlightAssembly(fl, model.flightSegBounds[0], m, cfg, mats, partMap);
+        const fGrp = isCentralTube
+          ? this._buildCentralSpineFlight(fl, m, cfg, mats, partMap)
+          : this._buildFlightAssembly(fl, model.flightSegBounds[0], m, cfg, mats, partMap);
         fGrp.position.set(-L / 2, 0, 0);
         root.add(fGrp);
 
-        // Top mounting plates (PL_GORNJA): exact vertical cut height (webH / cosA) flush against upper slab face!
+        // Top mounting plates (PL_GORNJA) flush against upper concrete slab face!
         const t = m.thickness * SCALE, flW = m.stringerFlange * SCALE, halfW = W / 2;
-        const topH = (m.stringerHeight / Math.cos(fl.angleRad)) * SCALE;
-        for (const zSign of [-1, 1]) {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
-          p.position.set(L / 2 + t / 2, H - topH / 2, zSign * (halfW - flW / 2));
+        if (isCentralTube) {
+          const pT = Math.max(0.008, t * 2);
+          const pW = Math.max(0.22, twM + 0.09);
+          const topH = Math.max(0.24, thM / Math.cos(fl.angleRad) + 0.07);
+          const ySpEnd = (fl.riserHeight + (fl.run + (m.treadNosing || 0)) * Math.tan(fl.angleRad)) * SCALE - spineOffM;
+          const p = this._buildCentralAnchorPlateMesh(pW, topH, pT, mats, 'vertical');
+          p.position.set(L / 2 + pT / 2, ySpEnd - (thM / Math.cos(fl.angleRad)) * 0.5, 0);
           root.add(p);
-          if (partMap['PL_GORNJA']) {
-            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
-              instanceTag: zSign < 0 ? 'Lijeva gornja ploča' : 'Desna gornja ploča',
-            }));
+          if (partMap['PL_GORNJA']) this._registerHoverable(p, partMap['PL_GORNJA']);
+          addUpperSlab(L / 2 + pT + 0.70, 0, 1.4, W + 0.9);
+        } else {
+          const topH = (m.stringerHeight / Math.cos(fl.angleRad)) * SCALE;
+          for (const zSign of [-1, 1]) {
+            const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
+            p.position.set(L / 2 + t / 2, H - topH / 2, zSign * (halfW - flW / 2));
+            root.add(p);
+            if (partMap['PL_GORNJA']) {
+              this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
+                instanceTag: zSign < 0 ? 'Lijeva gornja ploča' : 'Desna gornja ploča',
+              }));
+            }
           }
+          addUpperSlab(L / 2 + t + 0.70, 0, 1.4, W + 0.9);
         }
-
-        addUpperSlab(L / 2 + t + 0.70, 0, 1.4, W + 0.9);
         addDim(new THREE.Vector3(L / 2 + 0.25, 0, W / 2 + 0.35), new THREE.Vector3(L / 2 + 0.25, H, W / 2 + 0.35),
           { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
         addDim(new THREE.Vector3(-L / 2, 0.04, W / 2 + 0.45), new THREE.Vector3(L / 2, 0.04, W / 2 + 0.45),
@@ -2751,41 +3415,78 @@
         const lx = -A / 2 + landW / 2, lz = -B / 2 + landD / 2;
         const blends = model.topJointBlends || null;
         const bridges = model.bottomBridges || null;
-        if (land.turnStyle === 'winders') {
-          const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats, partMap, blends, bridges);
+
+        if (isCentralTube) {
+          const yLowEnd = (flLow.riserHeight + (flLow.run + (m.treadNosing || 0)) * Math.tan(flLow.angleRad)) * SCALE - spineOffM;
+          const yUpStart = exitY + (flUp.riserHeight + (m.treadNosing || 0) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          const yCorMid = (yLowEnd + yUpStart) * 0.5;
+          const spPtsL = [
+            [landW * 0.5, yLowEnd, turnSpanM],
+            [landW * 0.5, yCorMid, landD * 0.5],
+            [turnSpanM,   yUpStart, landD * 0.5],
+          ];
+          const platPolyL = [[0, 0], [landW, 0], [landW, landD], [0, landD]];
+          const turnMesh = this._buildCentralSpineCorner(
+            spPtsL, land.winderSteps, land.turnStyle === 'winders', platPolyL, land.elevationY * SCALE,
+            m, cfg, mats, partMap, { spine: 'CIJEV_KUT', riser: 'CIJEV_STUP_ZAV', winderPrefix: 'ZAVOJ_' }
+          );
           turnMesh.position.set(-A / 2, 0, -B / 2);
           root.add(turnMesh);
-        } else {
-          const landMesh = this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
-          landMesh.position.set(lx, 0, lz);
-          root.add(landMesh);
-        }
 
-        // Lower straight flight starts at (lx, 0, B/2) and travels in -Z to (-B/2 + turnSpanM)
-        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blends ? blends.lowFlight : null, bridges ? bridges.lowFlight : null);
-        lowGrp.position.set(lx, 0, B / 2);
-        lowGrp.rotation.y = Math.PI / 2; // local +X points along -Z!
-        root.add(lowGrp);
+          const lowGrp = this._buildCentralSpineFlight(flLow, m, cfg, mats, partMap);
+          lowGrp.position.set(lx, 0, B / 2);
+          lowGrp.rotation.y = Math.PI / 2;
+          root.add(lowGrp);
 
-        // Upper straight flight starts at (-A/2 + turnSpanM, exitY, lz) and travels along +X to A/2
-        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blends ? blends.upFlight : null, bridges ? bridges.upFlight : null);
-        upGrp.position.set(-A / 2 + turnSpanM, exitY, lz);
-        root.add(upGrp);
+          const upGrp = this._buildCentralSpineFlight(flUp, m, cfg, mats, partMap);
+          upGrp.position.set(-A / 2 + turnSpanM, exitY, lz);
+          root.add(upGrp);
 
-        // Top anchor plates (PL_GORNJA) on both inner & outer upper stringer ends flush against concrete slab!
-        const topH = (m.stringerHeight / Math.cos(flUp.angleRad)) * SCALE;
-        for (const zSign of [-1, 1]) {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
-          p.position.set(A / 2 + t / 2, H - topH / 2, lz + zSign * (W / 2 - flW / 2));
+          const pT = Math.max(0.008, t * 2), pW = Math.max(0.22, twM + 0.09);
+          const topH = Math.max(0.24, thM / Math.cos(flUp.angleRad) + 0.07);
+          const ySpEnd = exitY + (flUp.riserHeight + (flUp.run + (m.treadNosing || 0)) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          const p = this._buildCentralAnchorPlateMesh(pW, topH, pT, mats, 'vertical');
+          p.position.set(A / 2 + pT / 2, ySpEnd - (thM / Math.cos(flUp.angleRad)) * 0.5, lz);
           root.add(p);
-          if (partMap['PL_GORNJA']) {
-            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
-              instanceTag: zSign < 0 ? 'Vanjska gornja ploča' : 'Unutarnja gornja ploča',
-            }));
+          if (partMap['PL_GORNJA']) this._registerHoverable(p, partMap['PL_GORNJA']);
+          addUpperSlab(A / 2 + pT + 0.65, lz, 1.3, W + 0.7);
+        } else {
+          if (land.turnStyle === 'winders') {
+            const turnMesh = this._buildWinderTurn('l_shaped', land, model.flights, m, cfg, mats, partMap, blends, bridges);
+            turnMesh.position.set(-A / 2, 0, -B / 2);
+            root.add(turnMesh);
+          } else {
+            const landMesh = this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
+            landMesh.position.set(lx, 0, lz);
+            root.add(landMesh);
           }
-        }
 
-        addUpperSlab(A / 2 + t + 0.65, lz, 1.3, W + 0.7);
+          // Lower straight flight starts at (lx, 0, B/2) and travels in -Z to (-B/2 + turnSpanM)
+          const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blends ? blends.lowFlight : null, bridges ? bridges.lowFlight : null);
+          lowGrp.position.set(lx, 0, B / 2);
+          lowGrp.rotation.y = Math.PI / 2; // local +X points along -Z!
+          root.add(lowGrp);
+
+          // Upper straight flight starts at (-A/2 + turnSpanM, exitY, lz) and travels along +X to A/2
+          const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blends ? blends.upFlight : null, bridges ? bridges.upFlight : null);
+          upGrp.position.set(-A / 2 + turnSpanM, exitY, lz);
+          root.add(upGrp);
+
+          // Top anchor plates (PL_GORNJA) on both inner & outer upper stringer ends flush against concrete slab!
+          const topH = (m.stringerHeight / Math.cos(flUp.angleRad)) * SCALE;
+          for (const zSign of [-1, 1]) {
+            const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
+            p.position.set(A / 2 + t / 2, H - topH / 2, lz + zSign * (W / 2 - flW / 2));
+            root.add(p);
+            if (partMap['PL_GORNJA']) {
+              this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
+                instanceTag: zSign < 0 ? 'Vanjska gornja ploča' : 'Unutarnja gornja ploča',
+              }));
+            }
+          }
+
+          addUpperSlab(A / 2 + t + 0.65, lz, 1.3, W + 0.7);
+        }
         addDim(new THREE.Vector3(A / 2 + 0.25, 0, (lz + W / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2 + 0.25, H, (lz + W / 2 + 0.35) * zFlip),
           { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
         addDim(new THREE.Vector3(-A / 2, 0.04, (-B / 2 - 0.32) * zFlip), new THREE.Vector3(A / 2, 0.04, (-B / 2 - 0.32) * zFlip),
@@ -2807,38 +3508,82 @@
         const blendsU = model.topJointBlends || null;
         const bridgesU = model.bottomBridges || null;
         const t = m.thickness * SCALE, flW = m.stringerFlange * SCALE;
-        const turnMesh = land.turnStyle === 'winders'
-          ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats, partMap, blendsU, bridgesU)
-          : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
-        turnMesh.position.set(A / 2 - landD / 2, 0, 0);
-        root.add(turnMesh);
-
-        // Lower flight along +X on +Z side (z = B/2 - W/2)
-        const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blendsU ? blendsU.lowFlight : null);
-        lowGrp.position.set(-A / 2, 0, B / 2 - W / 2);
-        root.add(lowGrp);
-
-        // Upper flight returns along -X on -Z side (z = -B/2 + W/2) starting at exitY
-        const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blendsU ? blendsU.upFlight : null);
-        upGrp.position.set(A / 2 - landD, exitY, -B / 2 + W / 2);
-        upGrp.rotation.y = Math.PI; // local +X points along -X!
-        root.add(upGrp);
-
-        // Top anchor plates (PL_GORNJA) at x = -A/2 flush against upper concrete slab!
-        const topH = (m.stringerHeight / Math.cos(flUp.angleRad)) * SCALE;
         const uz = -B / 2 + W / 2;
-        for (const zSign of [-1, 1]) {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
-          p.position.set(-A / 2 - t / 2, H - topH / 2, uz + zSign * (W / 2 - flW / 2));
-          root.add(p);
-          if (partMap['PL_GORNJA']) {
-            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
-              instanceTag: zSign < 0 ? 'Vanjska gornja ploča' : 'Unutarnja gornja ploča',
-            }));
-          }
-        }
 
-        addUpperSlab(-A / 2 - t - 0.65, uz, 1.3, W + 0.7);
+        if (isCentralTube) {
+          const hD = landD * 0.5, hW = (land.width * 0.5) * SCALE;
+          const yLowEnd = (flLow.riserHeight + (flLow.run + (m.treadNosing || 0)) * Math.tan(flLow.angleRad)) * SCALE - spineOffM;
+          const yUpStart = exitY + (flUp.riserHeight + (m.treadNosing || 0) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          const yU1 = yLowEnd + (yUpStart - yLowEnd) * 0.28;
+          const yU2 = yLowEnd + (yUpStart - yLowEnd) * 0.72;
+          const zLowC = B / 2 - W / 2;
+          const zUpC = -B / 2 + W / 2;
+          const xTurnC = hD - W * 0.5;
+          const spPtsU = [
+            [-hD, yLowEnd, zLowC],
+            [xTurnC, yU1, zLowC],
+            [xTurnC, yU2, zUpC],
+            [-hD, yUpStart, zUpC],
+          ];
+          const platPolyU = [[-hD, -hW], [hD, -hW], [hD, hW], [-hD, hW]];
+          const turnMesh = this._buildCentralSpineCorner(
+            spPtsU, land.winderSteps, land.turnStyle === 'winders', platPolyU, land.elevationY * SCALE,
+            m, cfg, mats, partMap, { spine: 'CIJEV_KUT', riser: 'CIJEV_STUP_ZAV', winderPrefix: 'ZAVOJ_' }
+          );
+          turnMesh.position.set(A / 2 - landD / 2, 0, 0);
+          root.add(turnMesh);
+
+          const lowGrp = this._buildCentralSpineFlight(flLow, m, cfg, mats, partMap);
+          lowGrp.position.set(-A / 2, 0, zLowC);
+          root.add(lowGrp);
+
+          const upGrp = this._buildCentralSpineFlight(flUp, m, cfg, mats, partMap);
+          upGrp.position.set(A / 2 - landD, exitY, zUpC);
+          upGrp.rotation.y = Math.PI;
+          root.add(upGrp);
+
+          const pT = Math.max(0.008, t * 2), pW = Math.max(0.22, twM + 0.09);
+          const topH = Math.max(0.24, thM / Math.cos(flUp.angleRad) + 0.07);
+          const ySpEnd = exitY + (flUp.riserHeight + (flUp.run + (m.treadNosing || 0)) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          const p = this._buildCentralAnchorPlateMesh(pW, topH, pT, mats, 'vertical');
+          p.position.set(-A / 2 - pT / 2, ySpEnd - (thM / Math.cos(flUp.angleRad)) * 0.5, uz);
+          p.rotation.y = Math.PI;
+          root.add(p);
+          if (partMap['PL_GORNJA']) this._registerHoverable(p, partMap['PL_GORNJA']);
+          addUpperSlab(-A / 2 - pT - 0.65, uz, 1.3, W + 0.7);
+        } else {
+          const turnMesh = land.turnStyle === 'winders'
+            ? this._buildWinderTurn('u_shaped', land, model.flights, m, cfg, mats, partMap, blendsU, bridgesU)
+            : this._buildLandingDeck(land.width, land.depth, land.elevationY, m, cfg, mats, partMap);
+          turnMesh.position.set(A / 2 - landD / 2, 0, 0);
+          root.add(turnMesh);
+
+          // Lower flight along +X on +Z side (z = B/2 - W/2)
+          const lowGrp = this._buildFlightAssembly(flLow, model.flightSegBounds[0], m, cfg, mats, partMap, blendsU ? blendsU.lowFlight : null);
+          lowGrp.position.set(-A / 2, 0, B / 2 - W / 2);
+          root.add(lowGrp);
+
+          // Upper flight returns along -X on -Z side (z = -B/2 + W/2) starting at exitY
+          const upGrp = this._buildFlightAssembly(flUp, model.flightSegBounds[1], m, cfg, mats, partMap, blendsU ? blendsU.upFlight : null);
+          upGrp.position.set(A / 2 - landD, exitY, -B / 2 + W / 2);
+          upGrp.rotation.y = Math.PI; // local +X points along -X!
+          root.add(upGrp);
+
+          // Top anchor plates (PL_GORNJA) at x = -A/2 flush against upper concrete slab!
+          const topH = (m.stringerHeight / Math.cos(flUp.angleRad)) * SCALE;
+          for (const zSign of [-1, 1]) {
+            const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
+            p.position.set(-A / 2 - t / 2, H - topH / 2, uz + zSign * (W / 2 - flW / 2));
+            root.add(p);
+            if (partMap['PL_GORNJA']) {
+              this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], {
+                instanceTag: zSign < 0 ? 'Vanjska gornja ploča' : 'Unutarnja gornja ploča',
+              }));
+            }
+          }
+
+          addUpperSlab(-A / 2 - t - 0.65, uz, 1.3, W + 0.7);
+        }
         addDim(new THREE.Vector3(A / 2 + 0.3, 0, (B / 2 + 0.2) * zFlip), new THREE.Vector3(A / 2 + 0.3, H, (B / 2 + 0.2) * zFlip),
           { key: 'totalHeight', prefix: 'Y', title: 'Visina kata (Y)', value: m.totalHeight, min: 900, max: 5000, step: 10 });
         addDim(new THREE.Vector3(-A / 2, 0.04, (B / 2 + 0.35) * zFlip), new THREE.Vector3(A / 2, 0.04, (B / 2 + 0.35) * zFlip),
@@ -2850,7 +3595,7 @@
         addDim(new THREE.Vector3(xMidU, yMidU, (B / 2 - W) * zFlip), new THREE.Vector3(xMidU, yMidU, (B / 2) * zFlip),
           { key: 'totalWidth', prefix: 'W', title: 'Širina kraka (W)', value: m.totalWidth, min: 650, max: 1400, step: 10 });
       } else if (m.shape === 'custom_cad' && model.customCad) {
-        // HYBRID 3D CAD POLYLINE STAIRCASE: arbitrary legs, 90° & 45°/135° turns, winders or platforms, C1 smooth curves!
+        // HYBRID 3D CAD POLYLINE STAIRCASE: arbitrary legs, 90° & 45°/135° turns, winders or platforms!
         const cad = model.customCad;
         const t = m.thickness * SCALE, flW = m.stringerFlange * SCALE, lipH = m.stepFrontLip * SCALE;
         const sideSign = cad.sideSign;
@@ -2860,14 +3605,32 @@
         for (const lg of cad.legs) {
           if (!lg.flight || lg.flight.treads <= 0) continue;
           const segB = model.flightSegBounds[flCounter++] || [0, lg.flight.slopeLength];
-          const fGrp = this._buildFlightAssembly(lg.flight, segB, m, cfg, mats, partMap, cad.legBlends ? cad.legBlends[lg.index] : null, null);
+          const fGrp = isCentralTube
+            ? this._buildCentralSpineFlight(lg.flight, m, cfg, mats, partMap)
+            : this._buildFlightAssembly(lg.flight, segB, m, cfg, mats, partMap, cad.legBlends ? cad.legBlends[lg.index] : null, null);
           fGrp.position.set(lg.cStart[0] * SCALE, lg.startY * SCALE, lg.cStart[1] * SCALE);
           fGrp.rotation.y = -Math.atan2(lg.dir[1], lg.dir[0]);
           root.add(fGrp);
         }
 
-        // 2. Corner Turns (balanced fanned winder treads OR flat landing deck + 4 separate 1×90° C1 corner L-stringers + corner plates!)
+        // 2. Corner Turns (Central Spine Tube Corners OR Side L-Profile Corners!)
         for (const cor of cad.corners) {
+          if (isCentralTube) {
+            const c1 = [(cor.pEntry[0] + cor.qEntry[0]) * 0.5 * SCALE, (cor.pEntry[1] + cor.qEntry[1]) * 0.5 * SCALE];
+            const cM = [(cor.pCor[0] + cor.qCor[0]) * 0.5 * SCALE, (cor.pCor[1] + cor.qCor[1]) * 0.5 * SCALE];
+            const c2 = [(cor.pExit[0] + cor.qExit[0]) * 0.5 * SCALE, (cor.pExit[1] + cor.qExit[1]) * 0.5 * SCALE];
+            const yE = cor.yEntry * SCALE - spineOffM;
+            const yM = cor.yMid * SCALE - spineOffM;
+            const yEndC = cor.yEnd * SCALE - spineOffM;
+            const platPolyC = [cor.pEntry, cor.pCor, cor.pExit, cor.qExit, cor.qCor, cor.qEntry].map(([u, v]) => [u * SCALE, v * SCALE]);
+            const cGrp = this._buildCentralSpineCorner(
+              [[c1[0], yE, c1[1]], [cM[0], yM, cM[1]], [c2[0], yEndC, c2[1]]],
+              cor.winderSteps, cor.turnStyle === 'winders', platPolyC, cor.platformY * SCALE,
+              m, cfg, mats, partMap, { spine: `CIJEV_KUT_${cor.index}`, riser: `CIJEV_STUP_K${cor.index}`, winderPrefix: `ZAVOJ_K${cor.index}_` }
+            );
+            root.add(cGrp);
+            continue;
+          }
           const cGrp = new THREE.Group();
           const dropPrev = cor.dropPrev * SCALE, dropNext = cor.dropNext * SCALE, dropCor = cor.dropCor * SCALE;
           const yE = cor.yEntry * SCALE, yM = cor.yMid * SCALE, yEndC = cor.yEnd * SCALE;
@@ -3040,16 +3803,27 @@
         const lastLg = cad.legs[cad.legs.length - 1];
         const endRotY = -Math.atan2(lastLg.dir[1], lastLg.dir[0]);
         const endAngle = lastLg.angleRad || (model.flights[model.flights.length - 1].angleRad);
-        const topH = (m.stringerHeight / Math.cos(endAngle)) * SCALE;
         const endGrp = new THREE.Group();
         endGrp.position.set(lastLg.cEnd[0] * SCALE, 0, lastLg.cEnd[1] * SCALE);
         endGrp.rotation.y = endRotY;
-        for (const zSign of [-1, 1]) {
-          const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
-          p.position.set(t / 2, H - topH / 2, zSign * (W / 2 - flW / 2));
+        const slabShiftT = isCentralTube ? Math.max(0.008, t * 2) : t;
+        if (isCentralTube) {
+          const pW = Math.max(0.22, twM + 0.09);
+          const topH = Math.max(0.24, thM / Math.cos(endAngle) + 0.07);
+          const ySpEnd = H - spineOffM;
+          const p = this._buildCentralAnchorPlateMesh(pW, topH, slabShiftT, mats, 'vertical');
+          p.position.set(slabShiftT / 2, ySpEnd - (thM / Math.cos(endAngle)) * 0.5, 0);
           endGrp.add(p);
-          if (partMap['PL_GORNJA']) {
-            this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], { instanceTag: zSign < 0 ? 'Lijeva gornja ploča' : 'Desna gornja ploča' }));
+          if (partMap['PL_GORNJA']) this._registerHoverable(p, partMap['PL_GORNJA']);
+        } else {
+          const topH = (m.stringerHeight / Math.cos(endAngle)) * SCALE;
+          for (const zSign of [-1, 1]) {
+            const p = new THREE.Mesh(new THREE.BoxGeometry(t, topH, flW), mats.steel);
+            p.position.set(t / 2, H - topH / 2, zSign * (W / 2 - flW / 2));
+            endGrp.add(p);
+            if (partMap['PL_GORNJA']) {
+              this._registerHoverable(p, Object.assign({}, partMap['PL_GORNJA'], { instanceTag: zSign < 0 ? 'Lijeva gornja ploča' : 'Desna gornja ploča' }));
+            }
           }
         }
         root.add(endGrp);
@@ -3059,7 +3833,7 @@
         slabGrp.position.set(lastLg.cEnd[0] * SCALE, 0, lastLg.cEnd[1] * SCALE);
         slabGrp.rotation.y = endRotY;
         const slabMesh = new THREE.Mesh(new THREE.BoxGeometry(1.3, slabH, W + 0.7), slabMat);
-        slabMesh.position.set(t + 0.65, H - slabH / 2, 0);
+        slabMesh.position.set(slabShiftT + 0.65, H - slabH / 2, 0);
         slabMesh.castShadow = true; slabMesh.receiveShadow = true;
         slabGrp.add(slabMesh);
         const slabEdges = new THREE.LineSegments(new THREE.EdgesGeometry(slabMesh.geometry), slabEdgeMat);
@@ -3194,12 +3968,18 @@
         const fl1 = this.lastModel.flights[1];
         const land = this.lastModel.landing;
         const zFlip = (this.lastModel.cfg && this.lastModel.cfg.flipLR) ? -1 : 1;
+        const isCT = m.structureType === 'central_tube';
         if (m.shape === 'straight' && fl0) {
-          const stepIdx = Math.min(3, Math.max(1, Math.floor(fl0.treads / 2)));
+          const stepIdx = Math.min(4, Math.max(2, Math.floor(fl0.treads / 2)));
           const tx = -fl0.run * SCALE / 2 + (stepIdx - 0.5) * fl0.going * SCALE;
           const ty = stepIdx * fl0.riserHeight * SCALE;
-          target.set(tx, ty - 0.03, zFlip * W * 0.5);
-          this.camera.position.set(tx - 0.24, ty + 0.14, zFlip * (W * 0.5 + 0.48));
+          if (isCT) {
+            target.set(tx, ty - 0.08, 0);
+            this.camera.position.set(tx - 0.42, ty + 0.16, zFlip * 0.58);
+          } else {
+            target.set(tx, ty - 0.03, zFlip * W * 0.5);
+            this.camera.position.set(tx - 0.24, ty + 0.14, zFlip * (W * 0.5 + 0.48));
+          }
         } else if (m.shape === 'l_shaped' && fl1 && land) {
           const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
           const turnSpanM = (land.turnSpan || land.width) * SCALE;
@@ -3207,28 +3987,28 @@
           const stepIdx = Math.min(3, Math.max(1, Math.floor(fl1.treads / 2)));
           const tx = -A / 2 + turnSpanM + (stepIdx - 0.5) * fl1.going * SCALE;
           const ty = exitY + stepIdx * fl1.riserHeight * SCALE;
-          const tz = (-B / 2 + land.depth * SCALE / 2 + W * 0.5) * zFlip;
-          target.set(tx, ty - 0.03, tz);
-          this.camera.position.set(tx - 0.24, ty + 0.14, tz + zFlip * 0.50);
+          const tz = (-B / 2 + land.depth * SCALE / 2 + (isCT ? 0 : W * 0.5)) * zFlip;
+          target.set(tx, ty - (isCT ? 0.08 : 0.03), tz);
+          this.camera.position.set(tx - (isCT ? 0.38 : 0.24), ty + 0.16, tz + zFlip * 0.54);
         } else if (m.shape === 'u_shaped' && fl0) {
           const A = m.planLengthA * SCALE, B = m.planDepthB * SCALE;
           const stepIdx = Math.min(3, Math.max(1, Math.floor(fl0.treads / 2)));
           const tx = -A / 2 + (stepIdx - 0.5) * fl0.going * SCALE;
           const ty = stepIdx * fl0.riserHeight * SCALE;
-          const tz = (B / 2) * zFlip;
-          target.set(tx, ty - 0.03, tz);
-          this.camera.position.set(tx - 0.24, ty + 0.14, tz + zFlip * 0.50);
+          const tz = (B / 2 - (isCT ? W * 0.5 : 0)) * zFlip;
+          target.set(tx, ty - (isCT ? 0.08 : 0.03), tz);
+          this.camera.position.set(tx - (isCT ? 0.38 : 0.24), ty + 0.16, tz + zFlip * 0.54);
         } else if (m.shape === 'custom_cad' && cad && cad.legs && cad.legs.length) {
           let bestLg = cad.legs.find(l => l.flight && l.treads > 0) || cad.legs[0];
           for (const lg of cad.legs) if (lg.flight && lg.treads > (bestLg.treads || 0)) bestLg = lg;
-          const tx = (bestLg.qStart[0] + bestLg.qEnd[0]) * 0.5 * SCALE;
-          const tz = (bestLg.qStart[1] + bestLg.qEnd[1]) * 0.5 * SCALE;
+          const tx = (isCT ? (bestLg.cStart[0] + bestLg.cEnd[0]) : (bestLg.qStart[0] + bestLg.qEnd[0])) * 0.5 * SCALE;
+          const tz = (isCT ? (bestLg.cStart[1] + bestLg.cEnd[1]) : (bestLg.qStart[1] + bestLg.qEnd[1])) * 0.5 * SCALE;
           const ty = ((bestLg.startY + (bestLg.endY || H / SCALE * 0.5)) * 0.5) * SCALE;
-          target.set(tx, ty - 0.03, tz);
-          this.camera.position.set(tx + bestLg.norm[0] * 0.52 - bestLg.dir[0] * 0.22, ty + 0.14, tz + bestLg.norm[1] * 0.52 - bestLg.dir[1] * 0.22);
+          target.set(tx, ty - (isCT ? 0.08 : 0.03), tz);
+          this.camera.position.set(tx + bestLg.norm[0] * 0.56 - bestLg.dir[0] * 0.32, ty + 0.16, tz + bestLg.norm[1] * 0.56 - bestLg.dir[1] * 0.32);
         } else {
-          target.set(0, H * 0.48, W * 0.45);
-          this.camera.position.set(-0.35, H * 0.54, W * 0.5 + 0.42);
+          target.set(0, H * 0.48, isCT ? 0 : W * 0.45);
+          this.camera.position.set(-0.35, H * 0.54, (isCT ? 0 : W * 0.5) + 0.50);
         }
       }
       this.controls.target.copy(target);
