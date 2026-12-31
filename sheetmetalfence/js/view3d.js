@@ -815,12 +815,12 @@
         // Volumetric self-shadowed cumulus cloud density field
         float cloudField(vec2 uv) {
           // Domain warp for realistic turbulent billowing cumulus cauliflower shapes!
-          float w1 = fbm2(uv * 0.85 + vec2(3.1, 7.4));
-          float w2 = fbm2(uv * 1.70 + vec2(w1 * 0.85, -w1 * 0.65));
-          float base = fbm2(uv * 0.62 + vec2(w2 * 0.55, w1 * 0.40));
-          float detail = fbm2(uv * 2.45 - vec2(w1 * 0.4, w2 * 0.4)) * 0.22;
-          float d = base + detail - 0.56;
-          return smoothstep(0.0, 0.34, d);
+          float w1 = fbm2(uv * 0.72 + vec2(3.1, 7.4));
+          float w2 = fbm2(uv * 1.45 + vec2(w1 * 0.75, -w1 * 0.55));
+          float base = fbm2(uv * 0.52 + vec2(w2 * 0.48, w1 * 0.35));
+          float detail = fbm2(uv * 2.15 - vec2(w1 * 0.35, w2 * 0.35)) * 0.24;
+          float d = base + detail - 0.485;
+          return smoothstep(0.0, 0.24, d);
         }
 
         void main() {
@@ -849,43 +849,43 @@
             vec3 sky = mix(horizCol, midSkyCol, pow(h, 0.42));
             sky = mix(sky, zenithCol, smoothstep(0.28, 0.90, h));
 
-            // 2. Mie solar scattering glow + blazing crisp golden Sun disc!
+            // 2. Crisp realistic golden Sun disc + subtle warm Mie scattering halo (no blown-out white blob!)
             float sunDot = max(0.0, dot(dir, uSunDir));
-            float mieWide = pow(sunDot, 5.0) * 0.22;
-            float mieTight = pow(sunDot, 42.0) * 0.48;
-            float sunCorona = pow(sunDot, 320.0) * 1.15;
-            float sunDisc = smoothstep(0.99905, 0.99955, sunDot) * 2.2;
-            sky += vec3(1.0, 0.92, 0.72) * (mieWide + mieTight);
-            sky += vec3(1.0, 0.97, 0.86) * (sunCorona + sunDisc);
+            float mieWide = pow(sunDot, 10.0) * 0.14;
+            float mieTight = pow(sunDot, 110.0) * 0.38;
+            float sunCorona = pow(sunDot, 850.0) * 1.15;
+            float sunDisc = smoothstep(0.99935, 0.99972, sunDot) * 2.6;
+            sky += vec3(1.0, 0.91, 0.68) * (mieWide + mieTight);
+            sky += vec3(1.0, 0.97, 0.84) * (sunCorona + sunDisc);
 
-            // 3. Photorealistic 6-octave self-shadowed billowing cumulus clouds!
+            // 3. Photorealistic 6-octave self-shadowed big billowing cumulus clouds!
             if (elev > 0.015) {
               // Curved atmospheric cloud ceiling projection
-              vec2 cUv = dir.xz / (elev + 0.165);
+              vec2 cUv = dir.xz / (elev + 0.185);
               vec2 drift = vec2(uWindTime * 0.0085, uWindTime * 0.0032);
-              vec2 p = cUv * 0.62 + drift;
+              vec2 p = cUv * 0.52 + drift;
 
               float dens = cloudField(p);
               if (dens > 0.004) {
                 // Sample density slightly toward the Sun for TRUE Beer-Lambert self-shadowing & bright silver linings!
-                vec2 sunStep = normalize(uSunDir.xz + vec2(0.0001)) * 0.14;
+                vec2 sunStep = normalize(uSunDir.xz + vec2(0.0001)) * 0.16;
                 float densSun1 = cloudField(p + sunStep);
-                float densSun2 = cloudField(p + sunStep * 2.4);
-                float shadow = clamp((densSun1 * 0.6 + densSun2 * 0.4), 0.0, 1.0);
-                float lit = clamp(1.0 - shadow * 0.72 + (1.0 - dens) * 0.22, 0.0, 1.0);
+                float densSun2 = cloudField(p + sunStep * 2.5);
+                float shadow = clamp((densSun1 * 0.62 + densSun2 * 0.38), 0.0, 1.0);
+                float lit = clamp(1.0 - shadow * 0.82 + (1.0 - dens) * 0.24, 0.0, 1.0);
 
-                // Cloud colors: bright sunlit snow-white tops + realistic cool blue-grey volumetric cloud bellies!
-                vec3 cShadow = vec3(0.56, 0.68, 0.83);
-                vec3 cMid    = vec3(0.88, 0.93, 0.98);
+                // Crisp sunlit snow-white cumulus billows + deep cool sky-blue volumetric cloud undersides!
+                vec3 cShadow = vec3(0.48, 0.62, 0.79);
+                vec3 cMid    = vec3(0.86, 0.92, 0.98);
                 vec3 cBright = vec3(1.00, 0.995, 0.975);
-                vec3 cloudCol = mix(cShadow, cMid, smoothstep(0.10, 0.62, lit));
-                cloudCol = mix(cloudCol, cBright, smoothstep(0.45, 0.92, lit));
-                // Warm golden silver-lining rim near the Sun!
-                cloudCol += vec3(1.0, 0.93, 0.74) * pow(sunDot, 10.0) * (1.0 - dens * 0.6) * 0.48;
+                vec3 cloudCol = mix(cShadow, cMid, smoothstep(0.08, 0.58, lit));
+                cloudCol = mix(cloudCol, cBright, smoothstep(0.42, 0.88, lit));
+                // Subtle golden rim-light on cloud edges near the Sun
+                cloudCol += vec3(1.0, 0.92, 0.72) * pow(sunDot, 16.0) * (1.0 - dens * 0.55) * 0.35;
 
                 // Soft distance perspective fade cleanly toward the far horizon
-                float horFade = smoothstep(0.02, 0.16, elev);
-                float cloudAlpha = clamp(dens * 1.15 * horFade, 0.0, 0.98);
+                float horFade = smoothstep(0.02, 0.14, elev);
+                float cloudAlpha = clamp(dens * 1.28 * horFade, 0.0, 0.98);
                 sky = mix(sky, cloudCol, cloudAlpha);
               }
             }
