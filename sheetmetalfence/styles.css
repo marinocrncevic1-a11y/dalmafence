@@ -2121,6 +2121,33 @@ body.admin-unlocked .admin-only-flex { display: flex !important; }
   cursor: pointer;
 }
 .seg-chip:hover { border-color: var(--gold); color: var(--gold-bright); }
+.seg-chip-parapet { border-color: rgba(212, 203, 180, 0.45); background: rgba(212, 203, 180, 0.10); color: #efe6cf; }
+.dim3d-pill-parapet { border-color: rgba(212, 203, 180, 0.65) !important; background: rgba(42, 46, 40, 0.92) !important; color: #f3ecda !important; }
+.mag-sub-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 7px;
+}
+.mag-sub-tab {
+  flex: 1;
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.13s ease;
+}
+.mag-sub-tab.active,
+.mag-sub-tab:hover {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold-bright);
+}
+.mag-dir-parapet { border-color: rgba(212, 203, 180, 0.45) !important; }
+.mag-dir-parapet:hover { border-color: #efe6cf !important; background: rgba(212, 203, 180, 0.22) !important; color: #fff !important; }
 .seg-chip-x {
   border: none;
   background: transparent;

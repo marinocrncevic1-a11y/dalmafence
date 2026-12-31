@@ -1190,8 +1190,8 @@
       const isStair = m.installMode === 'stubiste';
       const stairW = (m.stairWidth || 1100) * S;
 
-      // Soft contact AO skirt under every zidić & wall so concrete sits heavily & realistically in the lawn
-      if (m.installMode === 'zidic' || segs.some(s => s.kind === 'wall')) {
+      // Soft contact AO skirt under every zidić, parapet & wall so concrete sits heavily & realistically in the lawn
+      if (m.installMode === 'zidic' || segs.some(s => s.kind === 'wall' || s.kind === 'parapet')) {
         const aoMat = new THREE.MeshBasicMaterial({
           map: this.texCache.contactAoTex,
           transparent: true,
@@ -1199,7 +1199,7 @@
           depthWrite: false,
         });
         for (const s of segs) {
-          if (m.installMode !== 'zidic' && s.kind !== 'wall') continue;
+          if (m.installMode !== 'zidic' && s.kind !== 'wall' && s.kind !== 'parapet') continue;
           const len = s.length * S + 0.24;
           const w = (m.wallThickness || 150) * S + 0.36;
           const mx = ((s.x0 + s.x1) * 0.5) * S;
@@ -1232,7 +1232,7 @@
         const qx = ax + t * dx, qz = az + t * dz;
         const d2 = (px - qx) * (px - qx) + (pz - qz) * (pz - qz);
         if (d2 < clearDist * clearDist) return true;
-        if (isStair && s.kind !== 'wall') {
+        if (isStair && s.kind === 'fence') {
           const invL = 1 / Math.sqrt(l2);
           const ux = dx * invL, uz = dz * invL;
           const nx = uz, nz = -ux;
@@ -1575,14 +1575,15 @@
         envMapIntensity: isDay ? 0.38 : 0.32,
       });
 
-      // 1. SOFT SNOW CUSHIONS ON STONE COPING & WALLS
-      if (m.installMode === 'zidic' || segs.some(s => s.kind === 'wall')) {
+      // 1. SOFT SNOW CUSHIONS ON STONE COPING, BARE ZIDIĆ & WALLS
+      if (m.installMode === 'zidic' || segs.some(s => s.kind === 'wall' || s.kind === 'parapet')) {
         const wallH = (m.wallHeight || 500) * S;
         const capH = (m.copingHeight || 30) * S;
         const wallSegTotalH = baseY + m.fenceHeight * S;
         for (const s of segs) {
           const isWall = s.kind === 'wall';
-          if (!isWall && m.installMode !== 'zidic') continue;
+          const isParapet = s.kind === 'parapet';
+          if (!isWall && !isParapet && m.installMode !== 'zidic') continue;
           const len = s.length * S;
           const cw = (s.copingWidth != null ? s.copingWidth : (m.wallThickness + 2 * m.copingOverhang)) * S;
           const ux = Math.cos(s.dirRad), uz = Math.sin(s.dirRad);
@@ -2848,6 +2849,46 @@
         }
       }
 
+      // Render standalone bare Zidić (kind === 'parapet') in non-zidic modes (in zidic mode it's already rendered above!)
+      if (m.installMode !== 'zidic') {
+        const pwH = (m.wallHeight || 500) * S;
+        const pwT = (m.wallThickness || 150) * S;
+        const pcH = (m.copingHeight || 30) * S;
+        const pcOv = (m.copingOverhang || 25) * S;
+        const pEndOv = (m.wallEndOverhang || 75) * S;
+        for (const seg of model.segments) {
+          if (seg.kind !== 'parapet') continue;
+          const atWallStart = !!seg.startToWallSeg;
+          const atWallEnd = !!seg.endToWallSeg;
+          const extStart = atWallStart ? 0 : (seg.startConnected ? (pwT / 2) : pEndOv);
+          const extEnd = atWallEnd ? 0 : (seg.endConnected ? (pwT / 2) : pEndOv);
+          const segLen = seg.length * S + extStart + extEnd;
+          const ux = Math.cos(seg.dirRad), uz = Math.sin(seg.dirRad);
+          const midShift = (extEnd - extStart) / 2;
+          const mx = ((seg.x0 + seg.x1) / 2) * S + ux * midShift;
+          const mz = ((seg.z0 + seg.z1) / 2) * S + uz * midShift;
+
+          const wGeo = scaleBoxUVs(new THREE.BoxGeometry(segLen, pwH, pwT), segLen, pwH, pwT, 1.15);
+          const wMesh = new THREE.Mesh(wGeo, concreteMat);
+          wMesh.position.set(mx, pwH / 2, mz);
+          wMesh.rotation.y = -seg.dirRad;
+          wMesh.castShadow = true;
+          wMesh.receiveShadow = true;
+          this.envGroup.add(wMesh);
+
+          const cW = (seg.copingWidth != null ? seg.copingWidth : (m.wallThickness + 2 * m.copingOverhang)) * S;
+          const cLen = segLen + (atWallStart ? 0 : pcOv) + (atWallEnd ? 0 : pcOv);
+          const cShift = ((atWallEnd ? 0 : pcOv) - (atWallStart ? 0 : pcOv)) * 0.5;
+          const cGeo = scaleBoxUVs(new THREE.BoxGeometry(cLen, pcH, cW), cLen, pcH, cW, 1.05);
+          const cMesh = new THREE.Mesh(cGeo, copingMat);
+          cMesh.position.set(mx + ux * cShift, pwH + pcH / 2, mz + uz * cShift);
+          cMesh.rotation.y = -seg.dirRad;
+          cMesh.castShadow = true;
+          cMesh.receiveShadow = true;
+          this.envGroup.add(cMesh);
+        }
+      }
+
       // Parametric full-height Wall Segments (kind === 'wall'): EXACT same width/thickness as zidić (wallThickness)!
       // Only extend half-thickness across corner when the joint is angled (< 179°), NEVER when straight (180°)!
       const wallSegThick = (m.wallThickness || 150) * S;
@@ -3073,8 +3114,9 @@
         return;
       }
 
-      // Segment / Wall ghost preview — strictly heading-relative (left = outRad - deflect, right = outRad + deflect)!
+      // Segment / Parapet / Wall ghost preview — strictly heading-relative (left = outRad - deflect, right = outRad + deflect)!
       const isWallGhost = spec.kind === 'wall_seg';
+      const isParapetGhost = spec.kind === 'parapet_seg';
       const turnDir = spec.turnDir || 'left';
       const gapM = (Number(spec.gapMm) || 0) * S;
       const angleDeg = turnDir === 'straight' ? 180 : Math.max(30, Math.min(170, Number(spec.angleDeg) || 90));
@@ -3089,7 +3131,7 @@
       }
 
       const ux = Math.cos(newDir), uz = Math.sin(newDir);
-      const lenM = Math.max(0.3, (Number(spec.length) || (isWallGhost ? 1500 : 2500)) * S);
+      const lenM = Math.max(0.3, (Number(spec.length) || (isWallGhost ? 1500 : (isParapetGhost ? 2000 : 2500))) * S);
       const curIsWall = oe.segKind === 'wall';
       let sx = oe.x * S + ux * gapM;
       let sz = oe.z * S + uz * gapM;
@@ -3122,11 +3164,20 @@
         new THREE.Vector3(ax1 - hx * 0.14 + hz * 0.10, 0.035, az1 - hz * 0.14 - hx * 0.10),
       ]), arrowMat));
 
-      if (isWallGhost) {
+      if (isWallGhost || isParapetGhost) {
         const wT = (m.wallThickness || 150) * S;
-        const wFullH = baseY + H;
-        const gwMat = new THREE.MeshBasicMaterial({ color: 0xf29b7e, transparent: true, opacity: 0.34, depthWrite: false });
-        const gwEdge = new THREE.LineBasicMaterial({ color: 0xffb89e, transparent: true, opacity: 0.95 });
+        const wFullH = isWallGhost ? (baseY + H) : ((m.wallHeight + m.copingHeight) * S);
+        const gwMat = new THREE.MeshBasicMaterial({
+          color: isWallGhost ? 0xf29b7e : 0xd4cbb4,
+          transparent: true,
+          opacity: 0.36,
+          depthWrite: false,
+        });
+        const gwEdge = new THREE.LineBasicMaterial({
+          color: isWallGhost ? 0xffb89e : 0xefe6cf,
+          transparent: true,
+          opacity: 0.95,
+        });
         const gwGeo = new THREE.BoxGeometry(lenM, wFullH, wT);
         const gwMesh = new THREE.Mesh(gwGeo, gwMat);
         gwMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(gwGeo), gwEdge));
@@ -3339,22 +3390,31 @@
         const mz = ((seg.z0 + seg.z1) / 2) * S;
         const my = baseY + ((seg.y0 + seg.y1) / 2) * S + H + 0.25;
         const isWallSeg = seg.kind === 'wall';
+        const isParapetSeg = seg.kind === 'parapet';
+        const isMasonrySeg = isWallSeg || isParapetSeg;
+        const pillY = isParapetSeg ? ((m.wallHeight + m.copingHeight) * S + 0.24) : my;
         ensureDimNode({
           key: `seg_len_${seg.index}`,
-          title: isWallSeg ? `${seg.id} — Duljina zida (širina ${m.wallThickness} mm)` : `${seg.id} — Duljina zidića / ograde`,
+          title: isWallSeg
+            ? `${seg.id} — Duljina zida (širina ${m.wallThickness} mm)`
+            : (isParapetSeg
+                ? `${seg.id} — Duljina zidića bez ograde (širina ${m.wallThickness} mm)`
+                : `${seg.id} — Duljina zidića / ograde`),
           value: seg.length,
-          min: isWallSeg ? 300 : 400, max: 30000, step: 50, bigStep: 200,
+          min: isMasonrySeg ? 300 : 400, max: 30000, step: 50, bigStep: 200,
           unit: 'mm',
-          pos3d: new THREE.Vector3(mx, my, mz),
-          pillClass: isWallSeg ? 'dim3d-pill-wallseg' : '',
+          pos3d: new THREE.Vector3(mx, pillY, mz),
+          pillClass: isWallSeg ? 'dim3d-pill-wallseg' : (isParapetSeg ? 'dim3d-pill-parapet' : ''),
           pillHtml: isWallSeg
             ? `<span>🧱 ${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">kapa ${Math.round(seg.copingWidth || 200)}</small><i class="dim3d-pen">✎</i>`
-            : `<span>${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">${seg.panelCount}×${Math.round(seg.panelWidth)}</small><i class="dim3d-pen">✎</i>`,
+            : (isParapetSeg
+                ? `<span>▬ ${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">Zidić</small><i class="dim3d-pen">✎</i>`
+                : `<span>${seg.id} = <strong>${Math.round(seg.length)}</strong> mm</span><small class="dim3d-sub">${seg.panelCount}×${Math.round(seg.panelWidth)}</small><i class="dim3d-pen">✎</i>`),
           onChange: (v) => this.callbacks.onEditSegmentLength(seg.index, v),
           renderExtra: (el) => {
             let html = '';
             const curCW = Math.round(seg.copingWidth || (m.wallThickness + 2 * m.copingOverhang));
-            if (isWallSeg || m.installMode === 'zidic') {
+            if (isMasonrySeg || m.installMode === 'zidic') {
               html += `
                 <div class="dim3d-extra-row">
                   <label>Širina kamene kape</label>
@@ -3366,7 +3426,7 @@
                 </div>
               `;
             }
-            if (m.installMode === 'stubiste' && !isWallSeg) {
+            if (m.installMode === 'stubiste' && !isMasonrySeg) {
               html += `<div class="dim3d-extra-row"><label>Nagib (°)</label><input type="number" class="dim3d-mini-inp" data-slope="1" min="-42" max="42" step="1" value="${Math.round(seg.slopeDeg || 0)}"/></div>`;
             }
             if (seg.index > 0) {
@@ -3561,7 +3621,11 @@
           wrap.appendChild(pop);
           this.dimOverlayEl.appendChild(wrap);
 
-          node = { kind: 'mag', wrap, btn, pop, oe, pos3d: pos3d.clone(), pickMode: 'ograda', pickAngle: 90, pickLen: 2500, pickWallLen: 1500, pickGap: 1200 };
+          node = {
+            kind: 'mag', wrap, btn, pop, oe, pos3d: pos3d.clone(),
+            pickMode: 'ograda', pickProlazKind: 'fence', pickWallKind: 'wall',
+            pickAngle: 90, pickLen: 2500, pickWallLen: 1500, pickGap: 1200,
+          };
           this._overlayNodes[key] = node;
 
           btn.addEventListener('click', (ev) => {
@@ -3593,20 +3657,23 @@
           if (!activeInp) {
             const renderMagPop = () => {
               const mode = node.pickMode || 'ograda';
+              const prolazKind = node.pickProlazKind || 'fence';
+              const wallKind = node.pickWallKind || 'wall';
               const defLen = node.pickLen || (m.installMode === 'balkon' ? 1800 : 2500);
               const defWallLen = node.pickWallLen || 1500;
               const defGap = node.pickGap || 1200;
               const pickAng = node.pickAngle || 90;
-              const curIsWall = node.oe.segKind === 'wall';
+              const curKind = node.oe.segKind || 'fence';
 
               let bodyHtml = '';
               if (mode === 'ograda') {
-                // Continuous Fence->Fence can ONLY turn Lijevo/Desno; after a Wall segment, Fence CAN also go Ravno!
+                // Continuous Fence->Fence can ONLY turn Lijevo/Desno; after Wall or Zidić, Fence CAN also go Ravno!
+                const allowFenceStraight = curKind !== 'fence';
                 bodyHtml = `
                   <div class="mag-sec-lbl">Smjer ograde (u odnosu na smjer kretanja):</div>
-                  <div class="mag-dir-grid ${curIsWall ? '' : 'mag-dir-grid-2'}">
+                  <div class="mag-dir-grid ${allowFenceStraight ? '' : 'mag-dir-grid-2'}">
                     <button type="button" class="mag-dir-btn" data-mag-dir="left" data-seg-kind="fence">↰ Lijevo<span>${pickAng}°</span></button>
-                    ${curIsWall ? '<button type="button" class="mag-dir-btn mag-dir-primary" data-mag-dir="straight" data-seg-kind="fence">→ Ravno<span>180°</span></button>' : ''}
+                    ${allowFenceStraight ? '<button type="button" class="mag-dir-btn mag-dir-primary" data-mag-dir="straight" data-seg-kind="fence">→ Ravno<span>180°</span></button>' : ''}
                     <button type="button" class="mag-dir-btn" data-mag-dir="right" data-seg-kind="fence">↱ Desno<span>${pickAng}°</span></button>
                   </div>
                   <div class="mag-quick-row">
@@ -3620,45 +3687,62 @@
                   </div>
                 `;
               } else if (mode === 'prolaz') {
+                const pBtnCls = prolazKind === 'wall' ? ' mag-dir-wall' : (prolazKind === 'parapet' ? ' mag-dir-parapet' : '');
+                const pLenVal = prolazKind === 'wall' ? defWallLen : defLen;
+                const pLenCls = prolazKind === 'wall' ? 'mag-walllen-inp' : 'mag-len-inp';
                 bodyHtml = `
-                  <div class="mag-sec-lbl">Širina prolaza i smjer nastavka ograde:</div>
+                  <div class="mag-sec-lbl">Nakon prolaza nastavi s:</div>
+                  <div class="mag-sub-tabs">
+                    <button type="button" class="mag-sub-tab${prolazKind === 'fence' ? ' active' : ''}" data-prolaz-kind="fence">🛡 Ograda</button>
+                    <button type="button" class="mag-sub-tab${prolazKind === 'parapet' ? ' active' : ''}" data-prolaz-kind="parapet">▬ Zidić</button>
+                    <button type="button" class="mag-sub-tab${prolazKind === 'wall' ? ' active' : ''}" data-prolaz-kind="wall">🧱 Zid</button>
+                  </div>
                   <div class="mag-quick-row" style="margin-bottom:7px;">
-                    <div class="dim3d-inp-wrap mag-len-wrap" title="Širina prolaza (mm)">
+                    <div class="dim3d-inp-wrap mag-len-wrap" title="Širina praznog prostora / prolaza (mm)">
                       <span style="margin-right:3px;">↔</span>
                       <input type="number" class="dim3d-inp mag-gap-inp" min="300" max="6000" step="50" value="${defGap}" />
                       <span>mm</span>
                     </div>
-                    <div class="dim3d-inp-wrap mag-len-wrap" title="Duljina nove ograde (mm)">
+                    <div class="dim3d-inp-wrap mag-len-wrap" title="Duljina nastavka (mm)">
                       <span style="margin-right:3px;">L</span>
-                      <input type="number" class="dim3d-inp mag-len-inp" min="400" max="20000" step="100" value="${defLen}" />
+                      <input type="number" class="dim3d-inp ${pLenCls}" min="${prolazKind === 'fence' ? 400 : 300}" max="20000" step="100" value="${pLenVal}" />
                       <span>mm</span>
                     </div>
                   </div>
-                  <div class="mag-dir-grid">
-                    <button type="button" class="mag-dir-btn" data-mag-dir="left" data-seg-kind="fence" data-with-gap="1">↰ Lijevo<span>${pickAng}°</span></button>
-                    <button type="button" class="mag-dir-btn mag-dir-primary" data-mag-dir="straight" data-seg-kind="fence" data-with-gap="1">→ Ravno<span>180°</span></button>
-                    <button type="button" class="mag-dir-btn" data-mag-dir="right" data-seg-kind="fence" data-with-gap="1">↱ Desno<span>${pickAng}°</span></button>
+                  <div class="mag-dir-grid" style="margin-bottom:6px;">
+                    <button type="button" class="mag-dir-btn${pBtnCls}" data-mag-dir="left" data-seg-kind="${prolazKind}" data-with-gap="1">↰ Lijevo<span>${pickAng}°</span></button>
+                    <button type="button" class="mag-dir-btn mag-dir-primary${pBtnCls}" data-mag-dir="straight" data-seg-kind="${prolazKind}" data-with-gap="1">→ Ravno<span>180°</span></button>
+                    <button type="button" class="mag-dir-btn${pBtnCls}" data-mag-dir="right" data-seg-kind="${prolazKind}" data-with-gap="1">↱ Desno<span>${pickAng}°</span></button>
+                  </div>
+                  <div class="mag-ang-pills" style="justify-content:center;">
+                    ${[60, 90, 120, 135].map(a => `<button type="button" class="mag-ang-btn${pickAng === a ? ' active' : ''}" data-mag-ang="${a}">${a}°</button>`).join('')}
                   </div>
                 `;
               } else {
-                // Parametric Wall segment (exact same thickness as zidić = wallThickness, editable length, Lijevo/Ravno/Desno!)
+                // Parametric Wall (full height) OR Bare Zidić (low parapet without metal fence!)
+                const allowWStr = wallKind !== curKind;
+                const wBtnCls = wallKind === 'wall' ? ' mag-dir-wall' : ' mag-dir-parapet';
                 bodyHtml = `
-                  <div class="mag-sec-lbl">Zid širine zidića (${m.wallThickness} mm) — bez krajnjeg stupa:</div>
-                  <div class="mag-dir-grid ${curIsWall ? 'mag-dir-grid-2' : ''}">
-                    <button type="button" class="mag-dir-btn mag-dir-wall" data-mag-dir="left" data-seg-kind="wall">↰ Lijevo<span>${pickAng}°</span></button>
-                    ${!curIsWall ? '<button type="button" class="mag-dir-btn mag-dir-wall" data-mag-dir="straight" data-seg-kind="wall">→ Ravno<span>180°</span></button>' : ''}
-                    <button type="button" class="mag-dir-btn mag-dir-wall" data-mag-dir="right" data-seg-kind="wall">↱ Desno<span>${pickAng}°</span></button>
+                  <div class="mag-sub-tabs">
+                    <button type="button" class="mag-sub-tab${wallKind === 'wall' ? ' active' : ''}" data-wall-kind="wall">🧱 Puni zid</button>
+                    <button type="button" class="mag-sub-tab${wallKind === 'parapet' ? ' active' : ''}" data-wall-kind="parapet">▬ Samo zidić</button>
+                  </div>
+                  <div class="mag-sec-lbl">${wallKind === 'wall' ? `Puni zid (${m.wallThickness} mm) — bez ograde i stupa:` : `Niski betonski zidić (${m.wallHeight} mm) — bez ograde:`}</div>
+                  <div class="mag-dir-grid ${allowWStr ? '' : 'mag-dir-grid-2'}">
+                    <button type="button" class="mag-dir-btn${wBtnCls}" data-mag-dir="left" data-seg-kind="${wallKind}">↰ Lijevo<span>${pickAng}°</span></button>
+                    ${allowWStr ? `<button type="button" class="mag-dir-btn${wBtnCls}" data-mag-dir="straight" data-seg-kind="${wallKind}">→ Ravno<span>180°</span></button>` : ''}
+                    <button type="button" class="mag-dir-btn${wBtnCls}" data-mag-dir="right" data-seg-kind="${wallKind}">↱ Desno<span>${pickAng}°</span></button>
                   </div>
                   <div class="mag-quick-row">
                     <div class="mag-ang-pills">
                       ${[60, 90, 120, 135].map(a => `<button type="button" class="mag-ang-btn${pickAng === a ? ' active' : ''}" data-mag-ang="${a}">${a}°</button>`).join('')}
                     </div>
-                    <div class="dim3d-inp-wrap mag-len-wrap" title="Duljina zida (mm)">
+                    <div class="dim3d-inp-wrap mag-len-wrap" title="Duljina (mm)">
                       <input type="number" class="dim3d-inp mag-walllen-inp" min="300" max="20000" step="100" value="${defWallLen}" />
                       <span>mm</span>
                     </div>
                   </div>
-                  ${!curIsWall ? `<button type="button" class="mag-wall-btn${oe.isWall ? ' active' : ''}" data-mag-wall="1">${oe.isWall ? '✓ Ukloni čelni zid — vrati stup' : '🧱 Samo nasloni na fasadu (bez stupa)'}</button>` : ''}
+                  ${curKind === 'fence' && wallKind === 'wall' ? `<button type="button" class="mag-wall-btn${oe.isWall ? ' active' : ''}" data-mag-wall="1">${oe.isWall ? '✓ Ukloni čelni zid — vrati stup' : '🧱 Samo nasloni na fasadu (bez stupa)'}</button>` : ''}
                 `;
               }
 
@@ -3670,7 +3754,7 @@
                 <div class="mag-type-tabs">
                   <button type="button" class="mag-type-tab${mode === 'ograda' ? ' active' : ''}" data-mag-mode="ograda">🛡 Ograda</button>
                   <button type="button" class="mag-type-tab${mode === 'prolaz' ? ' active' : ''}" data-mag-mode="prolaz">↔ Prolaz</button>
-                  <button type="button" class="mag-type-tab${mode === 'zid' ? ' active' : ''}" data-mag-mode="zid">🧱 Zid</button>
+                  <button type="button" class="mag-type-tab${mode === 'zid' ? ' active' : ''}" data-mag-mode="zid">🧱 Zid / Zidić</button>
                 </div>
                 ${bodyHtml}
               `;
@@ -3684,6 +3768,24 @@
                 tb.addEventListener('click', (ev) => {
                   ev.stopPropagation();
                   node.pickMode = tb.dataset.magMode;
+                  this._clearMagneticGhost();
+                  renderMagPop();
+                });
+              });
+
+              node.pop.querySelectorAll('[data-prolaz-kind]').forEach(pk => {
+                pk.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  node.pickProlazKind = pk.dataset.prolazKind;
+                  this._clearMagneticGhost();
+                  renderMagPop();
+                });
+              });
+
+              node.pop.querySelectorAll('[data-wall-kind]').forEach(wk => {
+                wk.addEventListener('click', (ev) => {
+                  ev.stopPropagation();
+                  node.pickWallKind = wk.dataset.wallKind;
                   this._clearMagneticGhost();
                   renderMagPop();
                 });
@@ -3721,14 +3823,18 @@
 
               node.pop.querySelectorAll('[data-mag-dir]').forEach(db => {
                 const dir = db.dataset.magDir;
-                const segKind = db.dataset.segKind === 'wall' ? 'wall' : 'fence';
+                const segKind = db.dataset.segKind === 'wall' ? 'wall' : (db.dataset.segKind === 'parapet' ? 'parapet' : 'fence');
                 const withGap = db.dataset.withGap === '1';
+                const ghostKind = segKind === 'wall' ? 'wall_seg' : (segKind === 'parapet' ? 'parapet_seg' : 'seg');
+                const pickLenForKind = () => (segKind === 'wall' || (segKind === 'parapet' && !withGap))
+                  ? (node.pickWallLen || 1500)
+                  : (node.pickLen || 2500);
                 db.addEventListener('mouseenter', () => {
                   this._showMagneticGhost(node.oe, {
-                    kind: segKind === 'wall' ? 'wall_seg' : 'seg',
+                    kind: ghostKind,
                     turnDir: dir,
                     angleDeg: dir === 'straight' ? 180 : node.pickAngle,
-                    length: segKind === 'wall' ? (node.pickWallLen || 1500) : (node.pickLen || 2500),
+                    length: pickLenForKind(),
                     gapMm: withGap ? (node.pickGap || 1200) : 0,
                   });
                 });
@@ -3743,7 +3849,7 @@
                     whichEnd: node.oe.whichEnd,
                     turnDir: dir,
                     angleDeg: dir === 'straight' ? 180 : node.pickAngle,
-                    length: segKind === 'wall' ? (node.pickWallLen || 1500) : (node.pickLen || 2500),
+                    length: pickLenForKind(),
                     gapMm: withGap ? (node.pickGap || 1200) : 0,
                   });
                 });

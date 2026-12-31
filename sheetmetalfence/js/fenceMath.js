@@ -142,6 +142,8 @@
 
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
   function round(v, dec = 2) { const p = Math.pow(10, dec); return Math.round(v * p) / p; }
+  function normSegKind(k) { return k === 'wall' ? 'wall' : (k === 'parapet' ? 'parapet' : 'fence'); }
+  function segIdPrefix(kind) { return kind === 'wall' ? 'Z' : (kind === 'parapet' ? 'ZD' : 'L'); }
 
   function computePatternLoops(pattern, panelW, panelH, margin, filterOpts) {
     if (!pattern) return { loops: [], curveLoops: [], removedBorderHoles: 0 };
@@ -200,18 +202,21 @@
   function resolvePolyline(rawSegments, installMode, wallThicknessMm = 150) {
     const wallHalfT = Math.max(40, Number(wallThicknessMm) || 150) * 0.5;
     const segs = (rawSegments && rawSegments.length)
-      ? rawSegments.map((s, idx) => Object.assign({
-          id: s.id || (s.kind === 'wall' ? `Z${idx + 1}` : `L${idx + 1}`),
-          kind: s.kind === 'wall' ? 'wall' : 'fence', // 'fence' (zidić + ograda) | 'wall' (puni zid iste širine kao zidić!)
-          length: s.kind === 'wall' ? 1500 : 3000,
-          side: idx === 0 ? 'base' : 'right',
-          turnDir: idx === 0 ? 'straight' : 'left',
-          angleDeg: idx === 0 ? 180 : 90,
-          gapMm: 0,
-          slopeDeg: 0,
-          wallAtStart: false,
-          wallAtEnd: false,
-        }, s))
+      ? rawSegments.map((s, idx) => {
+          const k = normSegKind(s.kind);
+          return Object.assign({
+            id: s.id || `${segIdPrefix(k)}${idx + 1}`,
+            kind: k, // 'fence' (zidić + ograda) | 'wall' (puni zid) | 'parapet' (samo niski zidić bez ograde)
+            length: k === 'wall' ? 1500 : (k === 'parapet' ? 2000 : 3000),
+            side: idx === 0 ? 'base' : 'right',
+            turnDir: idx === 0 ? 'straight' : 'left',
+            angleDeg: idx === 0 ? 180 : 90,
+            gapMm: 0,
+            slopeDeg: 0,
+            wallAtStart: false,
+            wallAtEnd: false,
+          }, s, { kind: k });
+        })
       : [Object.assign({ kind: 'fence' }, DEFAULT_CONFIG.segments[0])];
 
     // Base segment L1 runs horizontally along +X from (0,0) to (L1,0)
@@ -226,7 +231,7 @@
     const s0 = {
       index: 0,
       id: segs[0].id || 'L1',
-      kind: segs[0].kind === 'wall' ? 'wall' : 'fence',
+      kind: normSegKind(segs[0].kind),
       raw: segs[0],
       length: baseLen,
       side: 'base',
@@ -250,16 +255,15 @@
 
     for (let i = 1; i < segs.length; i++) {
       const sg = segs[i];
-      const kind = sg.kind === 'wall' ? 'wall' : 'fence';
-      const len = clamp(Number(sg.length) || (kind === 'wall' ? 1500 : 2500), 300, 50000);
+      const kind = normSegKind(sg.kind);
+      const len = clamp(Number(sg.length) || (kind === 'wall' ? 1500 : (kind === 'parapet' ? 2000 : 2500)), 300, 50000);
       const side = sg.side === 'left' ? 'left' : 'right';
       const gapMm = Math.max(0, Math.min(10000, Number(sg.gapMm) || 0));
       const slopeDeg = (installMode === 'stubiste' && kind === 'fence') ? clamp(Number(sg.slopeDeg) || 0, -45, 45) : 0;
 
       const tip = side === 'left' ? leftTip : rightTip;
       const prevKind = resolved[tip.segIdx] ? resolved[tip.segIdx].kind : 'fence';
-      // Straight (180°) is allowed when: adding a gap (Prolaz), switching between Fence <-> Wall, or Stubište mode!
-      // Continuous Fence->Fence or Wall->Wall can ONLY turn Left or Right!
+      // Straight (180°) is allowed when: adding a gap (Prolaz), switching segment kind, or Stubište mode!
       const allowStraight = (gapMm > 0.5) || (kind !== prevKind) || (installMode === 'stubiste');
 
       let turnDir;
@@ -317,17 +321,17 @@
           dirRad: newDir,
           label: `Prolaz ${Math.round(gapMm)} mm`,
           afterSegId: resolved[tip.segIdx].id,
-          beforeSegId: sg.id || (kind === 'wall' ? `Z${i + 1}` : `L${i + 1}`),
+          beforeSegId: sg.id || `${segIdPrefix(kind)}${i + 1}`,
         });
-      } else if (kind !== prevKind && angleDeg < 179.5) {
+      } else if ((kind === 'wall') !== (prevKind === 'wall') && angleDeg < 179.5) {
         const sinD = Math.max(0.45, Math.abs(Math.sin(deflectRad)));
         const faceShift = Math.min(wallHalfT * 2.0, wallHalfT / sinD);
         if (kind === 'wall') {
-          // Fence -> Wall: push Wall centerline forward along previous fence heading so Wall's near face = exact fence end!
+          // Fence/Parapet -> Full Wall: push Wall centerline forward along previous heading so Wall's near face = exact end!
           sx = tip.x + Math.cos(tip.outRad) * faceShift;
           sz = tip.z + Math.sin(tip.outRad) * faceShift;
         } else {
-          // Wall -> Fence: start Fence on Wall's side face so Fence's length L is clear from Wall face!
+          // Full Wall -> Fence/Parapet: start on Wall's side face so length L is clear from Wall face!
           sx = tip.x + ux * faceShift;
           sz = tip.z + uz * faceShift;
         }
@@ -339,7 +343,7 @@
 
       const segObj = {
         index: i,
-        id: sg.id || (kind === 'wall' ? `Z${i + 1}` : `L${i + 1}`),
+        id: sg.id || `${segIdPrefix(kind)}${i + 1}`,
         kind,
         raw: sg,
         length: len,
@@ -906,6 +910,8 @@
     for (const seg of poly.segments) {
       const Lseg = seg.length;
       const isWallSeg = seg.kind === 'wall';
+      const isParapetSeg = seg.kind === 'parapet';
+      const isMasonryOnly = isWallSeg || isParapetSeg;
 
       // Open ends & tip detection
       const startOpen = !seg.startConnected;
@@ -916,7 +922,9 @@
       if (startOpen) {
         const lbl = isWallSeg
           ? `${seg.id} (Zid) — Početak`
-          : (seg.index === 0 ? `${seg.id} — Lijevi kraj` : `${seg.id} — Početak (kod prolaza)`);
+          : (isParapetSeg
+              ? `${seg.id} (Zidić) — Početak`
+              : (seg.index === 0 ? `${seg.id} — Lijevi kraj` : `${seg.id} — Početak (kod prolaza)`));
         const isLeftTip = poly.leftTip && poly.leftTip.segIdx === seg.index && poly.leftTip.whichEnd === 'start';
         const isRightTip = poly.rightTip && poly.rightTip.segIdx === seg.index && poly.rightTip.whichEnd === 'start';
         openEnds.push({
@@ -925,7 +933,7 @@
           segKind: seg.kind,
           whichEnd: 'start',
           label: lbl,
-          isWall: !isWallSeg && !!seg.raw.wallAtStart,
+          isWall: !isMasonryOnly && !!seg.raw.wallAtStart,
           x: seg.x0, z: seg.z0, y: seg.y0,
           outDirRad: seg.dirRad + Math.PI,
           canExtend: !!(isLeftTip || isRightTip),
@@ -935,9 +943,11 @@
       if (endOpen) {
         const lbl = isWallSeg
           ? `${seg.id} (Zid) — Kraj zida`
-          : (seg.index === 0
-              ? `${seg.id} — Desni kraj`
-              : `${seg.id} — Otvoreni kraj (${seg.side === 'left' ? 'Lijevo' : 'Desno'})`);
+          : (isParapetSeg
+              ? `${seg.id} (Zidić) — Kraj zidića`
+              : (seg.index === 0
+                  ? `${seg.id} — Desni kraj`
+                  : `${seg.id} — Otvoreni kraj (${seg.side === 'left' ? 'Lijevo' : 'Desno'})`));
         const isLeftTip = poly.leftTip && poly.leftTip.segIdx === seg.index && poly.leftTip.whichEnd === 'end';
         const isRightTip = poly.rightTip && poly.rightTip.segIdx === seg.index && poly.rightTip.whichEnd === 'end';
         openEnds.push({
@@ -946,7 +956,7 @@
           segKind: seg.kind,
           whichEnd: 'end',
           label: lbl,
-          isWall: !isWallSeg && !!seg.raw.wallAtEnd,
+          isWall: !isMasonryOnly && !!seg.raw.wallAtEnd,
           x: seg.x1, z: seg.z1, y: seg.y1,
           outDirRad: seg.dirRad,
           canExtend: !!(isLeftTip || isRightTip),
@@ -954,15 +964,17 @@
         });
       }
 
-      // Parametric full-height Wall Segment (kind === 'wall'): exact same width as zidić (wallThickness), NO steel panels or posts!
+      // Parametric Wall (kind === 'wall') or Bare Zidić (kind === 'parapet'): exact wallThickness, NO steel panels or posts!
       const defaultCopingW = (cfg.wallThickness || 150) + 2 * (cfg.copingOverhang || 25);
       const segCopingW = clamp(Number(seg.raw && seg.raw.copingWidth != null ? seg.raw.copingWidth : defaultCopingW), 100, 600);
-      if (isWallSeg) {
+      if (isMasonryOnly) {
         wallSegCount++;
+        const startToFullWall = !!(startConnSeg && startConnSeg.kind === 'wall');
+        const endToFullWall = !!(endConnSeg && endConnSeg.kind === 'wall');
         segResults.push({
           index: seg.index,
           id: seg.id,
-          kind: 'wall',
+          kind: seg.kind,
           length: round(Lseg, 1),
           copingWidth: round(segCopingW, 0),
           side: seg.side,
@@ -977,6 +989,8 @@
           endConnected: seg.endConnected,
           startBent: seg.startConnected && seg.angleDeg < 179.5,
           endBent: !!(endConnSeg && endConnSeg.angleDeg < 179.5),
+          startToWallSeg: !isWallSeg && startToFullWall,
+          endToWallSeg: !isWallSeg && endToFullWall,
           startWall: false,
           endWall: false,
           RL: 0,
@@ -1342,7 +1356,7 @@
     const metrics = Object.assign({}, baseMetrics, {
       totalLength: round(totalFenceLength, 1),
       totalLengthM: round(totalFenceLength / 1000, 2),
-      segmentCount: segResults.filter(s => s.kind !== 'wall').length,
+      segmentCount: segResults.filter(s => s.kind === 'fence').length,
       wallSegmentCount: wallSegCount,
       gapCount: poly.gaps.length,
       RL: firstSeg.RL,
