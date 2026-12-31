@@ -1843,15 +1843,15 @@
      *   - Full-width inverted-U folded treads (2×90° downward 50 mm lips)
      *   - Central floor anchor plate PL_DONJA (4×M12) when starting on ground floor!
      */
-    _buildCentralSpineFlight(fl, m, cfg, mats, partMap) {
+    _buildCentralSpineFlight(fl, m, cfg, mats, partMap, spineOpts = null) {
       const fGrp = new THREE.Group();
       const g = fl.going * SCALE;
       const h = fl.riserHeight * SCALE;
       const nosM = (m.treadNosing || 0) * SCALE;
       const plateD = fl.treadPlateDepth * SCALE;
       const runM = fl.run * SCALE;
-      const alpha = fl.angleRad;
-      const cosA = Math.cos(alpha), tanA = Math.tan(alpha);
+      const alphaNat = fl.angleRad;
+      const tanNat = Math.tan(alphaNat);
       const t = m.thickness * SCALE;
       const tw = (m.tubeW || 140) * SCALE;
       const th = (m.tubeH || 140) * SCALE;
@@ -1862,18 +1862,26 @@
       const ch = (m.tabChamfer || 1.5) * SCALE;
       const isGroundFlight = (fl.startY || 0) <= 1;
 
-      const ySpineTop = (x) => h + (x + nosM) * tanA - spineOffM;
+      const yNat = (x) => h + (x + nosM) * tanNat - spineOffM;
       const pT = Math.max(0.008, t * 2);
       const floorY = isGroundFlight ? pT : 0;
-      const xFloorAt = (yPerp) => -nosM + (floorY + spineOffM - h - yPerp / cosA) / Math.max(0.08, tanA);
 
-      // Opcija 1 Ground Pedestal Geometry:
-      // ONLY Step 1 (`Stupić #1`) goes straight down to `PL_DONJA` (`y = pT`), and the raised central sloped spine
-      // butts cleanly against `Stupić #1`'s rear wall (`x = xRear1`) with a clean full butt weld (ZERO Tab & Slot on that butt joint!).
+      // Single continuous straight spine line (can extend smoothly into adjacent 90°/45° corner vertices with ZERO extra stub pieces!)
       const hasFloorPedestal = isGroundFlight && fl.treads >= 1;
       const xCenter1 = -nosM + plateD * 0.5;
       const xFront1 = xCenter1 - tubeD * 0.5;
       const xRear1 = xCenter1 + tubeD * 0.5;
+      const xLineStart = (spineOpts && spineOpts.extStartX != null) ? spineOpts.extStartX : (hasFloorPedestal ? xRear1 : 0);
+      const xLineEnd = runM + ((spineOpts && spineOpts.extEndX) || 0);
+      const yLineStart = (spineOpts && spineOpts.startTopY != null) ? spineOpts.startTopY : yNat(xLineStart);
+      const yLineEnd = (spineOpts && spineOpts.endTopY != null) ? spineOpts.endTopY : yNat(xLineEnd);
+      const lineSpan = Math.max(0.05, xLineEnd - xLineStart);
+      const tanA = (yLineEnd - yLineStart) / lineSpan;
+      const alpha = Math.atan(tanA);
+      const cosA = Math.cos(alpha);
+      const ySpineTop = (x) => yLineStart + (x - xLineStart) * tanA;
+      const xFloorAt = (yPerp) => xLineStart + (floorY - yLineStart - yPerp / cosA) / Math.max(0.08, tanA);
+
       const ySpTopAt1 = ySpineTop(xRear1);
       const ySpBotAt1 = ySpTopAt1 - th / cosA;
       const splitYPerp = (hasFloorPedestal && ySpBotAt1 < floorY) ? (floorY - ySpTopAt1) * cosA : null;
@@ -1890,8 +1898,7 @@
         id: `GAZISTE${suf}`, nameHr: `Savijeno U-gazište (${m.totalWidth} mm)`, thickness: m.thickness, bends: 2, qty: fl.treads,
       };
 
-      // 1. TRUE HOLLOW SLOPED CENTRAL SPINE TUBE:
-      //    Clean vertical plumb cut meeting `Stupić #1`'s rear wall (`x = xRear1`, NO Tab & Slot on that wall!) + flat floor foot on `PL_DONJA`.
+      // 1. TRUE HOLLOW SLOPED CENTRAL SPINE TUBE (ONE unbroken straight tube from start/Stupić #1 all the way to xLineEnd!)
       const spineGrp = new THREE.Group();
       const spineSec = this._makeHollowTubeSectionShape(tw, th, t, true, splitYPerp);
       const spineGeo = new THREE.ExtrudeGeometry(spineSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
@@ -1902,13 +1909,13 @@
         const uFrac = sPos.getZ(vi); // [0 .. 1]
         let x0;
         if (hasFloorPedestal) {
-          x0 = Math.min(runM - 0.05, Math.max(xRear1, xFloorAt(yPerp)));
+          x0 = Math.min(xLineEnd - 0.05, Math.max(xRear1, xFloorAt(yPerp)));
         } else if (isGroundFlight) {
-          x0 = Math.min(runM - 0.05, xFloorAt(yPerp));
+          x0 = Math.min(xLineEnd - 0.05, xFloorAt(yPerp));
         } else {
-          x0 = 0;
+          x0 = xLineStart;
         }
-        const xW = x0 + (runM - x0) * uFrac;
+        const xW = x0 + (xLineEnd - x0) * uFrac;
         const yW = ySpineTop(xW) + yPerp / cosA;
         sPos.setXYZ(vi, xW, yW, -vx);
       }
@@ -2118,7 +2125,7 @@
      *   - Same-size vertical mitered riser tubes under every winder tread (Front/Rear bottom Tabs into spine + Left/Right top Tabs into U-treads!)
      *   - Full-contour folded winder U-treads (ZERO side stringers!) OR flat landing deck with central support column!
      */
-    _buildCentralSpineCorner(spinePts, winderSteps, isWinders, platformPolyM, platformYM, m, cfg, mats, partMap, ids) {
+    _buildCentralSpineCorner(spinePts, winderSteps, isWinders, platformPolyM, platformYM, m, cfg, mats, partMap, ids, opts = {}) {
       const grp = new THREE.Group();
       const t = m.thickness * SCALE;
       const tw = (m.tubeW || 140) * SCALE;
@@ -2130,8 +2137,9 @@
       const spineSec = this._makeHollowTubeSectionShape(tw, th, t, true);
       const spinePart = partMap[ids.spine] || { id: ids.spine, nameHr: `Centralna cijev zaokreta ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: 1 };
       const riserPart = partMap[ids.riser] || { id: ids.riser, nameHr: `Okomiti stupić zaokreta ${m.tubeLabel}×${m.thickness}`, thickness: m.thickness, bends: 0, qty: winderSteps ? winderSteps.length : 1 };
+      const drawSet = Array.isArray(opts.drawSegIndices) ? new Set(opts.drawSegIndices) : null;
 
-      // 1. Mitered Hollow Central Spine Segments along turn centerline
+      // 1. Centerline metadata + ONLY truly needed corner bridge segment(s) (ZERO redundant collinear corner stubs!)
       const spineGrp = new THREE.Group();
       const segsMeta = [];
       for (let s = 0; s < spinePts.length - 1; s++) {
@@ -2142,26 +2150,30 @@
         const alpha = Math.atan2(dy, hLen);
         const cosA = Math.max(0.35, Math.cos(alpha));
         const rotY = -Math.atan2(dz, dx);
-        const segGeo = new THREE.ExtrudeGeometry(spineSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
-        const pos = segGeo.attributes.position;
-        for (let vi = 0; vi < pos.count; vi++) {
-          const vx = pos.getX(vi);
-          const yPerp = pos.getY(vi);
-          const uFrac = pos.getZ(vi);
-          const xLoc = uFrac * hLen;
-          const yLoc = a[1] + dy * uFrac + yPerp / cosA;
-          pos.setXYZ(vi, xLoc, yLoc, -vx);
-        }
-        pos.needsUpdate = true;
-        segGeo.computeVertexNormals();
-        const segMesh = new THREE.Mesh(segGeo, mats.steel);
-        segMesh.position.set(a[0], 0, a[2]);
-        segMesh.rotation.y = rotY;
-        segMesh.castShadow = true; segMesh.receiveShadow = true;
-        spineGrp.add(segMesh);
         segsMeta.push({ a, b, dx, dz, dy, hLen, tx: dx / hLen, tz: dz / hLen, alpha, cosA, rotY });
 
-        // Clean corner miter elbow cap at interior vertices so 90°/45° bends have zero open V-seam
+        const shouldDrawSeg = !drawSet || drawSet.has(s);
+        if (shouldDrawSeg) {
+          const segGeo = new THREE.ExtrudeGeometry(spineSec, { depth: 1.0, bevelEnabled: false, curveSegments: 6 });
+          const pos = segGeo.attributes.position;
+          for (let vi = 0; vi < pos.count; vi++) {
+            const vx = pos.getX(vi);
+            const yPerp = pos.getY(vi);
+            const uFrac = pos.getZ(vi);
+            const xLoc = uFrac * hLen;
+            const yLoc = a[1] + dy * uFrac + yPerp / cosA;
+            pos.setXYZ(vi, xLoc, yLoc, -vx);
+          }
+          pos.needsUpdate = true;
+          segGeo.computeVertexNormals();
+          const segMesh = new THREE.Mesh(segGeo, mats.steel);
+          segMesh.position.set(a[0], 0, a[2]);
+          segMesh.rotation.y = rotY;
+          segMesh.castShadow = true; segMesh.receiveShadow = true;
+          spineGrp.add(segMesh);
+        }
+
+        // Clean corner miter elbow cap at interior vertices so 90°/45° bends between continuous straight tubes have zero open V-seam
         if (s > 0) {
           const cap = new THREE.Mesh(new THREE.BoxGeometry(tw, th / cosA, tw), mats.steel);
           cap.position.set(a[0], a[1] - (th / cosA) * 0.5, a[2]);
@@ -2171,7 +2183,9 @@
         }
       }
       grp.add(spineGrp);
-      this._registerHoverable(spineGrp, spinePart);
+      if (!drawSet || drawSet.size > 0) {
+        this._registerHoverable(spineGrp, spinePart);
+      }
       this.partNodes.push({ obj: spineGrp, basePos: spineGrp.position.clone(), explodeVec: new THREE.Vector3(0, 0, 0) });
 
       // Helper to project any (x, z) onto closest corner spine segment
@@ -3490,36 +3504,55 @@
         const bridges = model.bottomBridges || null;
 
         if (isCentralTube) {
-          const yLowEnd = (flLow.riserHeight + (flLow.run + (m.treadNosing || 0)) * Math.tan(flLow.angleRad)) * SCALE - spineOffM;
-          const yUpStart = exitY + (flUp.riserHeight + (m.treadNosing || 0) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
-          const yCorMid = (yLowEnd + yUpStart) * 0.5;
-          const spPtsL = [
-            [landW * 0.5, yLowEnd, turnSpanM],
-            [landW * 0.5, yCorMid, landD * 0.5],
-            [turnSpanM,   yUpStart, landD * 0.5],
-          ];
-          const platPolyL = [[0, 0], [landW, 0], [landW, landD], [0, landD]];
-          const turnMesh = this._buildCentralSpineCorner(
-            spPtsL, land.winderSteps, land.turnStyle === 'winders', platPolyL, land.elevationY * SCALE,
-            m, cfg, mats, partMap, { spine: 'CIJEV_KUT', riser: 'CIJEV_STUP_ZAV', winderPrefix: 'ZAVOJ_' }
-          );
-          turnMesh.position.set(-A / 2, 0, -B / 2);
-          root.add(turnMesh);
+          // L-Oblik: ONLY 2 continuous straight central spine tubes meeting at ONE 90° miter corner (ZERO extra corner stub segments!)
+          const extLow = Math.max(0, turnSpanM - landD * 0.5);
+          const extUp  = Math.max(0, turnSpanM - landW * 0.5);
+          const yLowEndNat = (flLow.riserHeight + (flLow.run + (m.treadNosing || 0)) * Math.tan(flLow.angleRad)) * SCALE - spineOffM;
+          const yUpStartNat = exitY + (flUp.riserHeight + (m.treadNosing || 0) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          const ySpEndUp = exitY + (flUp.riserHeight + (flUp.run + (m.treadNosing || 0)) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          const yCorMid = ((yLowEndNat + extLow * Math.tan(flLow.angleRad)) + (yUpStartNat - extUp * Math.tan(flUp.angleRad))) * 0.5;
 
-          const lowGrp = this._buildCentralSpineFlight(flLow, m, cfg, mats, partMap);
+          const lowGrp = this._buildCentralSpineFlight(flLow, m, cfg, mats, partMap, {
+            extEndX: extLow,
+            endTopY: yCorMid,
+          });
           lowGrp.position.set(lx, 0, B / 2);
           lowGrp.rotation.y = Math.PI / 2;
           root.add(lowGrp);
 
-          const upGrp = this._buildCentralSpineFlight(flUp, m, cfg, mats, partMap);
+          const upGrp = this._buildCentralSpineFlight(flUp, m, cfg, mats, partMap, {
+            extStartX: -extUp,
+            startTopY: yCorMid - exitY,
+            endTopY: ySpEndUp - exitY,
+          });
           upGrp.position.set(-A / 2 + turnSpanM, exitY, lz);
           root.add(upGrp);
 
+          // Evaluate exact entry/exit heights along the 2 continuous straight tubes so corner winder risers sit 100% flush!
+          const xStartLow = -(m.treadNosing || 0) * SCALE + flLow.treadPlateDepth * SCALE * 0.5 + Math.min(thM, Math.max(0.08, flLow.treadPlateDepth * SCALE - 0.024)) * 0.5;
+          const yStartLow = (flLow.riserHeight + (xStartLow / SCALE + (m.treadNosing || 0)) * Math.tan(flLow.angleRad)) * SCALE - spineOffM;
+          const lowRunM = flLow.run * SCALE;
+          const yLowTurn = yStartLow + ((lowRunM - xStartLow) / Math.max(0.05, lowRunM + extLow - xStartLow)) * (yCorMid - yStartLow);
+          const upRunM = flUp.run * SCALE;
+          const yUpTurn = yCorMid + (extUp / Math.max(0.05, upRunM + extUp)) * (ySpEndUp - yCorMid);
+          const spPtsL = [
+            [landW * 0.5, yLowTurn, turnSpanM],
+            [landW * 0.5, yCorMid,  landD * 0.5],
+            [turnSpanM,   yUpTurn,  landD * 0.5],
+          ];
+          const platPolyL = [[0, 0], [landW, 0], [landW, landD], [0, landD]];
+          const turnMesh = this._buildCentralSpineCorner(
+            spPtsL, land.winderSteps, land.turnStyle === 'winders', platPolyL, land.elevationY * SCALE,
+            m, cfg, mats, partMap, { spine: 'CIJEV_KUT', riser: 'CIJEV_STUP_ZAV', winderPrefix: 'ZAVOJ_' },
+            { drawSegIndices: [] }
+          );
+          turnMesh.position.set(-A / 2, 0, -B / 2);
+          root.add(turnMesh);
+
           const pT = Math.max(0.008, t * 2), pW = Math.max(0.22, twM + 0.09);
           const topH = Math.max(0.24, thM / Math.cos(flUp.angleRad) + 0.07);
-          const ySpEnd = exitY + (flUp.riserHeight + (flUp.run + (m.treadNosing || 0)) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
           const p = this._buildCentralAnchorPlateMesh(pW, topH, pT, mats, 'vertical');
-          p.position.set(A / 2 + pT / 2, ySpEnd - (thM / Math.cos(flUp.angleRad)) * 0.5, lz);
+          p.position.set(A / 2 + pT / 2, ySpEndUp - (thM / Math.cos(flUp.angleRad)) * 0.5, lz);
           root.add(p);
           if (partMap['PL_GORNJA']) this._registerHoverable(p, partMap['PL_GORNJA']);
           addUpperSlab(A / 2 + pT + 0.65, lz, 1.3, W + 0.7);
@@ -3584,42 +3617,58 @@
         const uz = -B / 2 + W / 2;
 
         if (isCentralTube) {
+          // U-Oblik: ONLY 3 continuous straight central spine tubes (lower + 1 single cross-bridge CIJEV_KUT + upper)!
           const hD = landD * 0.5, hW = (land.width * 0.5) * SCALE;
-          const yLowEnd = (flLow.riserHeight + (flLow.run + (m.treadNosing || 0)) * Math.tan(flLow.angleRad)) * SCALE - spineOffM;
-          const yUpStart = exitY + (flUp.riserHeight + (m.treadNosing || 0) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
-          const yU1 = yLowEnd + (yUpStart - yLowEnd) * 0.28;
-          const yU2 = yLowEnd + (yUpStart - yLowEnd) * 0.72;
+          const extU = Math.max(0, landD - W * 0.5);
+          const yLowEndNat = (flLow.riserHeight + (flLow.run + (m.treadNosing || 0)) * Math.tan(flLow.angleRad)) * SCALE - spineOffM;
+          const yUpStartNat = exitY + (flUp.riserHeight + (m.treadNosing || 0) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          const ySpEndUp = exitY + (flUp.riserHeight + (flUp.run + (m.treadNosing || 0)) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
+          let yU1 = yLowEndNat + extU * Math.tan(flLow.angleRad);
+          let yU2 = yUpStartNat - extU * Math.tan(flUp.angleRad);
+          if (yU2 < yU1 + 0.02) {
+            const ym = (yLowEndNat + yUpStartNat) * 0.5;
+            yU1 = ym - (yUpStartNat - yLowEndNat) * 0.16;
+            yU2 = ym + (yUpStartNat - yLowEndNat) * 0.16;
+          }
           const zLowC = B / 2 - W / 2;
           const zUpC = -B / 2 + W / 2;
           const xTurnC = hD - W * 0.5;
-          const spPtsU = [
-            [-hD, yLowEnd, zLowC],
-            [xTurnC, yU1, zLowC],
-            [xTurnC, yU2, zUpC],
-            [-hD, yUpStart, zUpC],
-          ];
-          const platPolyU = [[-hD, -hW], [hD, -hW], [hD, hW], [-hD, hW]];
-          const turnMesh = this._buildCentralSpineCorner(
-            spPtsU, land.winderSteps, land.turnStyle === 'winders', platPolyU, land.elevationY * SCALE,
-            m, cfg, mats, partMap, { spine: 'CIJEV_KUT', riser: 'CIJEV_STUP_ZAV', winderPrefix: 'ZAVOJ_' }
-          );
-          turnMesh.position.set(A / 2 - landD / 2, 0, 0);
-          root.add(turnMesh);
 
-          const lowGrp = this._buildCentralSpineFlight(flLow, m, cfg, mats, partMap);
+          const lowGrp = this._buildCentralSpineFlight(flLow, m, cfg, mats, partMap, {
+            extEndX: extU,
+            endTopY: yU1,
+          });
           lowGrp.position.set(-A / 2, 0, zLowC);
           root.add(lowGrp);
 
-          const upGrp = this._buildCentralSpineFlight(flUp, m, cfg, mats, partMap);
+          const upGrp = this._buildCentralSpineFlight(flUp, m, cfg, mats, partMap, {
+            extStartX: -extU,
+            startTopY: yU2 - exitY,
+            endTopY: ySpEndUp - exitY,
+          });
           upGrp.position.set(A / 2 - landD, exitY, zUpC);
           upGrp.rotation.y = Math.PI;
           root.add(upGrp);
 
+          const spPtsU = [
+            [-hD,    yLowEndNat, zLowC],
+            [xTurnC, yU1,        zLowC],
+            [xTurnC, yU2,        zUpC],
+            [-hD,    yUpStartNat, zUpC],
+          ];
+          const platPolyU = [[-hD, -hW], [hD, -hW], [hD, hW], [-hD, hW]];
+          const turnMesh = this._buildCentralSpineCorner(
+            spPtsU, land.winderSteps, land.turnStyle === 'winders', platPolyU, land.elevationY * SCALE,
+            m, cfg, mats, partMap, { spine: 'CIJEV_KUT', riser: 'CIJEV_STUP_ZAV', winderPrefix: 'ZAVOJ_' },
+            { drawSegIndices: [1] }
+          );
+          turnMesh.position.set(A / 2 - landD / 2, 0, 0);
+          root.add(turnMesh);
+
           const pT = Math.max(0.008, t * 2), pW = Math.max(0.22, twM + 0.09);
           const topH = Math.max(0.24, thM / Math.cos(flUp.angleRad) + 0.07);
-          const ySpEnd = exitY + (flUp.riserHeight + (flUp.run + (m.treadNosing || 0)) * Math.tan(flUp.angleRad)) * SCALE - spineOffM;
           const p = this._buildCentralAnchorPlateMesh(pW, topH, pT, mats, 'vertical');
-          p.position.set(-A / 2 - pT / 2, ySpEnd - (thM / Math.cos(flUp.angleRad)) * 0.5, uz);
+          p.position.set(-A / 2 - pT / 2, ySpEndUp - (thM / Math.cos(flUp.angleRad)) * 0.5, uz);
           p.rotation.y = Math.PI;
           root.add(p);
           if (partMap['PL_GORNJA']) this._registerHoverable(p, partMap['PL_GORNJA']);
@@ -3674,19 +3723,56 @@
         const sideSign = cad.sideSign;
 
         // 1. Straight Flights along every active CAD leg
+        //    In Central-Tube mode: EXACTLY 1 continuous straight spine tube per CAD leg (ZERO redundant corner stub pieces!)
         let flCounter = 0;
+        const cadLegLines = {};
         for (const lg of cad.legs) {
+          if (isCentralTube) {
+            const prevCor = cad.corners.find(c => c.nextLegIndex === lg.index);
+            const nextCor = cad.corners.find(c => c.prevLegIndex === lg.index);
+            const cPrev = prevCor ? [(prevCor.pCor[0] + prevCor.qCor[0]) * 0.5 * SCALE, (prevCor.pCor[1] + prevCor.qCor[1]) * 0.5 * SCALE] : [lg.cStart[0] * SCALE, lg.cStart[1] * SCALE];
+            const cNext = nextCor ? [(nextCor.pCor[0] + nextCor.qCor[0]) * 0.5 * SCALE, (nextCor.pCor[1] + nextCor.qCor[1]) * 0.5 * SCALE] : [lg.cEnd[0] * SCALE, lg.cEnd[1] * SCALE];
+            const extStartX = prevCor ? -Math.hypot(lg.cStart[0] * SCALE - cPrev[0], lg.cStart[1] * SCALE - cPrev[1]) : null;
+            const extEndX   = nextCor ? Math.hypot(cNext[0] - lg.cEnd[0] * SCALE, cNext[1] - lg.cEnd[1] * SCALE) : 0;
+            const startYWorld = prevCor ? (prevCor.yMid * SCALE - spineOffM) : null;
+            const endYWorld   = nextCor ? (nextCor.yMid * SCALE - spineOffM) : null;
+            cadLegLines[lg.index] = { cPrev, cNext, startYWorld, endYWorld };
+
+            if (lg.flight && lg.flight.treads > 0) {
+              flCounter++;
+              const spOpts = (prevCor || nextCor) ? {
+                extStartX,
+                startTopY: startYWorld != null ? (startYWorld - lg.startY * SCALE) : null,
+                extEndX,
+                endTopY: endYWorld != null ? (endYWorld - lg.startY * SCALE) : null,
+              } : null;
+              const fGrp = this._buildCentralSpineFlight(lg.flight, m, cfg, mats, partMap, spOpts);
+              fGrp.position.set(lg.cStart[0] * SCALE, lg.startY * SCALE, lg.cStart[1] * SCALE);
+              fGrp.rotation.y = -Math.atan2(lg.dir[1], lg.dir[0]);
+              root.add(fGrp);
+            } else {
+              // Compact zero-tread CAD leg between two corners: 1 single continuous straight hollow spine tube!
+              const yA = startYWorld != null ? startYWorld : (lg.startY * SCALE - spineOffM);
+              const yB = endYWorld != null ? endYWorld : ((lg.endY || lg.startY) * SCALE - spineOffM);
+              const segGrp = this._buildCentralSpineCorner(
+                [[cPrev[0], yA, cPrev[1]], [cNext[0], yB, cNext[1]]],
+                [], false, null, 0, m, cfg, mats, partMap,
+                { spine: `CIJEV_CENT_K${lg.index + 1}`, riser: `CIJEV_STUP_K${lg.index + 1}`, winderPrefix: '' },
+                { drawSegIndices: [0] }
+              );
+              root.add(segGrp);
+            }
+            continue;
+          }
           if (!lg.flight || lg.flight.treads <= 0) continue;
           const segB = model.flightSegBounds[flCounter++] || [0, lg.flight.slopeLength];
-          const fGrp = isCentralTube
-            ? this._buildCentralSpineFlight(lg.flight, m, cfg, mats, partMap)
-            : this._buildFlightAssembly(lg.flight, segB, m, cfg, mats, partMap, cad.legBlends ? cad.legBlends[lg.index] : null, null);
+          const fGrp = this._buildFlightAssembly(lg.flight, segB, m, cfg, mats, partMap, cad.legBlends ? cad.legBlends[lg.index] : null, null);
           fGrp.position.set(lg.cStart[0] * SCALE, lg.startY * SCALE, lg.cStart[1] * SCALE);
           fGrp.rotation.y = -Math.atan2(lg.dir[1], lg.dir[0]);
           root.add(fGrp);
         }
 
-        // 2. Corner Turns (Central Spine Tube Corners OR Side L-Profile Corners!)
+        // 2. Corner Turns (Central Spine Tube Corners with ZERO redundant corner spine stubs OR Side L-Profile Corners!)
         for (const cor of cad.corners) {
           if (isCentralTube) {
             const c1 = [(cor.pEntry[0] + cor.qEntry[0]) * 0.5 * SCALE, (cor.pEntry[1] + cor.qEntry[1]) * 0.5 * SCALE];
@@ -3699,7 +3785,8 @@
             const cGrp = this._buildCentralSpineCorner(
               [[c1[0], yE, c1[1]], [cM[0], yM, cM[1]], [c2[0], yEndC, c2[1]]],
               cor.winderSteps, cor.turnStyle === 'winders', platPolyC, cor.platformY * SCALE,
-              m, cfg, mats, partMap, { spine: `CIJEV_KUT_${cor.index}`, riser: `CIJEV_STUP_K${cor.index}`, winderPrefix: `ZAVOJ_K${cor.index}_` }
+              m, cfg, mats, partMap, { spine: `CIJEV_CENT_K${cor.prevLegIndex + 1}`, riser: `CIJEV_STUP_K${cor.index}`, winderPrefix: `ZAVOJ_K${cor.index}_` },
+              { drawSegIndices: [] }
             );
             root.add(cGrp);
             continue;

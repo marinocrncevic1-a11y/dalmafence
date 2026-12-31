@@ -2571,7 +2571,7 @@
     if (isCentralTube) {
       // CENTRAL MONO-STRINGER TUBE CONSTRUCTION (Sloped RHS Spine + Same-Size Vertical Risers + Inverted-U Treads + Dual Tab & Slot!)
       const tw = tubeSpec.w, th = tubeSpec.h;
-      const pushFlightTubeParts = (fl, suf, lbl) => {
+      const pushFlightTubeParts = (fl, suf, lbl, extraRunMm = 0, extraRisers = 0) => {
         if (!fl || fl.treads <= 0) { flightSegBounds.push([0, 1]); return; }
         flightSegBounds.push([0, fl.slopeLength]);
         const tanF = Math.tan(fl.angleRad);
@@ -2580,12 +2580,12 @@
         const hFront = hRear + tubeD * tanF;
         const isGroundFl = (fl.startY || 0) <= 1;
         const pBaseT = Math.max(8, cfg.thickness * 2);
-        // Opcija 1: ONLY Step 1 (`CIJEV_STUP1`) goes straight down to `PL_DONJA`; main spine butts cleanly into Stupić #1 (NO Tab & Slot on that butt joint!)
         const xStartSpine = isGroundFl ? (-cfg.treadNosing + fl.treadPlateDepth * 0.5 + tubeD * 0.5) : 0;
-        const spineLen = Math.max(250, Math.hypot(Math.max(100, fl.run - xStartSpine), Math.max(100, (fl.run - xStartSpine) * tanF)));
-        const upperRisersCount = Math.max(0, isGroundFl ? fl.treads - 1 : fl.treads);
+        const runTotalMm = Math.max(100, fl.run - xStartSpine + Math.max(0, extraRunMm));
+        const spineLen = Math.max(250, Math.hypot(runTotalMm, runTotalMm * tanF));
+        const upperRisersCount = Math.max(0, (isGroundFl ? fl.treads - 1 : fl.treads) + Math.max(0, extraRisers));
         parts.push(
-          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 Tab & Slot odozgo, čelno na stupić #1)`, spineLen, upperRisersCount, 1)
+          buildCentralSpineTubePart(metrics, `CIJEV_CENT${suf}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness}${lbl} (1 komad u komadu, 2+2 Tab & Slot)`, spineLen, upperRisersCount, 1)
         );
         if (isGroundFl) {
           const h1 = Math.max(40, round(fl.riserHeight - cfg.thickness - pBaseT, 1));
@@ -2594,12 +2594,12 @@
           );
           if (fl.treads > 1) {
             parts.push(
-              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 Tab & Slot ±X dolje, 2+2 kratki ±Z gore)`, hFront, hRear, fl.treads - 1)
+              buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 dugi ±X dolje, 2+2 kratki ±Z gore)`, hFront, hRear, fl.treads - 1)
             );
           }
         } else {
           parts.push(
-            buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 Tab & Slot ±X dolje, 2+2 kratki ±Z gore)`, hFront, hRear, fl.treads)
+            buildVerticalRiserTubePart(metrics, `CIJEV_STUP${suf}`, `Okomiti stupić cijevi ${tubeSpec.label}×${cfg.thickness}${lbl} (2+2 dugi ±X dolje, 2+2 kratki ±Z gore)`, hFront, hRear, fl.treads)
           );
         }
         parts.push(buildCentralTubeTreadFlatPattern(metrics, fl.treadPlateDepth, fl.treads, suf, lbl));
@@ -2608,16 +2608,26 @@
       if (cfg.shape === 'straight') {
         pushFlightTubeParts(mainFl, '', '');
       } else if (cfg.shape === 'custom_cad' && customCad) {
-        for (const fl of flights) {
-          pushFlightTubeParts(fl, `_${fl.tag}`, ` (${fl.labelHr})`);
+        // EXACTLY 1 unbroken straight central spine tube per CAD leg (ZERO redundant corner stub pieces!)
+        for (const lg of customCad.legs) {
+          const prevCor = customCad.corners.find(c => c.nextLegIndex === lg.index);
+          const nextCor = customCad.corners.find(c => c.prevLegIndex === lg.index);
+          const cPrev = prevCor ? [(prevCor.pCor[0] + prevCor.qCor[0]) * 0.5, (prevCor.pCor[1] + prevCor.qCor[1]) * 0.5] : lg.cStart;
+          const cNext = nextCor ? [(nextCor.pCor[0] + nextCor.qCor[0]) * 0.5, (nextCor.pCor[1] + nextCor.qCor[1]) * 0.5] : lg.cEnd;
+          const extStart = prevCor ? Math.hypot(lg.cStart[0] - cPrev[0], lg.cStart[1] - cPrev[1]) : 0;
+          const extEnd   = nextCor ? Math.hypot(cNext[0] - lg.cEnd[0], cNext[1] - lg.cEnd[1]) : 0;
+          const extraW   = (prevCor ? Math.ceil((prevCor.nW || 0) * 0.5) : 0) + (nextCor ? Math.floor((nextCor.nW || 0) * 0.5) : 0);
+          if (lg.flight && lg.flight.treads > 0) {
+            pushFlightTubeParts(lg.flight, `_${lg.flight.tag}`, ` (${lg.flight.labelHr})`, extStart + extEnd, extraW);
+          } else {
+            const hSpan = Math.max(150, Math.hypot(cNext[0] - cPrev[0], cNext[1] - cPrev[1]));
+            const dySpan = Math.max(0, (nextCor ? nextCor.yMid : lg.endY) - (prevCor ? prevCor.yMid : lg.startY));
+            parts.push(
+              buildCentralSpineTubePart(metrics, `CIJEV_CENT_K${lg.index + 1}`, `Centralna kosa cijev ${tubeSpec.label}×${cfg.thickness} (Krak ${lg.index + 1}, u komadu)`, Math.hypot(hSpan, dySpan), Math.max(1, extraW), 1)
+            );
+          }
         }
         for (const cor of customCad.corners) {
-          const mid1 = [(cor.pEntry[0] + cor.qEntry[0]) / 2, (cor.pEntry[1] + cor.qEntry[1]) / 2];
-          const midC = [(cor.pCor[0] + cor.qCor[0]) / 2, (cor.pCor[1] + cor.qCor[1]) / 2];
-          const mid2 = [(cor.pExit[0] + cor.qExit[0]) / 2, (cor.pExit[1] + cor.qExit[1]) / 2];
-          const cLen = Math.hypot(midC[0] - mid1[0], midC[1] - mid1[1]) + Math.hypot(mid2[0] - midC[0], mid2[1] - midC[1]);
-          const cSlope = Math.hypot(cLen, Math.max(0, cor.yEnd - cor.yEntry));
-          parts.push(buildCentralSpineTubePart(metrics, `CIJEV_KUT_${cor.index}`, `Kutna centralna cijev ${tubeSpec.label}×${cfg.thickness} (Kut ${cor.index}, ${cor.turnDeg}°)`, cSlope, cor.nW, 1));
           if (cor.turnStyle === 'winders' && cor.winderSteps.length) {
             parts.push(buildVerticalRiserTubePart(metrics, `CIJEV_STUP_K${cor.index}`, `Okomiti stupići zaokreta ${tubeSpec.label}×${cfg.thickness} (Kut ${cor.index})`, spineClearanceMm + 65, spineClearanceMm + 15, cor.winderSteps.length));
             for (const ws of cor.winderSteps) {
@@ -2629,17 +2639,25 @@
           }
         }
       } else {
-        // L-Oblik & U-Oblik central spine tube
+        // L-Oblik: ONLY 2 continuous straight central spine tubes meeting at ONE 90° miter corner (NO extra corner stub!)
+        // U-Oblik: ONLY 3 continuous straight central spine tubes (lower + 1 cross-bridge CIJEV_KUT + upper)!
         const flLow = flights[0], flUp = flights[1];
-        pushFlightTubeParts(flLow, '_D', ' (Donji krak)');
-        pushFlightTubeParts(flUp, '_G', ' (Gornji krak)');
+        const isL = cfg.shape === 'l_shaped';
+        const turnSpanMm = landing ? (landing.turnSpan || landing.width) : cfg.totalWidth;
+        const extLowMm = landing ? (isL ? Math.max(0, turnSpanMm - landing.depth * 0.5) : Math.max(0, landing.depth - cfg.totalWidth * 0.5)) : 0;
+        const extUpMm  = landing ? (isL ? Math.max(0, turnSpanMm - landing.width * 0.5) : Math.max(0, landing.depth - cfg.totalWidth * 0.5)) : 0;
+        const nTurnR = landing ? (landing.turnRises || 1) : 0;
+        pushFlightTubeParts(flLow, '_D', ' (Donji krak do kuta)', extLowMm, isL ? Math.ceil(nTurnR * 0.5) : Math.floor(nTurnR / 3));
+        pushFlightTubeParts(flUp, '_G', ' (Gornji krak od kuta)', extUpMm, isL ? Math.floor(nTurnR * 0.5) : Math.floor(nTurnR / 3));
         if (landing) {
-          const turnLen = cfg.shape === 'l_shaped' ? (landing.turnSpan || landing.width) : (landing.width + landing.depth);
-          const turnRise = Math.max(0, (landing.exitY || landing.elevationY) - landing.elevationY);
-          const turnSlope = Math.hypot(turnLen, turnRise);
-          parts.push(buildCentralSpineTubePart(metrics, 'CIJEV_KUT', `Centralna cijev zaokreta ${tubeSpec.label}×${cfg.thickness} (${cfg.shape === 'l_shaped' ? '90°' : '180°'})`, turnSlope, landing.turnRises || 1, 1));
+          if (!isL) {
+            // U-Oblik ONLY: 1 single straight cross-bridge central spine tube between the two parallel flights!
+            const bridgeHoriz = Math.max(200, cfg.planDepthB - cfg.totalWidth);
+            const bridgeRise = Math.max(0, ((landing.exitY || landing.elevationY) - landing.elevationY) * 0.44);
+            parts.push(buildCentralSpineTubePart(metrics, 'CIJEV_KUT', `Središnja spojna cijev U-zaokreta ${tubeSpec.label}×${cfg.thickness} (1 komad most)`, Math.hypot(bridgeHoriz, bridgeRise), Math.max(2, Math.ceil(nTurnR / 3)), 1));
+          }
           if (landing.turnStyle === 'winders' && landing.winderSteps && landing.winderSteps.length) {
-            parts.push(buildVerticalRiserTubePart(metrics, 'CIJEV_STUP_ZAV', `Okomiti stupići zaokreta ${tubeSpec.label}×${cfg.thickness} (Tab & Slot)`, spineClearanceMm + 70, spineClearanceMm + 15, landing.winderSteps.length));
+            parts.push(buildVerticalRiserTubePart(metrics, 'CIJEV_STUP_ZAV', `Okomiti stupići zaokreta ${tubeSpec.label}×${cfg.thickness} (2+2 Tab & Slot)`, spineClearanceMm + 70, spineClearanceMm + 15, landing.winderSteps.length));
             for (const ws of landing.winderSteps) {
               parts.push(buildWinderStepPart(metrics, ws));
             }
