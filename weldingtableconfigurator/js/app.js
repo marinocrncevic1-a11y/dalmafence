@@ -2475,6 +2475,7 @@
       const labels = {
         christmas: '🎄 Božić (snijeg + mali bor)',
         newyear: '🎆 Nova godina (prskalice + vatromet)',
+        stpatricks: '☘️ St. Patrick\'s Day (lonac zlata, duga, šešir + djeteline)',
         easter: '🐰 Uskrs (košara s jajima + zeko)',
         none: 'Standardno (bez blagdanskog ukrasa)',
       };
