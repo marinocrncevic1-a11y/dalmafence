@@ -650,80 +650,133 @@
     };
   }
 
-  function makeSkyDomeMaterial(isDaylight, isHoliday) {
-    const isSunnyClear = isDaylight && !isHoliday;
+  function makeMoonTexture() {
     const c = document.createElement('canvas');
-    c.width = isSunnyClear ? 1024 : 16;
-    c.height = 512;
+    c.width = 512;
+    c.height = 256;
     const ctx = c.getContext('2d');
-    const g = ctx.createLinearGradient(0, 0, 0, 512);
-    if (isHoliday) {
-      if (isDaylight) {
-        g.addColorStop(0.00, '#6a97c4'); // Crisp Alpine winter zenith
-        g.addColorStop(0.30, '#b5cfe6'); // Soft snowy winter sky
-        g.addColorStop(0.48, '#e3edf4'); // Bright snowy horizon mist
-        g.addColorStop(0.52, '#d9e4ec'); // Snow horizon blend
-        g.addColorStop(1.00, '#c2d2de'); // Lower winter bounce
-      } else {
-        g.addColorStop(0.00, '#07111a'); // Deep cozy Advent night zenith
-        g.addColorStop(0.30, '#0f222e'); // Winter twilight spruce-blue
-        g.addColorStop(0.48, '#1d3944'); // Frosted twilight horizon
-        g.addColorStop(0.53, '#172f38'); // Snow night blend
-        g.addColorStop(1.00, '#0b1820'); // Deep winter base
-      }
+    const rnd = seededRng(1969);
+    // Silvery-ivory lunar highlands base
+    ctx.fillStyle = '#e7e4dc';
+    ctx.fillRect(0, 0, 512, 256);
+    // Soft lunar maria (large dark basaltic seas — Mare Tranquillitatis, Imbrium, Serenitatis!)
+    const maria = [
+      [180, 105, 58, 42], [248, 92, 46, 36], [295, 118, 42, 34],
+      [212, 148, 52, 32], [142, 134, 34, 28], [335, 136, 30, 26],
+      [268, 152, 28, 22], [160, 82, 32, 24],
+    ];
+    for (const [mx, my, rx, ry] of maria) {
+      const g = ctx.createRadialGradient(mx, my, 4, mx, my, rx);
+      g.addColorStop(0.0, 'rgba(132,135,142,0.52)');
+      g.addColorStop(0.65, 'rgba(150,152,158,0.28)');
+      g.addColorStop(1.0, 'rgba(180,180,182,0.0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(mx, my, rx, ry, (rnd() - 0.5) * 0.6, 0, Math.PI * 2); ctx.fill();
+    }
+    // Crisp lunar craters with bright sunlit ejecta rims
+    for (let i = 0; i < 140; i++) {
+      const x = rnd() * 512, y = 24 + rnd() * 208, r = 1.5 + rnd() * 8.5;
+      ctx.fillStyle = `rgba(120,122,128,${(0.14 + rnd() * 0.22).toFixed(2)})`;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,252,245,0.22)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.arc(x - r * 0.15, y - r * 0.15, r * 0.92, 0, Math.PI * 2); ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    else if (THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeSkyDomeMaterial(isDaylight, isHoliday) {
+    const isStarryNight = !isDaylight;
+    const c = document.createElement('canvas');
+    c.width = isStarryNight ? 2048 : 32;
+    c.height = isStarryNight ? 1024 : 512;
+    const W = c.width, H = c.height;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+
+    if (isHoliday && isDaylight) {
+      g.addColorStop(0.00, '#6a97c4');
+      g.addColorStop(0.30, '#b5cfe6');
+      g.addColorStop(0.48, '#e3edf4');
+      g.addColorStop(0.52, '#d9e4ec');
+      g.addColorStop(1.00, '#c2d2de');
     } else if (isDaylight) {
-      // Crystal-clear sunny Dalmatian spring/summer blue sky (ZERO grey fog!)
-      g.addColorStop(0.00, '#1e6ec7'); // Deep radiant Adriatic azure zenith
-      g.addColorStop(0.24, '#4c9ee6'); // Vivid sunny blue sky
-      g.addColorStop(0.44, '#9dd0f6'); // Bright clear lower sky
-      g.addColorStop(0.50, '#cbe6fa'); // Crisp sunlit horizon
-      g.addColorStop(0.53, '#8fb86e'); // Distant sunlit green meadow line
-      g.addColorStop(1.00, '#5a7e44'); // Lower green hemisphere
+      // Pure, crisp, vibrant sky-blue ("nebesko plavo" — zero blurry canvas blobs; real crisp 3D clouds & Sun sit in skyPropGroup!)
+      g.addColorStop(0.00, '#105ec2'); // Deep cobalt zenith
+      g.addColorStop(0.24, '#2787e6'); // Vivid sky blue (nebesko plavo)
+      g.addColorStop(0.42, '#62b6f8'); // Radiant clear azure
+      g.addColorStop(0.495, '#b6dffb'); // Clean bright sunlit horizon
+      g.addColorStop(0.525, '#82ad62'); // Distant sunlit meadow
+      g.addColorStop(1.00, '#4c7039'); // Lower hemisphere
+    } else if (isHoliday) {
+      g.addColorStop(0.00, '#020611');
+      g.addColorStop(0.26, '#061326');
+      g.addColorStop(0.44, '#0d2234');
+      g.addColorStop(0.50, '#142e3e');
+      g.addColorStop(0.55, '#0f232e');
+      g.addColorStop(1.00, '#07121a');
     } else {
-      g.addColorStop(0.00, '#071311'); // Deep Dalmafence emerald zenith
-      g.addColorStop(0.32, '#0d221e'); // Forest mid sky
-      g.addColorStop(0.48, '#17342d'); // Crisp dark-green horizon
-      g.addColorStop(0.53, '#132a23'); // Horizon blend
-      g.addColorStop(1.00, '#0a1714'); // Deep forest base
+      // Deep clear cosmic night sky
+      g.addColorStop(0.00, '#01040d'); // Deep cosmos zenith
+      g.addColorStop(0.26, '#040e1f'); // Rich midnight indigo
+      g.addColorStop(0.43, '#091b27'); // Deep night blue-teal
+      g.addColorStop(0.495, '#102725'); // Subtle dark forest horizon
+      g.addColorStop(0.54, '#0c1f1c');
+      g.addColorStop(1.00, '#050f0d');
     }
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, c.width, 512);
+    ctx.fillRect(0, 0, W, H);
 
-    // Paint warm golden Mediterranean sun + soft fluffy white spring clouds on sunny clear sky!
-    if (isSunnyClear) {
-      const rnd = seededRng(2026);
-      // Warm glowing sun disc & golden corona high in the sky
-      const sx = 240, sy = 128;
-      const sunGrad = ctx.createRadialGradient(sx, sy, 6, sx, sy, 145);
-      sunGrad.addColorStop(0.00, 'rgba(255,253,236,1.0)');
-      sunGrad.addColorStop(0.14, 'rgba(255,244,196,0.85)');
-      sunGrad.addColorStop(0.42, 'rgba(255,232,165,0.26)');
-      sunGrad.addColorStop(1.00, 'rgba(255,230,160,0.0)');
-      ctx.fillStyle = sunGrad;
-      ctx.beginPath(); ctx.arc(sx, sy, 145, 0, Math.PI * 2); ctx.fill();
+    // Paint luminous diagonal Milky Way cosmic dust clouds directly across the camera view (elevation +6°..+30°!)
+    if (isStarryNight) {
+      const rnd = seededRng(8421);
+      // Sweeps visibly right across the sky behind the fence: left-low (u=0.64, elev +7°) -> center (u=0.77, elev +17°) -> right-high (u=0.92, elev +29°)!
+      const mwYAtX = (x) => {
+        const u = x / W;
+        return H * (0.405 - 0.105 * Math.sin((u - 0.74) * Math.PI * 2.0));
+      };
 
-      // Soft sunlit fluffy white spring cumulus clouds drifting gently across the blue sky
-      for (let ci = 0; ci < 18; ci++) {
-        const cx = rnd() * c.width;
-        const cy = 105 + rnd() * 112; // upper/mid sky well above horizon
-        const puffs = 5 + Math.floor(rnd() * 5);
-        for (let p = 0; p < puffs; p++) {
-          const px = cx + (p - puffs * 0.5) * (16 + rnd() * 14);
-          const py = cy + (rnd() - 0.5) * 18;
-          const rx = 24 + rnd() * 34;
-          const ry = 10 + rnd() * 14;
-          const drawPuff = (ox) => {
-            const cg = ctx.createRadialGradient(px + ox, py - ry * 0.15, 2, px + ox, py, rx);
-            cg.addColorStop(0.0, 'rgba(255,255,255,0.62)');
-            cg.addColorStop(0.55, 'rgba(246,251,255,0.34)');
-            cg.addColorStop(1.0, 'rgba(235,246,255,0.0)');
-            ctx.fillStyle = cg;
-            ctx.beginPath(); ctx.ellipse(px + ox, py, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-          };
-          drawPuff(0);
-          if (px - rx < 0) drawPuff(c.width);
-          if (px + rx > c.width) drawPuff(-c.width);
-        }
+      // Rich layered Milky Way nebula glow (luminous silver-blue outer band + warm golden-ivory galactic core!)
+      for (let i = 0; i < 480; i++) {
+        const u = rnd();
+        const x = u * W;
+        const bandY = mwYAtX(x);
+        const spread = (rnd() + rnd() - 1.0) * 64;
+        const y = bandY + spread;
+        if (y > H * 0.488 || y < 24) continue;
+        const du = ((u - 0.77 + 1.5) % 1) - 0.5;
+        const coreBoost = 0.60 + 1.15 * Math.exp(-du * du * 14.0);
+        const r = 18 + rnd() * 48;
+        const warm = Math.abs(spread) < 22 && rnd() < 0.52;
+        const alpha = Math.min(0.28, (0.11 + rnd() * 0.13) * coreBoost * Math.max(0.18, 1.0 - Math.abs(spread) / 72));
+        const drawNeb = (ox) => {
+          const ng = ctx.createRadialGradient(x + ox, y, 1, x + ox, y, r);
+          ng.addColorStop(0.0, warm ? `rgba(248,232,204,${alpha.toFixed(3)})` : `rgba(182,216,255,${alpha.toFixed(3)})`);
+          ng.addColorStop(0.5, `rgba(126,170,236,${(alpha * 0.55).toFixed(3)})`);
+          ng.addColorStop(1.0, 'rgba(10,24,48,0.0)');
+          ctx.fillStyle = ng;
+          ctx.beginPath(); ctx.ellipse(x + ox, y, r * 1.65, r * 0.54, -0.36, 0, Math.PI * 2); ctx.fill();
+        };
+        drawNeb(0);
+        if (x - r * 1.7 < 0) drawNeb(W);
+        if (x + r * 1.7 > W) drawNeb(-W);
+      }
+
+      // Authentic dark Great Rift interstellar dust lane splitting the luminous Milky Way core!
+      for (let i = 0; i < 130; i++) {
+        const x = rnd() * W;
+        const y = mwYAtX(x) + (rnd() - 0.5) * 14;
+        if (y > H * 0.47 || y < 30) continue;
+        const r = 9 + rnd() * 20;
+        const dg = ctx.createRadialGradient(x, y, 1, x, y, r);
+        dg.addColorStop(0.0, 'rgba(2,6,16,0.56)');
+        dg.addColorStop(1.0, 'rgba(2,6,16,0.0)');
+        ctx.fillStyle = dg;
+        ctx.beginPath(); ctx.ellipse(x, y, r * 1.75, r * 0.36, -0.36, 0, Math.PI * 2); ctx.fill();
       }
     }
 
@@ -828,6 +881,8 @@
       this._daisyGeo = null;
       this.holidayGroup = null;
       this.easterGroup = null;
+      this.skyPropGroup = null;
+      this._skyBirds = [];
       this._bunnyAnim = null;
       this._windUniform = { value: 0 };
       this._windStartMs = performance.now();
@@ -937,6 +992,8 @@
       this.grassGroup = new THREE.Group();
       this.holidayGroup = new THREE.Group();
       this.easterGroup = new THREE.Group();
+      this.skyPropGroup = new THREE.Group();
+      this.scene.add(this.skyPropGroup);
       this.scene.add(this.grassGroup);
       this.scene.add(this.envGroup);
       this.scene.add(this.fenceGroup);
@@ -988,10 +1045,13 @@
 
       // Sky gradient dome
       this.skyDome = new THREE.Mesh(
-        new THREE.SphereGeometry(125, 36, 22),
+        new THREE.SphereGeometry(125, 40, 24),
         makeSkyDomeMaterial(isDay, isHol)
       );
       this.scene.add(this.skyDome);
+
+      // Rebuild dynamic 3D Sky Props (Night: Textured 3D Moon + Twinkling Stars | Day: Soaring Articulated Birds + Sun Halo!)
+      this._rebuildSkyProps(isDay, isHol);
 
       // Textured lawn / winter snow ground plane with aperiodic 4-octave world-space fBM + wind sheen!
       const gMat = new THREE.MeshStandardMaterial({
@@ -1117,6 +1177,326 @@
       }
 
       this._buildEnvMap(isDay);
+    }
+
+    /**
+     * Dynamic 3D Sky Props:
+     *  - NIGHT (`☾ Noć`): Detailed cratered 3D Moon with silvery lunar halo + 900 GPU-twinkling stars!
+     *  - DAY   (`☀ Dan`): 9 sculpted articulated soaring & flapping birds gliding across the blue sky & clouds!
+     */
+    _rebuildSkyProps(isDay, isHol) {
+      if (!this.skyPropGroup) return;
+      this._clearGroup(this.skyPropGroup);
+      this._skyBirds = [];
+      this._cloudGroup = null;
+
+      if (!isDay) {
+        // 1. REALISTIC TEXTURED 3D FULL MOON WITH SILVERY ATMOSPHERIC HALO (clearly visible in upper sky!)
+        const moonPos = new THREE.Vector3(-18, 28, -94); // sits right above fence in Izometrija & Sprijeda!
+        const moonTex = makeMoonTexture();
+        const moonGeo = new THREE.SphereGeometry(4.2, 28, 22);
+        const moonMat = new THREE.MeshBasicMaterial({ map: moonTex, color: 0xf6f4ea, fog: false });
+        const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+        moonMesh.position.copy(moonPos);
+        moonMesh.rotation.y = 0.65;
+        this.skyPropGroup.add(moonMesh);
+
+        // Soft silver-blue moonlight halo glow behind the Moon
+        const haloMat = new THREE.SpriteMaterial({
+          map: this.texCache.snowFlakeTex,
+          color: 0xd4e6ff,
+          transparent: true,
+          opacity: 0.42,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+        });
+        const moonHalo = new THREE.Sprite(haloMat);
+        moonHalo.position.copy(moonPos);
+        moonHalo.scale.set(22, 22, 1);
+        this.skyPropGroup.add(moonHalo);
+
+        // 2. 2,800 RAZOR-SHARP GPU-TWINKLING 3D STARS (concentrated richly along the diagonal Milky Way river + constellations!)
+        const rnd = seededRng(9091);
+        const nStars = 2800;
+        const sPos = new Float32Array(nStars * 3);
+        const sCol = new Float32Array(nStars * 3);
+        const sParam = new Float32Array(nStars * 3); // x: size, y: phase, z: speed
+        const starRGB = [
+          [1.00, 1.00, 1.00], // pure white
+          [0.82, 0.90, 1.00], // hot blue-white
+          [1.00, 0.94, 0.82], // warm cream-gold
+          [0.76, 0.86, 1.00], // sapphire star
+          [1.00, 0.86, 0.68], // amber giant
+        ];
+        for (let i = 0; i < nStars; i++) {
+          const inMilkyWay = i < 1750;
+          const u = rnd();
+          const phi = u * Math.PI * 2;
+          // Exact match to Milky Way diagonal band on SkyDome!
+          const mwElev = (0.5 - (0.405 - 0.105 * Math.sin((u - 0.74) * Math.PI * 2.0))) * Math.PI;
+          const elev = inMilkyWay
+            ? Math.max(0.04, Math.min(Math.PI * 0.48, mwElev + (rnd() + rnd() + rnd() - 1.5) * 0.13))
+            : (0.04 + Math.pow(rnd(), 0.85) * (Math.PI * 0.44));
+          const r = 114;
+          sPos[i * 3]     = -Math.cos(phi) * Math.cos(elev) * r;
+          sPos[i * 3 + 1] =  Math.sin(elev) * r;
+          sPos[i * 3 + 2] =  Math.sin(phi) * Math.cos(elev) * r;
+
+          const rgb = starRGB[Math.floor(rnd() * starRGB.length)];
+          sCol[i * 3] = rgb[0]; sCol[i * 3 + 1] = rgb[1]; sCol[i * 3 + 2] = rgb[2];
+
+          const bright = Math.pow(rnd(), inMilkyWay ? 3.2 : 2.6);
+          sParam[i * 3]     = 1.85 + bright * 3.85; // crisp glittering stars (1.8..5.7 px, razor-sharp!)
+          sParam[i * 3 + 1] = rnd() * Math.PI * 2;
+          sParam[i * 3 + 2] = 1.2 + rnd() * 2.8;
+        }
+        const sGeo = new THREE.BufferGeometry();
+        sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+        sGeo.setAttribute('aColor', new THREE.BufferAttribute(sCol, 3));
+        sGeo.setAttribute('aStar', new THREE.BufferAttribute(sParam, 3));
+        const sMat = new THREE.ShaderMaterial({
+          uniforms: {
+            uWindTime: this._windUniform,
+            uPR: { value: Math.min(window.devicePixelRatio || 1, 2) },
+          },
+          vertexShader: `
+            attribute vec3 aStar;
+            attribute vec3 aColor;
+            uniform float uWindTime;
+            uniform float uPR;
+            varying float vAlpha;
+            varying vec3 vColor;
+            void main() {
+              float tw = 0.62 + 0.38 * sin(uWindTime * aStar.z + aStar.y);
+              vAlpha = tw;
+              vColor = aColor;
+              vec4 mv = modelViewMatrix * vec4(position, 1.0);
+              gl_Position = projectionMatrix * mv;
+              gl_PointSize = clamp(aStar.x * uPR * (0.85 + 0.25 * tw), 1.6, 7.0);
+            }
+          `,
+          fragmentShader: `
+            varying float vAlpha;
+            varying vec3 vColor;
+            void main() {
+              float d = length(gl_PointCoord - vec2(0.5));
+              if (d > 0.5) discard;
+              float core = smoothstep(0.5, 0.14, d);
+              gl_FragColor = vec4(vColor * 1.15, core * vAlpha);
+            }
+          `,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+          toneMapped: false,
+        });
+        const starsPts = new THREE.Points(sGeo, sMat);
+        starsPts.frustumCulled = false;
+        this.skyPropGroup.add(starsPts);
+        return;
+      }
+
+      // DAYLIGHT (`☀ Dan`, non-holiday): CRISP 3D GOLDEN SUN + BIG SCULPTED BILLOWING 3D CUMULUS CLOUDS + 9 SOARING BIRDS!
+      if (isHol) return;
+      const rnd = seededRng(5120);
+
+      // 1. BLAZING RADIANT GOLDEN 3D SUN + WARM CORONA HALO (toneMapped:false so it truly glows blazing white-gold!)
+      const sunPos = new THREE.Vector3(-42, 30, -84);
+      const sunOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(2.6, 20, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfffef4, fog: false, toneMapped: false })
+      );
+      sunOrb.position.copy(sunPos);
+      this.skyPropGroup.add(sunOrb);
+
+      const sunCoreSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.texCache.lightGlowTex,
+        color: 0xfff7d6,
+        transparent: true,
+        opacity: 1.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }));
+      sunCoreSprite.position.copy(sunPos);
+      sunCoreSprite.scale.set(14, 14, 1);
+      this.skyPropGroup.add(sunCoreSprite);
+
+      const sunHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.texCache.lightGlowTex,
+        color: 0xffdf85,
+        transparent: true,
+        opacity: 0.82,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+        toneMapped: false,
+      }));
+      sunHalo.position.copy(sunPos);
+      sunHalo.scale.set(34, 34, 1);
+      this.skyPropGroup.add(sunHalo);
+
+      // 2. BIG SCULPTED 3D BILLOWING CUMULUS CLOUDS ("lijepi krupni oblaci" — crisp snow-white cauliflower tops + cool sky-shaded undersides!)
+      const cloudMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.96,
+        metalness: 0.0,
+        fog: false,
+      });
+      cloudMat.onBeforeCompile = (shader) => {
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vCloudNrm;')
+          .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvCloudNrm = normalize(mat3(modelMatrix) * objectNormal);');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vCloudNrm;')
+          .replace(
+            '#include <dithering_fragment>',
+            `// Crisp sunlit snow-white cumulus crown + realistic cool sky-blue flat underside!
+            float up = clamp(vCloudNrm.y * 0.5 + 0.5, 0.0, 1.0);
+            float sunSide = clamp(dot(normalize(vCloudNrm), normalize(vec3(-0.45, 0.72, 0.52))) * 0.5 + 0.5, 0.0, 1.0);
+            vec3 cBottom = vec3(0.66, 0.77, 0.90);
+            vec3 cMid    = vec3(0.92, 0.96, 0.99);
+            vec3 cTop    = vec3(1.00, 1.00, 0.99);
+            vec3 col = mix(cBottom, cMid, smoothstep(0.15, 0.62, up));
+            col = mix(col, cTop, smoothstep(0.45, 0.92, sunSide));
+            gl_FragColor = vec4(col, 1.0);
+            #include <dithering_fragment>`
+          );
+      };
+      cloudMat.customProgramCacheKey = () => 'dalmafence_cumulus_3d_v1';
+
+      const cloudPuffGeo = new THREE.SphereGeometry(1, 14, 12);
+      const cloudGroup = new THREE.Group();
+      this.skyPropGroup.add(cloudGroup);
+      this._cloudGroup = cloudGroup;
+
+      const addBigCloud = (cx, cy, cz, scale, yaw) => {
+        const cg = new THREE.Group();
+        cg.position.set(cx, cy, cz);
+        cg.rotation.y = yaw;
+        const nLobes = 11 + Math.floor(rnd() * 6);
+        for (let i = 0; i < nLobes; i++) {
+          const t = (i / (nLobes - 1)) - 0.5; // -0.5..+0.5 across cloud width
+          const arch = Math.cos(t * Math.PI);
+          const m = new THREE.Mesh(cloudPuffGeo, cloudMat);
+          const rx = (2.2 + arch * 2.6 + rnd() * 1.1) * scale;
+          const ry = (1.5 + arch * 2.1 + rnd() * 0.9) * scale;
+          const rz = (1.8 + arch * 1.8 + rnd() * 0.9) * scale;
+          m.scale.set(rx, ry, rz);
+          m.position.set(
+            t * 15.5 * scale + (rnd() - 0.5) * 2.2 * scale,
+            arch * (1.8 + rnd() * 1.8) * scale - 0.4 * scale,
+            (rnd() - 0.5) * 3.8 * scale
+          );
+          cg.add(m);
+        }
+        cloudGroup.add(cg);
+      };
+
+      // Picturesque big Mediterranean cumulus clouds framed right across the sunny sky above the fence & all around 360°!
+      const cloudLayouts = [
+        [-22, 18.5, -62, 1.15,  0.15],
+        [ 14, 21.0, -68, 1.32, -0.18],
+        [ 42, 16.5, -58, 1.18, -0.35],
+        [-52, 22.0, -52, 1.25,  0.42],
+        [ -4, 25.5, -78, 1.05,  0.05],
+        [ 66, 20.0, -14, 1.22, -1.20],
+        [-68, 19.5, -10, 1.18,  1.25],
+        [ 28, 22.5,  58, 1.20,  2.85],
+        [-30, 20.0,  62, 1.28, -2.75],
+      ];
+      for (const [cx, cy, cz, sc, yw] of cloudLayouts) addBigCloud(cx, cy, cz, sc, yw);
+
+      // 3. 9 SCULPTED ARTICULATED SOARING & FLAPPING BIRDS ("Ptice")!
+      const birdBodyMat = new THREE.MeshBasicMaterial({ color: 0xf6f8fa, fog: false });
+      const birdWingMat = new THREE.MeshBasicMaterial({ color: 0xe6edf4, side: THREE.DoubleSide, fog: false });
+      const birdTipMat = new THREE.MeshBasicMaterial({ color: 0x263240, side: THREE.DoubleSide, fog: false });
+
+      // Slender aerodynamic bird body + forked tail geometry
+      const bodyGeo = new THREE.ConeGeometry(0.055, 0.42, 6);
+      bodyGeo.rotateX(Math.PI / 2);
+
+      // Swept gull-wing blade (inner white wing + dark outer primary wingtip!)
+      const makeHalfWing = (sgn) => {
+        const g = new THREE.Group();
+        const innerGeo = new THREE.BufferGeometry();
+        innerGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+          0, 0,  0.07,
+          0, 0, -0.07,
+          sgn * 0.34, 0.04, -0.02,
+          sgn * 0.34, 0.04,  0.08,
+        ], 3));
+        innerGeo.setIndex([0, 1, 2, 0, 2, 3]);
+        g.add(new THREE.Mesh(innerGeo, birdWingMat));
+
+        const outerGeo = new THREE.BufferGeometry();
+        outerGeo.setAttribute('position', new THREE.Float32BufferAttribute([
+          sgn * 0.34, 0.04,  0.08,
+          sgn * 0.34, 0.04, -0.02,
+          sgn * 0.68, -0.02, -0.14,
+        ], 3));
+        outerGeo.setIndex([0, 1, 2]);
+        g.add(new THREE.Mesh(outerGeo, birdTipMat));
+        return g;
+      };
+
+      const birdSpecs = [
+        // Scenic soaring flock right across the blue sky & clouds above the fence!
+        { cx: -4.5, cz: -18.0, rx: 14.5, rz: 7.5, y: 6.2, speed: 0.24, phase: 0.4,  sc: 1.15, dir:  1 },
+        { cx: -3.2, cz: -19.5, rx: 15.2, rz: 8.0, y: 6.9, speed: 0.24, phase: 0.62, sc: 1.05, dir:  1 },
+        { cx: -5.8, cz: -17.2, rx: 13.8, rz: 7.2, y: 5.7, speed: 0.24, phase: 0.18, sc: 1.00, dir:  1 },
+        { cx:  4.0, cz: -24.0, rx: 18.0, rz: 9.5, y: 9.2, speed: 0.19, phase: 2.2,  sc: 1.25, dir: -1 },
+        { cx:  5.5, cz: -25.2, rx: 17.4, rz: 9.0, y: 9.8, speed: 0.19, phase: 2.42, sc: 1.10, dir: -1 },
+        { cx: -9.0, cz: -28.0, rx: 21.0, rz: 10.5, y: 11.4, speed: 0.17, phase: 4.1, sc: 1.30, dir:  1 },
+        { cx: -7.6, cz: -29.0, rx: 20.2, rz: 10.0, y: 12.0, speed: 0.17, phase: 4.35, sc: 1.18, dir: 1 },
+        { cx:  1.5, cz: -14.5, rx: 12.5, rz: 6.5, y: 4.9, speed: 0.27, phase: 3.1,  sc: 0.92, dir: -1 },
+        { cx:  2.6, cz: -15.4, rx: 13.0, rz: 6.8, y: 5.3, speed: 0.27, phase: 3.32, sc: 0.88, dir: -1 },
+      ];
+
+      for (const sp of birdSpecs) {
+        const root = new THREE.Group();
+        const body = new THREE.Mesh(bodyGeo.clone(), birdBodyMat);
+        root.add(body);
+        const wingL = makeHalfWing(-1);
+        const wingR = makeHalfWing(1);
+        root.add(wingL);
+        root.add(wingR);
+        root.scale.setScalar(sp.sc);
+        this.skyPropGroup.add(root);
+        this._skyBirds.push(Object.assign({ root, wingL, wingR, flapPhase: rnd() * Math.PI * 2 }, sp));
+      }
+      this._updateSkyProps(0);
+    }
+
+    _updateSkyProps(tSec) {
+      // Gentle imperceptible cloud drift in daytime
+      if (this._cloudGroup && this.sceneLighting === 'daylight' && !this.holidayMode) {
+        this._cloudGroup.rotation.y = tSec * 0.0045;
+      }
+      if (!this._skyBirds || !this._skyBirds.length) return;
+      for (const b of this._skyBirds) {
+        const a = b.phase + tSec * b.speed * b.dir;
+        const aNext = a + 0.04 * b.dir;
+        const px = b.cx + Math.cos(a) * b.rx;
+        const pz = b.cz + Math.sin(a) * b.rz;
+        const py = b.y + Math.sin(a * 2.0 + b.flapPhase) * 0.65;
+        const nx = b.cx + Math.cos(aNext) * b.rx;
+        const nz = b.cz + Math.sin(aNext) * b.rz;
+        const heading = Math.atan2(nx - px, nz - pz);
+
+        b.root.position.set(px, py, pz);
+        b.root.rotation.set(0, heading, b.dir * -0.18); // slight graceful bank into the turn!
+
+        // Natural rhythm: 3 seconds of rhythmic wingbeats alternating with 2 seconds of smooth outstretched gliding!
+        const glideCycle = (tSec * 0.45 + b.flapPhase) % 5.0;
+        const flapAmp = glideCycle < 3.0 ? 0.56 : 0.06;
+        const flap = Math.sin(tSec * 7.2 + b.flapPhase * 3.0) * flapAmp;
+        b.wingL.rotation.z = -flap;
+        b.wingR.rotation.z = flap;
+      }
     }
 
     setSceneLighting(mode) {
@@ -4942,6 +5322,7 @@
       if (this._bunnyAnim && this.easterMode) {
         this._updateEasterBunny(tSec);
       }
+      this._updateSkyProps(tSec);
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       this._updateOverlayPositions();

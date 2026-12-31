@@ -1173,9 +1173,9 @@
     });
     if ($('btnRenderScene')) {
       $('btnRenderScene').addEventListener('click', (e) => {
-        const isGreen = e.currentTarget.classList.toggle('active');
-        e.currentTarget.textContent = isGreen ? '☾ Zeleni' : '☀ Dan';
-        if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isGreen ? 'studio' : 'daylight');
+        const isNight = e.currentTarget.classList.toggle('active');
+        e.currentTarget.textContent = isNight ? '☾ Noć' : '☀ Dan';
+        if (view3d && view3d.setSceneLighting) view3d.setSceneLighting(isNight ? 'studio' : 'daylight');
       });
     }
     const syncSeasonBtns = () => {
@@ -1183,9 +1183,9 @@
       if ($('btnHolidayMode')) $('btnHolidayMode').classList.toggle('active', sm === 'advent');
       if ($('btnEasterMode')) $('btnEasterMode').classList.toggle('active', sm === 'easter');
       if ($('btnRenderScene') && view3d) {
-        const isGreen = view3d.sceneLighting === 'studio';
-        $('btnRenderScene').classList.toggle('active', isGreen);
-        $('btnRenderScene').textContent = isGreen ? '☾ Zeleni' : '☀ Dan';
+        const isNight = view3d.sceneLighting === 'studio';
+        $('btnRenderScene').classList.toggle('active', isNight);
+        $('btnRenderScene').textContent = isNight ? '☾ Noć' : '☀ Dan';
       }
     };
     if ($('btnHolidayMode')) {
@@ -1584,9 +1584,9 @@
       $('btnEasterMode').classList.toggle('active', view3d.isEasterMode());
     }
     if ($('btnRenderScene') && view3d) {
-      const isGreen = view3d.sceneLighting === 'studio';
-      $('btnRenderScene').classList.toggle('active', isGreen);
-      $('btnRenderScene').textContent = isGreen ? '☾ Zeleni' : '☀ Dan';
+      const isNight = view3d.sceneLighting === 'studio';
+      $('btnRenderScene').classList.toggle('active', isNight);
+      $('btnRenderScene').textContent = isNight ? '☾ Noć' : '☀ Dan';
     }
     bindControls();
     syncInputsFromState();
